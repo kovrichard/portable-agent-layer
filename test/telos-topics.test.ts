@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { hasRealContent, telosStatus } from "../src/opinions/telos-topics";
 import { freshTestDir } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 // One definition of "answered" serves the doctor, `pal cli telos` and the
 // onboarding skill, so what counts as scaffolding is pinned here.
@@ -63,7 +64,7 @@ describe("hasRealContent", () => {
 describe("the shipped scaffolds", () => {
   test("every template PAL installs reads as unanswered", () => {
     const dir = resolve(import.meta.dir, "..", "assets", "templates", "telos");
-    const templates = readdirSync(dir).filter((f) => f.endsWith(".md"));
+    const templates = trackedNames(dir).filter((f) => f.endsWith(".md"));
 
     expect(templates.length).toBe(9);
 

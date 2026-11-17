@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { trackedNames } from "./lib/tracked-files";
 
 const ROOT = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -8,9 +9,7 @@ const PLUGIN = "assets/plugins/dark-factory";
 
 describe("run-hook has no factory rules", () => {
   test("nothing under .agents/hooks or in .claude/settings.json names the factory", () => {
-    const files = readdirSync(join(ROOT, ".agents/hooks")).map(
-      (name) => `.agents/hooks/${name}`
-    );
+    const files = trackedNames(".agents/hooks").map((name) => `.agents/hooks/${name}`);
     files.push(".claude/settings.json");
     const hits = files.flatMap((file) =>
       read(file)

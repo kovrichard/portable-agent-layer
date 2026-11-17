@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   checksFrom,
@@ -37,6 +37,7 @@ import {
   NOW,
   PLUGIN_ROOT,
 } from "./lib/dark-factory-scripts-fixture";
+import { trackedFiles } from "./lib/tracked-files";
 
 let home: string;
 let env: FactoryEnv;
@@ -588,17 +589,9 @@ describe("coach support in the shared scripts", () => {
   });
 });
 
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-
-    return statSync(path).isDirectory() ? filesUnder(path) : [path];
-  });
-}
-
 describe("the plugin's own files", () => {
   test("nothing in the plugin skips commit hooks", () => {
-    for (const file of filesUnder(PLUGIN_ROOT)) {
+    for (const file of trackedFiles(PLUGIN_ROOT)) {
       const text = readFileSync(file, "utf8");
       expect({ file, skipsHooks: text.includes("--no-verify") }).toEqual({
         file,

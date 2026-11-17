@@ -18,6 +18,7 @@ import {
   removeTestTempFolder,
   TEST_ROOT,
 } from "./lib/test-home";
+import { keepGitForTrackedFileLists } from "./lib/tracked-files";
 
 process.env.PAL_INFERENCE_DISABLED = "1";
 process.env.PAL_NOTIFICATIONS_DISABLED = "1";
@@ -146,4 +147,5 @@ function keepTempFilesInAFolderTheRunRemoves() {
 
 keepTempFilesInAFolderTheRunRemoves();
 
+keepGitForTrackedFileLists();
 refuseSubprocessesOutsideSpawnFiles();

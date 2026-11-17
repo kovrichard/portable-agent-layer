@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { readEvents, readTask } from "../assets/plugins/dark-factory/scripts/lib.mjs";
 import * as roleModule from "../assets/plugins/dark-factory/scripts/role.mjs";
@@ -8,6 +8,7 @@ import * as taskModule from "../assets/plugins/dark-factory/scripts/task.mjs";
 import { writeFakeBin } from "./fixtures/fake-bin";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
+import { trackedFiles } from "./lib/tracked-files";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
@@ -333,18 +334,11 @@ describe("the plugin works on its own", () => {
   });
 
   test("nothing in the plugin folder refers to PAL", () => {
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const path = join(dir, name);
-        if (statSync(path).isDirectory()) walk(path);
-        else {
-          const body = readFileSync(path, "utf8");
-          if (body.includes(".pal/") || body.includes("pal cli")) hits.push(path);
-        }
-      }
-    };
-    walk(PLUGIN_ROOT);
+    const hits = trackedFiles(PLUGIN_ROOT).filter((path) => {
+      const body = readFileSync(path, "utf8");
+
+      return body.includes(".pal/") || body.includes("pal cli");
+    });
     expect(hits).toEqual([]);
   });
 

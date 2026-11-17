@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   FACTORY_MODELS,
@@ -9,6 +9,7 @@ import {
   stampedFiles,
   stampTierModels,
 } from "../src/tools/dark-factory/stamp";
+import { trackedNames } from "./lib/tracked-files";
 
 describe("dark-factory model stamping", () => {
   test("the committed plugin files carry the stamped model names", () => {
@@ -21,7 +22,7 @@ describe("dark-factory model stamping", () => {
   });
 
   test("every agent file has a tier and every tier has an agent file", () => {
-    const agents = readdirSync(join(PLUGIN_DIR, "agents")).map((file) =>
+    const agents = trackedNames(join(PLUGIN_DIR, "agents")).map((file) =>
       file.replace(/\.md$/, "")
     );
     expect(agents.sort()).toEqual(Object.keys(ROLE_TIERS).sort());

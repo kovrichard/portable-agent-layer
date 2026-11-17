@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import {
   readEvents,
@@ -22,6 +16,7 @@ import { ROLE_POLICIES } from "../assets/plugins/dark-factory/scripts/roles.mjs"
 import { writeFakeBin } from "./fixtures/fake-bin";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
@@ -283,7 +278,7 @@ describe("invocation", () => {
   });
 
   test("every agent file has a tool policy", () => {
-    const agents = readdirSync(join(PLUGIN_ROOT, "agents"))
+    const agents = trackedNames(join(PLUGIN_ROOT, "agents"))
       .map((file) => file.replace(/\.md$/, ""))
       .sort();
     expect(Object.keys(ROLE_POLICIES).sort()).toEqual(agents);

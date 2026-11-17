@@ -1,18 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
-import { Glob } from "bun";
+import { basename, relative, resolve } from "node:path";
+import { trackedFiles } from "./lib/tracked-files";
 
 const REPO = resolve(import.meta.dir, "..");
 const SKILL_ROOTS = ["assets/skills", ".agents/skills"];
 const SCALAR_KEYS = ["name", "description", "argument-hint"];
 
 function skillFiles(): string[] {
-  return SKILL_ROOTS.flatMap((root) =>
-    Array.from(new Glob("**/SKILL.md").scanSync({ cwd: resolve(REPO, root) })).map(
-      (rel) => resolve(REPO, root, rel)
-    )
-  );
+  return trackedFiles(...SKILL_ROOTS).filter((path) => basename(path) === "SKILL.md");
 }
 
 function frontmatterLines(path: string): string[] {
