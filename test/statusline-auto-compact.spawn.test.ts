@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { POWERSHELL_SPAWN_TEST_MS, SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -10,6 +10,12 @@ setDefaultTimeout(isWindows ? POWERSHELL_SPAWN_TEST_MS : SPAWN_HEAVY_TEST_MS);
 
 const repo = resolve(import.meta.dir, "..");
 const MODEL_ID = "claude-opus-5-5";
+const MANAGED_SETTINGS = [
+  "/Library/Application Support/ClaudeCode/managed-settings.json",
+  "/etc/claude-code/managed-settings.json",
+  "C:\\Program Files\\ClaudeCode\\managed-settings.json",
+];
+const hostHasManagedSettings = MANAGED_SETTINGS.some((path) => existsSync(path));
 
 let HOME: string;
 let PROJECT: string;
@@ -60,9 +66,12 @@ beforeEach(() => {
 });
 
 describe("the status line's auto-compact window", () => {
-  test("uses the full model window when no cap is set", () => {
-    expect(render()).toContain("55% free");
-  });
+  test.skipIf(hostHasManagedSettings)(
+    "uses the full model window when no cap is set, which a host's managed settings can override",
+    () => {
+      expect(render()).toContain("55% free");
+    }
+  );
 
   test("measures usage against autoCompactWindow in the user settings", () => {
     writeSettings(resolve(HOME, ".claude"), { autoCompactWindow: 500000 });
