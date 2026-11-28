@@ -1,12 +1,11 @@
 import type * as React from "react";
 import { cn } from "../lib/cn";
 
-/** Industry's card is the blueprint object: square, hairline, unfilled, marked. */
 function Card({ className, ...props }: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="card"
-      className={cn("blueprint flex flex-col bg-bg p-4", className)}
+      className={cn("blueprint flex flex-col bg-surface p-5", className)}
       {...props}
     />
   );
@@ -32,7 +31,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="card-action"
-      className={cn("text-[11px] text-neutral-600", className)}
+      className={cn("text-[12px] text-neutral-600", className)}
       {...props}
     />
   );
