@@ -106,7 +106,8 @@ describe("the `pal cli` commands PAL ships in its own instruction text", () => {
   });
 
   test("no shipped `pal cli` command passes an argument starting with `~`", () => {
-    const uses = shippedInvocations(new RegExp(/pal cli [^`\n—]*/g));
+    const lineInJsonOrText = /pal cli [^`\n—\\]*/g;
+    const uses = shippedInvocations(lineInJsonOrText);
     const tilde = uses
       .filter(({ command }) => startsWithTilde(command))
       .map(({ file, command }) => `${file}: ${command}`);

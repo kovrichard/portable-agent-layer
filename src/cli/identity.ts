@@ -28,6 +28,7 @@ export type IdentitySubject = "actor" | "machine";
 interface SubjectOps {
   /** What the id names, for the one-line description. */
   noun: string;
+  details: string;
   read(): { id: string; label: string };
   rename(name: string): { id: string; label: string };
   register(): void;
@@ -37,6 +38,8 @@ interface SubjectOps {
 const SUBJECTS: Record<IdentitySubject, SubjectOps> = {
   actor: {
     noun: "who caused a record",
+    details:
+      "The actor travels with an export, so a shared memory can tell two people apart.",
     read: () => loadActor(),
     rename: (name) => setActorLabel(name),
     register: () => {
@@ -46,6 +49,7 @@ const SUBJECTS: Record<IdentitySubject, SubjectOps> = {
   },
   machine: {
     noun: "where a record was written",
+    details: "The machine's label and id never leave this machine.",
     read: () => loadMachine(),
     rename: (name) => {
       const updated = setLabel(name);
@@ -94,10 +98,11 @@ function renameTo(subject: IdentitySubject, words: string[]): number {
 }
 
 export function identityCommand(subject: IdentitySubject): Group {
-  const { noun } = SUBJECTS[subject];
+  const { noun, details } = SUBJECTS[subject];
 
   return group({
     summary: `Show or rename this ${subject} — ${noun}`,
+    details,
     fallback: "show",
     commands: {
       show: leaf({

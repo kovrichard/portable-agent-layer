@@ -64,6 +64,8 @@ export const subagentCommand = group({
     }),
     doctor: leaf({
       summary: "Check a subagent against the subagent-authoring best practices",
+      details:
+        "It checks that the name matches the file, the per-platform blocks, the shape of the model, tools and permissions, and that the name does not clash with a shipped one. A shipped definition given by path skips the clash check.",
       args: "<name>",
       run: ({ positionals }) => doctor(positionals[0]),
     }),

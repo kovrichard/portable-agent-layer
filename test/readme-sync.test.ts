@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { adminCommandNames } from "../src/cli/tree";
 import { palPkg } from "../src/core/paths";
 import {
   extractEnvVars,
@@ -25,28 +24,9 @@ function packageWithOnlyAReadme(): string {
   return pkg;
 }
 
-const validateReadmeSync = () => validateAgainst(adminCommandNames());
+const validateReadmeSync = () => validateAgainst();
 
 describe("README sync", () => {
-  test("checks the CLI's own commands, not the built-in tool verbs", () => {
-    const names = adminCommandNames();
-    expect(names).toContain("install");
-    expect(names).toContain("knowledge");
-    expect(names).not.toContain("thread");
-  });
-
-  test("flags a command the README does not document", () => {
-    expect(validateAgainst(["frobnicate"]).issues).toContain(
-      'CLI command "frobnicate" exists in code but not documented in README'
-    );
-  });
-
-  test("README documents all CLI commands", () => {
-    const result = validateReadmeSync();
-    const cmdIssues = result.issues.filter((i) => i.includes("CLI command"));
-    expect(cmdIssues).toEqual([]);
-  });
-
   test("README documents all environment variables", () => {
     const result = validateReadmeSync();
     const envIssues = result.issues.filter((i) => i.includes("Environment variable"));
@@ -118,7 +98,7 @@ describe("a source file the check reads has gone", () => {
   });
 
   test("the README check fails and says which file it could not read", () => {
-    const result = validateAgainst([], packageWithOnlyAReadme());
+    const result = validateAgainst(packageWithOnlyAReadme());
     const unreadable = result.issues.filter((i) => i.includes("cannot be checked"));
     expect(result.ok).toBe(false);
     expect(unreadable).toEqual(
@@ -141,8 +121,7 @@ describe("watched paths", () => {
     for (const file of ENV_VAR_SOURCE_FILES) expect(WATCHED_PATHS).toContain(file);
   });
 
-  test("a change to the CLI, a skill or an agent triggers the README check", () => {
-    expect(WATCHED_PATHS).toContain("src/cli");
+  test("a change to a skill or an agent triggers the README check", () => {
     expect(WATCHED_PATHS).toContain("assets/skills");
     expect(WATCHED_PATHS).toContain("assets/agents");
   });

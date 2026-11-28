@@ -83,6 +83,8 @@ export function setSetting(
 
 export const settingsCommand = group({
   summary: "Read and change PAL's settings; each change is recorded",
+  details:
+    "set refuses a key PAL does not know, and a value of the wrong type or outside its range. Every change is recorded in the event log, so the settings file itself is not edited by hand.\n\nEvery key, its default and an example: https://pal.konvert7.com/docs/settings",
   commands: {
     get: leaf({
       summary: "Print one setting by its dotted key, or all of them",

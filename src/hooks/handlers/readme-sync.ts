@@ -47,13 +47,12 @@ export async function checkReadmeSync(): Promise<ReadmeSyncDecision> {
   }
 
   logDebug("readme-sync", "Documentable files changed — validating README");
-  const { adminCommandNames } = await import("../../cli/tree");
 
-  return readmeDecision(adminCommandNames());
+  return readmeDecision();
 }
 
-function readmeDecision(cliCommands: string[]): ReadmeSyncDecision {
-  const result = validateReadmeSync(cliCommands);
+function readmeDecision(): ReadmeSyncDecision {
+  const result = validateReadmeSync();
   if (!result.ok) {
     logDebug("readme-sync", `README out of sync: ${result.issues.join("; ")}`);
     const issueList = result.issues.map((i) => `- ${i}`).join("\n");

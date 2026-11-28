@@ -146,6 +146,8 @@ export function routeFromCli(
 
 export const inferCommand = leaf({
   summary: "Run one inference call on the active agent's model; prompt on stdin",
+  details:
+    "For scripts and bots: the prompt is read from stdin and the reply printed on stdout. A caller asks for a tier, never a model; the active agent's adapter picks that agent's model for the tier, and an agent without the tier refuses it.\n\nThe call loads no PAL hooks or context, and exits 1 with the reason when no route answers.",
   options: {
     tier: {
       type: "string",
