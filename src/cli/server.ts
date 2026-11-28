@@ -33,7 +33,9 @@ const PROBE_TIMEOUT_MS = 500;
 
 export const serverCommand = group({
   summary: "Start, stop and inspect the local control room",
-  details: `The page listens on ${LOOPBACK} only.`,
+  details: `The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and a drawer with the signal and the action ledger. No model runs when the page loads.
+
+The page listens on ${LOOPBACK} only.`,
   commands: {
     start: leaf({
       summary: "Start the control room in the background",

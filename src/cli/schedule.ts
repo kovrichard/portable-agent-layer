@@ -120,6 +120,8 @@ function remove(id: string): number {
 
 export const scheduleCommand = group({
   summary: "Prompts added at a time of day, for you or for one project",
+  details:
+    'Example:\n  pal cli schedule add --from 20:00 "suggest tasks that can run overnight"\n\nA due schedule is added to the next prompt you write inside its window, once a day by default, or with --every-session or --every-prompt. Nothing fires while no session is open.',
   commands: {
     add: leaf({
       summary: "Schedule a prompt (once a day by default)",

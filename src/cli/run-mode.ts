@@ -282,6 +282,8 @@ function endMinimum(): number {
 export const minimumCommand = group({
   summary:
     "Keep working at least until a floor time, improving the weakest part each pass",
+  details:
+    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early.',
   commands: {
     start: leaf({
       summary: "Start a minimum run with its goal and bar",
@@ -325,6 +327,8 @@ export const minimumCommand = group({
 
 export const timeboxCommand = group({
   summary: "Stop work at a deadline and report what was found",
+  details:
+    "Examples:\n  pal cli timebox start --for 15m\n  pal cli timebox start --until 18:00\n\nAfter the deadline every working tool call is refused except pal cli and edits to the report, so the agent stops and reports what it has.",
   commands: {
     start: leaf({
       summary: "Start a time box for the current project or folder",
@@ -346,6 +350,8 @@ export const timeboxCommand = group({
 
 export const unattendedCommand = group({
   summary: "Work without the user until a deadline: no questions, approved tasks only",
+  details:
+    'Example:\n  pal cli unattended start --until 05:30 --task "…" --fallback "…"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. The rules, tasks and log come back after a compaction.',
   commands: {
     start: leaf({
       summary: "Start an unattended run with the approved tasks",

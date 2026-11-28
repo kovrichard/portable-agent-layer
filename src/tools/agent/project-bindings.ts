@@ -21,6 +21,8 @@ function cmdListBindings(): undefined {
 export const bindingCommands = {
   bindings: group({
     summary: "This machine's project bindings, kept as events in bronze",
+    details:
+      "A binding says where a project lives on this machine. pal cli project set-path <name> <path> and unset-path <name> bind and unbind one. Every change is recorded in the event log, so bindings.json itself is not edited by hand.",
     fallback: "list",
     commands: {
       list: leaf({
