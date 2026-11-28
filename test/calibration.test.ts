@@ -63,6 +63,7 @@ describe("the deck", () => {
 
     expect(card && Object.keys(card).sort()).toEqual([
       "earlier",
+      "interrupted",
       "item",
       "message",
       "replyEnd",
@@ -93,6 +94,23 @@ describe("the deck", () => {
     }
 
     expect(seen).toEqual([true, false, true, false, true, false]);
+  });
+
+  test("marks a turn the user sent while the reply was still being written", () => {
+    seed(0, 2);
+    const [first] = deckItems(NOW);
+    appendEvent(
+      "turn",
+      { interrupted: true },
+      { session: first.turn.session, ts: first.turn.ts }
+    );
+
+    const marked = deckItems(NOW).map((item) => [item.turn.message, item.interrupted]);
+
+    expect(marked).toEqual([
+      [first.turn.message, true],
+      [first.turn.message === "message 0" ? "message 1" : "message 0", false],
+    ]);
   });
 
   test("a correction the second check rejected counts as not flagged", () => {

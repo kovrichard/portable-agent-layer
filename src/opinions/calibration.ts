@@ -25,6 +25,7 @@ export interface CalibrationCard {
   earlier: string;
   replyEnd: string;
   message: string;
+  interrupted: boolean;
 }
 
 export interface DeckView {
@@ -39,6 +40,7 @@ export interface DeckItem {
   key: string;
   turn: RequestedTurn;
   flagged: boolean;
+  interrupted: boolean;
 }
 
 export function isDeck(value: unknown): value is Deck {
@@ -65,10 +67,28 @@ function pipelineFlagged(turn: RequestedTurn): boolean {
   return correction && turn.confirmed === true;
 }
 
+const toSecond = (session: string, ts: string) => `${session} ${ts.slice(0, 19)}`;
+
+/** Turns the user sent while the reply was still being written; their reply end is cut off. */
+function interruptedTurns(): Set<string> {
+  return new Set(
+    eventsSince("turn", new Date(0))
+      .filter((event) => event.interrupted === true && typeof event.session === "string")
+      .map((event) => toSecond(event.session as string, event.ts))
+  );
+}
+
 export function deckItems(now: Date = new Date()): DeckItem[] {
+  const interrupted = interruptedTurns();
+
   return withRequests(readTurns(DECK_DAYS, now))
     .filter((turn) => turn.message.trim() !== "" && turn.replyEnd.trim() !== "")
-    .map((turn) => ({ key: turnKey(turn), turn, flagged: pipelineFlagged(turn) }));
+    .map((turn) => ({
+      key: turnKey(turn),
+      turn,
+      flagged: pipelineFlagged(turn),
+      interrupted: interrupted.has(toSecond(turn.session, turn.ts)),
+    }));
 }
 
 const byRank = (a: DeckItem, b: DeckItem) => (rank(a.key) < rank(b.key) ? -1 : 1);
@@ -107,6 +127,7 @@ function cardOf(item: DeckItem): CalibrationCard {
     earlier: item.turn.prompt.slice(0, EARLIER_MAX),
     replyEnd: item.turn.replyEnd,
     message: item.turn.message,
+    interrupted: item.interrupted,
   };
 }
 

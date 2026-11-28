@@ -49,7 +49,14 @@ function CardBody({ card }: { card: CalibrationCard }) {
   return (
     <div className="flex flex-col gap-5">
       <Block label="you, before" text={card.earlier} />
-      <Block label="the reply ended with" text={`…${card.replyEnd}`} />
+      <Block
+        label={
+          card.interrupted
+            ? "the reply so far — you sent your answer while it was still being written"
+            : "the reply ended with"
+        }
+        text={`…${card.replyEnd}`}
+      />
       <Block label="you answered" text={card.message} strong />
     </div>
   );
