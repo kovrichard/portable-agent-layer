@@ -14,6 +14,7 @@ import { AttentionBell } from "./attention-bell";
 import { Screen, Scroller, Seg } from "./frame";
 import { useLoaded } from "./lib/api";
 import { cn } from "./lib/cn";
+import { Calibrate } from "./screens/calibrate";
 import { LOG_KEYS, Log, type LogFilter } from "./screens/log";
 import { ProjectDetail } from "./screens/project-detail";
 import {
@@ -149,6 +150,23 @@ function RelationshipRoute() {
   );
 }
 
+function CalibrateRoute() {
+  return (
+    <Screen
+      title="Calibrate"
+      aside={
+        <span className="text-[12px] text-neutral-700">
+          your labels are the ground truth the judges are scored against
+        </span>
+      }
+    >
+      <Scroller className={MARK_ROOM}>
+        <Calibrate />
+      </Scroller>
+    </Screen>
+  );
+}
+
 function SettingsRoute() {
   return (
     <Screen title="Settings">
@@ -164,6 +182,7 @@ const TABS = [
   { to: "/projects", label: "Projects", end: false },
   { to: "/log", label: "Action log", end: false },
   { to: "/relationship", label: "Relationship", end: false },
+  { to: "/calibrate", label: "Calibrate", end: false },
   { to: "/settings", label: "Settings", end: false },
 ] as const;
 
@@ -220,6 +239,7 @@ function App() {
             <Route path="/projects/:slug" element={<ProjectDetailRoute />} />
             <Route path="/log" element={<LogRoute />} />
             <Route path="/relationship" element={<RelationshipRoute />} />
+            <Route path="/calibrate" element={<CalibrateRoute />} />
             <Route path="/settings" element={<SettingsRoute />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

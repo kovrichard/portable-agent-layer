@@ -53,6 +53,10 @@ export function decideRule(id: string, decision: PageDecision) {
   return post("/api/rule", { id, decision });
 }
 
+export function labelCalibration(deck: string, item: string, answer: string) {
+  return post("/api/calibrate", { deck, item, answer });
+}
+
 export function runUpdateNow() {
   return post("/api/update/run", {});
 }

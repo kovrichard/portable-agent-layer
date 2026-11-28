@@ -14,6 +14,7 @@ import { PAGE_OUTCOMES } from "../ledger/outcomes";
 import { type LedgerFilter, ledgerFiles, parseSince } from "../ledger/query";
 import { ledgerView } from "../ledger/view";
 import { attention, markRead } from "./attention";
+import { calibrateRead, calibrateWrite } from "./calibrate";
 import { agenda, agentsAtWork, board, signal, summary } from "./data";
 import { projectDetail } from "./detail";
 import { matrix } from "./matrix";
@@ -45,6 +46,7 @@ const PAGE_ROUTES = [
   "/projects/:slug",
   "/log",
   "/relationship",
+  "/calibrate",
   "/settings",
 ];
 
@@ -364,6 +366,7 @@ const WRITES: Record<string, (request: Request) => Promise<Response>> = {
   "/api/prefs": prefsWrite,
   "/api/update": autoUpdateWrite,
   "/api/update/run": updateNow,
+  "/api/calibrate": calibrateWrite,
 };
 
 const READS: Record<string, (url: URL) => Response | Promise<Response>> = {
@@ -382,6 +385,7 @@ const READS: Record<string, (url: URL) => Response | Promise<Response>> = {
   "/api/update": () => json(autoUpdateStatus()),
   "/api/attention": () => json(attention()),
   "/api/relationship": () => json(relationship()),
+  "/api/calibrate": calibrateRead,
 };
 
 function readApi(url: URL, status: () => Response | Promise<Response>) {
