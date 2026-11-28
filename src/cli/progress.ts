@@ -237,6 +237,8 @@ function cmdList(values: { scope?: string; all?: boolean; json?: boolean }): num
 export const progressCommand = group({
   summary:
     "The progress tree: what is active, parked, waiting, and where each piece stopped",
+  details:
+    "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",
   fallback: "show",
   commands: {
     show: leaf({

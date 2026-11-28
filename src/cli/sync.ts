@@ -216,9 +216,22 @@ function recoveryKeyLeaf(deps: SyncDeps): Leaf {
   });
 }
 
+const SYNC_DETAILS = `Examples:
+  pal cli sync setup --store /mnt/nas/pal-sync
+  pal cli sync join --store "s3://<bucket>/<prefix>?profile=<name>"
+
+setup creates the account on the first machine and prints the recovery key. join adds another machine with that key, read from the prompt or stdin, never from an argument.
+
+The store is a folder path or file:// URL, on each machine the path where it reaches the same folder (a NAS mount, a synced folder). For an S3 bucket it is "s3://<bucket>/<prefix>?profile=<name>", in quotes so zsh does not read the ? as a filename pattern; &endpoint=<url> points it at another S3-compatible service.
+
+The S3 key is read from that AWS profile in ~/.aws, or without a profile from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, then AWS_PROFILE or default. PAL never saves it. The key needs only s3:ListBucket on the bucket, and s3:GetObject and s3:PutObject under the prefix.
+
+Once set up, sync also runs on its own at session start and end, and after a turn at most every 15 minutes. The store only ever holds encrypted blobs under opaque names; raw transcripts and this machine's state stay local.`;
+
 export function syncCommandWith(deps: SyncDeps) {
   return group({
     summary: "End-to-end encrypted sync of your memory between your machines",
+    details: SYNC_DETAILS,
     fallback: "run",
     commands: {
       run: runLeaf(deps),

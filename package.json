@@ -49,6 +49,7 @@
     "test": "bun .agents/scripts/test.ts",
     "test:mutate": "stryker run",
     "test:mutate:diff": "bun .agents/scripts/mutate-diff.ts",
+    "cli-reference": "bun .agents/scripts/cli-reference.ts",
     "format": "biome format",
     "format-write": "biome format --write",
     "lint": "biome lint",

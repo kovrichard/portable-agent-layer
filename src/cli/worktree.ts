@@ -44,6 +44,8 @@ export const worktreeCommand = group({
     prune: leaf({
       summary:
         "Remove clean worktrees whose branch is merged and deleted on the remote; branches stay",
+      details:
+        "It runs git fetch --prune first, and each removal prints its undo. The repo line in the prompt names merged worktrees.\n\nThis is the sweep for worktrees the progress tree does not know. A worktree that appears during the work is attached to the active node, and is removed the same safe way when that node's PR for its branch merges or the node is done; pal cli progress done lists the ones it kept and why.",
       options: {
         "dry-run": { type: "boolean", description: "List them without removing" },
       },

@@ -82,6 +82,8 @@ export function runAuth(
 
 export const authCommand = leaf({
   summary: "When the active agent's login expires",
+  details:
+    "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",
   options: {
     refresh: {
       type: "boolean",

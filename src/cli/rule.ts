@@ -43,6 +43,8 @@ type DecideResult = ReturnType<typeof decideRule>;
 
 export const ruleCommand = group({
   summary: "Review the rules PAL drafted from your corrections",
+  details:
+    "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
   commands: {
     list: leaf({
       summary: "Drafts waiting for a decision",

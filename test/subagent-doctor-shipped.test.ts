@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { subagentCommand } from "../src/cli/subagent";
 import { assets } from "../src/core/paths";
 import { lintSubagent } from "../src/tools/subagent-doctor";
 import { linkDir } from "./lib/links";
@@ -83,12 +84,9 @@ describe("subagent doctor on shipped definitions", () => {
     }
   });
 
-  test("README row for subagent doctor names the collision check and the shipped case", () => {
-    const readme = readFileSync(resolve(import.meta.dir, "../README.md"), "utf-8");
-    const row = readme.split("\n").find((l) => l.includes("pal cli subagent doctor"));
-    expect(row).toBeDefined();
-    expect(row).toMatch(/collision/i);
-    expect(row).toMatch(/shipped definition/i);
-    expect(row).toMatch(/path/i);
+  test("subagent doctor's help names the clash check and the shipped case", () => {
+    const doctor = subagentCommand.commands.doctor;
+    expect(doctor?.details).toMatch(/clash/i);
+    expect(doctor?.details).toMatch(/shipped definition given by path/i);
   });
 });

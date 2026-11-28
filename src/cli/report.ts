@@ -232,9 +232,16 @@ const signalsLeaf = leaf({
   },
 });
 
+const REPORT_DETAILS = `draft adds the environment (PAL version and channel, OS, agent, Bun, language) and runs the leak check. send files the report with gh, or prints a prefilled link; with --pr it opens a pull request with the fix committed in a PAL checkout, pushed to your fork.
+
+Sending refuses while the leak check finds your home path, names, emails, project names or remotes, known people or companies, or token shapes, in the report or in a pull request's commits and diff.
+
+signals lists the shadow signals that PAL itself may be broken: each message naming a PAL surface with the small tier's verdict, and each doctor check that failed on three runs over twelve hours. They only land in bronze and suggest nothing yet.`;
+
 export function reportCommandWith(deps: ReportDeps) {
   return group({
     summary: "Anonymous reports to the PAL repository about a bug in PAL itself",
+    details: REPORT_DETAILS,
     commands: {
       draft: draftLeaf(deps),
       show: showLeaf(deps),
