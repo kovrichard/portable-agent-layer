@@ -1,7 +1,11 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { paths } from "../core/paths";
-import { OPINION_CAP, OPINION_CHARS } from "../opinions/adaptation-rules";
+import {
+  OPINION_CAP,
+  OPINION_CHARS,
+  recordRuleDecision,
+} from "../opinions/adaptation-rules";
 
 export interface LegacyOpinion {
   statement: string;
@@ -60,6 +64,7 @@ export function markLegacyOpinionsReviewed(): ReviewOutcome {
 
   if (existsSync(reviewedOpinionsPath())) return "taken";
   renameSync(legacyOpinionsPath(), reviewedOpinionsPath());
+  recordRuleDecision("legacy-opinions", "reviewed");
 
   return "renamed";
 }

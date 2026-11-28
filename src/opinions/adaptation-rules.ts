@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { appendEvent } from "../bronze/events";
 import { readRuleLog, saveRule } from "./rule-log";
 
 /** "merged" is a widening whose trigger was folded into the rule it widens. */
@@ -188,7 +189,21 @@ function decisionRefusal(rule: AdaptationRule, decision: Decision): string | nul
   return null;
 }
 
+export function recordRuleDecision(rule: string, decision: string): void {
+  appendEvent("rule_decision", { rule, decision });
+}
+
+function recordedIfOk(id: string, decision: string, result: DecideResult): DecideResult {
+  if (result.ok) recordRuleDecision(id, decision);
+
+  return result;
+}
+
 export function decideRule(id: string, decision: Decision): DecideResult {
+  return recordedIfOk(id, decision, applyDecision(id, decision));
+}
+
+function applyDecision(id: string, decision: Decision): DecideResult {
   const rules = readRules();
   const rule = rules.find((r) => r.id === id);
   if (!rule) return { ok: false, reason: `No rule with id ${id}` };
@@ -226,11 +241,16 @@ export function addOpinion(input: OpinionInput): DecideResult {
   const refusal = opinionRefusal(rules, opinion);
   if (refusal) return { ok: false, reason: refusal };
   saveRule(opinion);
+  recordRuleDecision(opinion.id, "added");
 
   return { ok: true, rule: opinion };
 }
 
 export function retireRule(id: string): DecideResult {
+  return recordedIfOk(id, "retired", applyRetirement(id));
+}
+
+function applyRetirement(id: string): DecideResult {
   const rule = readRules().find((r) => r.id === id);
   if (!rule) return { ok: false, reason: `No rule with id ${id}` };
 
