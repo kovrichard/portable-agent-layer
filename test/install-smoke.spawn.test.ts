@@ -111,7 +111,7 @@ describe("pal cli install (smoke)", () => {
       process.platform === "win32" ? "statusline.ps1" : "statusline.sh";
     const statuslineCommand =
       process.platform === "win32"
-        ? "powershell -NoProfile -File ~/.cursor/statusline.ps1"
+        ? `powershell -NoProfile -File "${resolve(CURSOR_DIR, "statusline.ps1")}"`
         : "~/.cursor/statusline.sh";
 
     expect(existsSync(resolve(CURSOR_DIR, statuslineScript))).toBe(true);
@@ -190,7 +190,7 @@ describe("pal cli install (smoke)", () => {
     const statuslineScript = onWindows ? "statusline.ps1" : "statusline.sh";
     expect(settings.statusLine.command).toBe(
       onWindows
-        ? "powershell -NoProfile -ExecutionPolicy Bypass -File ~/.gemini/antigravity-cli/statusline.ps1"
+        ? `powershell -NoProfile -ExecutionPolicy Bypass -File "${resolve(GEMINI_DIR, "antigravity-cli", "statusline.ps1")}"`
         : "~/.gemini/antigravity-cli/statusline.sh"
     );
     expect(existsSync(resolve(GEMINI_DIR, "antigravity-cli", statuslineScript))).toBe(
