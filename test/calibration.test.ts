@@ -202,9 +202,30 @@ describe("scoring", () => {
 
     expect(score.cascade).toEqual({ precision: 1, recall: 1, f1: 1 });
     expect(score.pipeline).toEqual({ precision: 0.5, recall: 0.5, f1: 0.5 });
+    expect(score.jev).toEqual({ precision: 0.67, recall: 1, f1: 0.8 });
     expect(score.jevAloneShare).toBe(0.5);
     expect(score.jevAloneWrong).toBe(0);
     expect(score.corrections).toBe(2);
+  });
+
+  test("the band's edges: low goes to the pipeline, high is Jev's correction", () => {
+    const band = { low: 0.3, high: 0.8 };
+    const atLow = scoreCases(DECK, "test", [scored(true, true, 0.3)], band);
+    const atHigh = scoreCases(DECK, "test", [scored(true, false, 0.8)], band);
+    const atHalf = scoreCases(DECK, "test", [scored(true, false, 0.5)], band);
+
+    expect(atLow.jevAloneShare).toBe(0);
+    expect(atHigh.cascade?.recall).toBe(1);
+    expect(atHigh.jevAloneWrong).toBe(0);
+    expect(atHalf.jev?.recall).toBe(1);
+  });
+
+  test("the share Jev decides alone is weighted", () => {
+    const cases = [scored(false, false, 0.1, 3), scored(false, false, 0.5, 1)];
+
+    expect(scoreCases(DECK, "test", cases, { low: 0.3, high: 0.8 }).jevAloneShare).toBe(
+      0.75
+    );
   });
 
   test("Jev alone is wrong when its confident answer misses the label", () => {
@@ -230,17 +251,17 @@ describe("scoring", () => {
   test("each stratum is weighted back to its share of the deck", () => {
     seed(2, 6);
     const items = deckItems(NOW);
-    const labels = new Map(
-      [items.find((i) => i.flagged), items.find((i) => !i.flagged)].map((i) => [
-        i?.key ?? "",
-        "not" as const,
-      ])
-    );
+    const picked = [
+      items.find((i) => i.flagged),
+      ...items.filter((i) => !i.flagged).slice(0, 2),
+    ];
+    const labels = new Map(picked.map((i) => [i?.key ?? "", "not" as const]));
 
     const cases = scoredCases(items, labels, []);
 
     expect(cases.map((c) => [c.flagged, c.weight]).sort()).toEqual([
-      [false, 6],
+      [false, 3],
+      [false, 3],
       [true, 2],
     ]);
   });
@@ -278,15 +299,42 @@ describe("matching a turn to its judge call", () => {
     const calls = [
       call("s1", -1000, 0.9),
       call("s2", 5000, 0.9),
-      call("s1", 40_000, 0.2),
       call("s1", 12_000, 0.7),
+      call("s1", 40_000, 0.2),
       call("s1", 121_000, 0.9),
     ] as never[];
+    const tsOf = (found: unknown) => (found as { ts: string } | null)?.ts;
+    const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
 
-    expect((judgeCallFor(item, calls) as { ts: string } | null)?.ts).toBe(
-      new Date(NOW.getTime() + 12_000).toISOString()
-    );
+    expect(tsOf(judgeCallFor(item, calls))).toBe(at(12_000));
     expect(judgeCallFor(item, [call("s1", 121_000, 0.9)] as never[])).toBeNull();
+    expect(tsOf(judgeCallFor(item, [call("s1", 0, 0.9)] as never[]))).toBe(at(0));
+    expect(tsOf(judgeCallFor(item, [call("s1", 120_000, 0.9)] as never[]))).toBe(
+      at(120_000)
+    );
+    expect(
+      tsOf(
+        judgeCallFor(item, [call("s1", 30_000, 0.9), call("s1", 30_000, 0.1)] as never[])
+      )
+    ).toBe(at(30_000));
+  });
+
+  test("reads Jev's probability only from a call that did not fail", () => {
+    appendTurn(
+      { session: "s1", message: "m", replyEnd: "r", reaction: "follow-up", issue: "" },
+      NOW
+    );
+    const items = deckItems(NOW);
+    const labels = new Map([[items[0].key, "not" as const]]);
+    const jevOf = (c: unknown) => scoredCases(items, labels, [c] as never[])[0].jev;
+
+    expect(jevOf(call("s1", 5000, 0.4))).toBe(0.4);
+    expect(jevOf(call("s1", 5000, 0.4, "timeout"))).toBeNull();
+    expect(jevOf(call("s1", 5000, null))).toBeNull();
+    expect(
+      jevOf({ ...call("s1", 5000, null), systemOneAnswers: { other: {} } })
+    ).toBeNull();
+    expect(scoredCases(items, labels, [])[0]).toMatchObject({ truth: false, jev: null });
   });
 
   test("scores a labelled deck from bronze end to end", () => {
@@ -316,12 +364,27 @@ describe("matching a turn to its judge call", () => {
 
     for (const item of deckItems(NOW)) recordLabel(DECK, item.key, "correction");
 
-    const both = [
-      scoreDeck(DECK, "test", { low: 0.3, high: 0.8 }, NOW),
-      scoreDeck(DECK, "validation", { low: 0.3, high: 0.8 }, NOW),
-    ];
+    appendEvent(
+      "judge_call",
+      {
+        caller: "reaction",
+        failure: null,
+        systemOneAnswers: { corrected: { noul: 0.01 } },
+      },
+      { session: "s0", ts: new Date(NOW.getTime() - 30 * 60_000 + 5000).toISOString() }
+    );
+    const band = { low: 0.3, high: 0.8 };
+    const test = scoreDeck(DECK, "test", band, NOW);
+    const validation = scoreDeck(DECK, "validation", band, NOW);
+    const inSplit = (split: string) =>
+      deckItems(NOW).filter((item) => splitOf(item.key) === split).length;
 
-    expect(both.reduce((sum, s) => sum + s.cases, 0)).toBe(12);
-    expect(both.every((s) => s.cascade?.recall === 1 || s.cases === 0)).toBe(true);
+    expect([test.cases, validation.cases]).toEqual([
+      inSplit("test"),
+      inSplit("validation"),
+    ]);
+    expect(test.cases + validation.cases).toBe(12);
+    expect(test.jevAloneShare).toBe(1);
+    expect(test.cascade).toEqual({ precision: 1, recall: 1, f1: 1 });
   });
 });

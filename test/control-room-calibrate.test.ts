@@ -60,6 +60,27 @@ describe("the Calibrate page's calls", () => {
     expect(response.status).toBe(400);
     expect(calibrationLabels("correction-check").size).toBe(0);
   });
+
+  test.each([
+    [{ deck: "nope", item: "i", answer: "not" }, "deck must be one of correction-check"],
+    [{ deck: "correction-check", item: 5, answer: "not" }, "item is required"],
+    [
+      { deck: "correction-check", item: "i", answer: "maybe" },
+      "answer must be correction, not, skip or undone",
+    ],
+  ])("says what is wrong with %p", async (body, message) => {
+    expect((await (await post(body)).json()).error).toBe(message);
+  });
+
+  test("says when the body is not JSON", async () => {
+    expect((await (await post("{")).json()).error).toBe("expected a JSON body");
+  });
+
+  test("echoes the recorded label", async () => {
+    const body = { deck: "correction-check", item: "s t", answer: "skip" };
+
+    expect(await (await post(body)).json()).toEqual(body);
+  });
 });
 
 const SCORE: CalibrationScore = {
@@ -101,7 +122,47 @@ describe("pal cli calibrate", () => {
   });
 
   test("leaves out the Jev-alone line when Jev never answered", () => {
-    expect(formatScore({ ...SCORE, jevAloneShare: null })).not.toContain("decides alone");
+    expect(formatScore({ ...SCORE, jevAloneShare: null }).split("\n")).toHaveLength(4);
+  });
+
+  test("accepts the band's edges and an explicit validation split", async () => {
+    const out = await cli([
+      "score",
+      "correction-check",
+      "--split",
+      "validation",
+      "--low",
+      "0",
+      "--high",
+      "1",
+    ]);
+
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain("validation split");
+    expect(out.stdout).toContain("band 0–1");
+  });
+
+  test.each([
+    [["score", "reaction"], "deck must be one of correction-check"],
+    [
+      ["score", "correction-check", "--split", "train"],
+      "--split must be test or validation",
+    ],
+    [["score", "correction-check", "--low=-0.1"], "--low must be a number from 0 to 1"],
+    [
+      ["score", "correction-check", "--high", "1.1"],
+      "--high must be a number from 0 to 1",
+    ],
+  ])("explains why it refuses %p", async (args, message) => {
+    const output = captureConsole();
+
+    try {
+      await runCalibrate(args);
+    } finally {
+      output.restore();
+    }
+
+    expect(output.error.join("\n")).toContain(message);
   });
 
   test("scores the validation split by default", async () => {
