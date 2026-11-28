@@ -16,6 +16,7 @@ import {
 import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
 import { builtinTools } from "./builtin-tools";
+import { calibrateCommand } from "./calibrate";
 import { compactionCommand } from "./compaction";
 import { contentCommand } from "./content";
 import { correctionCommand } from "./correction";
@@ -258,6 +259,7 @@ export function cliTree(admin: AdminHandlers): Group {
       knowledge: knowledgeCommand,
       ledger: ledgerCommand,
       rule: ruleCommand,
+      calibrate: calibrateCommand,
       correction: correctionCommand,
       compaction: compactionCommand,
       "algorithm-run": algorithmRunCommand,

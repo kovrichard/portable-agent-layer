@@ -173,6 +173,7 @@ export const EVENT_FIELDS = {
   project: ["change", "status"],
   setting: ["key", "change"],
   rule_decision: ["rule", "decision"],
+  calibration_label: ["deck", "item", "answer"],
   decision: ["words"],
   promise: ["change", "dueInSec", "lateSec", "snoozes", "nags"],
   action: [

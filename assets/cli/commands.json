@@ -1104,6 +1104,39 @@
       ]
     },
     {
+      "name": "calibrate",
+      "summary": "Score judgments against the labels you gave on the Calibrate page",
+      "commands": [
+        {
+          "name": "score",
+          "summary": "Compare the pipeline, Jev and the cascade with your labels; tune on validation, score test once",
+          "args": "<deck>",
+          "options": [
+            {
+              "name": "split",
+              "type": "string",
+              "description": "validation (default) or test"
+            },
+            {
+              "name": "low",
+              "type": "string",
+              "description": "Jev decides 'not' below this (default 0.3)"
+            },
+            {
+              "name": "high",
+              "type": "string",
+              "description": "Jev decides 'correction' at or above this (default 0.8)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "correction",
       "summary": "The kinds of mistakes you corrected, and how often",
       "commands": [
