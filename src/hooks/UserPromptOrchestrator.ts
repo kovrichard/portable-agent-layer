@@ -11,7 +11,11 @@ import {
   compactionWarningReminder,
   recordCompactionNear,
 } from "../context/compaction-near";
-import { type HookTurnPayload, hookSessionId } from "../core/hook-payload";
+import {
+  enterHookWorkspace,
+  type HookTurnPayload,
+  hookSessionId,
+} from "../core/hook-payload";
 import { logDebug, logPromptSnapshot } from "../core/log";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { recordHookRunOnExit } from "../usage/hook-run";
@@ -36,6 +40,7 @@ interface PromptSubmitInput extends HookTurnPayload {
 }
 
 const input = await readStdinJSON<PromptSubmitInput>();
+enterHookWorkspace(input);
 logDebug("UserPromptOrchestrator", `Input: ${JSON.stringify(input).slice(0, 200)}`);
 const compactionVerdict = recordCompactionNear(input, Boolean(input?.prompt));
 

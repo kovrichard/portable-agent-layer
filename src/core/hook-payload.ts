@@ -3,7 +3,8 @@
  * Claude Code, Codex and VS Code send snake_case, the Copilot CLI camelCase, and
  * Cursor names the session `conversation_id` and hands its final reply to
  * `afterAgentResponse` as `text`. Antigravity names it `conversationId`, and
- * runs its hooks from the plugin folder, naming the workspace in `workspacePaths`.
+ * runs its hooks from the plugin folder, naming the workspace in `workspacePaths`;
+ * Cursor runs user hooks from ~/.cursor and names it in `workspace_roots`.
  */
 
 import { existsSync } from "node:fs";
@@ -36,8 +37,19 @@ export function hookSessionId(payload: HookTurnPayload | null | undefined) {
   );
 }
 
+interface WorkspacePayload {
+  workspacePaths?: unknown;
+  workspace_roots?: unknown;
+}
+
+function workspaceList(payload: object | null | undefined): unknown {
+  const named = (payload ?? {}) as WorkspacePayload;
+
+  return named.workspacePaths ?? named.workspace_roots ?? null;
+}
+
 function declaredWorkspace(payload: object | null | undefined): string | null {
-  const paths = payload && "workspacePaths" in payload ? payload.workspacePaths : null;
+  const paths = workspaceList(payload);
   const first = Array.isArray(paths) ? paths[0] : undefined;
 
   return typeof first === "string" && existsSync(first) ? first : null;
