@@ -1,0 +1,39 @@
+/**
+ * Each step of a time box or an unattended run, as one `deadline_run` event:
+ * the start, every log entry, every stop it sent back, done and the end. The
+ * task, tasks, rules and log text go to the content store, so the run file is
+ * only a cache once the run ends.
+ */
+
+import { appendEvent, logQuietly } from "../bronze/events";
+import { minutesLeft, type Run } from "./run-mode";
+
+export type DeadlineChange = "started" | "logged" | "blocked" | "done" | "ended";
+
+export function logDeadlineRun(
+  change: DeadlineChange,
+  run: Run,
+  now: Date = new Date(),
+  content?: Record<string, unknown>
+): void {
+  logQuietly("deadline_run", () =>
+    appendEvent(
+      "deadline_run",
+      {
+        kind: run.kind,
+        change,
+        blocks: run.stopBlocks,
+        logEntries: run.log.length,
+        minutesLeft: minutesLeft(run, now),
+        estimateMin: run.estimateMinutes ?? null,
+        done: run.done,
+      },
+      { ts: now.toISOString(), ...(content && { content }) }
+    )
+  );
+}
+
+export function logRunStarted(run: Run, now: Date = new Date()): void {
+  const { task, report, tasks, fallbacks, rules, until } = run;
+  logDeadlineRun("started", run, now, { task, report, tasks, fallbacks, rules, until });
+}
