@@ -104,6 +104,32 @@ describe("v20-bindings-into-bronze", () => {
     expect(v20BindingsIntoBronze.check().pending).toBe(false);
   });
 
+  test("records each binding with no event, though another binding has one", () => {
+    adoptRecordsLayout();
+    writeBinding("alpha", "/w/a", HOME);
+    overwriteBehindPalsBack({ alpha: "/w/a", beta: "/w/b", gamma: "/w/c" });
+
+    expect(v20BindingsIntoBronze.check()).toEqual({
+      pending: true,
+      detail: "2 binding(s) with no event",
+    });
+    expect(v20BindingsIntoBronze.run().results).toEqual(["recorded 2 binding(s)"]);
+    expect(replayedBindings(HOME)).toEqual({
+      alpha: "/w/a",
+      beta: "/w/b",
+      gamma: "/w/c",
+    });
+  });
+
+  test("leaves a binding whose history says otherwise to the doctor", () => {
+    adoptRecordsLayout();
+    writeBinding("alpha", "/w/a", HOME);
+    writeBindings({}, HOME);
+    overwriteBehindPalsBack({ alpha: "/w/moved" });
+
+    expect(v20BindingsIntoBronze.check().pending).toBe(false);
+  });
+
   test("a dry run records nothing", () => {
     adoptRecordsLayout();
     overwriteBehindPalsBack({ alpha: "/w/a" });

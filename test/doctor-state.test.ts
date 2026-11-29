@@ -205,22 +205,37 @@ describe("project bindings", () => {
     });
   });
 
-  test("a file that drifted from its history gets the rebuild command", () => {
+  test("a file that only lost bindings its history holds gets the rebuild command", () => {
     const finding = bindingDriftFinding([
-      { project: "alpha", change: "bound", path: "/x" },
       { project: "klint", change: "unbound", path: "/w/klint" },
     ]);
 
     expect(finding).toMatchObject({ id: "bindings.drift", severity: "warn" });
     expect(finding?.title).toBe(
-      "bindings.json differs from its history in 2 binding(s): alpha, klint"
+      "bindings.json differs from its history in 1 binding(s): klint"
     );
     expect(finding?.fix).toEqual({
-      say: "Rewrite it from the history, or run `pal cli project bindings adopt` if you changed it on purpose",
+      say: "Restore it from the history, or run `pal cli project bindings adopt` if you removed it on purpose",
       command: "pal cli project bindings rebuild",
       external: false,
     });
     expect(bindingDriftFinding([])).toBeNull();
+  });
+
+  test("a file holding a binding its history lacks gets adopt, never rebuild", () => {
+    const finding = bindingDriftFinding([
+      { project: "alpha", change: "bound", path: "/x" },
+      { project: "klint", change: "unbound", path: "/w/klint" },
+    ]);
+
+    expect(finding?.title).toBe(
+      "bindings.json differs from its history in 2 binding(s): alpha, klint"
+    );
+    expect(finding?.fix).toEqual({
+      say: "Record the file's bindings in the history; a rebuild would drop alpha",
+      command: "pal cli project bindings adopt",
+      external: false,
+    });
   });
 
   test("a collision names both projects", () => {

@@ -31,6 +31,22 @@ export function hasBindingHistory(home: string = palHome()): boolean {
   return bindingEventsOfThisMachine(home).length > 0;
 }
 
+/** Bindings in the file for projects no event on this machine mentions; a project with history is drift, not this. */
+export function unrecordedBindings(home: string = palHome()): BindingChange[] {
+  const recorded = new Set(bindingEventsOfThisMachine(home).map((e) => e.project));
+
+  return Object.entries(readBindings(home))
+    .filter(([project]) => !recorded.has(project))
+    .map(([project, path]): BindingChange => ({ project, change: "bound", path }));
+}
+
+export function adoptUnrecordedBindings(home: string = palHome()): BindingChange[] {
+  const unrecorded = unrecordedBindings(home);
+  logBindingChanges(unrecorded);
+
+  return unrecorded;
+}
+
 /** The bindings this machine's events leave behind, oldest event first. */
 export function replayedBindings(home: string = palHome()): Bindings {
   const text = contentById();
