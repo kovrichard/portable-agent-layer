@@ -33,11 +33,11 @@ const groupOf = (stores: RecordedStore[]): StoreGroup[] => [
 ];
 
 describe("the store registry", () => {
-  test("lists 21 stores under unique names", () => {
+  test("lists 22 stores under unique names", () => {
     const names = everyStore().map((store) => store.name);
 
-    expect(names).toHaveLength(21);
-    expect(new Set(names).size).toBe(21);
+    expect(names).toHaveLength(22);
+    expect(new Set(names).size).toBe(22);
   });
 
   test("each group function returns only its own group", () => {
@@ -118,11 +118,11 @@ describe("the store registry", () => {
     });
   });
 
-  test("only the ledger and ratings outside bronze are mirrored into the event log", () => {
+  test("only the ledger, ratings and ticket logs outside bronze are mirrored into the event log", () => {
     const mirrored = storesOutsideBronze()
       .filter((store) => store.alsoInEventLog)
       .map((store) => store.name);
 
-    expect(mirrored).toEqual(["ledger", "ratings"]);
+    expect(mirrored).toEqual(["ledger", "ratings", "project-tickets"]);
   });
 });

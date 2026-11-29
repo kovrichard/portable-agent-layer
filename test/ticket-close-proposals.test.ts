@@ -9,6 +9,7 @@ import {
 } from "../src/progress/progress-tree-prs";
 import { renderSessionContext } from "../src/progress/progress-tree-render";
 import {
+  nodesWorkingOn,
   proposeTicketCloses,
   type TicketsOfProject,
   ticketsOfNode,
@@ -110,6 +111,24 @@ describe("a node's tickets", () => {
     attachTicket("a", "82");
 
     expect(ticketsOfNode(tree().nodes.get("a") ?? fail())).toEqual(["82", "cd34"]);
+  });
+});
+
+describe("the nodes that worked on a ticket", () => {
+  test("found by its id, or by an old number that names it alone", () => {
+    open("a", { isc: 82 });
+    open("b");
+    attachTicket("b", "ef56");
+    open("c", { isc: 6 });
+    open("d");
+    finish("b");
+
+    expect(nodesWorkingOn(tree(), "ef56", project.oldIscNumbers)).toEqual([
+      { node: "a", title: "work a", status: "parked" },
+      { node: "b", title: "work b", status: "done" },
+    ]);
+    expect(nodesWorkingOn(tree(), "ab12", project.oldIscNumbers)).toEqual([]);
+    expect(nodesWorkingOn(tree(), "ef56").map((n) => n.node)).toEqual(["b"]);
   });
 });
 

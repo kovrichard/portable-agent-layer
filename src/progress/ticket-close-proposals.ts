@@ -39,6 +39,30 @@ export function ticketsOfNode(node: WorkNode): string[] {
   return [...new Set([...opened, ...attached])];
 }
 
+export interface TicketNode {
+  node: string;
+  title: string;
+  status: WorkNode["status"];
+}
+
+/** The nodes that say they worked on the ticket, by its id or an old number that names it alone. */
+export function nodesWorkingOn(
+  tree: ScopeTree,
+  ticket: string,
+  oldIscNumbers: Record<string, string[]> = {}
+): TicketNode[] {
+  const names = new Set([
+    ticket,
+    ...Object.entries(oldIscNumbers)
+      .filter(([, tickets]) => tickets.length === 1 && tickets[0] === ticket)
+      .map(([old]) => old),
+  ]);
+
+  return [...tree.nodes.values()]
+    .filter((node) => ticketsOfNode(node).some((ref) => names.has(ref)))
+    .map((node) => ({ node: node.id, title: node.title, status: node.status }));
+}
+
 function* pointersOf(node: WorkNode): Generator<Pointer> {
   if (node.status === "done")
     for (const ref of ticketsOfNode(node))

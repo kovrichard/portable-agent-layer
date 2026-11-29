@@ -19,6 +19,7 @@ import { watchClaims } from "../src/opinions/claim-log";
 import { writeBinding } from "../src/progress/bindings";
 import { foldHistoryInto } from "../src/progress/parked-history";
 import { appendEvent as appendProgressEvent } from "../src/progress/progress-tree";
+import { readProject, saveProjectTickets } from "../src/progress/projects";
 import { addSchedule, newSchedule } from "../src/progress/scheduled-prompts";
 import { appendProjectHistory, writeSession } from "../src/progress/work-tracking";
 import { recordRunEstimate } from "../src/safety/run-estimates";
@@ -52,6 +53,7 @@ const LOCATION_TODAY: Record<StoreName, string> = {
   "progress-tree": "work/progress-tree",
   "sessions-archive": "records/sessions-archive",
   "project-history": "work/projects",
+  "project-tickets": "work/projects",
   "unbound-history": "work/unbound-history",
   "task-isas": "work/tasks",
   schedules: "work/schedules",
@@ -204,6 +206,12 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
     appendProgressEvent("pal", "a", "open", { title: "registry check", parent: null }),
   "sessions-archive": archiveOneSession,
   "project-history": () => appendProjectHistory(registerProject("alpha"), historyEntry),
+  "project-tickets": () => {
+    registerProject("beta");
+    const project = readProject("beta");
+    if (!project) throw new Error("beta missing");
+    saveProjectTickets({ ...project, criteria: "- [ ] ISC-ab12: a ticket" });
+  },
   "unbound-history": () => appendProjectHistory(checkout("loose"), historyEntry),
   "task-isas": () =>
     taskIsaCommands["scaffold-task-isa"].run({

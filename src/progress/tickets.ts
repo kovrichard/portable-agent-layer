@@ -20,6 +20,7 @@ import {
   isIscLine,
   parseIscs,
 } from "./isc-line";
+import { recordTicketLine } from "./ticket-events";
 
 export interface TicketState {
   /** Absent on an imported line, so any later change outranks it. */
@@ -110,10 +111,12 @@ export function replayTickets(log: string): TicketState[] {
 
 const readLog = (file: string) => (existsSync(file) ? readFileSync(file, "utf-8") : "");
 
-function appendLines(file: string, lines: string[]): void {
+export function appendTicketLines(file: string, project: string, lines: string[]): void {
   if (lines.length === 0) return;
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, lines.map((line) => `${line}\n`).join(""));
+
+  for (const line of lines) recordTicketLine(project, line);
 }
 
 const IMPORTED_ID_LENGTH = 6;
@@ -344,7 +347,7 @@ export function writeTicketSections(
   const imports = pendingImports(log, owner, stored());
   const current = replayTickets([log, ...imports].join("\n"));
   const changes = ticketChanges(current, sections, now).map(serializeTicket);
-  appendLines(file, [...imports, ...changes]);
+  appendTicketLines(file, owner.name, [...imports, ...changes]);
 
   return stripped(sections);
 }

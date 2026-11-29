@@ -4,12 +4,13 @@
  * ISA.md write the same bytes.
  */
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse, stringify } from "../core/frontmatter";
 import { buildBody, extractSections } from "./isa-body";
 import { parseIscs } from "./isc-line";
 import {
+  appendTicketLines,
   pendingImports,
   type TicketSections,
   ticketLogIn,
@@ -53,7 +54,7 @@ export function moveTicketsToLog(projectDir: string, slug: string): void {
     owner,
     isa.tickets
   );
-  if (lines.length > 0) appendFileSync(log, lines.map((line) => `${line}\n`).join(""));
+  appendTicketLines(log, slug, lines);
   const body = buildBody({
     ...isa.sections,
     criteria: withoutTickets(isa.tickets.criteria),

@@ -21,6 +21,7 @@ export type StoreName =
   | "progress-tree"
   | "sessions-archive"
   | "project-history"
+  | "project-tickets"
   | "unbound-history"
   | "task-isas"
   | "schedules"
@@ -190,9 +191,17 @@ const STORES: readonly RecordedStore[] = [
     group: "outside",
     location: "work/projects",
     formerLocation: "memory/projects",
-    files: "<project>/<history or tickets>.jsonl",
+    files: "<project>/history.jsonl",
     appendOnly: true,
     alsoInEventLog: false,
+  },
+  {
+    name: "project-tickets",
+    group: "outside",
+    location: "work/projects",
+    files: "<project>/tickets.jsonl",
+    appendOnly: true,
+    alsoInEventLog: true,
   },
   {
     name: "unbound-history",
