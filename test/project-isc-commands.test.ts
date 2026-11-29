@@ -1,5 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import * as syncTrigger from "../src/hooks/lib/sync-trigger";
 import { readProject } from "../src/progress/projects";
+import { setIscStatus } from "../src/tools/control-room/writes";
 import {
   commitmentEvents,
   projectCli,
@@ -444,16 +446,60 @@ describe("tickets written before the log", () => {
   });
 });
 
-describe("prune-isc", () => {
-  test("leaves the record untouched when nothing is closed", async () => {
-    seed("- [ ] ISC-1: open");
+describe("a ticket change starts a sync", () => {
+  function syncStarts() {
+    return spyOn(syncTrigger, "startSyncIfDue").mockImplementation(() => false);
+  }
 
-    expect(await projectCliJson("prune-isc", "demo")).toEqual({
-      pruned: 0,
-      name: "demo",
-      remaining_open: 1,
-    });
-    expectUntouched("- [ ] ISC-1: open");
+  test.each([
+    [["add-isc", "demo", "new one"]],
+    [["edit-isc", "demo", "1", "reworded"]],
+    [["complete-isc", "demo", "1"]],
+    [["retire-isc", "demo", "1"]],
+  ])("%p starts one", async (args) => {
+    seed("- [ ] ISC-1: open");
+    const sync = syncStarts();
+
+    await projectCliJson(...args);
+
+    expect(sync.mock.calls).toEqual([["ticket"]]);
+    sync.mockRestore();
+  });
+
+  test("reopen-isc starts one", async () => {
+    seed("", "- [x] ISC-1: done");
+    const sync = syncStarts();
+
+    await projectCliJson("reopen-isc", "demo", "1");
+
+    expect(sync.mock.calls).toEqual([["ticket"]]);
+    sync.mockRestore();
+  });
+
+  test("closing and reopening from the control room start one each", () => {
+    seed("- [ ] ISC-1: open");
+    const sync = syncStarts();
+
+    setIscStatus("demo", "1", true);
+    setIscStatus("demo", "1", true);
+    setIscStatus("demo", "1", false);
+
+    expect(sync.mock.calls).toEqual([["ticket"], ["ticket"]]);
+    sync.mockRestore();
+  });
+
+  test.each([
+    [["list-isc", "demo"]],
+    [["show-isc", "demo", "1"]],
+    [["complete-isc", "demo", "2"]],
+  ])("%p changes nothing and starts none", async (args) => {
+    seed("- [ ] ISC-1: open", "- [x] ISC-2: done");
+    const sync = syncStarts();
+
+    await projectCliJson(...args);
+
+    expect(sync).not.toHaveBeenCalled();
+    sync.mockRestore();
   });
 });
 
@@ -472,7 +518,6 @@ describe("help", () => {
         "Rewrite ISC-N's text, keeping its id and state",
       ],
       ["retire-isc <name> <id>", "Close ISC-N as no longer valid, not as done"],
-      ["prune-isc <name>", "Archive done ISCs from Criteria into the Changelog"],
       ["scaffold-task-isa <title...>", "Create a one-shot task ISA in work/tasks/"],
       ["complete-task-isa <slug>", "Mark a task ISA as complete"],
     ]) {

@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { eventsSince } from "../src/bronze/events";
 import { syncCommandWith } from "../src/cli/sync";
 import { palPkg } from "../src/core/paths";
-import { startSyncIfDue } from "../src/hooks/lib/sync-trigger";
+import { type SyncMoment, startSyncIfDue } from "../src/hooks/lib/sync-trigger";
 import { accountKeyFile, readAccount, storeConfigOf } from "../src/sync/account";
 import type { SyncResult } from "../src/sync/context";
 import { randomKey } from "../src/sync/crypto";
@@ -404,7 +404,7 @@ describe("sync runs", () => {
 
 describe("the trigger", () => {
   const started: string[][] = [];
-  const trigger = (moment: "start" | "turn" | "end", now: number) =>
+  const trigger = (moment: SyncMoment, now: number) =>
     startSyncIfDue(moment, { home: homes.A, now, start: (c) => started.push(c) });
 
   beforeEach(() => {
@@ -440,6 +440,16 @@ describe("the trigger", () => {
     expect(started).toEqual(
       new Array(4).fill([resolve(palPkg(), "src", "cli", "index.ts"), "cli", "sync"])
     );
+  });
+
+  test("after a ticket change, always, even inside the turn's quarter hour", async () => {
+    await setUpA();
+    const t0 = Date.now();
+
+    expect(trigger("turn", t0)).toBe(true);
+    expect(trigger("ticket", t0 + 1)).toBe(true);
+    expect(trigger("ticket", t0 + 2)).toBe(true);
+    expect(started).toHaveLength(3);
   });
 
   test("syncs this install's home when no home is given", async () => {
