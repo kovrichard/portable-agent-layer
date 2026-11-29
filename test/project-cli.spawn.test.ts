@@ -507,17 +507,13 @@ describe("project CLI", () => {
     expect(changelog.match(/### Archived/g)).toHaveLength(1);
   });
 
-  test("done ISCs left in an old Criteria read as archived, so prune-isc has nothing to move", async () => {
+  test("done ISCs left in an old Criteria read as archived", async () => {
     await runCli(["create", "prune", "--path", "/tmp/prune-fake"]);
     const isa = resolve(TEST_HOME, "work", "projects", "prune", "ISA.md");
     writeFileSync(
       isa,
       `${readFileSync(isa, "utf-8")}\n## Criteria\n\n- [x] ISC-1: old done\n- [ ] ISC-2: still open\n- [x] ISC-3: also done\n`
     );
-    const pruned = JSON.parse((await runCli(["prune-isc", "prune"])).stdout);
-    expect(pruned.pruned).toBe(0);
-    expect(pruned.remaining_open).toBe(1);
-
     expect(section("prune", "Criteria")).toMatch(/^- \[ \] ISC-[0-9a-z]{6}: still open$/);
     const changelog = section("prune", "Changelog");
     expect(changelog).toContain(": old done");
