@@ -8,8 +8,9 @@
 
 import { raw as rawSettings, reload, write as writeSettings } from "../../core/settings";
 import { logCommitment } from "../../progress/commitment-events";
-import { readProject, saveProjectTickets, writeProject } from "../../progress/projects";
+import { readProject, writeProject } from "../../progress/projects";
 import { completeIsc, type IscSections, reopenIsc } from "../lib/project-isc";
+import { saveTicketsAndSync } from "../lib/save-tickets";
 
 export type WriteOutcome =
   | { ok: true; changed: boolean }
@@ -34,7 +35,7 @@ export function setIscStatus(project: string, id: string, close: boolean): Write
   if (move.already) return { ok: true, changed: false };
   p.criteria = move.criteria;
   p.changelog = move.changelog;
-  saveProjectTickets(p);
+  saveTicketsAndSync(p);
   logCommitment(project, id, close ? "kept" : "reopened", "control-room");
 
   return { ok: true, changed: true };

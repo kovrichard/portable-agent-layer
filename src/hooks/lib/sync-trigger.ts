@@ -1,7 +1,8 @@
 /**
  * Starts `pal cli sync` in a process of its own, so no agent waits on the
- * network: at session start and end always, after a turn at most every quarter
- * hour. Nothing runs on a machine where sync is not set up.
+ * network: at session start and end and after a ticket changes always, after a
+ * turn at most every quarter hour. Nothing runs on a machine where sync is not
+ * set up.
  */
 
 import { spawn } from "node:child_process";
@@ -14,7 +15,7 @@ import { syncStateDir } from "../../sync/state";
 
 const SYNC_INTERVAL_MS = 15 * 60_000;
 
-export type SyncMoment = "start" | "turn" | "end";
+export type SyncMoment = "start" | "turn" | "end" | "ticket";
 
 export interface SyncTriggerDeps {
   home: string;
