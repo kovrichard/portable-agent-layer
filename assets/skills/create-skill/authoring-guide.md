@@ -14,6 +14,8 @@ the single source of truth for skill quality.
 
 4. **Self-contained and portable.** Everything the skill needs lives inside its own folder — `SKILL.md` plus a `tools/` subdir for scripts and any reference files — so it travels intact on export/import. Don't reach into sibling skills or reference files outside the folder. Prefer `$HOME`/`~` or an env var over a hardcoded absolute path like `/Users/you/…` so the skill still works on another machine; `pal cli skill doctor` warns (never errors) on machine-specific absolute paths; `pal cli skill doctor --all` lints every installed skill at once, one line each.
 
+   Run a skill's own tools with `pal cli skill run <name> <tool> [args]`, where `<tool>` is the filename without `.ts`. Never call `bun` on a tilde path to the script: no Windows shell expands `~` in a command, so bun looks for a file named `~` in the current folder.
+
 5. **Checks itself.** Every personal skill ends with the `## Self-check` section from the anatomy below, copied as written with `<name>` filled in. It keeps a dated list of what broke and the proposed fix; only fixes the user approves are applied to the skill.
 
 A personal skill **may** contain this user's own context — their paths, project names, preferences, conventions. That is the point of a personal skill; portability (rule 4) is a preference, not a hard rule — a deliberate machine-specific mount is fine.
