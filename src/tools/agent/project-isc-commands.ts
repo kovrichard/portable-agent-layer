@@ -1,6 +1,8 @@
 import { logCommitment } from "../../progress/commitment-events";
 import { encodeIscText, ISC_BOX, parseIscs } from "../../progress/isc-line";
+import { readTree } from "../../progress/progress-tree";
 import { type ProjectProgress, readProject } from "../../progress/projects";
+import { nodesWorkingOn } from "../../progress/ticket-close-proposals";
 import { type Leaf, leaf, UsageError } from "../lib/command";
 import {
   archiveLine,
@@ -122,7 +124,8 @@ function cmdShowIsc(name: string, id: string): undefined {
     (i) => i.id === id
   );
   if (!isc) fail(`ISC-${id} not found in project "${name}".`);
-  ok({ name, id: isc.id, status: isc.status, text: isc.text });
+  const nodes = nodesWorkingOn(readTree(name), isc.id, p.oldIscNumbers);
+  ok({ name, id: isc.id, status: isc.status, text: isc.text, nodes });
 }
 
 // A retired ISC stopped being valid; it moves to the Changelog as [~], so it keeps

@@ -34,6 +34,7 @@ import { fail, joined, nonBlank, now, ok, requireProject } from "./project-io";
 import { iscCommands } from "./project-isc-commands";
 import { cmdMigrate } from "./project-migrate";
 import { taskIsaCommands } from "./project-task-isa";
+import { ticketLogCommands } from "./project-ticket-log";
 
 // ── argument values ───────────────────────────────────────────────
 
@@ -445,6 +446,7 @@ export const command = group({
     criteria: nameLeaf("Print the Criteria section", cmdCriteria),
     ...iscCommands,
     ...bindingCommands,
+    ...ticketLogCommands,
     "isa-init": nameLeaf("Mark project as ISA-initialized", cmdIsaInit),
     ...taskIsaCommands,
     migrate: leaf({

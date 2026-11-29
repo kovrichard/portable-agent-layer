@@ -559,6 +559,7 @@ describe("project CLI", () => {
       id,
       status: "open",
       text: full,
+      nodes: [],
     });
   });
 

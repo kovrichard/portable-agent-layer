@@ -50,10 +50,11 @@ Output is JSON.
 | `set-path <name> <new-path>` | Update the registered path |
 | `add-isc <name> "title"` | Append a new open ISC to Criteria |
 | `list-isc <name> [--all \| --closed \| --retired]` | List open ISCs (default), or the archived/retired sets |
-| `show-isc <name> <id>` | Print one ISC's full text |
+| `show-isc <name> <id>` | Print one ISC's full text and the progress nodes that worked on it |
 | `edit-isc <name> <id> "new text"` | Rewrite an ISC's wording, keeping its id and state |
 | `complete-isc \| reopen-isc <name> <id>` | Archive a finished ISC, or pull one back into the open set |
 | `retire-isc <name> <id> [--by <id>]` | Close an ISC that stopped being valid, not as done |
+| `ticket-log check \| adopt \| rebuild <name>` | Compare the ticket log with bronze, record what bronze lacks, or rewrite the log from bronze |
 | `scaffold-task-isa <title>` / `complete-task-isa <slug>` | Create and close a one-shot task ISA in `work/tasks/` |
 | `isa-init <name>` | Mark a project as ISA-initialized |
 | `complete <name>` / `archive <name>` / `pause <name>` / `unpause <name>` | Status transitions |

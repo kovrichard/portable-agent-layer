@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import * as syncTrigger from "../src/hooks/lib/sync-trigger";
+import { appendEvent } from "../src/progress/progress-tree";
 import { readProject } from "../src/progress/projects";
 import { setIscStatus } from "../src/tools/control-room/writes";
 import {
@@ -266,7 +267,20 @@ describe("show-isc", () => {
       id,
       status,
       text,
+      nodes: [],
     });
+  });
+
+  test("lists the nodes that worked on it, by its id or an old number naming it alone", async () => {
+    seed("- [ ] ISC-k7m2: open one");
+    appendEvent("demo", "n1", "open", { title: "First go", parent: null });
+    appendEvent("demo", "n1", "attach", { kind: "isc", ref: "k7m2" });
+    appendEvent("demo", "n1", "done", {});
+    appendEvent("demo", "n2", "open", { title: "Other work", parent: null });
+
+    expect((await projectCliJson("show-isc", "demo", "k7m2")).nodes).toEqual([
+      { node: "n1", title: "First go", status: "done" },
+    ]);
   });
 
   test("a missing ISC exits 1", async () => {

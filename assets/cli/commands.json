@@ -2154,6 +2154,28 @@
           ]
         },
         {
+          "name": "ticket-log",
+          "summary": "A project's ticket log, kept as events in bronze",
+          "details": "Every line of <project>/tickets.jsonl is also a ticket event in bronze, so the log can be rebuilt by replaying bronze. check compares the two, adopt records the lines bronze lacks, and rebuild rewrites the log from bronze.",
+          "commands": [
+            {
+              "name": "check",
+              "summary": "Compare the ticket log with bronze",
+              "args": "<name>"
+            },
+            {
+              "name": "adopt",
+              "summary": "Record the log's lines that bronze lacks (the log wins)",
+              "args": "<name>"
+            },
+            {
+              "name": "rebuild",
+              "summary": "Rewrite the log from bronze (bronze wins); refused while it would lose a line",
+              "args": "<name>"
+            }
+          ]
+        },
+        {
           "name": "isa-init",
           "summary": "Mark project as ISA-initialized",
           "args": "<name>"
