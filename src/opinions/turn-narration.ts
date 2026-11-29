@@ -18,7 +18,7 @@ interface WorkingEntry {
   type?: string;
   isSidechain?: boolean;
   message?: { content?: unknown };
-  payload?: { type?: string; summary?: { text?: unknown }[] };
+  payload?: { summary?: { text?: unknown }[] };
 }
 
 function entryOf(line: string): WorkingEntry | null {
@@ -29,25 +29,17 @@ function entryOf(line: string): WorkingEntry | null {
   }
 }
 
-function claudeThinking(entry: WorkingEntry): string[] {
-  const content = entry.message?.content;
-  if (!Array.isArray(content)) return [];
-
-  return content
-    .filter((block) => block?.type === "thinking")
-    .map((block) => String(block.thinking ?? ""));
-}
-
-function codexReasoning(entry: WorkingEntry): string[] {
-  return (entry.payload?.summary ?? []).map((part) => String(part?.text ?? ""));
-}
-
-function thinkingOf(entry: WorkingEntry): string[] {
-  if (entry.type === "assistant") return claudeThinking(entry);
-
-  return entry.type === "response_item" && entry.payload?.type === "reasoning"
-    ? codexReasoning(entry)
+const stringsIn = (field: string, items: unknown): string[] =>
+  Array.isArray(items)
+    ? items.flatMap((item) => (typeof item?.[field] === "string" ? [item[field]] : []))
     : [];
+
+/** Only Claude's thinking blocks carry `thinking`, and only Codex's reasoning items a `summary`. */
+function thinkingOf(entry: WorkingEntry): string[] {
+  return [
+    ...stringsIn("thinking", entry.message?.content),
+    ...stringsIn("text", entry.payload?.summary),
+  ];
 }
 
 function assistantTextOf(line: string): string[] {

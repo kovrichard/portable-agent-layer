@@ -63,6 +63,33 @@ describe("a Claude turn's working narration", () => {
   });
 });
 
+describe("a turn's lines that carry no narration", () => {
+  test("a broken line, a message-less entry or a turn of tool calls alone add nothing", () => {
+    const lines = [
+      claudePrompt("go"),
+      "{not json",
+      line({ type: "assistant" }),
+      claudeAssistant({ type: "thinking" }, toolUse),
+      toolResult,
+    ];
+
+    expect(turnNarration(lines, "")).toEqual({ narration: [], thinking: [] });
+  });
+
+  test("a whole transcript with no prompt counts as the turn", () => {
+    expect(turnNarration([claudeAssistant(text("working"))], "the reply")).toEqual({
+      narration: ["working"],
+      thinking: [],
+    });
+  });
+
+  test("the reply is matched with its surrounding whitespace ignored", () => {
+    const lines = [claudePrompt("go"), claudeAssistant(text("done"))];
+
+    expect(turnNarration(lines, "done\n").narration).toEqual([]);
+  });
+});
+
 describe("a Codex turn's working narration", () => {
   const item = (payload: object) => line({ type: "response_item", payload });
 
@@ -88,6 +115,7 @@ describe("a turn's narration from parsed messages alone", () => {
       { role: "assistant", content: "an earlier turn" },
       { role: "user", content: "next ask" },
       { role: "assistant", content: "Reading first." },
+      { role: "tool", content: "a.ts" },
       { role: "assistant", content: " " },
       { role: "assistant", content: "done" },
     ];
