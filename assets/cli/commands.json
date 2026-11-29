@@ -2135,11 +2135,6 @@
           ]
         },
         {
-          "name": "prune-isc",
-          "summary": "Archive done ISCs from Criteria into the Changelog",
-          "args": "<name>"
-        },
-        {
           "name": "bindings",
           "summary": "This machine's project bindings, kept as events in bronze",
           "details": "A binding says where a project lives on this machine. pal cli project set-path <name> <path> and unset-path <name> bind and unbind one. Every change is recorded in the event log, so bindings.json itself is not edited by hand.",

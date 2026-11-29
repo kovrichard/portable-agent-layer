@@ -1,11 +1,6 @@
-import { startSyncIfDue } from "../../hooks/lib/sync-trigger";
 import { logCommitment } from "../../progress/commitment-events";
 import { encodeIscText, ISC_BOX, parseIscs } from "../../progress/isc-line";
-import {
-  type ProjectProgress,
-  readProject,
-  saveProjectTickets,
-} from "../../progress/projects";
+import { type ProjectProgress, readProject } from "../../progress/projects";
 import { type Leaf, leaf, UsageError } from "../lib/command";
 import {
   archiveLine,
@@ -17,12 +12,8 @@ import {
   reopenIsc,
   selectIscs,
 } from "../lib/project-isc";
+import { saveTicketsAndSync } from "../lib/save-tickets";
 import { fail, iscIdArg, joined, nonBlank, ok, requireProject } from "./project-io";
-
-function saveTicketsAndSync(p: ProjectProgress): void {
-  saveProjectTickets(p);
-  startSyncIfDue("ticket");
-}
 
 function cmdAddIsc(name: string, text: string): undefined {
   const title = nonBlank(text, "<title...>");
@@ -189,25 +180,6 @@ function cmdEditIsc(name: string, id: string, newText: string): undefined {
   });
 }
 
-// Backfill: sweep any done ISCs still sitting in Criteria (legacy projects, or
-// completions from before archive-on-complete) into the Changelog in one pass.
-function cmdPruneIsc(name: string): undefined {
-  const p = requireProject(name);
-  const done = parseIscs(p.criteria ?? "").filter((i) => i.status !== "open");
-
-  for (const isc of done) {
-    const { line, rest } = removeIscLine(p.criteria ?? "", isc.id);
-    if (!line) continue;
-    p.criteria = rest;
-    p.changelog = archiveLine(p.changelog, line);
-  }
-
-  if (done.length > 0) saveTicketsAndSync(p);
-
-  const openLeft = parseIscs(p.criteria ?? "").filter((i) => i.status === "open").length;
-  ok({ pruned: done.length, name, remaining_open: openLeft });
-}
-
 /** An old number reaches the ticket it was imported as; one that names two is refused. */
 function currentTicketId(p: ProjectProgress, id: string): string {
   const known = [...parseIscs(p.criteria ?? ""), ...parseIscs(p.changelog ?? "")];
@@ -276,10 +248,5 @@ export const iscCommands = {
         ticketArg(name, id, "<id>"),
         values.by === undefined ? null : ticketArg(name, values.by, "--by")
       ),
-  }),
-  "prune-isc": leaf({
-    summary: "Archive done ISCs from Criteria into the Changelog",
-    args: "<name>",
-    run: ({ positionals }) => cmdPruneIsc(positionals[0]),
   }),
 };
