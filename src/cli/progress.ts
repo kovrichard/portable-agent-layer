@@ -27,6 +27,7 @@ import {
   cleanUpNodeWorktrees,
   type WorktreeCleanup,
 } from "../progress/progress-tree-worktrees";
+import { ticketsThatLookDone } from "../progress/ticket-close-proposals";
 import { iscIdArg } from "../tools/agent/project-io";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 
@@ -207,7 +208,8 @@ function cmdShow(values: { scope?: string; node?: string; json?: boolean }): num
     const tree = readTree(scopeFrom(values));
     if (!values.node && !tree.active) {
       console.log(
-        renderSessionContext(tree) || `No work recorded for ${tree.scope} yet.`
+        renderSessionContext(tree, new Date(), ticketsThatLookDone(tree)) ||
+          `No work recorded for ${tree.scope} yet.`
       );
 
       return;

@@ -10,6 +10,7 @@ import { readTree, scopeOf } from "./progress-tree";
 import { attachFactoryPrs } from "./progress-tree-factory";
 import { type GhRunner, ghPrView, settleAttachedPrs } from "./progress-tree-prs";
 import { renderPromptLine, renderSessionContext } from "./progress-tree-render";
+import { ticketsThatLookDone } from "./ticket-close-proposals";
 
 function sessionTree(cwd: string, hookSession: string | undefined) {
   return readTree(scopeOf(cwd), undefined, progressSession(hookSession));
@@ -23,7 +24,9 @@ export function loadProgressTreeContext(
   attachFactoryPrs(scopeOf(cwd));
   settleAttachedPrs(scopeOf(cwd), cwd, { gh });
 
-  return renderSessionContext(sessionTree(cwd, hookSession));
+  const tree = sessionTree(cwd, hookSession);
+
+  return renderSessionContext(tree, new Date(), ticketsThatLookDone(tree));
 }
 
 export function progressTreePromptLine(

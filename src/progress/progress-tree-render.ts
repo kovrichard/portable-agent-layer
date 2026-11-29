@@ -12,8 +12,10 @@ import {
   type WorkNode,
 } from "./progress-tree";
 import { mergedButOpen, recentlyFinished } from "./progress-tree-tidy";
+import type { CloseProposal } from "./ticket-close-proposals";
 
 const SESSION_BUDGET = 2_000;
+const LISTED_TICKETS = 5;
 const RECENT_DECISIONS = 3;
 const LISTED_PARKED = 5;
 const LISTED_FINISHED = 3;
@@ -179,6 +181,15 @@ function mergedRows(tree: ScopeTree): string[] {
   );
 }
 
+function ticketRows(scope: string, proposals: CloseProposal[]): string[] {
+  return proposals
+    .slice(0, LISTED_TICKETS)
+    .map(
+      (p) =>
+        `ISC-${p.ticket} ${p.title} — ${p.because}; close with pal cli project complete-isc ${scope} ${p.ticket}`
+    );
+}
+
 function touchedClause(updated: string): string {
   return ` (touched ${updated.slice(0, 10)})`;
 }
@@ -214,7 +225,11 @@ function finishedRows(tree: ScopeTree, now: Date): string[] {
 }
 
 /** What a new or compacted session needs to pick the work back up without digging. */
-export function renderSessionContext(tree: ScopeTree, now: Date = new Date()): string {
+export function renderSessionContext(
+  tree: ScopeTree,
+  now: Date = new Date(),
+  closeProposals: CloseProposal[] = []
+): string {
   if (tree.nodes.size === 0) return "";
   const nodes = [...tree.nodes.values()];
   const open = nodes.filter((n) => n.status !== "done");
@@ -226,6 +241,10 @@ export function renderSessionContext(tree: ScopeTree, now: Date = new Date()): s
       activeElsewhere(tree, now).map((n) => `${label(n)}${stoppedClause(n)}`)
     ),
     ...listSection("Done? (every PR merged, nothing recorded since):", mergedRows(tree)),
+    ...listSection(
+      "Tickets done? (a merged PR closes them, or their node finished):",
+      ticketRows(tree.scope, closeProposals)
+    ),
     ...listSection(
       "Waiting on the user:",
       nodesWithStatus(tree, "waiting").map((n) => `${label(n)}: ${n.waitingOn}`)

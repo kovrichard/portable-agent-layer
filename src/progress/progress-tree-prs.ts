@@ -7,6 +7,7 @@
 
 import { spawnSync } from "node:child_process";
 import { logError } from "../core/log";
+import { closedTicketRefs } from "./closing-refs";
 import {
   appendEvent,
   buildTree,
@@ -21,7 +22,7 @@ export type GhRunner = (ref: string, cwd: string, timeoutMs: number) => string |
 
 const PR_CHECK_BUDGET_MS = 3000;
 
-const PR_VIEW_FIELDS = "state,mergedAt,closedAt,headRefName";
+export const PR_VIEW_FIELDS = "state,mergedAt,closedAt,headRefName,title,body";
 
 export function ghPrView(
   ref: string,
@@ -55,11 +56,14 @@ interface PrView {
   mergedAt: string | null;
   closedAt: string | null;
   headRefName?: string;
+  title?: string;
+  body?: string;
 }
 
 interface Outcome {
   state: "merged" | "closed";
   at: string;
+  closes?: string[];
 }
 
 interface Settled {
@@ -90,9 +94,14 @@ function unsettledPrRefs(node: WorkNode): string[] {
   return [...new Set(refs)].filter((ref) => !settled.has(ref));
 }
 
+function mergedOutcome(view: PrView, at: string): Outcome {
+  const closes = closedTicketRefs(`${view.title ?? ""}\n${view.body ?? ""}`);
+
+  return closes.length ? { state: "merged", at, closes } : { state: "merged", at };
+}
+
 function settledOutcome(view: PrView): Outcome | null {
-  if (view.state === "MERGED" && view.mergedAt)
-    return { state: "merged", at: view.mergedAt };
+  if (view.state === "MERGED" && view.mergedAt) return mergedOutcome(view, view.mergedAt);
 
   if (view.state === "CLOSED" && view.closedAt)
     return { state: "closed", at: view.closedAt };
