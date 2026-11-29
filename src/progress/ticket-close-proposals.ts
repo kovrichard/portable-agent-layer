@@ -1,16 +1,16 @@
 /**
- * Open tickets that look finished, read off the progress tree: a merged PR that says
- * it closes one, or a finished node linked to one. Nothing here closes a ticket; the
- * session context lists them with the command that does.
+ * Open tickets that look finished, read off the progress tree: a finished node that
+ * worked on one, or a merged PR that says it closes one. Nothing here closes a
+ * ticket; the session context lists them with the command that does.
  */
 
 import { type Isc, parseIscs } from "./isc-line";
 import type { ScopeTree, WorkNode } from "./progress-tree";
+import { prNumber } from "./progress-tree-pr-number";
 import { readProject } from "./projects";
 
 export interface TicketsOfProject {
   criteria?: string;
-  changelog?: string;
   oldIscNumbers?: Record<string, string[]>;
 }
 
@@ -31,42 +31,36 @@ function shortTitle(text: string): string {
   return text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH - 1)}…` : text;
 }
 
-function prNumber(ref: string): string {
-  const digits = /(\d+)$/.exec(ref)?.[1];
+/** The tickets a node says it worked on: the one it was opened for, and each one attached. */
+export function ticketsOfNode(node: WorkNode): string[] {
+  const attached = node.artifacts.filter((a) => a.kind === "isc").map((a) => a.ref);
+  const opened = node.links.isc === undefined ? [] : [String(node.links.isc)];
 
-  return digits ? `#${digits}` : ref;
+  return [...new Set([...opened, ...attached])];
 }
 
-function pointersOf(node: WorkNode): Pointer[] {
-  const fromPrs = node.settledPrs
-    .filter((pr) => pr.state === "merged")
-    .flatMap((pr) =>
-      (pr.closes ?? []).map((ref) => ({
-        ref,
-        because: `PR ${prNumber(pr.ref)} merged ${pr.at.slice(0, 10)} closes it`,
-      }))
-    );
-  const linked = node.links.isc;
-  const fromNode =
-    node.status === "done" && linked !== undefined
-      ? [{ ref: String(linked), because: `its node "${node.title}" is finished` }]
-      : [];
+function* pointersOf(node: WorkNode): Generator<Pointer> {
+  if (node.status === "done")
+    for (const ref of ticketsOfNode(node))
+      yield { ref, because: `its node "${node.title}" is finished` };
 
-  return [...fromPrs, ...fromNode];
+  for (const pr of node.settledPrs)
+    if (pr.state === "merged")
+      for (const ref of pr.closes)
+        yield {
+          ref,
+          because: `PR ${prNumber(pr.ref)} merged ${pr.at.slice(0, 10)} closes it`,
+        };
 }
 
 /** An old number counts only while it names a single ticket. */
 function resolverFor(project: TicketsOfProject): (ref: string) => Isc | undefined {
-  const open = new Map(
-    parseIscs(project.criteria ?? "")
-      .filter((isc) => isc.status === "open")
-      .map((isc) => [isc.id, isc])
-  );
+  const open = new Map(parseIscs(project.criteria ?? "").map((isc) => [isc.id, isc]));
 
   return (ref) => {
-    const renamed = project.oldIscNumbers?.[ref] ?? [];
+    const renamed = project.oldIscNumbers?.[ref];
 
-    return open.get(ref) ?? (renamed.length === 1 ? open.get(renamed[0]) : undefined);
+    return open.get(ref) ?? (renamed?.length === 1 ? open.get(renamed[0]) : undefined);
   };
 }
 

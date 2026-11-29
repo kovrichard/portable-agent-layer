@@ -46,6 +46,7 @@ describe("a node whose PRs have all merged and that saw nothing since", () => {
       ref: "#131",
       state: "merged",
       at: "2026-10-19T15:44:00Z",
+      closes: [],
     });
   });
 

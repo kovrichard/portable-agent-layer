@@ -95,7 +95,7 @@ function unsettledPrRefs(node: WorkNode): string[] {
 }
 
 function mergedOutcome(view: PrView, at: string): Outcome {
-  const closes = closedTicketRefs(`${view.title ?? ""}\n${view.body ?? ""}`);
+  const closes = closedTicketRefs([view.title, view.body].join("\n"));
 
   return closes.length ? { state: "merged", at, closes } : { state: "merged", at };
 }

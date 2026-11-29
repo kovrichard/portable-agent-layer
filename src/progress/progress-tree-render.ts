@@ -11,6 +11,7 @@ import {
   type ScopeTree,
   type WorkNode,
 } from "./progress-tree";
+import { prNumber } from "./progress-tree-pr-number";
 import { mergedButOpen, recentlyFinished } from "./progress-tree-tidy";
 import type { CloseProposal } from "./ticket-close-proposals";
 
@@ -166,12 +167,6 @@ function activeSection(tree: ScopeTree): string[] {
 
 function listSection(title: string, rows: string[]): string[] {
   return rows.length ? [title, ...rows.map((r) => `- ${r}`)] : [];
-}
-
-function prNumber(ref: string): string {
-  const digits = /(\d+)$/.exec(ref)?.[1];
-
-  return digits ? `#${digits}` : ref;
 }
 
 function mergedRows(tree: ScopeTree): string[] {

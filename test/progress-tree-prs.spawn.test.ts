@@ -4,7 +4,6 @@ import { appendEvent, readEvents, readTree } from "../src/progress/progress-tree
 import {
   type GhRunner,
   ghPrView,
-  PR_VIEW_FIELDS,
   settleAttachedPrs,
 } from "../src/progress/progress-tree-prs";
 import { freshTestDir } from "./lib/test-home";
@@ -69,49 +68,6 @@ function stoppedAtOf(node: string): string | null {
 function settledRefsOf(node: string): string[] {
   return (readTree("pal", file).nodes.get(node)?.settledPrs ?? []).map((pr) => pr.ref);
 }
-
-describe("a merged PR records the tickets it closes", () => {
-  const settledOf = (node: string) => readTree("pal", file).nodes.get(node)?.settledPrs;
-
-  test("from its title and body", () => {
-    open("a");
-    attach("a", 422);
-    settle(
-      fakeGh({
-        [prRef(422)]: {
-          ...MERGED,
-          title: "fix: x (closes ISC-ab12)",
-          body: "Fixes ISC-cd34",
-        },
-      })
-    );
-    expect(settledOf("a")).toEqual([
-      {
-        ref: prRef(422),
-        state: "merged",
-        at: MERGED.mergedAt,
-        closes: ["ab12", "cd34"],
-      },
-    ]);
-  });
-
-  test("none when it only refers to one, or was closed without merging", () => {
-    open("a");
-    attach("a", 1);
-    attach("a", 2);
-    settle(
-      fakeGh({
-        [prRef(1)]: { ...MERGED, title: "t", body: "Refs ISC-ab12" },
-        [prRef(2)]: { ...CLOSED, title: "t", body: "Closes ISC-ab12" },
-      })
-    );
-    expect(settledOf("a")?.map((pr) => pr.closes)).toEqual([undefined, undefined]);
-  });
-
-  test("asks gh for the title and body", () => {
-    expect(PR_VIEW_FIELDS.split(",")).toEqual(expect.arrayContaining(["title", "body"]));
-  });
-});
 
 describe("a merged or closed PR writes its node's stopped-at line", () => {
   test("merged: 'PR #n merged <date>'", () => {

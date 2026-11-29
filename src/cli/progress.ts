@@ -116,6 +116,12 @@ function parentFor(tree: ScopeTree, under: string | undefined, root: boolean) {
   return tree.active;
 }
 
+function artifactRef(kind: string | undefined, ref: string): string {
+  const text = requireText(ref, "A ref");
+
+  return kind === "isc" ? iscIdArg(text, "<ref>") : text;
+}
+
 function optionalIsc(isc: string | undefined): string | undefined {
   return isc === undefined ? undefined : iscIdArg(isc, "--isc");
 }
@@ -378,7 +384,7 @@ export const progressCommand = group({
           "attach",
           {
             kind: artifactKind(positionals[0]),
-            ref: requireText(positionals.slice(1).join(" "), "A ref"),
+            ref: artifactRef(positionals[0], positionals.slice(1).join(" ")),
             ...(values.label && { label: values.label }),
           },
           (n) => `Attached to ${n.title} [${n.id}].`,

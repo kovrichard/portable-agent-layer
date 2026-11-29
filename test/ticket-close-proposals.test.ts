@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { closedTicketRefs } from "../src/progress/closing-refs";
 import { appendEvent, readTree } from "../src/progress/progress-tree";
+import {
+  type GhRunner,
+  PR_VIEW_FIELDS,
+  settleAttachedPrs,
+} from "../src/progress/progress-tree-prs";
 import { renderSessionContext } from "../src/progress/progress-tree-render";
 import {
   proposeTicketCloses,
   type TicketsOfProject,
+  ticketsOfNode,
 } from "../src/progress/ticket-close-proposals";
 import { freshTestDir } from "./lib/test-home";
 
@@ -46,6 +52,8 @@ function at(): Date {
   return new Date(clock);
 }
 
+const prUrl = (n: number) => `https://github.com/o/r/pull/${n}`;
+
 function open(node: string, links?: { isc: string | number }) {
   appendEvent(
     "pal",
@@ -57,12 +65,16 @@ function open(node: string, links?: { isc: string | number }) {
   );
 }
 
+function attachTicket(node: string, ticket: string) {
+  appendEvent("pal", node, "attach", { kind: "isc", ref: ticket }, file, at());
+}
+
 function merged(node: string, n: number, closes?: string[]) {
   appendEvent(
     "pal",
     node,
     "pr-settled",
-    { ref: `#${n}`, state: "merged", at: "2026-11-29T09:00:00Z", closes },
+    { ref: prUrl(n), state: "merged", at: "2026-11-29T09:00:00Z", closes },
     file,
     at()
   );
@@ -78,12 +90,28 @@ const project: TicketsOfProject = {
     "- [ ] ISC-cd34: drop prune-isc",
     "- [ ] ISC-ef56: an old ticket once numbered 82",
   ].join("\n"),
-  changelog: "### Archived 2026-11-01\n- [x] ISC-gh78: already closed",
   oldIscNumbers: { "82": ["ef56"], "6": ["ab12", "zz99"] },
 };
 
-const proposals = () => proposeTicketCloses(readTree("pal", file), project);
+const tree = () => readTree("pal", file);
+const proposals = (of: TicketsOfProject = project) => proposeTicketCloses(tree(), of);
 const proposedIds = () => proposals().map((p) => p.ticket);
+
+describe("a node's tickets", () => {
+  test("none when it was opened for none and has none attached", () => {
+    open("a");
+
+    expect(ticketsOfNode(tree().nodes.get("a") ?? fail())).toEqual([]);
+  });
+
+  test("the one it was opened for, then each attached, once", () => {
+    open("a", { isc: 82 });
+    attachTicket("a", "cd34");
+    attachTicket("a", "82");
+
+    expect(ticketsOfNode(tree().nodes.get("a") ?? fail())).toEqual(["82", "cd34"]);
+  });
+});
 
 describe("a ticket looks done", () => {
   test("when a merged PR says it closes it, naming the PR", () => {
@@ -106,7 +134,7 @@ describe("a ticket looks done", () => {
     expect(proposedIds()).toEqual(["ef56"]);
   });
 
-  test("when the node linked to it is finished", () => {
+  test("when the node opened for it is finished", () => {
     open("a", { isc: "cd34" });
     finish("a");
 
@@ -119,12 +147,29 @@ describe("a ticket looks done", () => {
     ]);
   });
 
-  test("once, when a PR and a finished node both point at it", () => {
+  test("when a finished node has it attached, each one", () => {
+    open("a");
+    attachTicket("a", "ab12");
+    attachTicket("a", "cd34");
+    finish("a");
+
+    expect(proposedIds()).toEqual(["ab12", "cd34"]);
+  });
+
+  test("once, the finished node first, when a PR also closes it", () => {
     open("a", { isc: "ab12" });
     merged("a", 422, ["ab12"]);
     finish("a");
 
-    expect(proposedIds()).toEqual(["ab12"]);
+    expect(proposals().map((p) => p.because)).toEqual(['its node "work a" is finished']);
+  });
+
+  test("with a long title cut to 80 characters", () => {
+    open("a");
+    merged("a", 1, ["ab12"]);
+    const long = { criteria: `- [ ] ISC-ab12: ${"x".repeat(100)}` };
+
+    expect(proposals(long)[0]?.title).toBe(`${"x".repeat(79)}…`);
   });
 });
 
@@ -136,15 +181,17 @@ describe("no ticket is proposed", () => {
     expect(proposals()).toEqual([]);
   });
 
-  test("for a ticket already closed, or one the project does not have", () => {
+  test("for a ticket the open set does not hold", () => {
     open("a");
     merged("a", 422, ["gh78", "nope"]);
 
     expect(proposals()).toEqual([]);
+    expect(proposals({ criteria: project.criteria })).toEqual([]);
   });
 
-  test("for a linked node still open", () => {
+  test("for a node still open, whatever it worked on", () => {
     open("a", { isc: "cd34" });
+    attachTicket("a", "ab12");
     merged("a", 422);
 
     expect(proposals()).toEqual([]);
@@ -165,23 +212,95 @@ describe("no ticket is proposed", () => {
   });
 });
 
+describe("settling a PR records the tickets it closes", () => {
+  const MERGED = { state: "MERGED", mergedAt: "2026-11-29T09:00:00Z", closedAt: null };
+  const CLOSED = { state: "CLOSED", mergedAt: null, closedAt: "2026-11-29T09:00:00Z" };
+
+  function settleWith(replies: Record<string, object>) {
+    const gh: GhRunner = (ref) => JSON.stringify(replies[ref] ?? null);
+    settleAttachedPrs("pal", dirname(file), { file, gh, now: at() });
+  }
+
+  function attachPr(n: number) {
+    appendEvent("pal", "a", "attach", { kind: "pr", ref: prUrl(n) }, file, at());
+  }
+
+  test("from a merged PR's title and body", () => {
+    open("a");
+    attachPr(422);
+    settleWith({
+      [prUrl(422)]: { ...MERGED, title: "x (closes ISC-ab12)", body: "Fixes ISC-cd34" },
+    });
+
+    expect(tree().nodes.get("a")?.settledPrs).toEqual([
+      { ref: prUrl(422), state: "merged", at: MERGED.mergedAt, closes: ["ab12", "cd34"] },
+    ]);
+  });
+
+  test("none from a PR that only refers to one, or one closed without merging", () => {
+    open("a");
+    attachPr(1);
+    attachPr(2);
+    settleWith({
+      [prUrl(1)]: { ...MERGED, body: "Refs ISC-ab12" },
+      [prUrl(2)]: { ...CLOSED, title: "t", body: "Closes ISC-ab12" },
+    });
+
+    expect(
+      tree()
+        .nodes.get("a")
+        ?.settledPrs.map((pr) => [pr.state, pr.closes])
+    ).toEqual([
+      ["merged", []],
+      ["closed", []],
+    ]);
+  });
+
+  test("nothing for a PR said to be merged with no merge time", () => {
+    open("a");
+    attachPr(3);
+    settleWith({ [prUrl(3)]: { ...MERGED, mergedAt: null, title: "Closes ISC-ab12" } });
+
+    expect(tree().nodes.get("a")?.settledPrs).toEqual([]);
+  });
+
+  test("asks gh for the title and body", () => {
+    expect(PR_VIEW_FIELDS.split(",")).toEqual(expect.arrayContaining(["title", "body"]));
+  });
+});
+
 describe("the session context", () => {
+  const ticketRows = (text: string) =>
+    text.split("\n").filter((line) => line.startsWith("- ISC-"));
+
   test("lists each proposal with the command that closes it", () => {
     open("a");
     merged("a", 422, ["ab12"]);
 
-    expect(
-      renderSessionContext(readTree("pal", file), new Date(), proposals())
-    ).toContain(
+    expect(renderSessionContext(tree(), new Date(), proposals())).toContain(
       "Tickets done? (a merged PR closes them, or their node finished):\n- ISC-ab12 sync after a ticket change — PR #422 merged 2026-11-29 closes it; close with pal cli project complete-isc pal ab12"
     );
   });
 
-  test("has no ticket section when nothing is proposed", () => {
+  test("lists at most five", () => {
+    open("a");
+    const many = Array.from({ length: 7 }, (_, i) => ({
+      ticket: `t${i}`,
+      title: "x",
+      because: "y",
+    }));
+
+    expect(ticketRows(renderSessionContext(tree(), new Date(), many))).toHaveLength(5);
+  });
+
+  test("has no ticket section when nothing is proposed, or nothing is passed", () => {
     open("a");
 
-    expect(renderSessionContext(readTree("pal", file), new Date(), [])).not.toContain(
-      "Tickets done?"
-    );
+    expect(renderSessionContext(tree(), new Date(), [])).not.toContain("Tickets done?");
+    expect(renderSessionContext(tree())).not.toContain("Tickets done?");
   });
 });
+
+function fail(): never {
+  throw new Error("node missing");
+}

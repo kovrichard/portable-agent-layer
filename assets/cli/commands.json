@@ -1431,7 +1431,7 @@
         },
         {
           "name": "attach",
-          "summary": "Attach an artifact to a node (commit, branch, pr, artifact, file, run, link, worktree)",
+          "summary": "Attach an artifact to a node (commit, branch, pr, artifact, file, run, link, worktree, isc)",
           "args": "<kind> <ref...>",
           "options": [
             {
