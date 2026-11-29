@@ -48,6 +48,8 @@ pal cli project scaffold-task-isa "<task title>"
 
 Surface any open ISCs as live context: they are unfinished criteria from prior sessions. New criteria defined in this session extend them (use `add-isc`), not replace them.
 
+When the work serves an open ISC, link it to the active node: `pal cli progress attach isc <id>`. Finishing the node then offers to close the ticket, so the id never has to appear in a commit or PR.
+
 **Off-topic detection:** if the task description references a different registered project than the cwd project (e.g., working on project-a while inside project-b's directory), use `AskUserQuestion` to ask which project the ISC belongs to before writing anything. `add-isc` takes a project name as its first argument, so routing to any project is a one-word change.
 
 **1. Reverse engineer the request:**

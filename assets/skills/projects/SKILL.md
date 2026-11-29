@@ -115,6 +115,8 @@ When SessionStart context flags the current cwd as unregistered (e.g. `💡 cwd 
 
 When the user describes next steps, blockers, or decisions during normal work, invoke the relevant subcommand to keep state current — that's the dynamism this system is built for. Don't invoke for fleeting comments, hypotheticals, or things the user is just thinking through. Wait for a clear declarative ("let's add X", "Z is blocking us"), not a question or musing.
 
+When work starts on an open ISC, link it to the active progress node with `pal cli progress attach isc <id>`. When that node is finished, the session context offers the ticket for closing; keep ISC ids out of commits and PRs, which other people read.
+
 ## Examples
 
 **Storing a reference under an existing project**

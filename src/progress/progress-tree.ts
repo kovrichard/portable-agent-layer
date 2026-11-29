@@ -23,7 +23,8 @@ export type ArtifactKind =
   | "file"
   | "run"
   | "link"
-  | "worktree";
+  | "worktree"
+  | "isc";
 
 export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
   "commit",
@@ -34,6 +35,7 @@ export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
   "run",
   "link",
   "worktree",
+  "isc",
 ];
 
 interface NodeLinks {
@@ -68,6 +70,7 @@ export type WorkEvent = EventBase &
         state: "merged" | "closed";
         at: string;
         stoppedAt?: string;
+        closes?: string[];
       }
   );
 
@@ -99,6 +102,7 @@ export interface SettledPr {
   ref: string;
   state: "merged" | "closed";
   at: string;
+  closes: string[];
 }
 
 export interface WorkNode {
@@ -357,7 +361,8 @@ function settlePr(
 ): void {
   const node = tree.nodes.get(event.node);
   if (!node) return;
-  node.settledPrs.push({ ref: event.ref, state: event.state, at: event.at });
+  const { ref, state, at } = event;
+  node.settledPrs.push({ ref, state, at, closes: event.closes ?? [] });
 
   if (event.stoppedAt) node.stoppedAt = event.stoppedAt;
 }
