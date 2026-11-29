@@ -392,6 +392,7 @@ describe("checkFilePath", () => {
     expect(checkFilePath("/etc/passwd")).toBeTruthy();
     expect(checkFilePath("/boot/grub")).toBeTruthy();
     expect(checkFilePath("/System/Library")).toBeTruthy();
+    expect(checkFilePath("/system/library")).toBeTruthy();
   });
 
   test("blocks ssh keys but allows config", () => {

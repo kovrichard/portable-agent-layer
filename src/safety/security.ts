@@ -149,13 +149,13 @@ const PAL_INSTALLED_DIRS = ["docs", "skills", "tools"];
 
 /** Paths that should never be written to */
 const PROTECTED_PATHS: RegExp[] = [
-  /^\/etc\//,
-  /^\/boot\//,
-  /^\/System\//,
-  /\.ssh\/(?!config)/,
-  /\.gnupg\//,
+  /^\/etc\//i,
+  /^\/boot\//i,
+  /^\/System\//i,
+  /\.ssh\/(?!config)/i,
+  /\.gnupg\//i,
   // Claude Code auto-memory — PAL owns memory; writes here indicate wrong system is being used
-  /\.claude\/projects\/[^/]+\/memory\//,
+  /\.claude\/projects\/[^/]+\/memory\//i,
 ];
 
 function comparable(path: string): string {
