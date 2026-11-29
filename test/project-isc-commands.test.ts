@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import * as syncTrigger from "../src/hooks/lib/sync-trigger";
 import { readProject } from "../src/progress/projects";
 import {
   commitmentEvents,
@@ -454,6 +455,52 @@ describe("prune-isc", () => {
       remaining_open: 1,
     });
     expectUntouched("- [ ] ISC-1: open");
+  });
+});
+
+describe("a ticket change starts a sync", () => {
+  function syncStarts() {
+    return spyOn(syncTrigger, "startSyncIfDue").mockImplementation(() => false);
+  }
+
+  test.each([
+    [["add-isc", "demo", "new one"]],
+    [["edit-isc", "demo", "1", "reworded"]],
+    [["complete-isc", "demo", "1"]],
+    [["retire-isc", "demo", "1"]],
+  ])("%p starts one", async (args) => {
+    seed("- [ ] ISC-1: open");
+    const sync = syncStarts();
+
+    await projectCliJson(...args);
+
+    expect(sync.mock.calls).toEqual([["ticket"]]);
+    sync.mockRestore();
+  });
+
+  test("reopen-isc starts one", async () => {
+    seed("", "- [x] ISC-1: done");
+    const sync = syncStarts();
+
+    await projectCliJson("reopen-isc", "demo", "1");
+
+    expect(sync.mock.calls).toEqual([["ticket"]]);
+    sync.mockRestore();
+  });
+
+  test.each([
+    [["list-isc", "demo"]],
+    [["show-isc", "demo", "1"]],
+    [["prune-isc", "demo"]],
+    [["complete-isc", "demo", "2"]],
+  ])("%p changes nothing and starts none", async (args) => {
+    seed("- [ ] ISC-1: open", "- [x] ISC-2: done");
+    const sync = syncStarts();
+
+    await projectCliJson(...args);
+
+    expect(sync).not.toHaveBeenCalled();
+    sync.mockRestore();
   });
 });
 
