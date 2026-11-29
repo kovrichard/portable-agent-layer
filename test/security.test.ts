@@ -399,6 +399,15 @@ describe("checkFilePath", () => {
     expect(checkFilePath("/home/user/.ssh/config")).toBeNull();
   });
 
+  test("blocks Windows-style protected paths written with backslashes", () => {
+    expect(checkFilePath("C:\\Users\\x\\.ssh\\id_rsa")).toBeTruthy();
+    expect(checkFilePath("C:\\Users\\x\\.ssh\\config")).toBeNull();
+    expect(checkFilePath("C:\\Users\\x\\.gnupg\\key")).toBeTruthy();
+    expect(
+      checkFilePath("C:\\Users\\x\\.claude\\projects\\p\\memory\\m.md")
+    ).toBeTruthy();
+  });
+
   test("blocks gnupg", () => {
     expect(checkFilePath("/home/user/.gnupg/key")).toBeTruthy();
   });

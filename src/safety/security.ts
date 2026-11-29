@@ -356,7 +356,8 @@ export function checkFilePath(filePath: string): string | null {
   const reason = managedPathReason(filePath);
   if (reason) return reason;
 
-  if (PROTECTED_PATHS.some((pattern) => pattern.test(filePath))) {
+  const matchForm = comparable(filePath);
+  if (PROTECTED_PATHS.some((pattern) => pattern.test(matchForm))) {
     return `Protected path: ${filePath}`;
   }
 
