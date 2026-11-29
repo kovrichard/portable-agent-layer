@@ -5,12 +5,17 @@ import {
   readlinkSync,
   renameSync,
   rmdirSync,
+  rmSync,
   unlinkSync,
 } from "node:fs";
 import { resolve } from "node:path";
+import { storeLocation } from "../bronze/bronze";
+import { loggedEventIds } from "../bronze/events";
 import { palHome, paths, platform } from "../core/paths";
 import { formerSettingsPath, SETTINGS_FILE } from "../core/settings";
+import { legacyTurnId, legacyTurns } from "../opinions/interaction";
 import { readJson, writeJson } from "../targets/json-file";
+import { v10ThreadsToProgressTree } from "./migrations/v10-threads-to-progress-tree";
 
 /** Something an older PAL wrote that the current one neither writes nor reads. */
 export interface Leftover {
@@ -279,10 +284,14 @@ const CACHES_MOVED_OUT_OF_STATE = [
   "skill-index.json",
   "nudges-shown.json",
   "collect-last-run",
+  "agenda.json",
+  "goal-links.json",
+  "counts.json",
+  "synthesis.json",
 ];
 
-const oldStateCache = (name: string) => resolve(paths.state(), name);
-const oldRunModeFolder = () => resolve(paths.state(), "run-mode");
+const oldStateCache = (name: string) => resolve(paths.formerState(), name);
+const oldRunModeFolder = () => resolve(paths.formerState(), "run-mode");
 
 function isEmptyFolder(dir: string): boolean {
   return existsSync(dir) && lstatSync(dir).isDirectory() && readdirSync(dir).length === 0;
@@ -313,6 +322,90 @@ const cachesInState: Leftover = {
   },
 };
 
+const DEAD_STATE_FILES = ["last-handoff.json", "signal-cache.json"];
+const DEAD_EMPTY_FOLDERS = ["memory/content"];
+const OLD_TOKEN_USAGE = "memory/signals/token-usage.jsonl";
+
+const pendingFailureFiles = () =>
+  existsSync(paths.formerState())
+    ? readdirSync(paths.formerState())
+        .filter((name) => /^pending-failure(\..+)?\.json$/.test(name))
+        .map((name) => resolve(paths.formerState(), name))
+    : [];
+
+const threadsMovedToTree = () => !v10ThreadsToProgressTree.check().pending;
+const oldThreads = () => resolve(paths.formerState(), "threads.jsonl");
+
+function deadFiles(): string[] {
+  return [
+    ...DEAD_STATE_FILES.map((name) => resolve(paths.formerState(), name)),
+    ...pendingFailureFiles(),
+    resolve(palHome(), OLD_TOKEN_USAGE),
+    ...(threadsMovedToTree() ? [oldThreads()] : []),
+  ].filter((path) => existsSync(path));
+}
+
+const deadFolders = () =>
+  DEAD_EMPTY_FOLDERS.map((folder) => resolve(palHome(), folder)).filter(isEmptyFolder);
+
+const deadStateFiles: Leftover = {
+  id: "dead-state-files",
+  description:
+    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, and the empty content folder",
+  find: () => [...deadFiles(), ...deadFolders()],
+  remove() {
+    for (const path of deadFiles()) unlinkSync(path);
+
+    for (const folder of deadFolders()) rmdirSync(folder);
+  },
+};
+
+const RETIRED_LEARNED_STORES = [
+  "memory/relationship/reflections",
+  "memory/self-model",
+  "memory/learning/session",
+  "memory/learning/failures-digest.md",
+  "memory/learning/.retrieval-index.json",
+];
+const oldRelationship = () => resolve(palHome(), "memory/relationship");
+
+const dailyRelationshipNotes = () =>
+  existsSync(oldRelationship())
+    ? readdirSync(oldRelationship())
+        .filter((name) => /^\d{4}-\d{2}$/.test(name))
+        .map((name) => resolve(oldRelationship(), name))
+    : [];
+
+function everyLegacyTurnInBronze(): boolean {
+  if (!existsSync(storeLocation("events"))) return false;
+  const logged = loggedEventIds();
+
+  return legacyTurns().every((turn) => logged.has(legacyTurnId(turn)));
+}
+
+const legacyTurnsCarriedOver = () =>
+  existsSync(paths.legacyTurns()) && everyLegacyTurnInBronze()
+    ? [paths.legacyTurns()]
+    : [];
+
+function retiredLearnedPaths(): string[] {
+  return [
+    ...RETIRED_LEARNED_STORES.map((path) => resolve(palHome(), path)),
+    ...dailyRelationshipNotes(),
+  ].filter((path) => existsSync(path));
+}
+
+const retiredLearnedStores: Leftover = {
+  id: "retired-learned-stores",
+  description:
+    "Remove learned stores no PAL writes or reads any more: relationship notes and reflections, the self-model, session learnings, the failures digest, the retrieval index, and the old turns once the event log holds every one",
+  find: () => [...retiredLearnedPaths(), ...legacyTurnsCarriedOver()],
+  remove() {
+    for (const path of [...retiredLearnedPaths(), ...legacyTurnsCarriedOver()])
+      rmSync(path, { recursive: true });
+  },
+};
+
 export const LEFTOVERS: Leftover[] = [
   claudeFileToolRules,
   claudeFactoryHomeOverride,
@@ -326,4 +419,6 @@ export const LEFTOVERS: Leftover[] = [
   opinionTrackingDocCopy,
   debugLogPrev,
   cachesInState,
+  deadStateFiles,
+  retiredLearnedStores,
 ];

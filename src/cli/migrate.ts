@@ -29,6 +29,11 @@ import { v13SettingsToRoot } from "./migrations/v13-settings-to-root";
 import { v14RecordsStores } from "./migrations/v14-records-stores";
 import { v15WorkStores } from "./migrations/v15-work-stores";
 import { v16BronzeToRecords } from "./migrations/v16-bronze-to-records";
+import { v17StateToRoot } from "./migrations/v17-state-to-root";
+import { v18TicketsToLog } from "./migrations/v18-tickets-to-log";
+import { v19RulesToLog } from "./migrations/v19-rules-to-log";
+import { v20BindingsIntoBronze } from "./migrations/v20-bindings-into-bronze";
+import { v21TicketsIntoBronze } from "./migrations/v21-tickets-into-bronze";
 
 function leftoverMigration(leftover: Leftover): Migration {
   return {
@@ -73,6 +78,11 @@ const MIGRATIONS: Migration[] = [
   v14RecordsStores,
   v15WorkStores,
   v16BronzeToRecords,
+  v17StateToRoot,
+  v18TicketsToLog,
+  v19RulesToLog,
+  v20BindingsIntoBronze,
+  v21TicketsIntoBronze,
   ...LEFTOVERS.map(leftoverMigration),
 ];
 

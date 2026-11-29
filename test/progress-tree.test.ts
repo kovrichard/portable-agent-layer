@@ -312,7 +312,7 @@ describe("progress tree", () => {
       const tree = readTree("pal", file);
       expect(tree.nodes.get("a")?.stoppedAt).toBe("PR #126 merged 2026-10-19");
       expect(tree.nodes.get("a")?.settledPrs).toEqual([
-        { ref, state: "merged", at: "2026-10-19T14:00:00Z" },
+        { ref, state: "merged", at: "2026-10-19T14:00:00Z", closes: [] },
       ]);
     });
 

@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
+  bindingDriftFinding,
   bindingFinding,
   stateFindings,
+  syncQuarantineFindings,
   unknownSettingsKeys,
   unresolvedDependencies,
 } from "../src/cli/doctor/state";
@@ -129,13 +131,96 @@ describe("PAL's dependencies", () => {
   });
 });
 
-describe("project bindings", () => {
-  test("a project not checked out here gets the set-path command", () => {
-    const finding = bindingFinding({ kind: "unlocatable", project: "alpha" });
+describe("the sync quarantine", () => {
+  test("an empty or absent quarantine says nothing", () => {
+    expect(syncQuarantineFindings(HOME)).toEqual([]);
+  });
 
-    expect(finding.severity).toBe("warn");
-    expect(finding.title).toContain("not checked out");
-    expect(finding.fix?.command).toBe("pal cli project set-path alpha <path>");
+  test("unmerged copies, nested ones included, are counted with where they wait", () => {
+    write(resolve(HOME, "backups/sync-quarantine/telos/GOALS.md.local"), "mine");
+    write(resolve(HOME, "backups/sync-quarantine/work/projects/a/ISA.md.v3"), "theirs");
+    const [finding] = syncQuarantineFindings(HOME);
+
+    expect(finding?.severity).toBe("warn");
+    expect(finding?.title).toBe(
+      `2 file(s) differed from the sync account and wait unmerged in ${resolve(HOME, "backups", "sync-quarantine")}`
+    );
+    expect(finding?.fix?.command).toBeUndefined();
+  });
+
+  test("is part of the doctor's state checks", () => {
+    write(resolve(HOME, "backups/sync-quarantine/telos/GOALS.md.local"), "mine");
+
+    expect(stateFindings().map((f) => f.id)).toContain("sync.quarantine");
+  });
+});
+
+describe("project bindings", () => {
+  test("a binding to a folder that is gone gets the set-path command", () => {
+    const finding = bindingFinding({
+      kind: "missing",
+      project: "alpha",
+      path: "/gone/a",
+    });
+
+    expect(finding).toMatchObject({ id: "binding.alpha", severity: "warn" });
+    expect(finding.title).toBe("Project alpha points at /gone/a, which does not exist");
+    expect(finding.fix).toEqual({
+      say: "Point it at its checkout",
+      command: "pal cli project set-path alpha <path>",
+      external: false,
+    });
+  });
+
+  test("a binding with no project gets the unset-path command", () => {
+    const finding = bindingFinding({ kind: "orphan", project: "old", path: "/w/old" });
+
+    expect(finding).toMatchObject({ id: "binding.old", severity: "warn" });
+    expect(finding.title).toBe(
+      "Binding old → /w/old names no project — renamed or deleted"
+    );
+    expect(finding.fix).toEqual({
+      say: "Remove the binding",
+      command: "pal cli project unset-path old",
+      external: false,
+    });
+  });
+
+  test("a binding left by a rename points the new name at the folder first", () => {
+    const finding = bindingFinding({
+      kind: "orphan",
+      project: "old",
+      path: "/w/old",
+      renamedTo: "new",
+    });
+
+    expect(finding).toMatchObject({ id: "binding.old", severity: "warn" });
+    expect(finding.title).toBe(
+      "Binding old → /w/old names no project; new has the same remote — renamed"
+    );
+    expect(finding.fix).toEqual({
+      say: "Bind new to the folder",
+      command: "pal cli project set-path new /w/old",
+      external: false,
+    });
+  });
+
+  test("a file that drifted from its history gets the rebuild command", () => {
+    const finding = bindingDriftFinding([
+      { project: "alpha", change: "bound", path: "/x" },
+      { project: "klint", change: "unbound", path: "/w/klint" },
+    ]);
+
+    expect(finding).toMatchObject({ id: "bindings.drift", severity: "warn" });
+    expect(finding?.title).toBe(
+      "bindings.json differs from its history in 2 binding(s): alpha, klint"
+    );
+    expect(finding?.fix).toEqual({
+      say: "Rewrite it from the history, or run `pal cli project bindings adopt` if you changed it on purpose",
+      command: "pal cli project bindings rebuild",
+      external: false,
+    });
+    expect(bindingDriftFinding([])).toBeNull();
   });
 
   test("a collision names both projects", () => {

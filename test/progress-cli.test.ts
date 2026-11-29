@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runProgress } from "../src/cli/progress";
 import { PROJECT_ROOT, readTree } from "../src/progress/progress-tree";
+import { writeProject } from "../src/progress/projects";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 let printed: string[];
@@ -45,11 +47,16 @@ describe("pal cli progress", () => {
     expect(nodes.get(activeId())?.parent).toBe(PROJECT_ROOT);
   });
 
-  test("open links an ISC and a commitment, and refuses an ISC that is not a number", async () => {
-    await progress("open", "Progress tree", "--isc", "69", "--commitment", "c1");
-    expect(tree().nodes.get(activeId())?.links).toEqual({ isc: 69, commitment: "c1" });
-    expect(await progress("open", "Bad", "--isc", "sixty")).toBe(1);
-    expect(output()).toContain('--isc must be an ISC number, got "sixty"');
+  test("open links an ISC and a commitment, and refuses an ISC that is not an id", async () => {
+    await progress("open", "Progress tree", "--isc", "ISC-K7M2", "--commitment", "c1");
+    expect(tree().nodes.get(activeId())?.links).toEqual({
+      isc: "k7m2",
+      commitment: "c1",
+    });
+    expect(await progress("open", "Bad", "--isc", "sixty nine")).toBe(1);
+    expect(output()).toContain(
+      '--isc must be an ISC id like k7m2 or 151, got "sixty nine"'
+    );
     expect(tree().nodes.size).toBe(1);
   });
 
@@ -149,6 +156,45 @@ describe("pal cli progress", () => {
     expect(await runProgress(["--scope", "demo"])).toBe(0);
     expect(output()).toContain("One [");
     expect(output()).toContain("Stopped at: here");
+  });
+
+  test("attach isc records the ticket id however it is written", async () => {
+    await progress("open", "One");
+    await progress("attach", "isc", "ISC-AB12");
+    await progress("attach", "isc", "#cd34");
+
+    expect(
+      tree()
+        .nodes.get(activeId())
+        ?.artifacts.map((a) => [a.kind, a.ref])
+    ).toEqual([
+      ["isc", "ab12"],
+      ["isc", "cd34"],
+    ]);
+    expect(await progress("attach", "isc", "not an id")).toBe(1);
+  });
+
+  test("show with no active node lists the tickets a finished node worked on", async () => {
+    writeProject(fakeProject({ criteria: "- [ ] ISC-ab12: ship the thing" }));
+    await progress("open", "Shipping");
+    await progress("attach", "isc", "ab12");
+    await progress("done");
+    printed = [];
+
+    expect(await progress("show")).toBe(0);
+    expect(output()).toContain(
+      '- ISC-ab12 ship the thing — its node "Shipping" is finished; close with pal cli project complete-isc demo ab12'
+    );
+  });
+
+  test("show with no active node and no project lists no tickets", async () => {
+    await progress("open", "Shipping");
+    await progress("done");
+    printed = [];
+
+    expect(await progress("show")).toBe(0);
+    expect(output()).toContain("Shipping");
+    expect(output()).not.toContain("Tickets done?");
   });
 
   test("list hides finished nodes unless --all", async () => {

@@ -1,7 +1,8 @@
 /**
  * README sync validation — ensures README.md reflects current code surfaces.
  *
- * Checks CLI commands, environment variables, and skills against README content.
+ * Checks environment variables and skills against README content; the CLI
+ * commands are documented from assets/cli/commands.json instead.
  * Used by tests (CI/pre-commit) and the Stop hook (blocks session if stale).
  */
 
@@ -30,7 +31,6 @@ const ENV_VAR_SOURCES: EnvVarSource[] = [
 
 /** Files that, when changed, should trigger a README check. */
 export const WATCHED_PATHS = [
-  "src/cli",
   ...ENV_VAR_SOURCES.map((source) => source.file),
   "assets/skills",
   "assets/agents",
@@ -81,10 +81,7 @@ function documentedSkillNames(readme: string): string[] {
 }
 
 /** Validate that README.md documents all code surfaces. */
-export function validateReadmeSync(
-  cliCommands: string[],
-  pkg: string = palPkg()
-): SyncResult {
+export function validateReadmeSync(pkg: string = palPkg()): SyncResult {
   const readmePath = resolve(pkg, "README.md");
 
   if (!existsSync(readmePath)) {
@@ -93,12 +90,6 @@ export function validateReadmeSync(
 
   const readme = readFileSync(readmePath, "utf-8");
   const issues: string[] = [];
-
-  for (const cmd of cliCommands) {
-    if (!readme.includes(`pal cli ${cmd}`)) {
-      issues.push(`CLI command "${cmd}" exists in code but not documented in README`);
-    }
-  }
 
   for (const file of missingEnvVarSources(pkg)) {
     issues.push(`Environment variables cannot be checked: ${file} is missing`);

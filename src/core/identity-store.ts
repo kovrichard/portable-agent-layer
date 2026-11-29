@@ -30,6 +30,7 @@ export type RegistryFields = Record<string, string> & { id: string; label: strin
 export interface NameableEntry {
   id: string;
   label: string;
+  aliasOf?: string;
 }
 
 const SHORT_ID_LENGTH = 4;
@@ -98,13 +99,31 @@ export function writeRegistryEntry(
 ): string {
   mkdirSync(dir, { recursive: true });
   const file = entryPath(dir, fields.id);
-  const existingBody = existsSync(file) ? parse(readFileSync(file, "utf-8")).body : "";
+  const existing = existsSync(file) ? parse(readFileSync(file, "utf-8")) : null;
+  const nextBody = body || (existing?.body ?? "");
+
+  if (existing && sameEntry(existing.meta, fields) && existing.body === nextBody)
+    return file;
   writeFileSync(
     file,
-    stringify({ ...fields, updated: new Date().toISOString() }, body || existingBody)
+    stringify({ ...fields, updated: new Date().toISOString() }, nextBody)
   );
 
   return file;
+}
+
+/**
+ * A synced entry rewritten only to restamp it would differ on every machine
+ * that registers itself, so `updated` moves only when something else does.
+ */
+function sameEntry(meta: Record<string, unknown>, fields: RegistryFields): boolean {
+  const { updated: _, ...stored } = meta;
+  const names = Object.keys(fields);
+
+  return (
+    Object.keys(stored).length === names.length &&
+    names.every((name) => stored[name] === fields[name])
+  );
 }
 
 /**
@@ -138,9 +157,12 @@ export function readRegistryEntries(dir: string): RegistryFields[] {
  * always reachable, so uniqueness can never be enforced.
  */
 export function resolveDisplayName(id: string, registry: NameableEntry[]): string {
-  const entry = registry.find((e) => e.id === id);
+  const found = registry.find((e) => e.id === id);
+  const entry = registry.find((e) => e.id === found?.aliasOf) ?? found;
   if (!entry) return shortId(id);
-  const sharesLabel = registry.some((e) => e.id !== id && e.label === entry.label);
+  const sharesLabel = registry.some(
+    (e) => e.id !== entry.id && !e.aliasOf && e.label === entry.label
+  );
 
-  return sharesLabel ? `${entry.label}·${shortId(id)}` : entry.label;
+  return sharesLabel ? `${entry.label}·${shortId(entry.id)}` : entry.label;
 }

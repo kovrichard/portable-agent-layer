@@ -392,11 +392,21 @@ describe("checkFilePath", () => {
     expect(checkFilePath("/etc/passwd")).toBeTruthy();
     expect(checkFilePath("/boot/grub")).toBeTruthy();
     expect(checkFilePath("/System/Library")).toBeTruthy();
+    expect(checkFilePath("/system/library")).toBeTruthy();
   });
 
   test("blocks ssh keys but allows config", () => {
     expect(checkFilePath("/home/user/.ssh/id_rsa")).toBeTruthy();
     expect(checkFilePath("/home/user/.ssh/config")).toBeNull();
+  });
+
+  test("blocks Windows-style protected paths written with backslashes", () => {
+    expect(checkFilePath("C:\\Users\\x\\.ssh\\id_rsa")).toBeTruthy();
+    expect(checkFilePath("C:\\Users\\x\\.ssh\\config")).toBeNull();
+    expect(checkFilePath("C:\\Users\\x\\.gnupg\\key")).toBeTruthy();
+    expect(
+      checkFilePath("C:\\Users\\x\\.claude\\projects\\p\\memory\\m.md")
+    ).toBeTruthy();
   });
 
   test("blocks gnupg", () => {
@@ -514,21 +524,28 @@ describe("checkFilePath", () => {
     expect(checkFilePath("/src/MyRepo/.pal/docs/README.md")).toBeNull();
   });
 
-  test("the settings file at the PAL home's root is hook-managed", () => {
+  test("the settings file at the PAL home's root goes through pal cli", () => {
     expect(checkFilePath(home(".pal", "settings.json"))).toMatch(
-      /settings\.json is managed/
+      /settings\.json is protected — manage it with `pal cli settings set`/
     );
   });
 
-  test("every other settings.json stays editable, an agent's own included", () => {
+  test("every settings.json outside the PAL home stays editable, an agent's own included", () => {
     expect(checkFilePath(home(".claude", "settings.json"))).toBeNull();
-    expect(checkFilePath(home(".pal", "telos", "settings.json"))).toBeNull();
     expect(checkFilePath("/home/user/project/.vscode/settings.json")).toBeNull();
   });
 
-  test("does not block .pal paths that don't match docs/skills/tools", () => {
-    expect(checkFilePath(home(".pal", "telos", "GOALS.md"))).toBeNull();
-    expect(checkFilePath(home(".pal", "memory", "pal-settings.json"))).toBeTruthy(); // caught by HOOK_MANAGED_FILES
+  test("every file in the PAL home that is not a personal skill or subagent goes through pal cli", () => {
+    for (const file of [
+      ["telos", "GOALS.md"],
+      ["bindings.json"],
+      [".env"],
+      ["memory", "knowledge", "People", "ada.md"],
+      ["state", "sync", "account.key"],
+    ])
+      expect(checkFilePath(home(".pal", ...file))).toMatch(
+        /PAL's own data|is protected — manage it with/
+      );
   });
 
   // --- Safe paths ---

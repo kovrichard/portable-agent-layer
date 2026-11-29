@@ -32,7 +32,7 @@ The quality rules and the exact skill anatomy live in one place — read `~/.pal
 3. **If it prints nothing** → author the skill inline yourself:
    - Read `authoring-guide.md` (above) and follow its anatomy.
    - Write `~/.pal/skills/<name>/SKILL.md`, creating the folder if it does not exist.
-   - If the skill needs runtime tooling, scaffold a `tools/` subdir and write the scripts there.
+   - If the skill needs runtime tooling, scaffold a `tools/` subdir and write the scripts there; the SKILL.md runs them with `pal cli skill run <name> <tool>`, never `bun ~/.pal/...`.
    - Link it into every installed agent: `pal cli skill link <name>`.
    - Run `pal cli skill doctor <name>` and fix every `✗`; weigh each `⚠`. (`pal cli skill doctor --all` lints every installed skill, one line each.)
    - Hand-check the items the doctor can't judge (see the guide's final section).

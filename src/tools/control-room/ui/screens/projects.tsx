@@ -68,7 +68,7 @@ function Row({ card }: { card: ProjectCard }) {
       <TableCell className="text-[12px]">
         {card.serves ?? "unranked"}
         {card.servesBy && (
-          <span className="ml-1 text-[10.5px] text-neutral-600">· {card.servesBy}</span>
+          <span className="ml-1 text-[12px] text-neutral-600">· {card.servesBy}</span>
         )}
       </TableCell>
       <TableCell className="font-heading text-right text-[16px] font-semibold tabular-nums">

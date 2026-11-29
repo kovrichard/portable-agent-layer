@@ -1,6 +1,8 @@
 /**
- * Industry, as Tailwind sees it. Source file — `bun run build:ui` compiles this
- * to tailwind.css, which is what index.html actually links.
+ * The PAL landing page's look, as Tailwind sees it: stone ink, white text, a
+ * violet-to-cyan gradient. Source file — `bun run build:ui` compiles it.
+ * The neutral and accent scales run dark to light, so a low step is a quiet
+ * surface and a high step is readable text, as on a light theme.
  */
 
 @layer theme, base, components, utilities;
@@ -13,64 +15,73 @@
 @source "./index.html";
 
 @theme static {
-  --color-bg: #f2f2f3;
-  --color-surface: #e9e9ea;
-  --color-ink: #1d1f20;
-  --color-divider: color-mix(in srgb, #1d1f20 16%, transparent);
+  --color-bg: #0c0a09;
+  --color-surface: #110f0e;
+  --color-ink: #fafaf9;
+  --color-divider: #292524;
 
-  --color-neutral-100: #f5f5f8;
-  --color-neutral-200: #e7e7ea;
-  --color-neutral-300: #d4d4d7;
-  --color-neutral-400: #b7b7ba;
-  --color-neutral-500: #98989b;
-  --color-neutral-600: #7a7a7d;
-  --color-neutral-700: #5d5d60;
-  --color-neutral-800: #424244;
-  --color-neutral-900: #2b2b2d;
+  --color-neutral-100: #151312;
+  --color-neutral-200: #1c1917;
+  --color-neutral-300: #292524;
+  --color-neutral-400: #57534e;
+  --color-neutral-500: #78716c;
+  --color-neutral-600: #a8a29e;
+  --color-neutral-700: #d6d3d1;
+  --color-neutral-800: #e7e5e4;
+  --color-neutral-900: #fafaf9;
 
-  --color-accent: #5980a6;
-  --color-accent-100: #eef6ff;
-  --color-accent-200: #d6ebff;
-  --color-accent-300: #b5d9fd;
-  --color-accent-400: #94bce3;
-  --color-accent-500: #749dc4;
-  --color-accent-600: #597ea3;
-  --color-accent-700: #416180;
-  --color-accent-800: #2c455d;
-  --color-accent-900: #1d2d3d;
+  --color-accent: #a78bfa;
+  --color-accent-100: #17132a;
+  --color-accent-200: #221b40;
+  --color-accent-300: #352a66;
+  --color-accent-400: #6d5bd0;
+  --color-accent-500: #8b5cf6;
+  --color-accent-600: #a78bfa;
+  --color-accent-700: #c4b5fd;
+  --color-accent-800: #ddd6fe;
+  --color-accent-900: #ede9fe;
 
-  --color-alarm: oklch(0.55 0.17 27);
+  --color-cyan: #22d3ee;
+  --color-alarm: #fb7185;
 
-  --font-heading: "Barlow Condensed", system-ui, sans-serif;
-  --font-body: "Barlow", system-ui, sans-serif;
-  --font-mono: ui-monospace, Menlo, monospace;
+  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 
-  /* Industry's --space-N is exactly N x 3.4px, which is Tailwind's own scale
-     with a retuned base — so p-4 here is Industry's --space-4 to the pixel. */
   --spacing: 0.2125rem;
 
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 7px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
-  --shadow-sm: 0 1px 2px color-mix(in srgb, #2b2b2d 14%, transparent);
-  --shadow-md: 0 3px 10px color-mix(in srgb, #2b2b2d 16%, transparent);
-  --shadow-lg: 0 12px 32px color-mix(in srgb, #2b2b2d 22%, transparent);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 8px 20px -8px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 40px 90px -40px rgb(0 0 0 / 0.9);
 
-  /* Industry draws an 11px crosshair in 55% ink whose centre sits on the
-     border line — .corner is 11px at top/left -6px over a 1px border. */
-  --registration-size: 11px;
-  --registration-inset: -6px;
-  --registration-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 0v11M0 5.5h11' stroke='%231d1f20' stroke-opacity='.55' stroke-width='1'/%3E%3C/svg%3E");
+  --animate-fade-in: fade-in 220ms ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   body {
     background: var(--color-bg);
     color: var(--color-ink);
     font-family: var(--font-body);
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1,
@@ -80,8 +91,8 @@
   h5,
   h6 {
     font-family: var(--font-heading);
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
 
   :focus-visible {
@@ -90,38 +101,69 @@
   }
 
   ::selection {
-    background: var(--color-accent-200);
+    background: var(--color-accent);
+    color: var(--color-bg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--color-bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-divider);
+    border: 2px solid var(--color-bg);
+    border-radius: 9px;
   }
 }
 
-/**
- * The wireframe frame every card, figure and primary button wears: square
- * corners, a hairline border and four "+" registration marks drawn outside the
- * box. Industry ships it as a class plus four <i> children; here the marks are
- * one pseudo-element, so the markup stays clean.
- */
+/** The landing page's card: rounded, a hairline border, a near-black surface. */
 @utility blueprint {
   position: relative;
   border: 1px solid var(--color-divider);
-  border-radius: 0;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: var(--registration-inset);
-    pointer-events: none;
-    background-image: var(--registration-mark), var(--registration-mark),
-      var(--registration-mark), var(--registration-mark);
-    background-repeat: no-repeat;
-    background-size: var(--registration-size) var(--registration-size);
-    background-position: left top, right top, left bottom, right bottom;
-  }
+  border-radius: var(--radius-xl);
 }
 
-/** Industry's uppercase eyebrow, used for every panel heading and column label. */
+/** The landing page's mono kicker, used for panel headings and column labels. */
 @utility eyebrow {
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--color-neutral-700);
+  color: var(--color-neutral-600);
+}
+
+/** The CLI wordmark gradient, for the one phrase a heading leans on. */
+@utility gradient-text {
+  background-image: linear-gradient(90deg, var(--color-accent), var(--color-cyan));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/** The landing page's featured card: a gradient hairline and a violet-cyan halo. */
+@utility glow-border {
+  position: relative;
+  border-color: transparent;
+  box-shadow:
+    0 0 64px -16px color-mix(in oklab, var(--color-accent) 45%, transparent),
+    0 0 120px -40px color-mix(in oklab, var(--color-cyan) 40%, transparent);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(135deg, var(--color-accent), var(--color-cyan));
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
 }

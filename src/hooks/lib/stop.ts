@@ -46,10 +46,10 @@ import { persistLastExchange } from "../handlers/persist-last-exchange";
 import { projectTouch } from "../handlers/project-touch";
 import { runSynthesis } from "../handlers/synthesis";
 import { resetTab } from "../handlers/tab";
-import { updateCounts } from "../handlers/update-counts";
 import { captureWorkSession } from "../handlers/work-session";
 import { spawnCollectIfDue } from "./collect-trigger";
 import { fileFinalReply } from "./hook-turn";
+import { startSyncIfDue } from "./sync-trigger";
 
 type Transcript = Message[];
 
@@ -208,13 +208,13 @@ export async function runStopHandlers(
   const handlers: Record<string, unknown> = {
     "work-session": captureWorkSession(transcript, options.sessionId),
     tab: resetTab(),
-    "update-counts": updateCounts(),
     backup: autoBackup(),
     synthesis: runSynthesis(),
     "project-touch": projectTouch(),
     "desktop-notify": notifyDesktop(options.sessionId),
     "context-digests": Promise.resolve(writeContextDigests()),
     "collect-events": Promise.resolve(spawnCollectIfDue()),
+    sync: Promise.resolve(startSyncIfDue("turn")),
   };
   const names = Object.keys(handlers);
   const results = await Promise.allSettled(

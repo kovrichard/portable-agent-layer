@@ -50,11 +50,11 @@ Output is JSON.
 | `set-path <name> <new-path>` | Update the registered path |
 | `add-isc <name> "title"` | Append a new open ISC to Criteria |
 | `list-isc <name> [--all \| --closed \| --retired]` | List open ISCs (default), or the archived/retired sets |
-| `show-isc <name> <id>` | Print one ISC's full text |
+| `show-isc <name> <id>` | Print one ISC's full text and the progress nodes that worked on it |
 | `edit-isc <name> <id> "new text"` | Rewrite an ISC's wording, keeping its id and state |
 | `complete-isc \| reopen-isc <name> <id>` | Archive a finished ISC, or pull one back into the open set |
 | `retire-isc <name> <id> [--by <id>]` | Close an ISC that stopped being valid, not as done |
-| `prune-isc <name>` | Sweep legacy done ISCs from Criteria into the Changelog archive |
+| `ticket-log check \| adopt \| rebuild <name>` | Compare the ticket log with bronze, record what bronze lacks, or rewrite the log from bronze |
 | `scaffold-task-isa <title>` / `complete-task-isa <slug>` | Create and close a one-shot task ISA in `work/tasks/` |
 | `isa-init <name>` | Mark a project as ISA-initialized |
 | `complete <name>` / `archive <name>` / `pause <name>` / `unpause <name>` | Status transitions |
@@ -76,7 +76,7 @@ The body of each ISA.md holds spec sections. Use `update-section` to set them:
 | Decisions | `decisions` | Auto-managed by `add-decision`; dated bullet list |
 | Changelog | `changelog` | Archive of completed ISCs (`complete-isc` moves them here under a dated `### Archived` heading) plus any milestone notes |
 
-**ISC archive model.** `complete-isc` does not just check a box — it moves the ISC line out of Criteria and into the Changelog archive, so Criteria always reflects exactly the open work and never bloats the context loaded at session start. `list-isc <name>` shows open ISCs by default; pass `--closed` (archived only) or `--all` (open + archived) to read finished ones. `reopen-isc` pulls an archived or retired ISC back into the open set. `edit-isc <name> <id> "new text"` rewrites an ISC's wording in place, keeping its id and state — use it to sharpen a vague criterion instead of closing and refiling. `retire-isc <name> <id> [--by <id>]` closes an ISC that stopped being valid: it files under a `### Retired` heading as `[~]` rather than claiming the work was done, and `--by` records the superseding ISC. A retired ISC counts as neither open nor done, is listed with `--retired`, and keeps its id reserved so no future ISC can reuse it. `prune-isc <name>` backfills legacy projects by sweeping any done ISCs still sitting in Criteria into the archive in one pass.
+**ISC archive model.** `complete-isc` does not just check a box — it moves the ISC line out of Criteria and into the Changelog archive, so Criteria always reflects exactly the open work and never bloats the context loaded at session start. `list-isc <name>` shows open ISCs by default; pass `--closed` (archived only) or `--all` (open + archived) to read finished ones. `reopen-isc` pulls an archived or retired ISC back into the open set. `edit-isc <name> <id> "new text"` rewrites an ISC's wording in place, keeping its id and state — use it to sharpen a vague criterion instead of closing and refiling. `retire-isc <name> <id> [--by <id>]` closes an ISC that stopped being valid: it files under a `### Retired` heading as `[~]` rather than claiming the work was done, and `--by` records the superseding ISC. A retired ISC counts as neither open nor done, is listed with `--retired`, and keeps its id reserved so no future ISC can reuse it.
 
 ## Routing
 
@@ -115,6 +115,8 @@ When SessionStart context flags the current cwd as unregistered (e.g. `💡 cwd 
 ## Append-as-you-go
 
 When the user describes next steps, blockers, or decisions during normal work, invoke the relevant subcommand to keep state current — that's the dynamism this system is built for. Don't invoke for fleeting comments, hypotheticals, or things the user is just thinking through. Wait for a clear declarative ("let's add X", "Z is blocking us"), not a question or musing.
+
+When work starts on an open ISC, link it to the active progress node with `pal cli progress attach isc <id>`. When that node is finished, the session context offers the ticket for closing; keep ISC ids out of commits and PRs, which other people read.
 
 ## Examples
 

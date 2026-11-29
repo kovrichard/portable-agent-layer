@@ -10,7 +10,6 @@ import { currentAttribution, type RecordAttribution } from "../core/actor";
 import type { AgentType } from "../core/agent";
 import { logError } from "../core/log";
 import { boundProjectAt } from "../core/project-bindings";
-import { eventLogEnabled } from "../core/settings";
 import { storeDir } from "./bronze";
 import { currentChannel } from "./channel";
 
@@ -63,6 +62,12 @@ export const EVENT_FIELDS = {
     "utcOffsetMin",
   ],
   session_end: ["reason", "durationSec", "turns", "messages", "status"],
+  sync: ["pushed", "pulled", "written", "quarantined", "refused"],
+  sync_account: ["action", "store"],
+  actor_adopted: ["from", "to"],
+  upstream_report: ["action", "report", "leaks", "via"],
+  doctor_run: ["failing", "warnings"],
+  pal_bug_signal: ["trigger", "surface", "verdict"],
   compaction: ["trigger", "withInstructions", "contextTokens"],
   context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],
   hook_timing: ["hook", "totalMs", "handlers"],
@@ -115,6 +120,7 @@ export const EVENT_FIELDS = {
   ],
   pal_heartbeat: ["outcome", "payload", "status", "skipReason"],
   commitment: ["iscProject", "isc", "outcome", "surface", "snoozeDays"],
+  ticket: ["iscProject", "ticket", "status", "at", "since", "was"],
   entity_first_seen: ["domain", "entityType"],
   discord_nag: ["stage", "kind", "responseSec"],
   model_call: [
@@ -166,6 +172,9 @@ export const EVENT_FIELDS = {
   rating: ["rating", "source"],
   forgotten: ["target", "undone"],
   project: ["change", "status"],
+  setting: ["key", "change"],
+  rule_decision: ["rule", "decision"],
+  calibration_label: ["deck", "item", "answer"],
   decision: ["words"],
   promise: ["change", "dueInSec", "lateSec", "snoozes", "nags"],
   action: [
@@ -246,8 +255,9 @@ export const EVENT_FIELDS = {
     "early",
   ],
   worktree_pruned: ["branch"],
+  worktree_prune_failed: ["branch"],
   git_state_injected: ["trigger", "source", "changed", "committedFiles", "chars"],
-  hook_run: ["hook", "event", "durationMs", "exitCode"],
+  hook_run: ["hook", "event", "part", "durationMs", "exitCode"],
   repo_state: ["head", "branch", "changed", "ahead", "behind"],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -347,8 +357,17 @@ export function contentDir(): string {
   return storeDir("event-text");
 }
 
+/** Empty when the folder this process started in was removed; the event is kept anyway. */
+function workingDirectory(): string {
+  try {
+    return process.cwd();
+  } catch {
+    return "";
+  }
+}
+
 function envelope(type: EventType, options: AppendOptions): EventEnvelope {
-  const cwd = options.cwd ?? process.cwd();
+  const cwd = options.cwd ?? workingDirectory();
 
   return {
     v: EVENT_SCHEMA_VERSION,
@@ -371,14 +390,12 @@ function projectFor(options: AppendOptions, cwd: string): string | null {
   return cwd ? projectOf(cwd) : null;
 }
 
-/** Appends one event and returns its id, or null when the log is off or the write failed. */
+/** Appends one event and returns its id, or null when the write failed. */
 export function appendEvent(
   type: EventType,
   fields: Record<string, unknown>,
   options: AppendOptions = {}
 ): string | null {
-  if (!eventLogEnabled()) return null;
-
   try {
     const head = envelope(type, options);
     const line = { ...head, ...admittedFields(type, fields) };

@@ -1,0 +1,2245 @@
+{
+  "name": "pal cli",
+  "summary": "Admin commands for the Portable Agent Layer",
+  "details": "Running pal with no arguments starts the first installed agent, in this order: Claude Code, Codex, Cursor CLI, Copilot CLI, opencode, Antigravity CLI. Claude Code sessions print a summary on exit.\n\nEvery command, its arguments and its options: https://pal.konvert7.com/docs/cli\n\nEnvironment:\n  PAL_HOME          Override user state directory (default: ~/.pal or repo root)\n  PAL_PKG           Override package root\n  PAL_CLAUDE_DIR    Override Claude config dir (default: ~/.claude)\n  PAL_OPENCODE_DIR  Override opencode config dir (default: ~/.config/opencode)\n  PAL_CURSOR_DIR    Override Cursor config dir (default: ~/.cursor)\n  PAL_COPILOT_DIR   Override Copilot config dir (default: ~/.copilot)\n  PAL_CODEX_DIR     Override Codex config dir (default: ~/.codex)\n  PAL_GEMINI_DIR    Override Antigravity's Gemini dir (default: ~/.gemini)\n  PAL_AGENTS_DIR    Override agents dir (default: ~/.agents)",
+  "aliases": {
+    "-v": "version",
+    "--version": "version"
+  },
+  "commands": [
+    {
+      "name": "init",
+      "summary": "Scaffold PAL home and install (default: every installed agent)",
+      "options": [
+        {
+          "name": "claude",
+          "type": "boolean",
+          "description": "Install into Claude Code"
+        },
+        {
+          "name": "opencode",
+          "type": "boolean",
+          "description": "Install into opencode"
+        },
+        {
+          "name": "cursor",
+          "type": "boolean",
+          "description": "Install into Cursor"
+        },
+        {
+          "name": "copilot",
+          "type": "boolean",
+          "description": "Install into Copilot"
+        },
+        {
+          "name": "codex",
+          "type": "boolean",
+          "description": "Install into Codex"
+        },
+        {
+          "name": "antigravity",
+          "type": "boolean",
+          "description": "Install into Antigravity CLI"
+        },
+        {
+          "name": "all",
+          "type": "boolean",
+          "description": "Install into every supported agent"
+        },
+        {
+          "name": "verbose",
+          "type": "boolean",
+          "description": "Step-by-step log, and every passing doctor check"
+        }
+      ]
+    },
+    {
+      "name": "install",
+      "summary": "Register hooks and skills (default: every installed agent), then run the doctor",
+      "options": [
+        {
+          "name": "claude",
+          "type": "boolean",
+          "description": "Install into Claude Code"
+        },
+        {
+          "name": "opencode",
+          "type": "boolean",
+          "description": "Install into opencode"
+        },
+        {
+          "name": "cursor",
+          "type": "boolean",
+          "description": "Install into Cursor"
+        },
+        {
+          "name": "copilot",
+          "type": "boolean",
+          "description": "Install into Copilot"
+        },
+        {
+          "name": "codex",
+          "type": "boolean",
+          "description": "Install into Codex"
+        },
+        {
+          "name": "antigravity",
+          "type": "boolean",
+          "description": "Install into Antigravity CLI"
+        },
+        {
+          "name": "all",
+          "type": "boolean",
+          "description": "Install into every supported agent"
+        },
+        {
+          "name": "verbose",
+          "type": "boolean",
+          "description": "Step-by-step log, and every passing doctor check"
+        }
+      ]
+    },
+    {
+      "name": "uninstall",
+      "summary": "Remove hooks and skills (default: every agent)",
+      "options": [
+        {
+          "name": "claude",
+          "type": "boolean",
+          "description": "Uninstall from Claude Code"
+        },
+        {
+          "name": "opencode",
+          "type": "boolean",
+          "description": "Uninstall from opencode"
+        },
+        {
+          "name": "cursor",
+          "type": "boolean",
+          "description": "Uninstall from Cursor"
+        },
+        {
+          "name": "copilot",
+          "type": "boolean",
+          "description": "Uninstall from Copilot"
+        },
+        {
+          "name": "codex",
+          "type": "boolean",
+          "description": "Uninstall from Codex"
+        },
+        {
+          "name": "antigravity",
+          "type": "boolean",
+          "description": "Uninstall from Antigravity CLI"
+        },
+        {
+          "name": "all",
+          "type": "boolean",
+          "description": "Uninstall from every supported agent"
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "summary": "Update PAL (git pull or bun add -g)",
+      "details": "Install asks once whether PAL updates on its own. If it does, a closing session checks for a release at most once an hour and installs it, so opening PAL is never slowed; a failed update waits a day before it retries. The switch is in the control room under Settings → Updates.\n\nOn a repo install, an update waits while the clone has uncommitted changes.\n\nAfter --canary, plain update, auto-update and the update notice follow the canary channel until --stable switches back. No update installs a version older than the one you have, and a new major version is installed only with --major; the update notice and the status line say when one is out.",
+      "options": [
+        {
+          "name": "canary",
+          "type": "boolean",
+          "description": "Switch to the canary channel: this and every later update installs prereleases"
+        },
+        {
+          "name": "stable",
+          "type": "boolean",
+          "description": "Switch back to the stable channel"
+        },
+        {
+          "name": "major",
+          "type": "boolean",
+          "description": "Install a new major release; without it, updates stay within this major"
+        }
+      ]
+    },
+    {
+      "name": "export",
+      "summary": "Export your state to a zip",
+      "args": "[path]",
+      "options": [
+        {
+          "name": "dry-run",
+          "type": "boolean",
+          "description": "Show what would happen"
+        }
+      ]
+    },
+    {
+      "name": "import",
+      "summary": "Merge your state from a zip (default: the newest export or backup)",
+      "args": "[path]",
+      "options": [
+        {
+          "name": "dry-run",
+          "type": "boolean",
+          "description": "Show what would happen"
+        },
+        {
+          "name": "overwrite",
+          "type": "boolean",
+          "description": "Replace instead of merging"
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "summary": "Show PAL configuration"
+    },
+    {
+      "name": "doctor",
+      "summary": "Find what is wrong and how to fix it; exits 1 on any failure",
+      "options": [
+        {
+          "name": "verbose",
+          "type": "boolean",
+          "description": "Show passing checks too"
+        },
+        {
+          "name": "json",
+          "type": "boolean",
+          "description": "Machine-readable output"
+        },
+        {
+          "name": "probe-inference",
+          "type": "boolean",
+          "description": "Also fire a real inference call per route (costs tokens)"
+        },
+        {
+          "name": "probe",
+          "type": "boolean",
+          "description": "Same as --probe-inference"
+        }
+      ]
+    },
+    {
+      "name": "migrate",
+      "summary": "Run pending data migrations, or the one named",
+      "details": "A migration never deletes your data.",
+      "args": "[id]",
+      "options": [
+        {
+          "name": "list",
+          "type": "boolean",
+          "description": "List pending and done migrations"
+        },
+        {
+          "name": "dry-run",
+          "type": "boolean",
+          "description": "Show what would happen"
+        },
+        {
+          "name": "undo",
+          "type": "string",
+          "description": "Undo a migration that supports it, by id"
+        },
+        {
+          "name": "force",
+          "type": "boolean",
+          "description": "Run a named move even though PAL looks busy"
+        }
+      ]
+    },
+    {
+      "name": "usage",
+      "summary": "Summarize every agent's token usage and cost for today, 7 and 30 days",
+      "options": [
+        {
+          "name": "project",
+          "type": "string",
+          "value": "<name>",
+          "description": "Only sessions of this project"
+        }
+      ]
+    },
+    {
+      "name": "cost",
+      "summary": "What each month was paid against its API-equivalent cost, per agent"
+    },
+    {
+      "name": "wrapped",
+      "summary": "A year of your work in numbers, read from the event log",
+      "options": [
+        {
+          "name": "year",
+          "type": "string",
+          "value": "<yyyy>",
+          "description": "Which year (default: this one)"
+        }
+      ]
+    },
+    {
+      "name": "env",
+      "summary": "The OS and script languages PAL tells every agent about",
+      "options": [
+        {
+          "name": "refresh",
+          "type": "boolean",
+          "description": "Detect again and rewrite AGENTS.md (after installing a language)"
+        }
+      ]
+    },
+    {
+      "name": "report",
+      "summary": "Anonymous reports to the PAL repository about a bug in PAL itself",
+      "details": "draft adds the environment (PAL version and channel, OS, agent, Bun, language) and runs the leak check. send files the report with gh, or prints a prefilled link; with --pr it opens a pull request with the fix committed in a PAL checkout, pushed to your fork.\n\nSending refuses while the leak check finds your home path, names, emails, project names or remotes, known people or companies, or token shapes, in the report or in a pull request's commits and diff.\n\nsignals lists the shadow signals that PAL itself may be broken: each message naming a PAL surface with the small tier's verdict, and each doctor check that failed on three runs over twelve hours. They only land in bronze and suggest nothing yet.",
+      "commands": [
+        {
+          "name": "draft",
+          "summary": "Write a report from agent-written prose; the environment is added and the leak check runs",
+          "options": [
+            {
+              "name": "title",
+              "type": "string",
+              "value": "<text>",
+              "description": "The issue title"
+            },
+            {
+              "name": "body-file",
+              "type": "string",
+              "value": "<path>",
+              "description": "Markdown: what happened, how to reproduce, cause, fix, tests"
+            }
+          ]
+        },
+        {
+          "name": "show",
+          "summary": "Print a report exactly as it would be sent, and its leak check",
+          "args": "<id>"
+        },
+        {
+          "name": "similar",
+          "summary": "Issues in the PAL repository that may already describe it",
+          "args": "<id>"
+        },
+        {
+          "name": "send",
+          "summary": "Send a report the user approved: a new issue, or a comment on an existing one",
+          "args": "<id>",
+          "options": [
+            {
+              "name": "approved",
+              "type": "boolean",
+              "description": "The user read the report and said yes"
+            },
+            {
+              "name": "comment",
+              "type": "string",
+              "value": "<issue>",
+              "description": "Add it to this issue instead"
+            },
+            {
+              "name": "pr",
+              "type": "boolean",
+              "description": "Open a pull request with the fix committed in a PAL checkout instead of an issue"
+            },
+            {
+              "name": "dir",
+              "type": "string",
+              "value": "<path>",
+              "description": "The PAL checkout holding the fix (default: the current folder)"
+            }
+          ]
+        },
+        {
+          "name": "decline",
+          "summary": "Record that the user chose not to send a report",
+          "args": "<id>"
+        },
+        {
+          "name": "list",
+          "summary": "Reports drafted on this machine, and which were sent"
+        },
+        {
+          "name": "signals",
+          "summary": "Shadow signals that PAL itself may be broken (judged messages, doctor checks that stay failed), to label before any may suggest a report",
+          "options": [
+            {
+              "name": "since",
+              "type": "string",
+              "value": "<date>",
+              "description": "From this date (default: the last 14 days)"
+            },
+            {
+              "name": "bugs",
+              "type": "boolean",
+              "description": "Only messages judged a PAL bug"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sync",
+      "summary": "End-to-end encrypted sync of your memory between your machines",
+      "details": "Examples:\n  pal cli sync setup --store /mnt/nas/pal-sync\n  pal cli sync join --store \"s3://<bucket>/<prefix>?profile=<name>\"\n\nsetup creates the account on the first machine and prints the recovery key. join adds another machine with that key, read from the prompt or stdin, never from an argument.\n\nThe store is a folder path or file:// URL, on each machine the path where it reaches the same folder (a NAS mount, a synced folder). For an S3 bucket it is \"s3://<bucket>/<prefix>?profile=<name>\", in quotes so zsh does not read the ? as a filename pattern; &endpoint=<url> points it at another S3-compatible service.\n\nThe S3 key is read from that AWS profile in ~/.aws, or without a profile from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, then AWS_PROFILE or default. PAL never saves it. The key needs only s3:ListBucket on the bucket, and s3:GetObject and s3:PutObject under the prefix.\n\nOnce set up, sync also runs on its own at session start and end, and after a turn at most every 15 minutes. The store only ever holds encrypted blobs under opaque names; raw transcripts and this machine's state stay local.",
+      "commands": [
+        {
+          "name": "run",
+          "summary": "Sync now"
+        },
+        {
+          "name": "setup",
+          "summary": "Create the sync account on this machine and print its recovery key",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "Where both machines sync through: a folder they can both reach, or s3://<bucket>/<prefix>?profile=<aws profile>"
+            },
+            {
+              "name": "kit",
+              "type": "string",
+              "value": "<file>",
+              "description": "Also write the recovery key as a page to print"
+            }
+          ]
+        },
+        {
+          "name": "join",
+          "summary": "Join the sync account another machine set up, with its recovery key",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "Where both machines sync through: a folder they can both reach, or s3://<bucket>/<prefix>?profile=<aws profile>"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "summary": "Which store this machine syncs through, the last sync and the quarantine"
+        },
+        {
+          "name": "recovery-key",
+          "summary": "Print this account's recovery key again"
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "summary": "When the active agent's login expires",
+      "details": "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",
+      "options": [
+        {
+          "name": "refresh",
+          "type": "boolean",
+          "description": "Ask the agent again and rewrite the cached answer"
+        },
+        {
+          "name": "json",
+          "type": "boolean",
+          "description": "Print the cached answer as JSON"
+        }
+      ]
+    },
+    {
+      "name": "patterns",
+      "summary": "How you work across projects, read from the event log"
+    },
+    {
+      "name": "content",
+      "summary": "PAL's local content store (never exported)",
+      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it.",
+      "commands": [
+        {
+          "name": "preserve",
+          "summary": "Copy Claude Code transcripts, gzipped, before Claude Code deletes them"
+        }
+      ]
+    },
+    {
+      "name": "events",
+      "summary": "PAL's local event log",
+      "commands": [
+        {
+          "name": "backfill",
+          "summary": "Read everything that still exists into the event log, once",
+          "options": [
+            {
+              "name": "since",
+              "type": "string",
+              "value": "<date>",
+              "description": "Only what happened after this date"
+            }
+          ]
+        },
+        {
+          "name": "collect",
+          "summary": "Read every agent's own records into the event log"
+        },
+        {
+          "name": "discord-nag",
+          "summary": "Record a nag the Discord bot sent, or how long its answer took",
+          "args": "<sent|answered>",
+          "options": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "<kind>",
+              "description": "What the nag was about"
+            },
+            {
+              "name": "after-sec",
+              "type": "string",
+              "value": "<n>",
+              "description": "Seconds from the nag to the answer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "evidence",
+      "summary": "What PAL learns from: the turns the user typed, with their text",
+      "details": "forget keeps a turn or a reply out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
+      "commands": [
+        {
+          "name": "turns",
+          "summary": "The user's turns in a window, each with its text and reply",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "description": "Window in days (default 30)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "show",
+          "summary": "The stored text of one event",
+          "args": "<id>"
+        },
+        {
+          "name": "forget",
+          "summary": "Keep one event out of everything PAL learns; its text is kept",
+          "args": "<id>"
+        },
+        {
+          "name": "unforget",
+          "summary": "Count a forgotten event as evidence again",
+          "args": "<id>"
+        },
+        {
+          "name": "forgotten",
+          "summary": "Every forgotten event, when it was forgotten, and its text"
+        }
+      ]
+    },
+    {
+      "name": "infer",
+      "summary": "Run one inference call on the active agent's model; prompt on stdin",
+      "details": "For scripts and bots: the prompt is read from stdin and the reply printed on stdout. A caller asks for a tier, never a model; the active agent's adapter picks that agent's model for the tier, and an agent without the tier refuses it.\n\nThe call loads no PAL hooks or context, and exits 1 with the reason when no route answers.",
+      "options": [
+        {
+          "name": "tier",
+          "type": "string",
+          "value": "<tier>",
+          "description": "Model size: small, medium, large, flagship (default small)"
+        },
+        {
+          "name": "system",
+          "type": "string",
+          "value": "<file>",
+          "description": "System prompt file"
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "value": "<file>",
+          "description": "JSON schema file; a reply that doesn't match it fails"
+        },
+        {
+          "name": "timeout",
+          "type": "string",
+          "value": "<seconds>",
+          "description": "Give up after this long (default 60)"
+        },
+        {
+          "name": "caller",
+          "type": "string",
+          "value": "<label>",
+          "description": "Label for PAL's debug log"
+        },
+        {
+          "name": "web",
+          "type": "boolean",
+          "description": "Let the model search and read the web (Claude, Codex, Copilot)"
+        },
+        {
+          "name": "route",
+          "type": "boolean",
+          "description": "Print the agent, route and model as JSON instead of calling"
+        }
+      ]
+    },
+    {
+      "name": "judge",
+      "summary": "Answer typed questions with the System One model or the small tier; JSON request from a file or stdin",
+      "details": "The questions are typed as choice, noul or score; the answers and the route that gave them are printed as JSON.\n\nWith systemOne set in ~/.pal/settings.json, the callers it names also ask that provider, which sends their text to it. Its key is PAL_TYPESAFE_API_KEY, else TYPESAFE_API_KEY. Without it, or when the provider fails, the small tier answers.",
+      "args": "[file]"
+    },
+    {
+      "name": "actor",
+      "summary": "Show or rename this actor — who caused a record",
+      "details": "The actor travels with an export, so a shared memory can tell two people apart.",
+      "commands": [
+        {
+          "name": "show",
+          "summary": "Show this actor's label and id"
+        },
+        {
+          "name": "label",
+          "summary": "Rename the actor; stored records read under the new name at once",
+          "args": "<name...>"
+        }
+      ]
+    },
+    {
+      "name": "machine",
+      "summary": "Show or rename this machine — where a record was written",
+      "details": "The machine's label and id never leave this machine.",
+      "commands": [
+        {
+          "name": "show",
+          "summary": "Show this machine's label and id"
+        },
+        {
+          "name": "label",
+          "summary": "Rename the machine; stored records read under the new name at once",
+          "args": "<name...>"
+        }
+      ]
+    },
+    {
+      "name": "telos",
+      "summary": "Which TELOS topics are answered, in interview order"
+    },
+    {
+      "name": "timezone",
+      "summary": "Show the configured timezone, or set it to an IANA name",
+      "details": "Example: pal cli timezone Europe/Budapest",
+      "args": "[zone...]"
+    },
+    {
+      "name": "telemetry",
+      "summary": "The daily anonymous heartbeat that counts PAL installs",
+      "commands": [
+        {
+          "name": "status",
+          "summary": "Whether it is on, and the id it sends"
+        },
+        {
+          "name": "show",
+          "summary": "Every heartbeat of the last 30 days, exactly as sent"
+        },
+        {
+          "name": "on",
+          "summary": "Send the daily heartbeat"
+        },
+        {
+          "name": "off",
+          "summary": "Never send the heartbeat"
+        },
+        {
+          "name": "send",
+          "summary": "Send today's heartbeat now (PAL runs this itself once a day)"
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "summary": "Read and change PAL's settings; each change is recorded",
+      "details": "set refuses a key PAL does not know, and a value of the wrong type or outside its range. Every change is recorded in the event log, so the settings file itself is not edited by hand.\n\nEvery key, its default and an example: https://pal.konvert7.com/docs/settings",
+      "commands": [
+        {
+          "name": "get",
+          "summary": "Print one setting by its dotted key, or all of them",
+          "args": "[key]"
+        },
+        {
+          "name": "set",
+          "summary": "Set one setting by its dotted key; the value is JSON when it parses",
+          "args": "<key> <value...>"
+        }
+      ]
+    },
+    {
+      "name": "knowledge",
+      "summary": "Query and manage the knowledge store",
+      "details": "Domains: People, Companies, Ideas, Research\nRelation types: supports, contradicts, extends, part-of, instance-of, caused-by, preceded-by, related",
+      "commands": [
+        {
+          "name": "search",
+          "summary": "Substring search across title, tags, body",
+          "args": "<query>"
+        },
+        {
+          "name": "graph",
+          "summary": "BFS traversal from a slug (default 2 hops)",
+          "args": "<slug>",
+          "options": [
+            {
+              "name": "hops",
+              "type": "string",
+              "value": "<n>",
+              "description": "Hops to follow (default 2)"
+            }
+          ]
+        },
+        {
+          "name": "stats",
+          "summary": "Counts, hubs, isolated nodes"
+        },
+        {
+          "name": "hubs",
+          "summary": "Top 10 most-connected entities"
+        },
+        {
+          "name": "find",
+          "summary": "Entities tagged with <tag>",
+          "args": "<tag>"
+        },
+        {
+          "name": "show",
+          "summary": "Print one entity (frontmatter + body)",
+          "args": "<slug>"
+        },
+        {
+          "name": "add",
+          "summary": "Create an entity (interactive unless flags are given)",
+          "details": "Domains: People, Companies, Ideas, Research\nRelation types: supports, contradicts, extends, part-of, instance-of, caused-by, preceded-by, related",
+          "args": "<domain> <name>",
+          "options": [
+            {
+              "name": "tags",
+              "type": "string",
+              "value": "<a,b>",
+              "description": "Comma-separated tags"
+            },
+            {
+              "name": "related",
+              "type": "string",
+              "value": "<slug:type>",
+              "multiple": true,
+              "description": "Typed relation (repeatable)"
+            },
+            {
+              "name": "quality",
+              "type": "string",
+              "value": "<0-10>",
+              "description": "Default 5"
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "value": "<seedling|budding|evergreen>",
+              "description": "Default seedling"
+            },
+            {
+              "name": "type",
+              "type": "string",
+              "value": "<subtype>",
+              "description": "Free-form sub-type"
+            },
+            {
+              "name": "body",
+              "type": "string",
+              "value": "<text>",
+              "description": "Markdown body"
+            }
+          ]
+        },
+        {
+          "name": "ls",
+          "summary": "List entities, optionally by one domain",
+          "details": "Domains: People, Companies, Ideas, Research\nRelation types: supports, contradicts, extends, part-of, instance-of, caused-by, preceded-by, related",
+          "args": "[domain]"
+        },
+        {
+          "name": "ingest",
+          "summary": "Upsert people and companies from JSON on stdin (or --file)",
+          "options": [
+            {
+              "name": "source",
+              "short": "s",
+              "type": "string",
+              "value": "<id>",
+              "description": "Provenance tag (default \"manual\")"
+            },
+            {
+              "name": "file",
+              "short": "f",
+              "type": "string",
+              "value": "<path>",
+              "description": "Read the JSON from a file instead of stdin"
+            }
+          ]
+        },
+        {
+          "name": "research",
+          "summary": "Research a company (or --person) on the web: links, registry, news",
+          "args": "<name>",
+          "options": [
+            {
+              "name": "person",
+              "type": "boolean",
+              "description": "Research a person, not a company"
+            },
+            {
+              "name": "organization",
+              "type": "string",
+              "value": "<name>",
+              "description": "Where the person works, to tell namesakes apart"
+            },
+            {
+              "name": "context",
+              "type": "string",
+              "value": "<text>",
+              "description": "What you know about them, to tell namesakes apart"
+            },
+            {
+              "name": "queue",
+              "type": "boolean",
+              "description": "Also queue the profile for `pal cli knowledge review`"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Print the profile as JSON"
+            }
+          ]
+        },
+        {
+          "name": "review",
+          "summary": "People and companies the background extractor would not guess",
+          "commands": [
+            {
+              "name": "list",
+              "summary": "Show what waits for an answer"
+            },
+            {
+              "name": "accept",
+              "summary": "Write an item, to an existing entry (--as) or a new one",
+              "args": "<id>",
+              "options": [
+                {
+                  "name": "as",
+                  "type": "string",
+                  "value": "<slug>",
+                  "description": "Existing entry to update"
+                },
+                {
+                  "name": "name",
+                  "type": "string",
+                  "value": "<name>",
+                  "description": "Name for a new entry (default: as extracted)"
+                }
+              ]
+            },
+            {
+              "name": "reject",
+              "summary": "Drop an item without writing it",
+              "args": "<id>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ledger",
+      "summary": "Query the action ledger",
+      "details": "Examples:\n  pal cli ledger log --project portable-agent-layer --since 7d\n  pal cli ledger log --target memory/ --outcome applied\n  pal cli ledger stats --since 24h",
+      "commands": [
+        {
+          "name": "log",
+          "summary": "Matching actions, oldest first",
+          "options": [
+            {
+              "name": "project",
+              "type": "string",
+              "value": "<slug>",
+              "description": "Actions against a registered project"
+            },
+            {
+              "name": "since",
+              "type": "string",
+              "value": "<7d|2026-09-01>",
+              "description": "A duration back from now, or a date"
+            },
+            {
+              "name": "until",
+              "type": "string",
+              "value": "<date>",
+              "description": "Upper bound on the timestamp"
+            },
+            {
+              "name": "actor",
+              "type": "string",
+              "value": "<id>",
+              "description": "Who caused it"
+            },
+            {
+              "name": "machine",
+              "type": "string",
+              "value": "<id>",
+              "description": "Which install wrote it"
+            },
+            {
+              "name": "runtime",
+              "type": "string",
+              "value": "<agent>",
+              "description": "claude, cursor, codex, copilot, opencode"
+            },
+            {
+              "name": "outcome",
+              "type": "string",
+              "value": "<applied|failed|denied>",
+              "description": "What became of the action"
+            },
+            {
+              "name": "tool",
+              "type": "string",
+              "value": "<Edit|Write>",
+              "description": "The tool that acted"
+            },
+            {
+              "name": "target",
+              "type": "string",
+              "value": "<substring>",
+              "description": "Match anywhere in the recorded path"
+            },
+            {
+              "name": "limit",
+              "type": "string",
+              "value": "<n>",
+              "description": "Keep the newest n matches"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "show",
+          "summary": "One action in full: change, target, standing",
+          "args": "<id>",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "stats",
+          "summary": "Counts by outcome, runtime, actor, tool, target",
+          "options": [
+            {
+              "name": "project",
+              "type": "string",
+              "value": "<slug>",
+              "description": "Actions against a registered project"
+            },
+            {
+              "name": "since",
+              "type": "string",
+              "value": "<7d|2026-09-01>",
+              "description": "A duration back from now, or a date"
+            },
+            {
+              "name": "until",
+              "type": "string",
+              "value": "<date>",
+              "description": "Upper bound on the timestamp"
+            },
+            {
+              "name": "actor",
+              "type": "string",
+              "value": "<id>",
+              "description": "Who caused it"
+            },
+            {
+              "name": "machine",
+              "type": "string",
+              "value": "<id>",
+              "description": "Which install wrote it"
+            },
+            {
+              "name": "runtime",
+              "type": "string",
+              "value": "<agent>",
+              "description": "claude, cursor, codex, copilot, opencode"
+            },
+            {
+              "name": "outcome",
+              "type": "string",
+              "value": "<applied|failed|denied>",
+              "description": "What became of the action"
+            },
+            {
+              "name": "tool",
+              "type": "string",
+              "value": "<Edit|Write>",
+              "description": "The tool that acted"
+            },
+            {
+              "name": "target",
+              "type": "string",
+              "value": "<substring>",
+              "description": "Match anywhere in the recorded path"
+            },
+            {
+              "name": "limit",
+              "type": "string",
+              "value": "<n>",
+              "description": "Keep the newest n matches"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rule",
+      "summary": "Review the rules PAL drafted from your corrections",
+      "details": "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
+      "commands": [
+        {
+          "name": "list",
+          "summary": "Drafts waiting for a decision",
+          "options": [
+            {
+              "name": "all",
+              "type": "boolean",
+              "description": "Every rule, not only the drafts"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "approve",
+          "summary": "Approve a draft so it steers",
+          "args": "<id>"
+        },
+        {
+          "name": "opinion",
+          "summary": "Keep a draft as an opinion, steering every session without a trigger",
+          "args": "<id>"
+        },
+        {
+          "name": "deny",
+          "summary": "Deny a draft; it stays on record so it is not drafted again",
+          "args": "<id>"
+        },
+        {
+          "name": "retire",
+          "summary": "End an approved rule or opinion",
+          "args": "<id>"
+        },
+        {
+          "name": "add-opinion",
+          "summary": "Write an opinion by hand; it is approved at once",
+          "options": [
+            {
+              "name": "kind",
+              "type": "string",
+              "description": "The correction kind it prevents"
+            },
+            {
+              "name": "when",
+              "type": "string",
+              "description": "The situation, in one sentence"
+            },
+            {
+              "name": "steering",
+              "type": "string",
+              "description": "The instruction, imperative"
+            },
+            {
+              "name": "evidence",
+              "type": "string",
+              "description": "Why it is needed"
+            }
+          ]
+        },
+        {
+          "name": "legacy-opinions",
+          "summary": "Show the opinions the old opinion tracker left, to re-add the ones to keep",
+          "options": [
+            {
+              "name": "reviewed",
+              "type": "boolean",
+              "description": "Mark them reviewed: renames opinions.json to opinions.reviewed.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "calibrate",
+      "summary": "Score judgments against the labels you gave on the Calibrate page",
+      "commands": [
+        {
+          "name": "score",
+          "summary": "Compare the pipeline, Jev and the cascade with your labels; tune on validation, score test once",
+          "args": "<deck>",
+          "options": [
+            {
+              "name": "split",
+              "type": "string",
+              "description": "validation (default) or test"
+            },
+            {
+              "name": "low",
+              "type": "string",
+              "description": "Jev decides 'not' below this (default 0.3)"
+            },
+            {
+              "name": "high",
+              "type": "string",
+              "description": "Jev decides 'correction' at or above this (default 0.8)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "correction",
+      "summary": "The kinds of mistakes you corrected, and how often",
+      "commands": [
+        {
+          "name": "kinds",
+          "summary": "Corrections per 100 turns, by kind",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "description": "Window in days (default 30)"
+            },
+            {
+              "name": "split",
+              "type": "string",
+              "description": "Compare before and after this date"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "backfill",
+          "summary": "Label the confirmed corrections without a kind of the current version",
+          "options": [
+            {
+              "name": "relabel",
+              "type": "boolean",
+              "description": "Label every confirmed correction again, after a prompt change"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "compaction",
+      "summary": "The shadow rule that predicts an auto compaction",
+      "commands": [
+        {
+          "name": "backtest",
+          "summary": "Label logged auto compactions and score the rule against them",
+          "details": "Each auto compaction is labelled threshold, idle, no_context or unexplained. For each margin, the report gives the threshold compactions the rule warned about and the ones it missed, its false alarms, and the median lead in minutes and tokens.",
+          "options": [
+            {
+              "name": "margin",
+              "type": "string",
+              "value": "<fraction>[,...]",
+              "description": "Margins as fractions of the usable window (default 0.2)"
+            },
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<n>",
+              "description": "Days of history (default 30)"
+            },
+            {
+              "name": "window",
+              "type": "string",
+              "value": "<tokens>[@<until>]",
+              "multiple": true,
+              "description": "Window schedule where no compaction_near event gives one; repeatable"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "algorithm-run",
+      "summary": "ALGORITHM runs recorded in shadow mode",
+      "commands": [
+        {
+          "name": "report",
+          "summary": "Count ALGORITHM runs, their verdicts and endings, and list the cases to label",
+          "details": "Per progress-tree node: the turns and runs started, how runs ended (finished, superseded, open), the verdicts with the share of no-node, the turns without a reflection by the last phase reached, and every over-open-run case to label.\n\nThen the run checks: run types (code, research, explain), exemptions, the would-nudge verdicts per check (no-reflection, no-check-after-edit, uncited-fetch), the verdicts on exempt turns by exemption reason, and one line per case to label.\n\nIt only records; it warns about and blocks nothing.",
+          "options": [
+            {
+              "name": "since",
+              "type": "string",
+              "value": "<date>",
+              "description": "Only events from this date on (default: all)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "progress",
+      "summary": "The progress tree: what is active, parked, waiting, and where each piece stopped",
+      "details": "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",
+      "commands": [
+        {
+          "name": "show",
+          "summary": "The active node in full, or the whole picture when none is active",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "As JSON"
+            }
+          ]
+        },
+        {
+          "name": "list",
+          "summary": "Every open node as a tree",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "all",
+              "type": "boolean",
+              "description": "Include finished nodes"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "As JSON"
+            }
+          ]
+        },
+        {
+          "name": "open",
+          "summary": "Open a node and make it active (a child of the active node by default)",
+          "args": "<title...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "under",
+              "type": "string",
+              "description": "Parent node id or prefix"
+            },
+            {
+              "name": "root",
+              "type": "boolean",
+              "description": "Open at the top level, not under the active node"
+            },
+            {
+              "name": "new",
+              "type": "boolean",
+              "description": "Open even when a node with a similar title exists"
+            },
+            {
+              "name": "isc",
+              "type": "string",
+              "description": "The project ISC this node works on"
+            },
+            {
+              "name": "commitment",
+              "type": "string",
+              "description": "The commitment id this node fulfils"
+            }
+          ]
+        },
+        {
+          "name": "enter",
+          "summary": "Make a node active, parking the one that was",
+          "args": "<node>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            }
+          ]
+        },
+        {
+          "name": "park",
+          "summary": "Park a node, saying where it stopped",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "stopped",
+              "type": "string",
+              "description": "Where it stopped, to resume from"
+            }
+          ]
+        },
+        {
+          "name": "wait",
+          "summary": "Mark a node as waiting on the user",
+          "args": "<waits-on...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            }
+          ]
+        },
+        {
+          "name": "done",
+          "summary": "Finish a node; a finished detour hands the work back to its parent",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "summary",
+              "type": "string",
+              "description": "One line on what it ended with"
+            }
+          ]
+        },
+        {
+          "name": "stopped",
+          "summary": "Record where the work stands now",
+          "args": "<text...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            }
+          ]
+        },
+        {
+          "name": "decide",
+          "summary": "Record a decision on a node",
+          "args": "<decision...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "why",
+              "type": "string",
+              "description": "The reason"
+            }
+          ]
+        },
+        {
+          "name": "attach",
+          "summary": "Attach an artifact to a node (commit, branch, pr, artifact, file, run, link, worktree, isc)",
+          "args": "<kind> <ref...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "description": "What it is"
+            }
+          ]
+        },
+        {
+          "name": "follow-up",
+          "summary": "Record a follow-up on a node",
+          "args": "<text...>",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "node",
+              "type": "string",
+              "description": "Node id or unambiguous prefix (default: the active node)"
+            },
+            {
+              "name": "due",
+              "type": "string",
+              "description": "When it is due, such as 2026-10-25"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "timebox",
+      "summary": "Stop work at a deadline and report what was found",
+      "details": "Examples:\n  pal cli timebox start --for 15m\n  pal cli timebox start --until 18:00\n\nAfter the deadline every working tool call is refused except pal cli and edits to the report, so the agent stops and reports what it has.",
+      "commands": [
+        {
+          "name": "start",
+          "summary": "Start a time box for the current project or folder",
+          "options": [
+            {
+              "name": "for",
+              "type": "string",
+              "value": "<duration>",
+              "description": "How long, e.g. 15m, 2h or 1h30m"
+            },
+            {
+              "name": "until",
+              "type": "string",
+              "value": "<HH:MM>",
+              "description": "Local time it ends (the next one), or an ISO time"
+            },
+            {
+              "name": "task",
+              "type": "string",
+              "value": "<text>",
+              "description": "What is being done"
+            },
+            {
+              "name": "report",
+              "type": "string",
+              "value": "<path|url>",
+              "description": "Where the report goes; edits to a local path still run after the deadline"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "summary": "Show the time box and the time left"
+        },
+        {
+          "name": "end",
+          "summary": "End the time box"
+        }
+      ]
+    },
+    {
+      "name": "unattended",
+      "summary": "Work without the user until a deadline: no questions, approved tasks only",
+      "details": "Example:\n  pal cli unattended start --until 05:30 --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. The rules, tasks and log come back after a compaction.",
+      "commands": [
+        {
+          "name": "start",
+          "summary": "Start an unattended run with the approved tasks",
+          "options": [
+            {
+              "name": "until",
+              "type": "string",
+              "value": "<HH:MM>",
+              "description": "Local time it ends (the next one), or an ISO time"
+            },
+            {
+              "name": "for",
+              "type": "string",
+              "value": "<duration>",
+              "description": "How long, e.g. 15m, 2h or 1h30m"
+            },
+            {
+              "name": "estimate",
+              "type": "string",
+              "value": "<duration>",
+              "description": "How long the tasks and fallbacks should take, e.g. 90m; compared with the real time at done"
+            },
+            {
+              "name": "task",
+              "type": "string",
+              "value": "<text>",
+              "multiple": true,
+              "description": "An approved task, in order (repeat)"
+            },
+            {
+              "name": "fallback",
+              "type": "string",
+              "value": "<text>",
+              "multiple": true,
+              "description": "A pre-approved task for when the tasks run out (repeat)"
+            },
+            {
+              "name": "rule",
+              "type": "string",
+              "value": "<text>",
+              "multiple": true,
+              "description": "A rule on top of the defaults (repeat)"
+            },
+            {
+              "name": "report",
+              "type": "string",
+              "value": "<path|url>",
+              "description": "Where the report goes; edits to a local path still run after the deadline"
+            }
+          ]
+        },
+        {
+          "name": "log",
+          "summary": "Append a timestamped entry to the run's log",
+          "args": "<entry...>"
+        },
+        {
+          "name": "status",
+          "summary": "Show the rules, tasks, log and time left"
+        },
+        {
+          "name": "done",
+          "summary": "Every task and fallback is finished and the report is written"
+        },
+        {
+          "name": "end",
+          "summary": "End the run (the user is back)"
+        }
+      ]
+    },
+    {
+      "name": "minimum",
+      "summary": "Keep working at least until a floor time, improving the weakest part each pass",
+      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early.",
+      "commands": [
+        {
+          "name": "start",
+          "summary": "Start a minimum run with its goal and bar",
+          "options": [
+            {
+              "name": "for",
+              "type": "string",
+              "value": "<duration>",
+              "description": "How long, e.g. 15m, 2h or 1h30m"
+            },
+            {
+              "name": "until",
+              "type": "string",
+              "value": "<HH:MM>",
+              "description": "Local time it ends (the next one), or an ISO time"
+            },
+            {
+              "name": "goal",
+              "type": "string",
+              "value": "<text>",
+              "description": "What good looks like"
+            },
+            {
+              "name": "bar",
+              "type": "string",
+              "value": "<dim: target, how checked>",
+              "multiple": true,
+              "description": "A bar dimension with its target and check (repeat)"
+            }
+          ]
+        },
+        {
+          "name": "round",
+          "summary": "Log a finished pass: scores against the bar, the weakest part, what changed",
+          "options": [
+            {
+              "name": "scores",
+              "type": "string",
+              "value": "<text>",
+              "description": "Score per bar dimension"
+            },
+            {
+              "name": "weakest",
+              "type": "string",
+              "value": "<text>",
+              "description": "The weakest part now"
+            },
+            {
+              "name": "did",
+              "type": "string",
+              "value": "<text>",
+              "description": "What this pass changed"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "summary": "Show the goal, bar, rounds and time to the floor"
+        },
+        {
+          "name": "end",
+          "summary": "End the run, before the floor only when the user asks"
+        }
+      ]
+    },
+    {
+      "name": "schedule",
+      "summary": "Prompts added at a time of day, for you or for one project",
+      "details": "Example:\n  pal cli schedule add --from 20:00 \"suggest tasks that can run overnight\"\n\nA due schedule is added to the next prompt you write inside its window, once a day by default, or with --every-session or --every-prompt. Nothing fires while no session is open.",
+      "commands": [
+        {
+          "name": "add",
+          "summary": "Schedule a prompt (once a day by default)",
+          "args": "<text...>",
+          "options": [
+            {
+              "name": "from",
+              "type": "string",
+              "value": "<HH:MM>",
+              "description": "Local time the window opens"
+            },
+            {
+              "name": "to",
+              "type": "string",
+              "value": "<HH:MM>",
+              "description": "Local time it closes (default midnight; may pass midnight)"
+            },
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<days>",
+              "description": "Weekdays only, e.g. mon-fri or sat,sun"
+            },
+            {
+              "name": "project",
+              "type": "string",
+              "value": "<name>",
+              "description": "Only in this project (default: the current one)"
+            },
+            {
+              "name": "user",
+              "type": "boolean",
+              "description": "For you, in every project"
+            },
+            {
+              "name": "every-session",
+              "type": "boolean",
+              "description": "Once in each session inside the window"
+            },
+            {
+              "name": "every-prompt",
+              "type": "boolean",
+              "description": "On every prompt inside the window"
+            }
+          ]
+        },
+        {
+          "name": "list",
+          "summary": "List the schedules and whether their window is open",
+          "options": [
+            {
+              "name": "here",
+              "type": "boolean",
+              "description": "Only those that apply in this folder"
+            }
+          ]
+        },
+        {
+          "name": "remove",
+          "summary": "Remove a schedule",
+          "args": "<id>"
+        }
+      ]
+    },
+    {
+      "name": "server",
+      "summary": "Start, stop and inspect the local control room",
+      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and a drawer with the signal and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
+      "commands": [
+        {
+          "name": "start",
+          "summary": "Start the control room in the background",
+          "options": [
+            {
+              "name": "port",
+              "type": "string",
+              "value": "<n>",
+              "description": "Port to listen on (default 7250)"
+            }
+          ]
+        },
+        {
+          "name": "stop",
+          "summary": "Stop it"
+        },
+        {
+          "name": "restart",
+          "summary": "Replace a running one — the API only changes when the process does"
+        },
+        {
+          "name": "status",
+          "summary": "Show whether it is running, and where"
+        }
+      ]
+    },
+    {
+      "name": "skill",
+      "summary": "Manage personal skills under ~/.pal/skills/",
+      "commands": [
+        {
+          "name": "run",
+          "summary": "Run ~/.pal/skills/<skill>/tools/<tool>; every later argument goes to the tool",
+          "details": "Arguments after <tool> reach the tool untouched; '--' before them is optional.",
+          "args": "<skill> <tool>"
+        },
+        {
+          "name": "link",
+          "summary": "Link ~/.pal/skills/<name>/ into every installed agent",
+          "args": "<name>"
+        },
+        {
+          "name": "doctor",
+          "summary": "Check a skill against the skill-authoring best practices",
+          "details": "It checks that the folder and file names match, the name, the description, the body's length, its point of view and how deep its references go.",
+          "args": "[name]",
+          "options": [
+            {
+              "name": "all",
+              "type": "boolean",
+              "description": "Check every installed skill, one line each"
+            }
+          ]
+        },
+        {
+          "name": "author-model",
+          "summary": "Print the flagship model that authors skills for the active agent"
+        }
+      ]
+    },
+    {
+      "name": "subagent",
+      "summary": "Manage personal subagents under ~/.pal/agents/",
+      "commands": [
+        {
+          "name": "link",
+          "summary": "Install ~/.pal/agents/<name>.md into every installed agent",
+          "args": "<name>"
+        },
+        {
+          "name": "doctor",
+          "summary": "Check a subagent against the subagent-authoring best practices",
+          "details": "It checks that the name matches the file, the per-platform blocks, the shape of the model, tools and permissions, and that the name does not clash with a shipped one. A shipped definition given by path skips the clash check.",
+          "args": "<name>"
+        },
+        {
+          "name": "list",
+          "summary": "List the user-authored subagents"
+        },
+        {
+          "name": "author-model",
+          "summary": "Print the flagship model that authors subagents for the active agent"
+        }
+      ]
+    },
+    {
+      "name": "worktree",
+      "summary": "Clean up this repo's git worktrees",
+      "commands": [
+        {
+          "name": "prune",
+          "summary": "Remove clean worktrees whose branch is merged and deleted on the remote; branches stay",
+          "details": "It runs git fetch --prune first, and each removal prints its undo. The repo line in the prompt names merged worktrees.\n\nThis is the sweep for worktrees the progress tree does not know. A worktree that appears during the work is attached to the active node, and is removed the same safe way when that node's PR for its branch merges or the node is done; pal cli progress done lists the ones it kept and why.",
+          "options": [
+            {
+              "name": "dry-run",
+              "type": "boolean",
+              "description": "List them without removing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "algorithm-reflect",
+      "summary": "Log algorithm performance after the LEARN phase",
+      "details": "Required: --task, --q1, --q2, --q3.\n\nExample:\n  pal cli algorithm-reflect --task \"description\" --criteria N --passed N --failed N --sentiment 1-10 \\\n    --q1 \"self reflection\" --q2 \"algorithm reflection\" --q3 \"AI reflection\"\n\nOutput: algorithm-reflections.jsonl in records/reflections/",
+      "options": [
+        {
+          "name": "task",
+          "type": "string",
+          "value": "<text>",
+          "description": "Brief task description"
+        },
+        {
+          "name": "criteria",
+          "type": "string",
+          "value": "<n>",
+          "description": "Total criteria count"
+        },
+        {
+          "name": "passed",
+          "type": "string",
+          "value": "<n>",
+          "description": "Criteria passed"
+        },
+        {
+          "name": "failed",
+          "type": "string",
+          "value": "<n>",
+          "description": "Criteria failed"
+        },
+        {
+          "name": "sentiment",
+          "type": "string",
+          "value": "<1-10>",
+          "description": "Implied satisfaction 1-10"
+        },
+        {
+          "name": "q1",
+          "type": "string",
+          "value": "<text>",
+          "description": "Q1 — Self: what I'd do differently"
+        },
+        {
+          "name": "q2",
+          "type": "string",
+          "value": "<text>",
+          "description": "Q2 — Algorithm: structural improvement"
+        },
+        {
+          "name": "q3",
+          "type": "string",
+          "value": "<text>",
+          "description": "Q3 — AI: reasoning blind spot"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "value": "<scope>",
+          "description": "general (default) | task-specific — is the algorithm idea reusable or task-bound?"
+        }
+      ]
+    },
+    {
+      "name": "algorithm-synthesize",
+      "summary": "Cluster algorithm reflections into candidate ALGORITHM.md changes",
+      "details": "Reads the Q2 field (\"what a smarter algorithm would have done\") of every\nalgorithm reflection and pre-sorts it into candidate areas of ALGORITHM.md. The\nbuckets are a keyword hint only: every Q2 they miss is listed in full under\n\"Unbucketed\", and task-specific Q2s are listed separately.",
+      "options": [
+        {
+          "name": "since",
+          "type": "string",
+          "value": "<iso-date>",
+          "description": "Only reflections from this date on (default: all time)"
+        },
+        {
+          "name": "json",
+          "type": "boolean",
+          "description": "Print the full synthesis as JSON instead of the report"
+        }
+      ]
+    },
+    {
+      "name": "analyze",
+      "summary": "PAL Learning Analysis — unified graduation + ratings report",
+      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --kind <kind> --when \"<situation>\" --steering \"<instruction>\"",
+      "options": [
+        {
+          "name": "actionable",
+          "short": "a",
+          "type": "boolean",
+          "description": "Generate actionable recommendations via Haiku inference"
+        }
+      ]
+    },
+    {
+      "name": "interaction",
+      "summary": "How the user's turns went, and whether replies changed under each label",
+      "commands": [
+        {
+          "name": "report",
+          "summary": "Print the interaction report",
+          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<n>",
+              "description": "Days to look back (default 7)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "project",
+      "summary": "Manage PAL project state (ISA.md backed)",
+      "commands": [
+        {
+          "name": "list",
+          "summary": "Show all registered projects"
+        },
+        {
+          "name": "create",
+          "summary": "Register a project",
+          "args": "[name]",
+          "options": [
+            {
+              "name": "path",
+              "type": "string",
+              "value": "<path>",
+              "description": "Where the project lives (default: cwd)"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "<name>",
+              "description": "Slug, instead of [name] (default: the path's basename)"
+            },
+            {
+              "name": "objectives",
+              "type": "string",
+              "value": "<a;b>",
+              "description": "Goal lines, split on ';', '|' or newlines"
+            },
+            {
+              "name": "serves",
+              "type": "string",
+              "value": "<goal|revenue|fun>",
+              "description": "What the project is for"
+            },
+            {
+              "name": "serves-note",
+              "type": "string",
+              "value": "<text>",
+              "description": "Why, in a few words"
+            }
+          ]
+        },
+        {
+          "name": "serves",
+          "summary": "Say what it is for — outranks PAL's guess",
+          "args": "<name> <goal|revenue|fun> [note...]"
+        },
+        {
+          "name": "resume",
+          "summary": "Print lean project view (open-ISC titles; full text via show-isc)",
+          "args": "<name>"
+        },
+        {
+          "name": "complete",
+          "summary": "Mark complete",
+          "args": "<name>"
+        },
+        {
+          "name": "archive",
+          "summary": "Mark archived",
+          "args": "<name>"
+        },
+        {
+          "name": "pause",
+          "summary": "Mark paused",
+          "args": "<name>"
+        },
+        {
+          "name": "unpause",
+          "summary": "Mark active again",
+          "args": "<name>"
+        },
+        {
+          "name": "set-path",
+          "summary": "Update the registered path",
+          "args": "<name> <path...>"
+        },
+        {
+          "name": "unset-path",
+          "summary": "Remove this machine's binding, even one whose project is gone",
+          "args": "<name>"
+        },
+        {
+          "name": "add-next",
+          "summary": "Append next step",
+          "args": "<name> <text...>"
+        },
+        {
+          "name": "add-blocker",
+          "summary": "Append blocker",
+          "args": "<name> <text...>"
+        },
+        {
+          "name": "add-decision",
+          "summary": "Log a dated decision entry",
+          "args": "<name> <decision> <rationale...>"
+        },
+        {
+          "name": "rm-next",
+          "summary": "Remove next step by index",
+          "args": "<name> <index>"
+        },
+        {
+          "name": "rm-blocker",
+          "summary": "Remove blocker by index",
+          "args": "<name> <index>"
+        },
+        {
+          "name": "update-section",
+          "summary": "Set an ISA body section",
+          "details": "Sections: problem, goal, criteria, vision, constraints, out_of_scope, context, decisions, changelog",
+          "args": "<name> <section> <content...>"
+        },
+        {
+          "name": "criteria",
+          "summary": "Print the Criteria section",
+          "args": "<name>"
+        },
+        {
+          "name": "add-isc",
+          "summary": "Append a new open ISC to Criteria",
+          "args": "<name> <title...>"
+        },
+        {
+          "name": "complete-isc",
+          "summary": "Mark ISC-N as done",
+          "args": "<name> <id>"
+        },
+        {
+          "name": "reopen-isc",
+          "summary": "Reopen ISC-N (mark not done)",
+          "args": "<name> <id>"
+        },
+        {
+          "name": "list-isc",
+          "summary": "List open ISCs (default), or the closed or retired ones",
+          "args": "<name>",
+          "options": [
+            {
+              "name": "all",
+              "type": "boolean",
+              "description": "Open, done and retired"
+            },
+            {
+              "name": "closed",
+              "type": "boolean",
+              "description": "Done only"
+            },
+            {
+              "name": "retired",
+              "type": "boolean",
+              "description": "Retired only"
+            }
+          ]
+        },
+        {
+          "name": "show-isc",
+          "summary": "Print one ISC's full text",
+          "args": "<name> <id>"
+        },
+        {
+          "name": "edit-isc",
+          "summary": "Rewrite ISC-N's text, keeping its id and state",
+          "args": "<name> <id> <text...>"
+        },
+        {
+          "name": "retire-isc",
+          "summary": "Close ISC-N as no longer valid, not as done",
+          "args": "<name> <id>",
+          "options": [
+            {
+              "name": "by",
+              "type": "string",
+              "value": "<id>",
+              "description": "The ISC that supersedes it"
+            }
+          ]
+        },
+        {
+          "name": "bindings",
+          "summary": "This machine's project bindings, kept as events in bronze",
+          "details": "A binding says where a project lives on this machine. pal cli project set-path <name> <path> and unset-path <name> bind and unbind one. Every change is recorded in the event log, so bindings.json itself is not edited by hand.",
+          "commands": [
+            {
+              "name": "list",
+              "summary": "List each binding, whether its folder exists, and how the file differs from its history"
+            },
+            {
+              "name": "adopt",
+              "summary": "Record the file as it is into the history (the file wins)"
+            },
+            {
+              "name": "rebuild",
+              "summary": "Rewrite the file from the history (the history wins)"
+            }
+          ]
+        },
+        {
+          "name": "ticket-log",
+          "summary": "A project's ticket log, kept as events in bronze",
+          "details": "Every line of <project>/tickets.jsonl is also a ticket event in bronze, so the log can be rebuilt by replaying bronze. check compares the two, adopt records the lines bronze lacks, and rebuild rewrites the log from bronze.",
+          "commands": [
+            {
+              "name": "check",
+              "summary": "Compare the ticket log with bronze",
+              "args": "<name>"
+            },
+            {
+              "name": "adopt",
+              "summary": "Record the log's lines that bronze lacks (the log wins)",
+              "args": "<name>"
+            },
+            {
+              "name": "rebuild",
+              "summary": "Rewrite the log from bronze (bronze wins); refused while it would lose a line",
+              "args": "<name>"
+            }
+          ]
+        },
+        {
+          "name": "isa-init",
+          "summary": "Mark project as ISA-initialized",
+          "args": "<name>"
+        },
+        {
+          "name": "scaffold-task-isa",
+          "summary": "Create a one-shot task ISA in work/tasks/",
+          "args": "<title...>"
+        },
+        {
+          "name": "complete-task-isa",
+          "summary": "Mark a task ISA as complete",
+          "args": "<slug>"
+        },
+        {
+          "name": "migrate",
+          "summary": "Migrate old JSON progress files → ISA.md"
+        },
+        {
+          "name": "rm",
+          "summary": "Delete the entire project",
+          "args": "<name>"
+        }
+      ]
+    },
+    {
+      "name": "synthesize",
+      "summary": "Aggregate recent PAL activity into compact state",
+      "details": "Output: ~/.pal/cache/synthesis.json",
+      "options": [
+        {
+          "name": "days",
+          "type": "string",
+          "value": "<n>",
+          "description": "Lookback window (default: 7)"
+        },
+        {
+          "name": "force",
+          "type": "boolean",
+          "description": "Skip 24h guard"
+        }
+      ]
+    },
+    {
+      "name": "debug",
+      "summary": "Verbose hook debug logging (persisted)",
+      "commands": [
+        {
+          "name": "status",
+          "summary": "Show whether it is on, and where it logs"
+        },
+        {
+          "name": "on",
+          "summary": "Turn it on"
+        },
+        {
+          "name": "off",
+          "summary": "Turn it off"
+        }
+      ]
+    },
+    {
+      "name": "version",
+      "summary": "Print the installed PAL version"
+    }
+  ]
+}

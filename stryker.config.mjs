@@ -28,6 +28,7 @@ const SUBPROCESS_SUITES = new Set([
 const SUITES_THAT_READ_THE_GIT_CHECKOUT = new Set([
   "test/check-exact-versions.spawn.test.ts",
   "test/dark-factory-no-repo-hooks.test.ts",
+  "test/report-workflow.test.ts",
 ]);
 
 function isInProcessSuite(file) {
@@ -45,6 +46,13 @@ const testFiles = readdirSync("test", { recursive: true })
   .map((file) => `test/${file}`)
   .filter(isInProcessSuite)
   .sort();
+
+// 2026-11-28: a diff run passes only the tests that import a mutated file, so a static
+// mutant reruns those, not the whole suite. #407's run took 55 minutes and passed
+// because 94 surviving static mutants timed out (counted as detected); scoped: 26 min, 67.
+const scopedTestFiles = process.env.STRYKER_TEST_FILES
+  ? JSON.parse(process.env.STRYKER_TEST_FILES)
+  : null;
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
@@ -64,6 +72,8 @@ export default {
     "src/knowledge/**/*.ts",
     "src/opinions/**/*.ts",
     "src/progress/**/*.ts",
+    "src/sync/**/*.ts",
+    "src/report/**/*.ts",
     "src/safety/**/*.ts",
     "src/context/**/*.ts",
     "src/hooks/lib/**/*.ts",
@@ -101,6 +111,7 @@ export default {
     "!src/hooks/lib/stdin.ts",
     "!src/core/which.ts",
     "!src/cli/index.ts",
+    "!src/cli/ask-line.ts",
     "!src/cli/server.ts",
     "!src/cli/setup-attribution.ts",
     "!src/cli/setup-auto-update.ts",
@@ -127,7 +138,7 @@ export default {
   ],
   concurrency: Number(process.env.STRYKER_CONCURRENCY ?? 4),
   bun: {
-    testFiles,
+    testFiles: scopedTestFiles?.length ? scopedTestFiles : testFiles,
     bunArgs: ["--isolate"],
     timeout: 120000,
     // Loading the whole suite pushes the runner's inspector handshake past its 5s default.

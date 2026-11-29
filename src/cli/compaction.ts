@@ -127,6 +127,8 @@ export const compactionCommand = group({
   commands: {
     backtest: leaf({
       summary: "Label logged auto compactions and score the rule against them",
+      details:
+        "Each auto compaction is labelled threshold, idle, no_context or unexplained. For each margin, the report gives the threshold compactions the rule warned about and the ones it missed, its false alarms, and the median lead in minutes and tokens.",
       options: {
         margin: {
           type: "string",

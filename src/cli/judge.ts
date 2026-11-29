@@ -58,5 +58,7 @@ export const judgeCommand = leaf({
   summary:
     "Answer typed questions with the System One model or the small tier; JSON request from a file or stdin",
   args: "[file]",
+  details:
+    "The questions are typed as choice, noul or score; the answers and the route that gave them are printed as JSON.\n\nWith systemOne set in ~/.pal/settings.json, the callers it names also ask that provider, which sends their text to it. Its key is PAL_TYPESAFE_API_KEY, else TYPESAFE_API_KEY. Without it, or when the provider fails, the small tier answers.",
   run: ({ positionals }) => judgeFromCli(positionals[0]),
 });

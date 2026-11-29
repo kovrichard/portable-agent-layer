@@ -77,65 +77,9 @@ pal cli status        # check your setup
 
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `pal` | Start the first installed agent, in order: Claude Code, Codex, Cursor CLI, Copilot CLI, opencode, Antigravity CLI. Claude sessions print a summary on exit |
-| `pal cli init` | Scaffold PAL home directory and install hooks |
-| `pal cli install` | Register hooks/skills for targets |
-| `pal cli uninstall` | Remove hooks/skills for targets |
-| `pal cli update` | Update PAL (git pull or npm update) and reinstall hooks. Install asks once whether to do this on its own: when a session closes PAL checks for a release (at most hourly) and installs it, so opening PAL is never slowed. A failed update waits a day before retrying. The switch lives in the control room under Settings → Updates. On a repo install an update waits while the clone has uncommitted changes. `--canary` switches a package install to the `canary` prerelease channel; from then on plain `pal cli update`, auto-update and the update notice follow canary until `--stable` switches back. Neither ever installs an older version than the one you have. Updates stay within the installed major version: a new major is installed only by `pal cli update --major`, and the update notice and statusline say so |
-| `pal cli export` | Export user state (telos, memory) to a zip |
-| `pal cli import` | Import user state from a zip |
-| `pal cli status` | Show current PAL configuration |
-| `pal cli doctor` | Find what is wrong and the command that fixes each problem (`--verbose` lists every check, `--json` for agents); exits 1 on any failure |
-| `pal cli migrate` | Run pending data migrations (non-destructive) |
-| `pal cli analyze [--actionable]` | Learning analysis: rating trends, failure patterns, graduation candidates |
-| `pal cli usage` | Summarize token usage and estimated cost |
-| `pal cli cost` | What each month was paid against its API-equivalent cost, per agent |
-| `pal cli wrapped [--year <yyyy>]` | A year of your work in numbers, read from the event log |
-| `pal cli env [--refresh]` | The OS and script languages PAL tells every agent about; `--refresh` detects again after you install one |
-| `pal cli auth [--refresh] [--json]` | When the active agent's login expires (Claude only; other agents do not report it). Reads the answer cached at session start; `--refresh` asks the agent again |
-| `pal cli patterns` | How you work across projects, read from the event log |
-| `pal cli progress [show\|list\|open\|enter\|park\|wait\|done\|stopped\|decide\|attach\|follow-up]` | The progress tree: what you are on in this project, where it stopped, what is parked or waiting, and the decisions and artifacts on each node. Detours are child nodes and `done` returns to the parent. The active node rides along in every session and prompt, and your own commits attach to it at turn end |
-| `pal cli timebox [start\|status\|end]` | Stop work at a deadline: `start --for 15m` or `--until 18:00`. After the deadline every working tool call is refused except `pal cli` and edits to the report, so the agent stops and reports what it has |
-| `pal cli schedule [add\|list\|remove]` | Prompts added at a time of day, for you or for one project: `add --from 20:00 "suggest tasks that can run overnight"`. A due schedule is added to the next prompt you write inside its window, once a day by default (`--every-session`, `--every-prompt`), and nothing fires while no session is open |
-| `pal cli minimum [start\|round\|status\|end]` | Keep working at least until a floor: `start --for 30m --goal … --bar "clarity: 9/10, reread against the brief"`. Before the floor a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …); questions and the agent's own `end` are refused, so only you end it early |
-| `pal cli unattended [start\|log\|status\|done\|end]` | Work without you until a deadline: `start --until 05:30 --task … --fallback …`. Questions and subagents are refused, the agent cannot stop while approved tasks are left, and the rules, tasks and log come back after a compaction |
-| `pal cli content preserve` | Copy every Claude Code transcript, gzipped, into `records/raw/claude/` before Claude Code deletes it (30 days by default). Runs on its own whenever a session closes; the content store never leaves the machine, so `export` skips it |
-| `pal cli events discord-nag <sent\|answered>` | For a bot outside PAL: record a nag it sent (`--kind <kind>`), or the answer to one and how long it took (`--after-sec <n>`), in the local event log |
-| `pal cli evidence [turns\|show\|forget\|unforget\|forgotten]` | What PAL learns from: `turns` lists the turns you typed (`--days <n>`, `--json`) with their text and the reply each got, and `show <id>` prints one event's stored text. `forget <id>` keeps a turn or reply out of everything PAL learns without deleting its text; `forgotten` lists every forgotten event and `unforget <id>` undoes one. Every forget and unforget stays in the event log |
-| `pal cli infer` | One model call for scripts and bots, on the active agent's route: prompt on stdin, reply on stdout. `--tier small\|medium\|large\|flagship` (on Claude: Haiku, Sonnet, Opus, Fable; on Codex: Luna, Sol, Sol at high effort, Astra; on Antigravity: Flash at low, medium and high effort, and no flagship; an agent without the tier asked refuses it), `--system <file>`, `--schema <file>` for a JSON reply checked against it, `--timeout <seconds>`. The call loads no PAL hooks or context; exits 1 with the reason when no route answers |
-| `pal cli judge [file]` | Answer typed questions (`choice`, `noul`, `score`) about a state, from a JSON request in the file or on stdin; prints the answers and the route as JSON. With `systemOne` in `~/.pal/settings.json` (`provider: "typesafe"`, optional `model`, default `jev-1.14.0`, and `callers` set to `shadow` or `live`), the named callers also ask that provider, which sends their text to it; the key is `PAL_TYPESAFE_API_KEY`, else `TYPESAFE_API_KEY`. Without it, or when the provider fails, the small tier answers |
-| `pal cli actor [label <name>]` | Show or rename the actor — who caused a record. Travels with an export, so a shared memory can tell two people apart |
-| `pal cli machine [label <name>]` | Show or rename this install — where a record was written. Never leaves the machine |
-| `pal cli telos` | Which TELOS topics are answered, in interview order, and which one comes next |
-| `pal cli timezone [<zone>]` | Show or set your timezone. IANA names only, validated before it is stored |
-| `pal cli knowledge` | Query & manage the knowledge store (search, graph, stats, hubs, find, show, add, ls, ingest) |
-| `pal cli ledger` | Query the action ledger — `log`, `show <id>`, `stats`, filtered by `--project`, `--since`, `--actor`, `--machine`, `--runtime`, `--outcome`, `--tool`, `--target` |
-| `pal cli rule` | Review the rules drafted from your corrections — `list [--all] [--json]`, `approve <id>`, `opinion <id>`, `deny <id>`, `retire <id>`, `add-opinion --kind --when --steering`. A draft steers nothing until approved; a denied one is never drafted again. An opinion has no trigger and steers every session, at most 8 of them and one per correction kind; `list --all` shows each one's correction-kind rate before and after approval |
-| `pal cli correction` | The kinds of mistakes you corrected — `kinds [--days N] [--split DATE] [--json]` shows each kind per 100 turns, before and after a date with `--split`; `backfill` labels confirmed corrections without a kind or with one from an older prompt, and `--relabel` labels every one again |
-| `pal cli compaction backtest` | Score the shadow "compaction is close" rule against logged history. Labels each auto compaction `threshold`, `idle`, `no_context` or `unexplained`, and per margin reports the threshold compactions it warned and missed, its false alarms, and the median lead in minutes and tokens. `--margin <fraction>[,...]` (default 0.2), `--days <n>` (default 30), `--window <tokens>[@<until>]` (repeatable), `--json` |
-| `pal cli algorithm-run report` | Shadow numbers for ALGORITHM runs, recorded per progress-tree node: turns and runs started, how runs ended (finished, superseded, open), verdicts with the share of `no-node`, turns without a reflection by the last phase reached, and every `over-open-run` case to label; then the run checks: run types (code, research, explain), exemptions, would-nudge verdicts per check (`no-reflection`, `no-check-after-edit`, `uncited-fetch`), the verdicts on exempt turns by exemption reason, and one line per case to label. Records only; warns and blocks nothing. `--since <date>`, `--json` |
-| `pal cli server` | The morning screen: a local page to open before a terminal — three moves for today, an urgent/important grid over every project *and* every stated goal, where you left off, and a drawer holding the signal and the action ledger — `start [--port <n>]`, `stop`, `status`. Loopback only, default port 7250. No model runs on page load |
-| `pal cli skill link <name>` | Link a personal `~/.pal/skills/<name>/` into every installed agent so it is discoverable |
-| `pal cli skill doctor <name>` | Evaluate a skill against the authoring best practices (folder/file-name match, name, description, body length, point-of-view, reference depth) |
-| `pal cli subagent link <name>` | Install a personal `~/.pal/agents/<name>.md` (merged multi-platform definition) into every installed agent, split per platform |
-| `pal cli subagent doctor <name>` | Evaluate a subagent definition against the authoring best practices (name/file match, per-platform blocks, model/tools/permission shape, shipped-name collision); a shipped definition given by path is checked without the shipped-name collision |
-| `pal cli subagent list` | List the user-authored subagents in `~/.pal/agents/` |
-| `pal cli worktree prune` | Remove this repo's clean worktrees whose branch is merged and deleted on the remote, after a `git fetch --prune`. The branch stays, and each removal prints its undo. The repo line in the prompt names merged worktrees. `--dry-run`. This is the sweep for worktrees the progress tree does not know: one that appears during the work is attached to the active node, and is removed the same safe way when that node's PR for its branch merges or the node is done (`pal cli progress done` lists the ones it kept and why) |
-| `pal cli version` | Print the installed PAL version. `-v` and `--version` do the same |
+`pal` with no arguments starts the first installed agent, in this order: Claude Code, Codex, Cursor CLI, Copilot CLI, opencode, Antigravity CLI.
 
-### Target flags
-
-`init`, `install`, and `uninstall` accept target flags:
-
-```bash
-pal cli install --claude      # Claude Code only
-pal cli install --opencode    # opencode only
-pal cli install --cursor      # Cursor only
-pal cli install --antigravity # Antigravity CLI only
-pal cli install               # all available (default)
-```
+Everything else runs through `pal cli`. Every command, its arguments and its options are listed at [pal.konvert7.com/docs/cli](https://pal.konvert7.com/docs/cli), and `pal cli <command> --help` prints the same in the terminal.
 
 ### Supported agents
 
@@ -241,6 +185,7 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | `frontend-design` | Build production-grade frontend interfaces |
 | `fyzz-chat-api` | Query Fyzz Chat conversations via API |
 | `humanize` | Rewrite text to strip AI tells and read as human |
+| `minimum` | Keep working on a task for at least a given time, fixing its weakest part each pass |
 | `onboarding` | Interview the user to fill empty TELOS topics and the timezone, one topic at a time |
 | `pal-analyze` | Surface rating trends, failure patterns, and graduation candidates |
 | `pareto-analyze` | Find the few units that drive most of an outcome (tests, clients, costs, habits) and propose one move per top cause |
@@ -248,6 +193,7 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | `presentation` | Build branded slide decks from outlines |
 | `projects` | Look up, resume, register, or manage tracked projects |
 | `reflect` | Diagnose why a PAL behavior didn't trigger |
+| `report-upstream` | Draft an anonymous report about a bug in PAL itself and file it upstream on your yes |
 | `research-entity` | Research a company or person on the web: links, registry entry, recent news |
 | `rule-review` | Approve or deny the rules PAL drafted from your corrections |
 | `scheduled-prompts` | Set up a prompt that arrives at a time of day from now on, for you or one project |
@@ -255,6 +201,8 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | `scout` | Hand a simple, judgment-free search to a read-only subagent on the small model, and act on its report |
 | `telos` | Inspect or update goals, beliefs, strategies, narratives |
 | `think` | Structured first-pass reasoning on a problem |
+| `timebox` | Work under a time limit and stop at the deadline with a report |
+| `unattended` | Run approved tasks while you are away, and leave a report for your return |
 
 ---
 

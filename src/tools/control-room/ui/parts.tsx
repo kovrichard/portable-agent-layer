@@ -25,7 +25,7 @@ function ServesSelect({ item, onSaved }: { item: MatrixItem; onSaved: () => void
         void setServes(item.id, e.target.value).then(onSaved);
       }}
       className={cn(
-        "h-auto py-0.5 text-[10px]",
+        "h-auto py-0.5 text-[12px]",
         item.servesBy === "user" && "border-accent bg-accent-100 text-accent-900"
       )}
     >
@@ -62,7 +62,7 @@ function PlacementSelect({ item, onSaved }: { item: MatrixItem; onSaved: () => v
         void setPlacement(item.id, e.target.value || null).then(onSaved);
       }}
       className={cn(
-        "h-auto py-0.5 text-[10px]",
+        "h-auto py-0.5 text-[12px]",
         item.placed && "border-accent bg-accent-100 text-accent-900"
       )}
     >

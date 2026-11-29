@@ -27,6 +27,8 @@ import {
   cleanUpNodeWorktrees,
   type WorktreeCleanup,
 } from "../progress/progress-tree-worktrees";
+import { ticketsThatLookDone } from "../progress/ticket-close-proposals";
+import { iscIdArg } from "../tools/agent/project-io";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 
 const SCOPE = {
@@ -114,13 +116,14 @@ function parentFor(tree: ScopeTree, under: string | undefined, root: boolean) {
   return tree.active;
 }
 
-function optionalIsc(isc: string | undefined): number | undefined {
-  if (isc === undefined) return undefined;
-  const parsed = Number(isc);
-  if (!Number.isInteger(parsed) || parsed < 1)
-    throw new UsageError(`--isc must be an ISC number, got "${isc}"`);
+function artifactRef(kind: string | undefined, ref: string): string {
+  const text = requireText(ref, "A ref");
 
-  return parsed;
+  return kind === "isc" ? iscIdArg(text, "<ref>") : text;
+}
+
+function optionalIsc(isc: string | undefined): string | undefined {
+  return isc === undefined ? undefined : iscIdArg(isc, "--isc");
 }
 
 function refuseRepeatedTopic(tree: ScopeTree, title: string): void {
@@ -211,7 +214,8 @@ function cmdShow(values: { scope?: string; node?: string; json?: boolean }): num
     const tree = readTree(scopeFrom(values));
     if (!values.node && !tree.active) {
       console.log(
-        renderSessionContext(tree) || `No work recorded for ${tree.scope} yet.`
+        renderSessionContext(tree, new Date(), ticketsThatLookDone(tree)) ||
+          `No work recorded for ${tree.scope} yet.`
       );
 
       return;
@@ -241,6 +245,8 @@ function cmdList(values: { scope?: string; all?: boolean; json?: boolean }): num
 export const progressCommand = group({
   summary:
     "The progress tree: what is active, parked, waiting, and where each piece stopped",
+  details:
+    "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",
   fallback: "show",
   commands: {
     show: leaf({
@@ -378,7 +384,7 @@ export const progressCommand = group({
           "attach",
           {
             kind: artifactKind(positionals[0]),
-            ref: requireText(positionals.slice(1).join(" "), "A ref"),
+            ref: artifactRef(positionals[0], positionals.slice(1).join(" ")),
             ...(values.label && { label: values.label }),
           },
           (n) => `Attached to ${n.title} [${n.id}].`,

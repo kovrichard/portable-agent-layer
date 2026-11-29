@@ -113,6 +113,8 @@ export const algorithmRunCommand = group({
     report: leaf({
       summary:
         "Count ALGORITHM runs, their verdicts and endings, and list the cases to label",
+      details:
+        "Per progress-tree node: the turns and runs started, how runs ended (finished, superseded, open), the verdicts with the share of no-node, the turns without a reflection by the last phase reached, and every over-open-run case to label.\n\nThen the run checks: run types (code, research, explain), exemptions, the would-nudge verdicts per check (no-reflection, no-check-after-edit, uncited-fetch), the verdicts on exempt turns by exemption reason, and one line per case to label.\n\nIt only records; it warns about and blocks nothing.",
       options: {
         since: {
           type: "string",

@@ -15,7 +15,8 @@ import {
 } from "../tools/lib/command";
 import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
-import { builtinTools, builtinToolVerbs } from "./builtin-tools";
+import { builtinTools } from "./builtin-tools";
+import { calibrateCommand } from "./calibrate";
 import { compactionCommand } from "./compaction";
 import { contentCommand } from "./content";
 import { correctionCommand } from "./correction";
@@ -32,12 +33,15 @@ import { runMigrate } from "./migrate";
 import { patternsCommand } from "./patterns";
 import { telosCommand, timezoneCommand } from "./personal-context";
 import { progressCommand } from "./progress";
+import { reportCommand } from "./report";
 import { ruleCommand } from "./rule";
 import { minimumCommand, timeboxCommand, unattendedCommand } from "./run-mode";
 import { scheduleCommand } from "./schedule";
 import { serverCommand } from "./server";
+import { settingsCommand } from "./settings-command";
 import { skillCommand } from "./skill";
 import { subagentCommand } from "./subagent";
+import { syncCommand } from "./sync";
 import { telemetryCommand } from "./telemetry";
 import { usageCommand } from "./usage";
 import { worktreeCommand } from "./worktree";
@@ -69,6 +73,18 @@ const ENVIRONMENT = `Environment:
   PAL_CODEX_DIR     Override Codex config dir (default: ~/.codex)
   PAL_GEMINI_DIR    Override Antigravity's Gemini dir (default: ~/.gemini)
   PAL_AGENTS_DIR    Override agents dir (default: ~/.agents)`;
+
+const ROOT_DETAILS = `Running pal with no arguments starts the first installed agent, in this order: Claude Code, Codex, Cursor CLI, Copilot CLI, opencode, Antigravity CLI. Claude Code sessions print a summary on exit.
+
+Every command, its arguments and its options: https://pal.konvert7.com/docs/cli
+
+${ENVIRONMENT}`;
+
+const UPDATE_DETAILS = `Install asks once whether PAL updates on its own. If it does, a closing session checks for a release at most once an hour and installs it, so opening PAL is never slowed; a failed update waits a day before it retries. The switch is in the control room under Settings → Updates.
+
+On a repo install, an update waits while the clone has uncommitted changes.
+
+After --canary, plain update, auto-update and the update notice follow the canary channel until --stable switches back. No update installs a version older than the one you have, and a new major version is installed only with --major; the update notice and the status line say when one is out.`;
 
 function agentOptions(verb: string): OptionSpecs {
   const perAgent = AGENT_NAMES.map((agent): [string, OptionSpec] => [
@@ -123,6 +139,7 @@ function lifecycleCommands(admin: AdminHandlers): Record<string, Leaf> {
     }),
     update: leaf({
       summary: "Update PAL (git pull or bun add -g)",
+      details: UPDATE_DETAILS,
       options: {
         canary: {
           type: "boolean",
@@ -182,6 +199,7 @@ function maintenanceCommands(admin: AdminHandlers): Record<string, Leaf> {
     }),
     migrate: leaf({
       summary: "Run pending data migrations, or the one named",
+      details: "A migration never deletes your data.",
       args: "[id]",
       options: {
         list: { type: "boolean", description: "List pending and done migrations" },
@@ -205,17 +223,29 @@ function adminCommands(admin: AdminHandlers): Record<string, Leaf | Group> {
   };
 }
 
+function usageCommands(): Record<string, Leaf | Group> {
+  return { usage: usageCommand, cost: costCommand, wrapped: wrappedCommand };
+}
+
+/** What the user states about themselves and how PAL behaves for them. */
+const preferenceCommands = {
+  telos: telosCommand,
+  timezone: timezoneCommand,
+  telemetry: telemetryCommand,
+  settings: settingsCommand,
+};
+
 export function cliTree(admin: AdminHandlers): Group {
   return group({
     summary: "Admin commands for the Portable Agent Layer",
     aliases: { "-v": "version", "--version": "version" },
-    details: ENVIRONMENT,
+    details: ROOT_DETAILS,
     commands: {
       ...adminCommands(admin),
-      usage: usageCommand,
-      cost: costCommand,
-      wrapped: wrappedCommand,
+      ...usageCommands(),
       env: envCommand,
+      report: reportCommand,
+      sync: syncCommand,
       auth: authCommand,
       patterns: patternsCommand,
       content: contentCommand,
@@ -225,11 +255,11 @@ export function cliTree(admin: AdminHandlers): Group {
       judge: judgeCommand,
       actor: identityCommand("actor"),
       machine: identityCommand("machine"),
-      telos: telosCommand,
-      timezone: timezoneCommand,
+      ...preferenceCommands,
       knowledge: knowledgeCommand,
       ledger: ledgerCommand,
       rule: ruleCommand,
+      calibrate: calibrateCommand,
       correction: correctionCommand,
       compaction: compactionCommand,
       "algorithm-run": algorithmRunCommand,
@@ -241,7 +271,6 @@ export function cliTree(admin: AdminHandlers): Group {
       server: serverCommand,
       skill: skillCommand,
       subagent: subagentCommand,
-      telemetry: telemetryCommand,
       worktree: worktreeCommand,
       ...builtinTools,
       debug: debugCommand(admin),
@@ -252,10 +281,4 @@ export function cliTree(admin: AdminHandlers): Group {
 
 export function inertAdmin(): AdminHandlers {
   return new Proxy({} as AdminHandlers, { get: () => () => undefined });
-}
-
-export function adminCommandNames(): string[] {
-  const names = Object.keys(cliTree(inertAdmin()).commands);
-
-  return names.filter((name) => !builtinToolVerbs.includes(name));
 }

@@ -11,7 +11,7 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       className={cn(
-        "flex items-stretch border border-divider text-[11px] leading-none",
+        "flex items-stretch border border-divider font-mono text-[12px] leading-none",
         className
       )}
       {...props}

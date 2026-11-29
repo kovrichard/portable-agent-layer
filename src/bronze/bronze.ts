@@ -15,11 +15,13 @@ export type StoreName =
   | "labelled-turns"
   | "rule-events"
   | "rule-candidates"
+  | "rules"
   | "run-estimates"
   | "reflections"
   | "progress-tree"
   | "sessions-archive"
   | "project-history"
+  | "project-tickets"
   | "unbound-history"
   | "task-isas"
   | "schedules"
@@ -116,7 +118,7 @@ const STORES: readonly RecordedStore[] = [
     formerLocation: "memory/adaptation",
     formerFiles: { match: /^turns-\d{4}-\d{2}\.jsonl$/ },
     files: "turns-<YYYY-MM>.jsonl",
-    appendOnly: false,
+    appendOnly: true,
     alsoInEventLog: false,
   },
   {
@@ -136,7 +138,15 @@ const STORES: readonly RecordedStore[] = [
     formerLocation: "memory/adaptation",
     formerFiles: { match: /^candidates\.jsonl$/ },
     files: "candidates.jsonl",
-    appendOnly: false,
+    appendOnly: true,
+    alsoInEventLog: false,
+  },
+  {
+    name: "rules",
+    group: "outside",
+    location: "records/rules",
+    files: "rules.jsonl",
+    appendOnly: true,
     alsoInEventLog: false,
   },
   {
@@ -182,8 +192,16 @@ const STORES: readonly RecordedStore[] = [
     location: "work/projects",
     formerLocation: "memory/projects",
     files: "<project>/history.jsonl",
-    appendOnly: false,
+    appendOnly: true,
     alsoInEventLog: false,
+  },
+  {
+    name: "project-tickets",
+    group: "outside",
+    location: "work/projects",
+    files: "<project>/tickets.jsonl",
+    appendOnly: true,
+    alsoInEventLog: true,
   },
   {
     name: "unbound-history",
@@ -191,7 +209,7 @@ const STORES: readonly RecordedStore[] = [
     location: "work/unbound-history",
     formerLocation: "memory/state/unbound-history",
     files: "<slug>.jsonl",
-    appendOnly: false,
+    appendOnly: true,
     alsoInEventLog: false,
   },
   {
@@ -220,7 +238,7 @@ const STORES: readonly RecordedStore[] = [
     formerLocation: "memory/knowledge",
     formerFiles: { match: /^_review\.jsonl$/ },
     files: "_review.jsonl",
-    appendOnly: false,
+    appendOnly: true,
     alsoInEventLog: false,
   },
   {
@@ -230,7 +248,7 @@ const STORES: readonly RecordedStore[] = [
     formerLocation: "memory/state",
     formerFiles: { match: /^import-log\.jsonl$/ },
     files: "import-log.jsonl",
-    appendOnly: false,
+    appendOnly: true,
     alsoInEventLog: false,
   },
 ];

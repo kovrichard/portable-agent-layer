@@ -12,14 +12,36 @@ $REM = if ($REM_RAW -ne $null) { [int]$REM_RAW } else { 0 }
 $TOTAL_INPUT = $data.context_window.total_input_tokens
 $WINDOW_SIZE = $data.context_window.context_window_size
 
-# Honor CLAUDE_CODE_AUTO_COMPACT_WINDOW: Claude's used_percentage is measured
-# against the full model window, but auto-compact triggers at this token cap -
-# so recompute usage against the effective (capped) window when it is set.
-# Gated on CLAUDECODE (injected only by Claude Code) - the cap is a user shell
-# export that would otherwise leak into Cursor, which does not auto-compact.
-$autoCompact = $env:CLAUDE_CODE_AUTO_COMPACT_WINDOW
-if ($env:CLAUDECODE -and $autoCompact -and ($autoCompact -as [int]) -gt 0) {
-  $effectiveWindow = [int]$autoCompact
+function Get-ClaudeSettings($projectDir) {
+  $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE ".claude" }
+  $paths = @("C:\Program Files\ClaudeCode\managed-settings.json")
+  if ($projectDir) {
+    $paths += Join-Path $projectDir ".claude\settings.local.json"
+    $paths += Join-Path $projectDir ".claude\settings.json"
+  }
+  $paths += Join-Path $claudeDir "settings.json"
+  foreach ($path in $paths) {
+    if (Test-Path $path) { try { Get-Content -Raw $path | ConvertFrom-Json } catch {} }
+  }
+}
+
+function Get-ClaudeAutoCompactWindow($projectDir, $modelId) {
+  $settings = @(Get-ClaudeSettings $projectDir)
+  $candidates = @()
+  if ($modelId) { foreach ($s in $settings) { if ($s.modelSettings) { $candidates += $s.modelSettings.$modelId.autoCompactWindow } } }
+  foreach ($s in $settings) { $candidates += $s.autoCompactWindow }
+  $candidates += $env:CLAUDE_CODE_AUTO_COMPACT_WINDOW
+  foreach ($s in $settings) { if ($s.env) { $candidates += $s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW } }
+  foreach ($c in $candidates) { if (($c -as [double]) -gt 0) { return [int][math]::Floor([double]$c) } }
+  return $null
+}
+
+# Claude's used_percentage is measured against the full model window, while
+# auto-compact triggers at the configured cap. CLAUDECODE is set only by Claude Code.
+$PROJECT_DIR = if ($data.workspace.project_dir) { $data.workspace.project_dir } else { $data.workspace.current_dir }
+$autoCompact = if ($env:CLAUDECODE) { Get-ClaudeAutoCompactWindow $PROJECT_DIR $data.model.id } else { $null }
+if ($autoCompact) {
+  $effectiveWindow = $autoCompact
   if (($WINDOW_SIZE -ne $null) -and ($effectiveWindow -gt [int]$WINDOW_SIZE)) { $effectiveWindow = [int]$WINDOW_SIZE }
   $usedTokens = $null
   if ($TOTAL_INPUT -ne $null) { $usedTokens = [int]$TOTAL_INPUT }
@@ -54,24 +76,39 @@ $palSettings = Join-Path $env:USERPROFILE ".pal\settings.json"
 if (-not (Test-Path $palSettings)) { $palSettings = Join-Path $env:USERPROFILE ".pal\memory\pal-settings.json" }
 
 $OPEN_ISCS = 0
-$PROJECT_NAME = ""
 $projectsDir = Join-Path $env:USERPROFILE ".pal\work\projects"
 if (-not (Test-Path $projectsDir)) { $projectsDir = Join-Path $env:USERPROFILE ".pal\memory\projects" }
-if (Test-Path $projectsDir) {
+$bindingsFile = Join-Path $env:USERPROFILE ".pal\bindings.json"
+if ((Test-Path $projectsDir) -and (Test-Path $bindingsFile)) {
   try {
     $CWD_NORM = $CWD.Replace('/', '\').TrimEnd('\')
-    foreach ($slug in Get-ChildItem $projectsDir -Directory | Select-Object -ExpandProperty Name) {
-      $isa = Join-Path $projectsDir "$slug\ISA.md"
-      if (-not (Test-Path $isa)) { continue }
-      $content = Get-Content $isa -Raw -ErrorAction SilentlyContinue
-      $pathMatch = [regex]::Match($content, 'path:\s*"?([^"\n\r]+)"?')
-      if ($pathMatch.Success) {
-        $projPath = $pathMatch.Groups[1].Value.Trim().Replace('/', '\').TrimEnd('\')
-        if ($projPath -eq $CWD_NORM -or $CWD_NORM.StartsWith($projPath)) {
-          $PROJECT_NAME = $slug
-          $OPEN_ISCS = ([regex]::Matches($content, '- \[ \] ISC-')).Count
-          break
+    $bindings = Get-Content $bindingsFile -Raw | ConvertFrom-Json
+    $project = $bindings.PSObject.Properties |
+      ForEach-Object { [pscustomobject]@{ Slug = $_.Name; Path = ([string]$_.Value).Replace('/', '\').TrimEnd('\') } } |
+      Where-Object { $CWD_NORM -eq $_.Path -or $CWD_NORM.StartsWith($_.Path + '\', [StringComparison]::OrdinalIgnoreCase) } |
+      Sort-Object { $_.Path.Length } -Descending |
+      Select-Object -First 1
+    if ($project) {
+      # Replays tickets.jsonl as src/progress/tickets.ts does: newest line per ticket by at, then close over open, then line
+      $ticketLog = Join-Path $projectsDir "$($project.Slug)\tickets.jsonl"
+      if (Test-Path $ticketLog) {
+        $rank = @{ open = 0; done = 1; retired = 2 }
+        $newest = [System.Collections.Generic.Dictionary[string, object]]::new()
+        foreach ($line in Get-Content $ticketLog -ErrorAction SilentlyContinue) {
+          try { $t = $line | ConvertFrom-Json } catch { continue }
+          if (-not $t -or $t.ticket -isnot [string] -or $t.text -isnot [string] -or -not $rank.ContainsKey([string]$t.status)) { continue }
+          # ConvertFrom-Json in PowerShell 7 turns ISO dates into DateTime, so read at from the raw line
+          $atMatch = [regex]::Match($line, '"at":"([^"]*)"')
+          $entry = [pscustomobject]@{ At = $(if ($atMatch.Success) { $atMatch.Groups[1].Value } else { '' }); Rank = $rank[[string]$t.status]; Line = $line; Status = [string]$t.status }
+          $held = $null
+          if ($newest.TryGetValue($t.ticket, [ref]$held)) {
+            $byAt = [string]::CompareOrdinal($entry.At, $held.At)
+            $wins = if ($byAt -ne 0) { $byAt -gt 0 } elseif ($entry.Rank -ne $held.Rank) { $entry.Rank -gt $held.Rank } else { [string]::CompareOrdinal($entry.Line, $held.Line) -gt 0 }
+            if (-not $wins) { continue }
+          }
+          $newest[$t.ticket] = $entry
         }
+        $OPEN_ISCS = @($newest.Values | Where-Object { $_.Status -eq 'open' }).Count
       }
     }
   } catch { $OPEN_ISCS = 0 }
@@ -145,6 +182,20 @@ if (Test-Path $updateCache) {
       }
       $UPDATE_LINE = if ($uc.major -eq $true) { "[new major] $versionStr  run: pal cli update --major" } elseif ($autoUpdate) { "[update] $versionStr  restart to apply" } else { "[update] $versionStr  run: pal cli update" }
     }
+  } catch {}
+}
+
+# PAL: Sync - a run in progress, or a problem that needs the user; silent when healthy.
+# A run older than ten minutes died, as the sync lock treats it.
+$SYNC_LINE = ""
+$syncCache = Join-Path $env:USERPROFILE ".pal\cache\sync.json"
+if (Test-Path $syncCache) {
+  try {
+    $sync = Get-Content $syncCache -Raw -ErrorAction Stop | ConvertFrom-Json
+    $nowSec = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $started = if ($sync.startedAt -is [long] -or $sync.startedAt -is [int] -or $sync.startedAt -is [double]) { [long]$sync.startedAt } else { 0 }
+    if ($sync.running -eq $true -and ($nowSec - $started) -lt 600) { $SYNC_LINE = "[sync] syncing" }
+    elseif ($sync.notice -is [string] -and $sync.notice) { $SYNC_LINE = "! sync: $($sync.notice)" }
   } catch {}
 }
 
@@ -282,6 +333,7 @@ Write-Host ($BAR_COLOR + $BAR + $RESET + " " + $CTX_STR + $DIM + $RATE_STR + $RE
 
 # Line 3: Update available (only when cache says available AND versions differ)
 if ($UPDATE_LINE) { Write-Host ($YELLOW + $UPDATE_LINE + $RESET) }
+if ($SYNC_LINE) { Write-Host ($YELLOW + $SYNC_LINE + $RESET) }
 
 # Line 3a: Health - the worst failure or the warning count, pointing to the doctor
 if ($HEALTH_LINE) { Write-Host ($HEALTH_COLOR + $HEALTH_LINE + $RESET) }

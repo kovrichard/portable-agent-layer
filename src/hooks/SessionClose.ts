@@ -10,16 +10,10 @@
  * rewrite the config of a session still in use, and opening PAL costs nothing.
  */
 
-import {
-  preserveSessionTranscript,
-  spawnTranscriptPreserve,
-} from "../bronze/transcript-preserve";
-import { logError } from "../core/log";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { recordHookRunOnExit } from "../usage/hook-run";
-import { logSessionEnd } from "../usage/session-events";
-import { autoUpdateOnClose } from "./lib/auto-update";
 import { duplicatesCursorHooks } from "./lib/cursor-shadow";
+import { closeSession, type SessionCloseInput } from "./lib/session-close";
 import { readStdinJSON } from "./lib/stdin";
 
 recordHookRunOnExit();
@@ -28,15 +22,4 @@ if (isPalSpawnedInference()) process.exit(0);
 
 if (duplicatesCursorHooks()) process.exit(0);
 
-const input = await readStdinJSON<{ reason?: string; transcript_path?: string }>();
-
-await preserveSessionTranscript(input?.transcript_path);
-
-spawnTranscriptPreserve();
-
-try {
-  logSessionEnd(input);
-  autoUpdateOnClose(input?.reason);
-} catch (err) {
-  logError("SessionClose", err);
-}
+closeSession(await readStdinJSON<SessionCloseInput>());

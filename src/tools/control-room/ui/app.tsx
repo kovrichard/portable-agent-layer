@@ -14,6 +14,7 @@ import { AttentionBell } from "./attention-bell";
 import { Screen, Scroller, Seg } from "./frame";
 import { useLoaded } from "./lib/api";
 import { cn } from "./lib/cn";
+import { Calibrate } from "./screens/calibrate";
 import { LOG_KEYS, Log, type LogFilter } from "./screens/log";
 import { ProjectDetail } from "./screens/project-detail";
 import {
@@ -149,6 +150,14 @@ function RelationshipRoute() {
   );
 }
 
+function CalibrateRoute() {
+  return (
+    <Scroller className={MARK_ROOM}>
+      <Calibrate />
+    </Scroller>
+  );
+}
+
 function SettingsRoute() {
   return (
     <Screen title="Settings">
@@ -164,17 +173,18 @@ const TABS = [
   { to: "/projects", label: "Projects", end: false },
   { to: "/log", label: "Action log", end: false },
   { to: "/relationship", label: "Relationship", end: false },
+  { to: "/calibrate", label: "Calibrate", end: false },
   { to: "/settings", label: "Settings", end: false },
 ] as const;
 
 function Header({ status }: { status: ServerStatus | null }) {
   return (
-    <header className="flex flex-wrap items-center gap-5 border-b border-divider bg-bg px-7 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-divider bg-bg px-4 pt-2.5 sm:px-7 sm:py-2.5">
       <div className="flex min-w-[120px] items-baseline gap-2">
-        <span className="font-heading text-[22px] font-semibold tracking-wide">PAL</span>
+        <span className="font-heading text-[22px] font-bold tracking-tight">PAL</span>
         <span className="eyebrow">control</span>
       </div>
-      <nav className="-mb-[11px] flex gap-0.5">
+      <nav className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-0.5 overflow-x-auto px-1 sm:order-none sm:mx-0 sm:-mb-[11px] sm:w-auto sm:px-0">
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}
@@ -182,7 +192,7 @@ function Header({ status }: { status: ServerStatus | null }) {
             end={tab.end}
             className={({ isActive }) =>
               cn(
-                "font-heading border-b-2 px-3 py-2 text-[15px] font-semibold whitespace-nowrap",
+                "font-heading border-b-2 px-3 py-2 text-[16px] font-medium whitespace-nowrap",
                 isActive
                   ? "border-accent text-ink"
                   : "border-transparent text-neutral-600 hover:text-accent"
@@ -193,7 +203,7 @@ function Header({ status }: { status: ServerStatus | null }) {
           </NavLink>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-3 text-[12px] text-neutral-700">
+      <div className="ml-auto flex items-center gap-3 text-[13px] text-neutral-700">
         <span className="inline-block size-1.5 bg-accent" />
         <b className="font-medium text-ink">{status?.machine ?? "…"}</b>
         <span>
@@ -213,18 +223,19 @@ function App() {
     <BrowserRouter>
       <div className="flex h-screen flex-col overflow-hidden">
         <Header status={status.state === "ready" ? status.data : null} />
-        <main className="mx-auto flex w-full max-w-[1480px] min-h-0 flex-1 flex-col px-7 pt-6 pb-6">
+        <main className="mx-auto flex w-full max-w-[1480px] min-h-0 flex-1 flex-col px-4 pt-6 pb-6 sm:px-7">
           <Routes>
             <Route path="/" element={<TodayRoute />} />
             <Route path="/projects" element={<ProjectsRoute />} />
             <Route path="/projects/:slug" element={<ProjectDetailRoute />} />
             <Route path="/log" element={<LogRoute />} />
             <Route path="/relationship" element={<RelationshipRoute />} />
+            <Route path="/calibrate" element={<CalibrateRoute />} />
             <Route path="/settings" element={<SettingsRoute />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-        <footer className="flex flex-wrap justify-between gap-4 border-t border-divider px-7 py-3 text-[11px] text-neutral-600">
+        <footer className="hidden flex-wrap justify-between gap-4 border-t border-divider px-7 py-3 font-mono text-[12px] text-neutral-600 sm:flex">
           <span>
             loopback only · every number from ~/.pal · no model runs on this page
           </span>

@@ -8,6 +8,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeDir } from "../bronze/bronze";
+import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
@@ -22,7 +23,8 @@ export type ArtifactKind =
   | "file"
   | "run"
   | "link"
-  | "worktree";
+  | "worktree"
+  | "isc";
 
 export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
   "commit",
@@ -33,10 +35,12 @@ export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
   "run",
   "link",
   "worktree",
+  "isc",
 ];
 
 interface NodeLinks {
-  isc?: number;
+  /** An ISC id; nodes linked before ids were strings hold the old number. */
+  isc?: string | number;
   commitment?: string;
 }
 
@@ -66,6 +70,7 @@ export type WorkEvent = EventBase &
         state: "merged" | "closed";
         at: string;
         stoppedAt?: string;
+        closes?: string[];
       }
   );
 
@@ -97,6 +102,7 @@ export interface SettledPr {
   ref: string;
   state: "merged" | "closed";
   at: string;
+  closes: string[];
 }
 
 export interface WorkNode {
@@ -147,8 +153,11 @@ function progressTreeFile(): string {
 }
 
 /** A registered project is its own scope wherever in it the agent stands; anything else is its folder. */
+/** One session's nodes stay in one scope, whichever worktree of the project it worked in. */
 export function scopeOf(cwd: string): string {
-  return resolveProjectFromCwd(cwd, readAllProjects())?.name ?? resolve(cwd);
+  const checkout = mainCheckoutOf(cwd);
+
+  return resolveProjectFromCwd(checkout, readAllProjects())?.name ?? checkout;
 }
 
 export function newNodeId(
@@ -352,7 +361,8 @@ function settlePr(
 ): void {
   const node = tree.nodes.get(event.node);
   if (!node) return;
-  node.settledPrs.push({ ref: event.ref, state: event.state, at: event.at });
+  const { ref, state, at } = event;
+  node.settledPrs.push({ ref, state, at, closes: event.closes ?? [] });
 
   if (event.stoppedAt) node.stoppedAt = event.stoppedAt;
 }

@@ -10,7 +10,8 @@
 
 import { existsSync } from "node:fs";
 import { toPath } from "../../core/paths";
-import { writeBinding } from "../../progress/bindings";
+import { removeBinding, writeBinding } from "../../progress/bindings";
+import { parseIscs } from "../../progress/isc-line";
 import {
   defaultSlug,
   deleteProject,
@@ -26,12 +27,14 @@ import {
 import { isServesKind, SERVES_KINDS, setServes } from "../../progress/serves";
 import { group, type Leaf, leaf, runCommand, UsageError } from "../lib/command";
 import { decisionRow, emitHistoryRow, registrationRow } from "../lib/project-history";
-import { iscTitle, parseIscs } from "../lib/project-isc";
+import { iscTitle } from "../lib/project-isc";
 import { scriptArgs } from "../lib/script-args";
+import { bindingCommands } from "./project-bindings";
 import { fail, joined, nonBlank, now, ok, requireProject } from "./project-io";
 import { iscCommands } from "./project-isc-commands";
 import { cmdMigrate } from "./project-migrate";
 import { taskIsaCommands } from "./project-task-isa";
+import { ticketLogCommands } from "./project-ticket-log";
 
 // ── argument values ───────────────────────────────────────────────
 
@@ -236,6 +239,13 @@ function cmdSetPath(name: string, rawPath: string): undefined {
   ok({ updated: true, name, path: newPath });
 }
 
+// No requireProject: a binding left behind by a rename has no record to require.
+function cmdUnsetPath(name: string): undefined {
+  const removed = removeBinding(nonBlank(name, "<name>"));
+  if (removed === null) throw new UsageError(`No binding for "${name}" on this machine.`);
+  ok({ updated: true, name, removed });
+}
+
 // ── update-section ────────────────────────────────────────────────
 
 const VALID_SECTIONS = [
@@ -407,6 +417,11 @@ export const command = group({
       args: "<name> <path...>",
       run: ({ positionals: [name, ...path] }) => cmdSetPath(name, joined(path)),
     }),
+    "unset-path": leaf({
+      summary: "Remove this machine's binding, even one whose project is gone",
+      args: "<name>",
+      run: ({ positionals: [name] }) => cmdUnsetPath(name),
+    }),
     "add-next": textLeaf("Append next step", "<text...>", (name, text) =>
       appendItem(name, "next", text)
     ),
@@ -430,6 +445,8 @@ export const command = group({
     }),
     criteria: nameLeaf("Print the Criteria section", cmdCriteria),
     ...iscCommands,
+    ...bindingCommands,
+    ...ticketLogCommands,
     "isa-init": nameLeaf("Mark project as ISA-initialized", cmdIsaInit),
     ...taskIsaCommands,
     migrate: leaf({

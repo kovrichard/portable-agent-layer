@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 import { palHome, palPkg } from "../../core/paths";
 import { settingsPath } from "../../core/settings";
 import { telosStatus } from "../../opinions/telos-topics";
-import { auditBindings, type BindingIssue } from "../../progress/projects";
+import { auditBindings, type BindingIssue } from "../../progress/binding-audit";
+import { bindingDrift, hasBindingHistory } from "../../progress/binding-history";
+import type { BindingChange } from "../../progress/bindings";
+import { quarantineCount } from "../../sync/status";
 import {
   type LegacyOpinions,
   opinionCount,
@@ -12,8 +15,14 @@ import {
 import { retiredKeysIn } from "../migrations/v7-retired-settings-keys";
 import { type Finding, failing, optional, passed, warning } from "./finding";
 
-interface SchemaNode {
+export interface SchemaNode {
   type?: string;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  description?: string;
+  default?: unknown;
+  examples?: unknown[];
   properties?: Record<string, SchemaNode>;
   additionalProperties?: boolean | SchemaNode;
   items?: SchemaNode;
@@ -84,7 +93,7 @@ export function unknownSettingsKeys(
   });
 }
 
-function readSettingsSchema(): SchemaNode | null {
+export function readSettingsSchema(): SchemaNode | null {
   try {
     return JSON.parse(
       readFileSync(resolve(palPkg(), "assets", "schema", "settings.schema.json"), "utf-8")
@@ -199,42 +208,77 @@ function telosFindings(home: string): Finding[] {
   ];
 }
 
-/** "Points at" rather than "bound to": the path may come from a legacy record's own field. */
-function bindingProblem(issue: BindingIssue): { project: string; title: string } {
-  if (issue.kind === "unlocatable")
+type BindingProblem = { project: string; title: string; say: string; command: string };
+
+const pointAtCheckout = (project: string) => ({
+  say: "Point it at its checkout",
+  command: `pal cli project set-path ${project} <path>`,
+});
+
+/** A renamed project takes the orphan's folder first; the next run then offers to drop the orphan. */
+function orphanProblem(issue: Extract<BindingIssue, { kind: "orphan" }>): BindingProblem {
+  const { project, path, renamedTo } = issue;
+  if (renamedTo)
     return {
-      project: issue.project,
-      title: `Project ${issue.project} is not checked out on this machine`,
+      project,
+      title: `Binding ${project} → ${path} names no project; ${renamedTo} has the same remote — renamed`,
+      say: `Bind ${renamedTo} to the folder`,
+      command: `pal cli project set-path ${renamedTo} ${path}`,
     };
 
+  return {
+    project,
+    title: `Binding ${project} → ${path} names no project — renamed or deleted`,
+    say: "Remove the binding",
+    command: `pal cli project unset-path ${project}`,
+  };
+}
+
+/** "Points at" rather than "bound to": the path may come from a legacy record's own field. */
+function bindingProblem(issue: BindingIssue): BindingProblem {
   if (issue.kind === "missing")
     return {
       project: issue.project,
       title: `Project ${issue.project} points at ${issue.path}, which does not exist`,
+      ...pointAtCheckout(issue.project),
     };
+
+  if (issue.kind === "orphan") return orphanProblem(issue);
 
   return {
     project: issue.projects[0],
     title: `Projects ${issue.projects.join(" and ")} both point at ${issue.path} — rebind whichever is wrong`,
+    ...pointAtCheckout(issue.projects[0]),
   };
 }
 
 export function bindingFinding(issue: BindingIssue): Finding {
-  const { project, title } = bindingProblem(issue);
+  const { project, title, say, command } = bindingProblem(issue);
 
-  return warning(`binding.${project}`, title, {
-    say: "Point it at its checkout",
-    command: `pal cli project set-path ${project} <path>`,
-    external: false,
-  });
+  return warning(`binding.${project}`, title, { say, command, external: false });
+}
+
+/** A write that bypassed writeBindings left the file and its history apart; the history is what PAL itself wrote. */
+export function bindingDriftFinding(drift: BindingChange[]): Finding | null {
+  if (drift.length === 0) return null;
+  const names = drift.map((d) => d.project).join(", ");
+
+  return warning(
+    "bindings.drift",
+    `bindings.json differs from its history in ${drift.length} binding(s): ${names}`,
+    {
+      say: "Rewrite it from the history, or run `pal cli project bindings adopt` if you changed it on purpose",
+      command: "pal cli project bindings rebuild",
+      external: false,
+    }
+  );
 }
 
 function bindingFindings(): Finding[] {
-  const issues = auditBindings();
+  const drift = hasBindingHistory() ? bindingDriftFinding(bindingDrift()) : null;
+  const issues = [...auditBindings().map(bindingFinding), ...(drift ? [drift] : [])];
 
-  return issues.length === 0
-    ? [passed("bindings", "Project bindings healthy")]
-    : issues.map(bindingFinding);
+  return issues.length === 0 ? [passed("bindings", "Project bindings healthy")] : issues;
 }
 
 function resolves(name: string, from: string): boolean {
@@ -309,6 +353,20 @@ export function legacyOpinionsFindings(legacy: LegacyOpinions): Finding[] {
   ];
 }
 
+/** A quarantined copy holds edits the live file may lack; only the user can merge them. */
+export function syncQuarantineFindings(home: string): Finding[] {
+  const count = quarantineCount(home);
+  if (count === 0) return [];
+
+  return [
+    warning(
+      "sync.quarantine",
+      `${count} file(s) differed from the sync account and wait unmerged in ${resolve(home, "backups", "sync-quarantine")}`,
+      { say: "Merge what each copy adds into its live file, then delete the copy" }
+    ),
+  ];
+}
+
 export function stateFindings(): Finding[] {
   const home = palHome();
 
@@ -316,6 +374,7 @@ export function stateFindings(): Finding[] {
     ...telosFindings(home),
     ...settingsFindings(),
     ...bindingFindings(),
+    ...syncQuarantineFindings(home),
     ...legacyOpinionsFindings(readLegacyOpinions()),
     dependencyFinding(),
   ];

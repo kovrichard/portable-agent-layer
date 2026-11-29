@@ -26,13 +26,39 @@ if [ -z "$USED_RAW" ] && [ -z "$REM_RAW" ]; then
   REMAINING=100
 fi
 
-# Honor CLAUDE_CODE_AUTO_COMPACT_WINDOW: Claude's used_percentage is measured
-# against the full model window, but auto-compact triggers at this token cap —
-# so recompute usage against the effective (capped) window when it is set.
-# Gated on CLAUDECODE (injected only by Claude Code) — the cap is a user shell
-# export that would otherwise leak into Cursor, which does not auto-compact.
-if [ -n "$CLAUDECODE" ] && [ -n "$CLAUDE_CODE_AUTO_COMPACT_WINDOW" ] && [ "$CLAUDE_CODE_AUTO_COMPACT_WINDOW" -gt 0 ] 2>/dev/null; then
-  EFFECTIVE_WINDOW=$CLAUDE_CODE_AUTO_COMPACT_WINDOW
+claude_settings_files() {
+  local project="$1" claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" file
+  for file in \
+    "/Library/Application Support/ClaudeCode/managed-settings.json" \
+    "/etc/claude-code/managed-settings.json" \
+    "$project/.claude/settings.local.json" \
+    "$project/.claude/settings.json" \
+    "$claude_dir/settings.json"; do
+    [ -f "$file" ] && printf '%s\n' "$file"
+  done
+}
+
+claude_auto_compact_window() {
+  local files=() file
+  while IFS= read -r file; do files+=("$file"); done < <(claude_settings_files "$1")
+  jq -rs --arg model "$2" --arg env "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" '
+    def tokens: (tonumber? // empty) | select(. > 0) | floor;
+    first(
+      (.[] | .modelSettings[$model]?.autoCompactWindow? | tokens),
+      (.[] | .autoCompactWindow? | tokens),
+      ($env | tokens),
+      (.[] | .env.CLAUDE_CODE_AUTO_COMPACT_WINDOW? | tokens)
+    ) // empty' "${files[@]}" </dev/null 2>/dev/null
+}
+
+# Claude's used_percentage is measured against the full model window, while
+# auto-compact triggers at the configured cap. CLAUDECODE is set only by Claude Code.
+MODEL_ID=$(echo "$input" | jq -r '.model.id // ""')
+PROJECT_DIR=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir // .cwd // ""')
+AUTO_COMPACT_WINDOW=""
+[ -n "$CLAUDECODE" ] && AUTO_COMPACT_WINDOW=$(claude_auto_compact_window "$PROJECT_DIR" "$MODEL_ID")
+if [ -n "$AUTO_COMPACT_WINDOW" ]; then
+  EFFECTIVE_WINDOW=$AUTO_COMPACT_WINDOW
   if [ -n "$WINDOW_SIZE" ] && [ "$EFFECTIVE_WINDOW" -gt "$WINDOW_SIZE" ] 2>/dev/null; then
     EFFECTIVE_WINDOW=$WINDOW_SIZE
   fi
@@ -85,17 +111,24 @@ PAL_SETTINGS="$HOME/.pal/settings.json"
 OPEN_ISCS=0
 PROJECTS_DIR="$HOME/.pal/work/projects"
 [ -d "$PROJECTS_DIR" ] || PROJECTS_DIR="$HOME/.pal/memory/projects"
-if [ -d "$PROJECTS_DIR" ]; then
+BINDINGS="$HOME/.pal/bindings.json"
+if [ -d "$PROJECTS_DIR" ] && [ -f "$BINDINGS" ]; then
   CWD_NORM="${CWD%/}"
-  for ISA in "$PROJECTS_DIR"/*/ISA.md; do
-    [ -f "$ISA" ] || continue
-    PROJ_PATH=$(grep -m1 'path:' "$ISA" | sed 's/.*path:[[:space:]]*//' | tr -d '"' | tr -d "'" | xargs)
-    PROJ_PATH="${PROJ_PATH%/}"
-    if [ "$PROJ_PATH" = "$CWD_NORM" ] || [[ "$CWD_NORM" == "${PROJ_PATH}/"* ]]; then
-      OPEN_ISCS=$(grep -c '- \[ \] ISC-' "$ISA" 2>/dev/null || echo 0)
-      break
-    fi
-  done
+  PROJECT=$(jq -r --arg cwd "$CWD_NORM" '
+    to_entries
+    | map(select(.value as $p | ($p | rtrimstr("/")) as $p | $cwd == $p or ($cwd | startswith($p + "/"))))
+    | max_by(.value | length) | .key // empty' "$BINDINGS" 2>/dev/null)
+  # Replays tickets.jsonl as src/progress/tickets.ts does: newest line per ticket by at, then close over open, then line
+  TICKETS="$PROJECTS_DIR/$PROJECT/tickets.jsonl"
+  if [ -n "$PROJECT" ] && [ -f "$TICKETS" ]; then
+    OPEN_ISCS=$(jq -R -n '
+      {"open":0,"done":1,"retired":2} as $rank
+      | [inputs as $line | ($line | try fromjson catch null)
+         | select(type == "object" and (.ticket | type) == "string" and (.text | type) == "string" and $rank[.status | tostring] != null)
+         | {ticket, status, key: [(.at // ""), $rank[.status], $line]}]
+      | group_by(.ticket) | map(max_by(.key)) | map(select(.status == "open")) | length' "$TICKETS" 2>/dev/null) || OPEN_ISCS=0
+    [ -n "$OPEN_ISCS" ] || OPEN_ISCS=0
+  fi
 fi
 
 # Create context progress bar (20 chars wide)
@@ -197,6 +230,20 @@ if [ -f "$UPDATE_CACHE" ]; then
       UPDATE_LINE="📦 update: $VERSION_STR  run: pal cli update"
     fi
   fi
+fi
+
+# PAL: Sync — a run in progress, or a problem that needs the user; silent when healthy.
+# A run older than ten minutes died, as the sync lock treats it.
+SYNC_LINE=""
+SYNC_JQ='(.running == true), (.startedAt | if type == "number" then floor else 0 end),
+  (.notice | if type == "string" then . else "" end)'
+SYNC_FIELDS=$(jq -r "$SYNC_JQ" "$HOME/.pal/cache/sync.json" 2>/dev/null)
+{ read -r SYNC_RUNNING; read -r SYNC_STARTED; IFS= read -r SYNC_NOTICE; } <<< "$SYNC_FIELDS"
+[[ "$SYNC_STARTED" =~ ^[0-9]+$ ]] || SYNC_STARTED=0
+if [ "$SYNC_RUNNING" = "true" ] && [ $(( $(date +%s) - SYNC_STARTED )) -lt 600 ]; then
+  SYNC_LINE="🔄 syncing"
+elif [ -n "$SYNC_NOTICE" ]; then
+  SYNC_LINE="⚠️  sync: $SYNC_NOTICE"
 fi
 
 # PAL: Health — what the doctor (health.json) and a rejected Claude call (login-rejected.json) left
@@ -314,6 +361,7 @@ fi
 
 # Line 3: Update available (only when cache says available AND versions differ)
 [ -n "$UPDATE_LINE" ] && echo -e "${YELLOW}${UPDATE_LINE}${RESET}"
+[ -n "$SYNC_LINE" ] && printf '%b%s%b\n' "$YELLOW" "$SYNC_LINE" "$RESET"
 
 # Line 3a: Health — the worst failure or the warning count, pointing to the doctor
 [ -n "$HEALTH_LABEL" ] && printf '%b%s%b\n' "$HEALTH_COLOR" "⚠️  $HEALTH_LABEL — pal cli doctor" "$RESET"

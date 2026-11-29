@@ -176,6 +176,8 @@ export const skillCommand = group({
     }),
     doctor: leaf({
       summary: "Check a skill against the skill-authoring best practices",
+      details:
+        "It checks that the folder and file names match, the name, the description, the body's length, its point of view and how deep its references go.",
       args: "[name]",
       options: {
         all: {

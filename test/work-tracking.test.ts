@@ -149,7 +149,7 @@ describe("writeSession / project history I/O", () => {
 
     for (let n = 0; n < 51; n++) writeSession(session(n));
     const hot = JSON.parse(
-      readFileSync(resolve(TEST_HOME, "memory", "state", "sessions.json"), "utf-8")
+      readFileSync(resolve(TEST_HOME, "state", "sessions.json"), "utf-8")
     ) as { sessionId: string }[];
     const archived = readFileSync(archive, "utf-8")
       .trim()
@@ -173,6 +173,26 @@ describe("writeSession / project history I/O", () => {
     expect(history).toHaveLength(1);
     expect(history[0]?.title).toBe("Test session");
     expect(history[0]?.summary).toBe("Summary text");
+  });
+
+  test("a session summarised again is appended, and read once as its newest entry", () => {
+    const cwd = "/Users/user/projects/resummed";
+    const entry = (session: string, title: string) => ({
+      date: "2026-05-14",
+      title,
+      summary: "",
+      insights: "",
+      session,
+    });
+    appendProjectHistory(cwd, entry("s1", "first take"));
+    appendProjectHistory(cwd, entry("s2", "other session"));
+    appendProjectHistory(cwd, entry("s1", "second take"));
+
+    expect(readProjectHistory(cwd, 10).map((h) => h.title)).toEqual([
+      "other session",
+      "second take",
+    ]);
+    expect(readProjectHistory(cwd, 1).map((h) => h.title)).toEqual(["second take"]);
   });
 
   test("readProjectHistory returns empty for unknown project", () => {
