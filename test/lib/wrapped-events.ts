@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { EventType, LoggedEvent } from "../../src/bronze/events";
+import type { EventType } from "../../src/bronze/event-fields";
+import type { LoggedEvent } from "../../src/bronze/events";
 import { reload } from "../../src/core/settings";
 import { freshTestDir } from "./test-home";
 

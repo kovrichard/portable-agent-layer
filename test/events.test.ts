@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { EVENT_FIELDS } from "../src/bronze/event-fields";
 import {
   admittedFields,
   appendEvent,
-  EVENT_FIELDS,
   EVENT_SCHEMA_VERSION,
   eventsSince,
 } from "../src/bronze/events";
