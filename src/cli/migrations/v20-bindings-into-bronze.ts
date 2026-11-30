@@ -1,15 +1,17 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { storeLocation } from "../../bronze/bronze";
-import { readBindings } from "../../core/project-bindings";
-import { adoptBindingsFile, hasBindingHistory } from "../../progress/binding-history";
+import {
+  adoptUnrecordedBindings,
+  unrecordedBindings as bindingsWithNoEvent,
+} from "../../progress/binding-history";
 import type { Migration, MigrationResult } from "./migration";
 
 /** Until the owner moves the stores into records/, install must not start that folder. */
 const recordsLayoutAdopted = () => existsSync(dirname(storeLocation("events")));
 
 const unrecordedBindings = () =>
-  !recordsLayoutAdopted() || hasBindingHistory() ? 0 : Object.keys(readBindings()).length;
+  recordsLayoutAdopted() ? bindingsWithNoEvent().length : 0;
 
 export const v20BindingsIntoBronze: Migration = {
   id: "v20-bindings-into-bronze",
@@ -35,7 +37,7 @@ export const v20BindingsIntoBronze: Migration = {
     return {
       migrated: 1,
       skipped: 0,
-      results: [`recorded ${adoptBindingsFile().length} binding(s)`],
+      results: [`recorded ${adoptUnrecordedBindings().length} binding(s)`],
     };
   },
 };

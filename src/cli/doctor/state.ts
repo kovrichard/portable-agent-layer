@@ -258,6 +258,21 @@ export function bindingFinding(issue: BindingIssue): Finding {
   return warning(`binding.${project}`, title, { say, command, external: false });
 }
 
+/** Rebuild drops every binding the history lacks, so it is offered only when the file merely lost some. */
+function driftFix(drift: BindingChange[]) {
+  const onlyInFile = drift.filter((d) => d.change === "bound").map((d) => d.project);
+  if (onlyInFile.length > 0)
+    return {
+      say: `Record the file's bindings in the history; a rebuild would drop ${onlyInFile.join(", ")}`,
+      command: "pal cli project bindings adopt",
+    };
+
+  return {
+    say: "Restore it from the history, or run `pal cli project bindings adopt` if you removed it on purpose",
+    command: "pal cli project bindings rebuild",
+  };
+}
+
 /** A write that bypassed writeBindings left the file and its history apart; the history is what PAL itself wrote. */
 export function bindingDriftFinding(drift: BindingChange[]): Finding | null {
   if (drift.length === 0) return null;
@@ -266,11 +281,7 @@ export function bindingDriftFinding(drift: BindingChange[]): Finding | null {
   return warning(
     "bindings.drift",
     `bindings.json differs from its history in ${drift.length} binding(s): ${names}`,
-    {
-      say: "Rewrite it from the history, or run `pal cli project bindings adopt` if you changed it on purpose",
-      command: "pal cli project bindings rebuild",
-      external: false,
-    }
+    { ...driftFix(drift), external: false }
   );
 }
 
