@@ -23,6 +23,7 @@ export interface GuardSeams {
 const BUSY_WINDOW_MS = 20_000;
 const TAIL_BYTES = 256 * 1024;
 const OWN_EVENT_TYPES = new Set(["memory_move", "migration_run"]);
+const CLOSE_EVERYTHING = `Close every agent session and the control room, wait ${BUSY_WINDOW_MS / 1000} seconds, then run it again from a plain terminal; a move an agent starts is always refused, because its own hooks write to bronze`;
 
 function processIsAlive(pid: number): boolean {
   try {
@@ -85,11 +86,10 @@ function newestOutsideEvent(since: number): number | null {
 }
 
 function recentEventReason(seams: GuardSeams): string[] {
-  const now = seams.now();
-  const newest = newestOutsideEvent(now - BUSY_WINDOW_MS);
+  const newest = newestOutsideEvent(seams.now() - BUSY_WINDOW_MS);
   if (newest === null) return [];
 
-  return [`a bronze event was written ${Math.round((now - newest) / 1000)}s ago`];
+  return [`PAL wrote to bronze in the last ${BUSY_WINDOW_MS / 1000} seconds`];
 }
 
 function pidIn(file: string): number | null {
@@ -152,7 +152,7 @@ export function moveGuardRefusal(
   if (busy.length > 0) {
     recordMemoryMove(name, { outcome: "refused", reason: "busy" }, { busy });
 
-    return `PAL is in use: ${busy.join("; ")}`;
+    return `PAL is in use: ${busy.join("; ")}. ${CLOSE_EVERYTHING}`;
   }
 
   const shortfall = diskShortfall(options.seams);

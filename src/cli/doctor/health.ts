@@ -112,6 +112,9 @@ export function loginExpiryFindings(
 const MOVES_EXPLAINED =
   "they move your data, so they run only when you start them: PAL must be idle, a verified backup is taken first, every file is hash-checked, and pal cli migrate --undo <id> puts it back. PAL reads the old folders until then. PAL 1.0 needs every one of them";
 
+const PLAIN_TERMINAL_ONLY =
+  "Close every agent session and the control room, wait 20 seconds, then run each one below from a plain terminal: an agent's own hooks keep PAL busy, so a move it starts is refused";
+
 function ownerMovesFinding(pending: PendingMigration[]): Finding[] {
   const count = pending.filter((migration) => migration.ownerRun).length;
   if (count === 0) return [];
@@ -122,7 +125,7 @@ function ownerMovesFinding(pending: PendingMigration[]): Finding[] {
       ...warning(
         "owner-migrations",
         `${moves} for you, required before PAL 1.0 — ${MOVES_EXPLAINED}`,
-        { say: "Close your other agent sessions, then run each one below" }
+        { say: PLAIN_TERMINAL_ONLY }
       ),
       notice: `${moves} for you, required before PAL 1.0`,
     },
@@ -143,7 +146,11 @@ function pendingMigrationFindings(pending: PendingMigration[]): Finding[] {
       return warning(
         `owner-migration.${migration.id}`,
         `Waiting for you to run it: ${migration.description}`,
-        { say: "Run it", command: `pal cli migrate ${migration.id}`, external: false }
+        {
+          say: "Run it from a plain terminal",
+          command: `pal cli migrate ${migration.id}`,
+          external: false,
+        }
       );
 
     return warning(
