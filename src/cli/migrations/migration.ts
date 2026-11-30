@@ -6,11 +6,16 @@ export interface MigrationResult {
   results: string[];
 }
 
+export interface RunOptions {
+  force?: boolean;
+  onStep?: (step: string) => void;
+}
+
 export interface Migration {
   id: string;
   description: string;
   check(): { pending: boolean; detail?: string };
-  run(dryRun?: boolean, options?: { force?: boolean }): MigrationResult;
+  run(dryRun?: boolean, options?: RunOptions): MigrationResult;
   /** Moves its sources rather than copying them, so there is nothing left to delete. */
   movesSources?: true;
   /** Moves recorded data: install never runs it; the owner names it to `pal cli migrate`. */

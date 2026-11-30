@@ -132,10 +132,14 @@ export function sizeOf(dir: string): number {
   return filesUnder(dir).reduce((sum, file) => sum + statSync(file).size, 0);
 }
 
+export function dataBytes(): number {
+  return paths.dataRoots().reduce((sum, root) => sum + sizeOf(root), 0);
+}
+
 /** Why the filesystem holding the PAL home is too full for a backup plus its verify copy, or null. */
 export function diskShortfall(seams: Partial<GuardSeams> = {}): string | null {
   const all = { ...realSeams, ...seams };
-  const needed = 2 * paths.dataRoots().reduce((sum, root) => sum + sizeOf(root), 0);
+  const needed = 2 * dataBytes();
   const free = all.freeBytes(palHome());
 
   return free < needed

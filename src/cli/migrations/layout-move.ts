@@ -2,15 +2,20 @@ import { existsSync } from "node:fs";
 import { paths } from "../../core/paths";
 import { type BackupReport, backupDataVerified } from "./data-backup";
 import { sweepLateWrites } from "./late-write-sweep";
-import type { MigrationResult } from "./migration";
-import { type GuardSeams, moveGuardRefusal } from "./move-guards";
+import type { MigrationResult, RunOptions } from "./migration";
+import { dataBytes, type GuardSeams, moveGuardRefusal } from "./move-guards";
 import { newestManifest, type PlannedMove } from "./move-manifest";
 import { moveVerified, previewMoves, undoVerifiedMove } from "./verified-move";
 
-export interface LayoutMoveOptions {
-  force?: boolean;
+export interface LayoutMoveOptions extends RunOptions {
   guardSeams?: Partial<GuardSeams>;
   backup?: () => BackupReport;
+}
+
+const megabytes = (bytes: number) => `${Math.ceil(bytes / 1_000_000)} MB`;
+
+function backupStep(): string {
+  return `Backing up ${megabytes(dataBytes())} of PAL data to ${paths.backups()} and checking every file in the copy; this can take a few minutes`;
 }
 
 /** Moves whose source is still there and whose target is not: the work left to do. */
@@ -69,12 +74,16 @@ export function runLayoutMove(
   if (dryRun)
     return { migrated: left.length, skipped: 0, results: [previewMoves(left).trim()] };
 
+  const step = options.onStep ?? (() => {});
+  step("Checking that PAL is idle and the disk has room");
   const guard = moveGuardRefusal(id, { force: options.force, seams: options.guardSeams });
   if (guard) return refusal([`refused: ${guard}`], left.length);
 
+  step(backupStep());
   const backup = (options.backup ?? backupDataVerified)();
   if (!backup.ok) return refusal(backupRefusal(backup), left.length);
 
+  step(`Moving ${left.length} path(s) and hash-checking every moved file`);
   const report = moveVerified(id, left);
   if (report.outcome !== "moved")
     return refusal(
