@@ -3,7 +3,8 @@
  * model answered, how long it took and how it ended.
  */
 
-import { appendEvent, logQuietly, USAGE_FIELDS } from "../bronze/events";
+import { USAGE_FIELDS } from "../bronze/event-fields";
+import { appendEvent, logQuietly } from "../bronze/events";
 import type { InferenceUsage } from "./inference-usage";
 
 interface InferenceCall {

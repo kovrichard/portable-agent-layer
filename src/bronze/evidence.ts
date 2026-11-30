@@ -6,11 +6,11 @@
 
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { EventType } from "./event-fields";
 import {
   allEventsSince,
   appendEvent,
   contentDir,
-  type EventType,
   eventsSince,
   type LoggedEvent,
   parseLines,

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { type EventType, eventMonthFile } from "../../../bronze/events";
+import type { EventType } from "../../../bronze/event-fields";
+import { eventMonthFile } from "../../../bronze/events";
 import { transcriptLines } from "../../../bronze/transcript-lines";
 
 type KeyOf = (event: Record<string, unknown>) => string;

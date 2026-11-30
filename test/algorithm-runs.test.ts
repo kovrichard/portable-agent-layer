@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { reflectionsFile } from "../src/bronze/bronze";
-import { appendEvent, EVENT_FIELDS } from "../src/bronze/events";
+import { EVENT_FIELDS } from "../src/bronze/event-fields";
+import { appendEvent } from "../src/bronze/events";
 import { paths } from "../src/core/paths";
 import { stopTurn } from "../src/hooks/lib/stop";
 import {

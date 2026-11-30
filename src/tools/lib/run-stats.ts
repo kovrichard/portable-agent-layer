@@ -4,12 +4,8 @@
  * API-price cost.
  */
 
-import {
-  allEventsSince,
-  type EventType,
-  type LoggedEvent,
-  loggedEventIds,
-} from "../../bronze/events";
+import type { EventType } from "../../bronze/event-fields";
+import { allEventsSince, type LoggedEvent, loggedEventIds } from "../../bronze/events";
 import { collectInChildProcess } from "../../hooks/lib/collect-trigger";
 import { scopeOf } from "../../progress/progress-tree";
 import { backfillGit } from "./backfill/git";

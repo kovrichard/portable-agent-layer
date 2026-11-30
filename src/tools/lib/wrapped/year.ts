@@ -1,4 +1,5 @@
-import { allEventsSince, type EventType, type LoggedEvent } from "../../../bronze/events";
+import type { EventType } from "../../../bronze/event-fields";
+import { allEventsSince, type LoggedEvent } from "../../../bronze/events";
 import { localDay } from "../../../core/wall-clock";
 
 export function dayOf(event: LoggedEvent): string {

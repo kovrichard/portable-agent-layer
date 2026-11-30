@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { EVENT_FIELDS, eventsSince } from "../src/bronze/events";
+import { EVENT_FIELDS } from "../src/bronze/event-fields";
+import { eventsSince } from "../src/bronze/events";
 import {
   COMPACTION_MARGIN_FRACTION,
   compactionPoint,
