@@ -129,6 +129,26 @@ describe("runLayoutMove", () => {
     expect(result.results[0]).toEndWith("backup backup.tar");
     expect(readFileSync(resolve(TO, "a.jsonl"), "utf-8")).toBe('{"a":1}\n');
   });
+
+  test("announces each slow step before it starts, the backup with its size", () => {
+    const steps: string[] = [];
+    runLayoutMove(ID, MOVES, false, { ...idle, onStep: (step) => steps.push(step) });
+
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toBe("Checking that PAL is idle and the disk has room");
+    expect(steps[1]).toMatch(
+      /^Backing up \d+ MB of PAL data to .+ and checking every file/
+    );
+    expect(steps[2]).toBe("Moving 1 path(s) and hash-checking every moved file");
+  });
+
+  test("announces nothing past the guard that refused the move", () => {
+    const steps: string[] = [];
+    const short = { ...idle, guardSeams: { ...idle.guardSeams, freeBytes: () => 0 } };
+    runLayoutMove(ID, MOVES, false, { ...short, onStep: (step) => steps.push(step) });
+
+    expect(steps).toEqual(["Checking that PAL is idle and the disk has room"]);
+  });
 });
 
 describe("undoLayoutMove", () => {

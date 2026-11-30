@@ -50,7 +50,7 @@ describe("busyReasons", () => {
     eventAt(21);
     eventAt(12);
 
-    expect(busyReasons(idle)).toEqual(["a bronze event was written 12s ago"]);
+    expect(busyReasons(idle)).toEqual(["PAL wrote to bronze in the last 20 seconds"]);
   });
 
   test("counts an event exactly 20 seconds old, not one just older", () => {
@@ -79,7 +79,7 @@ describe("busyReasons", () => {
     for (let i = 0; i < 3000; i += 1) eventAt(1800);
     eventAt(0);
 
-    expect(busyReasons(idle)).toEqual(["a bronze event was written 0s ago"]);
+    expect(busyReasons(idle)).toEqual(["PAL wrote to bronze in the last 20 seconds"]);
   });
 
   test("names a running control room", () => {
@@ -176,8 +176,8 @@ describe("moveGuardRefusal", () => {
   test("refuses while PAL is busy and records why", () => {
     eventAt(1);
 
-    expect(moveGuardRefusal("layout", { seams: idle })).toBe(
-      "PAL is in use: a bronze event was written 1s ago"
+    expect(moveGuardRefusal("layout", { seams: idle })).toStartWith(
+      "PAL is in use: PAL wrote to bronze in the last 20 seconds. "
     );
     expect(memoryMoveEvents(HOME)).toEqual([
       expect.objectContaining({
@@ -187,20 +187,30 @@ describe("moveGuardRefusal", () => {
       }),
     ]);
     expect(memoryMoveDetails(HOME)).toEqual([
-      expect.objectContaining({ busy: ["a bronze event was written 1s ago"] }),
+      expect.objectContaining({ busy: ["PAL wrote to bronze in the last 20 seconds"] }),
     ]);
   });
 
-  test("names the newest recent event and every reason", () => {
+  test("names every reason", () => {
     eventAt(2);
     eventAt(1);
     writeFile(at("server.json"), JSON.stringify({ pid: 4242 }));
 
     expect(
       moveGuardRefusal("layout", { seams: { ...idle, isAlive: (pid) => pid === 4242 } })
-    ).toBe(
-      "PAL is in use: a bronze event was written 1s ago; the control room is running (pid 4242)"
+    ).toStartWith(
+      "PAL is in use: PAL wrote to bronze in the last 20 seconds; the control room is running (pid 4242). "
     );
+  });
+
+  test("says how to get past it: close the agents, wait out the quiet window, use a plain terminal", () => {
+    eventAt(1);
+
+    const refusal = moveGuardRefusal("layout", { seams: idle }) ?? "";
+
+    expect(refusal).toContain("Close every agent session and the control room");
+    expect(refusal).toContain("wait 20 seconds");
+    expect(refusal).toContain("plain terminal");
   });
 
   test("goes ahead while busy when forced", () => {

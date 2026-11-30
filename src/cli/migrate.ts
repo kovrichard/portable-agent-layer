@@ -12,7 +12,7 @@
 
 import { appendEvent, logQuietly } from "../bronze/events";
 import { LEFTOVERS, type Leftover } from "./leftovers";
-import type { Migration, MigrationResult } from "./migrations/migration";
+import type { Migration, MigrationResult, RunOptions } from "./migrations/migration";
 import { v1Projects } from "./migrations/v1-projects";
 import { v2ThreadsToIsc } from "./migrations/v2-threads-to-isc";
 import { v3EntitiesToKnowledge } from "./migrations/v3-entities-to-knowledge";
@@ -145,7 +145,7 @@ function recorded(
 export function runRecorded(
   migration: Migration,
   dryRun: boolean,
-  options: { force?: boolean } = {}
+  options: RunOptions = {}
 ): MigrationResult {
   return recorded(migration, { dryRun, undo: false }, () =>
     migration.run(dryRun, options)
@@ -299,7 +299,9 @@ function runNamed(id: string, dryRun: boolean, force: boolean): void {
   if (dryRun) console.log("  Dry run — no files will be written.\n");
   console.log(`  Running: ${id} — ${migration.description}`);
 
-  for (const line of runRecorded(migration, dryRun, { force }).results)
+  const printStep = (step: string) => console.log(`    … ${step}`);
+
+  for (const line of runRecorded(migration, dryRun, { force, onStep: printStep }).results)
     console.log(`    ${line}`);
   console.log("");
 }
