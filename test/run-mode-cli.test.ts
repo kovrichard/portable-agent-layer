@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { allEventsSince, appendEvent } from "../src/bronze/events";
+import { contentFor } from "../src/bronze/evidence";
 import { minimumCommand, timeboxCommand, unattendedCommand } from "../src/cli/run-mode";
 import { scopeOf } from "../src/progress/progress-tree";
 import {
@@ -17,6 +18,7 @@ import {
   readRun,
   untilLabel,
 } from "../src/safety/run-mode";
+import { unattendedStopReason } from "../src/safety/run-mode-gate";
 import { type Command, runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
 
@@ -202,6 +204,48 @@ describe("pal cli unattended", () => {
     await startNight();
     expect(await unattended("end")).toBe(0);
     expect(stored()).toBeNull();
+  });
+});
+
+describe("a time box or unattended run in bronze", () => {
+  const runEvents = () =>
+    allEventsSince(new Date(Date.now() - 60_000)).filter(
+      (e) => e.type === "deadline_run"
+    );
+  const textOf = (id: string) => contentFor(id);
+
+  test("an unattended run's decisions stay readable after it ends", async () => {
+    await startNight();
+    await unattended("log", "parser fixed");
+    unattendedStopReason(process.cwd());
+    await unattended("done");
+    await unattended("end");
+
+    const events = runEvents();
+    expect(events.map((e) => e.change)).toEqual([
+      "started",
+      "logged",
+      "blocked",
+      "done",
+      "ended",
+    ]);
+    expect(events[0]).toMatchObject({ kind: "unattended", estimateMin: 45 });
+    expect(events[2]).toMatchObject({ blocks: 1, logEntries: 1 });
+    expect(textOf(events[0]?.id as string)).toMatchObject({ tasks: ["t"] });
+    expect(textOf(events[1]?.id as string)).toMatchObject({ entry: "parser fixed" });
+    expect(stored()).toBeNull();
+  });
+
+  test("a time box records its start with its task, and its end", async () => {
+    await timebox("start", "--for", "15m", "--task", "triage");
+    await timebox("end");
+
+    const events = runEvents();
+    expect(events.map((e) => [e.kind, e.change])).toEqual([
+      ["timebox", "started"],
+      ["timebox", "ended"],
+    ]);
+    expect(textOf(events[0]?.id as string)).toMatchObject({ task: "triage" });
   });
 });
 

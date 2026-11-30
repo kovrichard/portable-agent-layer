@@ -5,6 +5,7 @@
 
 import { progressSession } from "../progress/progress-session";
 import { scopeOf } from "../progress/progress-tree";
+import { logDeadlineRun, logRunStarted } from "../safety/deadline-events";
 import { logMinimum } from "../safety/minimum-events";
 import { recordRunEstimate } from "../safety/run-estimates";
 import {
@@ -116,6 +117,7 @@ function endRun(kind: RunKind): number {
   const run = runOf(kind);
   if (!run) return noRun(kind);
   recordIfEndedUnfinished(run);
+  logDeadlineRun("ended", run);
   clearRun(run.scope);
   console.log(`Ended the ${kind} run that was due at ${untilLabel(run)}.`);
 
@@ -137,6 +139,7 @@ function startTimebox(values: {
     report: values.report,
   });
   writeRun(run);
+  logRunStarted(run);
   console.log(
     `Time box set: ends at ${untilLabel(run)}. After that only \`pal cli\` and report edits run.`
   );
@@ -180,6 +183,7 @@ function startUnattended(values: {
     rules: unattendedRules(isInGitRepo(process.cwd()), values.rule),
   });
   writeRun(withCurrentSession(run));
+  logRunStarted(run);
   console.log(describeRun(run));
 
   return 0;
@@ -189,8 +193,11 @@ function logEntry(text: string): number {
   const found = runOf("unattended");
   if (!found) return noRun("unattended");
   const run = withCurrentSession(found);
-  writeRun({ ...run, log: [...run.log, { at: new Date().toISOString(), entry: text }] });
-  console.log(`Logged (${run.log.length + 1} entries).`);
+  const now = new Date();
+  const logged = { ...run, log: [...run.log, { at: now.toISOString(), entry: text }] };
+  writeRun(logged);
+  logDeadlineRun("logged", logged, now, { entry: text });
+  console.log(`Logged (${logged.log.length} entries).`);
 
   return 0;
 }
@@ -200,7 +207,9 @@ function markDone(): number {
   if (!found) return noRun("unattended");
   const run = withCurrentSession(found);
   if (!run.done) recordFinished(run);
-  writeRun({ ...run, done: true });
+  const finished = { ...run, done: true };
+  writeRun(finished);
+  logDeadlineRun("done", finished);
   console.log("Marked done: the agent may stop. The run ends when the user is back.");
 
   return 0;

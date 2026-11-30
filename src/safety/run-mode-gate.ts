@@ -8,6 +8,7 @@
 import { resolve } from "node:path";
 import { replyAsks } from "../opinions/interaction";
 import { scopeOf } from "../progress/progress-tree";
+import { logDeadlineRun } from "./deadline-events";
 import { logMinimum } from "./minimum-events";
 import { floorReachedMessage, minimumStopReason, nextLensName } from "./minimum-prompt";
 import {
@@ -131,7 +132,9 @@ export function unattendedStopReason(cwd: string, now: Date = new Date()): strin
   if (run?.kind !== "unattended" || run.done) return null;
 
   if (run.stopBlocks >= MAX_STOP_BLOCKS) return null;
-  writeRun({ ...run, stopBlocks: run.stopBlocks + 1 });
+  const blocked = { ...run, stopBlocks: run.stopBlocks + 1 };
+  writeRun(blocked);
+  logDeadlineRun("blocked", blocked, now);
 
   return stopMessage(run, now);
 }

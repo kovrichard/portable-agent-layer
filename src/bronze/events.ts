@@ -244,6 +244,15 @@ export const EVENT_FIELDS = {
     "wouldNudge",
     "exempt",
   ],
+  deadline_run: [
+    "kind",
+    "change",
+    "blocks",
+    "logEntries",
+    "minutesLeft",
+    "estimateMin",
+    "done",
+  ],
   minimum_run: [
     "change",
     "lens",
