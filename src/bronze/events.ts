@@ -50,7 +50,17 @@ export const EVENT_FIELDS = {
     "command",
     "backAfterSec",
   ],
-  reply: ["words", "listItems", "headings", "asked", "mode", "latencySec", "turn"],
+  reply: [
+    "words",
+    "listItems",
+    "headings",
+    "asked",
+    "mode",
+    "latencySec",
+    "turn",
+    "narrationBlocks",
+    "thinkingBlocks",
+  ],
   session_start: [
     "source",
     "model",

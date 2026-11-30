@@ -2,6 +2,8 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { eventsSince } from "../src/bronze/events";
+import { contentFor } from "../src/bronze/evidence";
 import { runStopHandlers } from "../src/hooks/lib/stop";
 import {
   algorithmReply,
@@ -91,6 +93,58 @@ describe("the stop records ALGORITHM turns", () => {
       expect(runEvents().map((e) => [e.change, e.source, e.headerFirst])).toEqual([
         ["turn", "transcript", false],
       ]);
+    });
+  });
+});
+
+describe("the stop records the turn's narration with its reply", () => {
+  test("the text between tool calls lands next to the final reply", async () => {
+    const box = makeSandbox(freshTestDir(import.meta.file));
+    await inSandbox(box, async () => {
+      prompt("s1", new Date());
+      const lines = transcriptLines([
+        userPrompt("next ask"),
+        assistantText("Reading the file first."),
+        bash("cat a.ts"),
+        assistantText("done"),
+      ]);
+      await runStopHandlers(
+        [
+          { role: "user", content: "next ask" },
+          { role: "assistant", content: "Reading the file first." },
+          { role: "assistant", content: "done" },
+        ],
+        { sessionId: "s1", turnLines: () => lines }
+      );
+      const [reply] = eventsSince("reply", new Date(0));
+
+      expect(reply).toMatchObject({ narrationBlocks: 1 });
+      expect(contentFor(reply?.id as string)).toMatchObject({
+        reply: "done",
+        narration: ["Reading the file first."],
+      });
+    });
+  });
+
+  test("with no transcript lines, as from opencode, it comes from the turn's messages", async () => {
+    const box = makeSandbox(freshTestDir(import.meta.file));
+    await inSandbox(box, async () => {
+      prompt("s1", new Date());
+      await runStopHandlers(
+        [
+          { role: "assistant", content: "an earlier turn" },
+          { role: "user", content: "next ask" },
+          { role: "assistant", content: "Reading the file first." },
+          { role: "assistant", content: "done" },
+        ],
+        { sessionId: "s1" }
+      );
+      const [reply] = eventsSince("reply", new Date(0));
+
+      expect(contentFor(reply?.id as string)).toMatchObject({
+        narration: ["Reading the file first."],
+        thinking: [],
+      });
     });
   });
 });

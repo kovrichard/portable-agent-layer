@@ -118,7 +118,7 @@ function entryId(entry: EntryIds): string | undefined {
   return id === undefined ? undefined : String(id);
 }
 
-function messageOfLine(line: string): Message | null {
+export function messageOfLine(line: string): Message | null {
   try {
     const entry = JSON.parse(line);
     const message = parseTranscriptEntry(entry);

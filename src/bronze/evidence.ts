@@ -27,7 +27,14 @@ export interface EvidenceTurn {
   project: string | null;
   text: string | null;
   pastedChars: number | null;
-  reply: { id: string; text: string | null } | null;
+  reply: EvidenceReply | null;
+}
+
+interface EvidenceReply {
+  id: string;
+  text: string | null;
+  narration: string[];
+  thinking: string[];
 }
 
 export interface Exclusion {
@@ -49,6 +56,21 @@ export function contentById(): Map<string, ContentRow> {
 
 const textOf = (row: ContentRow | undefined, field: string): string | null =>
   typeof row?.[field] === "string" ? (row[field] as string) : null;
+
+const textsOf = (row: ContentRow | undefined, field: string): string[] => {
+  const texts = row?.[field];
+
+  return Array.isArray(texts) ? texts.filter((t) => typeof t === "string") : [];
+};
+
+function replyOf(row: ContentRow | undefined, id: string): EvidenceReply {
+  return {
+    id,
+    text: textOf(row, "reply"),
+    narration: textsOf(row, "narration"),
+    thinking: textsOf(row, "thinking"),
+  };
+}
 
 export function contentFor(id: string): ContentRow | null {
   return contentById().get(id) ?? null;
@@ -80,6 +102,8 @@ export function userTurnsSince(since: Date): EvidenceTurn[] {
   const excluded = new Set(exclusions().map((e) => e.id));
   const textIfKept = (id: string, field: string) =>
     excluded.has(id) ? null : textOf(content.get(id), field);
+  const replyIfKept = (id: string) =>
+    replyOf(excluded.has(id) ? undefined : content.get(id), id);
 
   return ofType(events, "turn")
     .filter((e) => e.authority === "user" && !excluded.has(e.id))
@@ -95,7 +119,7 @@ export function userTurnsSince(since: Date): EvidenceTurn[] {
         project: turn.project,
         text: textIfKept(turn.id, "prompt"),
         pastedChars: typeof turn.pastedChars === "number" ? turn.pastedChars : null,
-        reply: reply ? { id: reply.id, text: textIfKept(reply.id, "reply") } : null,
+        reply: reply ? replyIfKept(reply.id) : null,
       };
     });
 }

@@ -33,6 +33,7 @@ import { assets, ensureDir, paths } from "../../core/paths";
 import { spawnDetachedInference } from "../../inference/detached-inference";
 import { transcriptLines } from "../../opinions/claim-log";
 import { recordReply } from "../../opinions/interaction";
+import { messagesNarration, turnNarration } from "../../opinions/turn-narration";
 import {
   recordAlgorithmTurnQuietly,
   type TurnLines,
@@ -182,13 +183,15 @@ export async function runStopHandlers(
   // Cache last assistant response (session-scoped)
   cacheLastResponse(messages, options.lastAssistantMessage, options.sessionId);
 
-  if (options.sessionId) recordFinalReply(messages, options.sessionId);
+  const turnLines = readOnce(options.turnLines);
+
+  if (options.sessionId) recordFinalReply(messages, options.sessionId, turnLines);
 
   recordAlgorithmTurnQuietly(
     options.sessionId,
     turnTexts(messages),
     "transcript",
-    options.turnLines
+    turnLines
   );
 
   // Always persist last exchange — drives CompactRecover + "Pick Up Where You Left Off"
@@ -297,10 +300,31 @@ function cacheLastResponse(
   }
 }
 
-function recordFinalReply(messages: Message[], sessionId: string): void {
+/** The transcript tail is read at most once per stop, by whichever handler asks first. */
+function readOnce(turnLines: TurnLines | undefined): TurnLines {
+  let read: { lines: readonly string[] | null } | undefined;
+
+  return () => {
+    read ??= { lines: turnLines?.() ?? null };
+
+    return read.lines;
+  };
+}
+
+function recordFinalReply(
+  messages: Message[],
+  sessionId: string,
+  turnLines: TurnLines
+): void {
   try {
     const reply = extractContent(extractLastAssistant(messages));
-    recordReply(sessionId, reply);
+    const lines = turnLines();
+    recordReply(
+      sessionId,
+      reply,
+      new Date(),
+      lines ? turnNarration(lines, reply) : messagesNarration(messages, reply)
+    );
     acknowledgeMentioned(reply);
   } catch (err) {
     logError("runStopHandlers:recordReply", err);

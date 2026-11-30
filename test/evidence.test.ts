@@ -51,6 +51,36 @@ describe("the evidence read", () => {
     });
   });
 
+  test("a reply keeps the turn's narration and thinking next to its text", () => {
+    observeTurn("rename the helper please", "s1", T0);
+    recordReply("s1", "renamed it", at(10), {
+      narration: ["Found it in a.ts."],
+      thinking: ["where is it?"],
+    });
+
+    const [turn] = userTurnsSince(T0);
+    expect(turn?.reply).toMatchObject({
+      text: "renamed it",
+      narration: ["Found it in a.ts."],
+      thinking: ["where is it?"],
+    });
+    expect(eventsSince("reply", T0)[0]).toMatchObject({
+      narrationBlocks: 1,
+      thinkingBlocks: 1,
+    });
+    expect(eventsSince("reply", T0)[0]).not.toHaveProperty("narration");
+  });
+
+  test("a reply recorded without narration reads as none", () => {
+    exchange("rename the helper please", "renamed it");
+
+    expect(userTurnsSince(T0)[0]?.reply).toMatchObject({ narration: [], thinking: [] });
+    expect(eventsSince("reply", T0)[0]).toMatchObject({
+      narrationBlocks: 0,
+      thinkingBlocks: 0,
+    });
+  });
+
   test("turns before the window are left out", () => {
     exchange("rename the helper please", "renamed it");
     expect(userTurnsSince(at(5))).toEqual([]);

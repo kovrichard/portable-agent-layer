@@ -45,6 +45,7 @@ import {
 } from "./interaction-reaction";
 import { keepSample, replyEnd } from "./interaction-samples";
 import { responseModeOf, turnExtras } from "./turn-extras";
+import { NO_NARRATION, type TurnNarration } from "./turn-narration";
 
 interface ReplyShape {
   at: string;
@@ -183,7 +184,8 @@ function logReply(
   session: string,
   reply: string,
   shape: ReplyShape,
-  track: SessionTrack
+  track: SessionTrack,
+  { narration, thinking }: TurnNarration
 ) {
   const { at, ...features } = shape;
   logQuietly("reply", () =>
@@ -194,8 +196,10 @@ function logReply(
         mode: responseModeOf(reply),
         latencySec: secondsBetween(track.lastPromptAt, new Date(at)),
         turn: track.lastTurnId ?? null,
+        narrationBlocks: narration.length,
+        thinkingBlocks: thinking.length,
       },
-      { ts: at, session, content: { reply } }
+      { ts: at, session, content: { reply, narration, thinking } }
     )
   );
 }
@@ -324,12 +328,13 @@ export function lastTurnIdOf(session: string): string | null {
 export function recordReply(
   session: string,
   reply: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  working: TurnNarration = NO_NARRATION
 ): void {
   if (!session || !reply.trim() || !isEnabled("interactionAwareness")) return;
   const track = trackOf(session);
   const shape = replyShape(reply, now);
-  logReply(session, reply, shape, track);
+  logReply(session, reply, shape, track, working);
   writeTrack(session, {
     ...track,
     updated: now.toISOString(),
