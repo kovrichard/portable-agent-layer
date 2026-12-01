@@ -43,7 +43,6 @@ describe("the context footprint", () => {
         hookRun("b", "UserPromptOrchestrator", 200),
         hookRun("b", "PostToolOrchestrator", 50, "ledger"),
       ],
-      [],
       []
     );
 
@@ -69,7 +68,7 @@ describe("the context footprint", () => {
       hookRun("", "SkillGuard", 20),
     ];
 
-    expect(contextFootprint(runs, [], []).rows).toEqual([
+    expect(contextFootprint(runs, []).rows).toEqual([
       {
         source: "unknown event hook SkillGuard",
         charsPerSession: 20,
@@ -90,7 +89,6 @@ describe("the context footprint", () => {
         hookRun("a", "X", 1, undefined, "2026-06-03T10:00:00.000Z"),
         hookRun("a", "X", 1, undefined, "2026-06-04T10:00:00.000Z"),
       ],
-      [],
       []
     );
 
@@ -104,7 +102,6 @@ describe("the context footprint", () => {
         hookRun("a", "Silent", 0),
         hookRun("b", "LoadContext", 5000),
       ],
-      [],
       []
     );
 
@@ -112,11 +109,22 @@ describe("the context footprint", () => {
     expect(footprint.hookSessions).toBe(1);
   });
 
-  test("sizes the session start and both listings, saying where each number comes from", () => {
+  test("sizes the session start and each listing, saying where each number comes from", () => {
     const footprint = contextFootprint(
       [injected("s")],
-      [{ name: "abc", description: "x".repeat(94) }],
-      [{ name: "a", description: "b" }]
+      [
+        {
+          source: "Skill listing",
+          listed: [{ name: "abc", description: "x".repeat(94) }],
+          noun: "skills",
+        },
+        {
+          source: "Subagent listing",
+          listed: [{ name: "a", description: "b" }],
+          noun: "subagents",
+        },
+        { source: "Empty listing", listed: [], noun: "skills" },
+      ]
     );
     const startNote = "once per session, 1 sessions";
 
@@ -194,11 +202,15 @@ async function printed(args: string[] = []): Promise<string> {
   }
 }
 
-const subagentChars = (output: string) =>
-  Number(/([\d,]+)\s+[\d,]+ {2}Subagent listing/.exec(output)?.[1].replaceAll(",", ""));
+const personalSubagentChars = (output: string) =>
+  Number(
+    /([\d,]+)\s+[\d,]+ {2}Subagent listing, personal/
+      .exec(output)?.[1]
+      .replaceAll(",", "")
+  );
 
 describe("pal cli context", () => {
-  test("lists the indexed skills; a missing or broken index lists none", async () => {
+  test("lists the indexed skills apart, PAL's from personal ones; a broken index lists none", async () => {
     expect(await printed()).not.toContain("Skill listing");
 
     writeHome(["cache", "skill-index.json"], "{not json");
@@ -206,15 +218,29 @@ describe("pal cli context", () => {
 
     writeHome(
       ["cache", "skill-index.json"],
-      JSON.stringify({ skills: { a: { name: "a", description: "bb" } } })
+      JSON.stringify({
+        skills: {
+          mine: { name: "mine", description: "bb" },
+          "analyze-pdf": { name: "analyze-pdf", description: "c" },
+        },
+      })
     );
-    expect(await printed()).toContain(
-      "           7         2  Skill listing  (1 skills, sized today)"
+    const output = await printed();
+    expect(output).toContain(
+      "          10         3  Skill listing, personal  (1 skills, sized today)"
+    );
+    expect(output).toContain(
+      "          16         4  Skill listing, PAL  (1 skills, sized today)"
     );
   });
 
+  test("lists PAL's subagents apart from personal ones", async () => {
+    const output = await printed();
+    expect(output).toContain("Subagent listing, PAL");
+    expect(output).not.toContain("Subagent listing, personal");
+  });
+
   test("sizes a personal subagent by its frontmatter description, quoted or not", async () => {
-    const shipped = subagentChars(await printed());
     writeHome(
       ["agents", "quoted.md"],
       '---\nname: quoted\nnotes-description: wrong\ndescription:  "Quoted desc"  \n---\n'
@@ -226,7 +252,7 @@ describe("pal cli context", () => {
     const quoted = "quoted".length + "Quoted desc".length + 4;
     const plain = "plain".length + "Plain one".length + 4;
     const bare = "bare".length + 4;
-    expect(subagentChars(await printed()) - shipped).toBe(quoted + plain + bare);
+    expect(personalSubagentChars(await printed())).toBe(quoted + plain + bare);
   });
 
   test("reads the last 30 days unless told otherwise", async () => {

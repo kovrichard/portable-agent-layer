@@ -53,7 +53,13 @@ function listingChars(listed: Listed[]): number {
   );
 }
 
-function listingRow(source: string, listed: Listed[], noun: string): FootprintRow[] {
+export interface Listing {
+  source: string;
+  listed: Listed[];
+  noun: string;
+}
+
+function listingRow({ source, listed, noun }: Listing): FootprintRow[] {
   if (listed.length === 0) return [];
 
   return [
@@ -94,18 +100,13 @@ function hookRows(runs: LoggedEvent[], sessions: number): FootprintRow[] {
   });
 }
 
-export function contextFootprint(
-  events: LoggedEvent[],
-  skills: Listed[],
-  subagents: Listed[]
-): Footprint {
+export function contextFootprint(events: LoggedEvent[], listings: Listing[]): Footprint {
   const runs = hookRunsBesidesSessionStartReminder(events);
   const hookSessions = new Set(runs.map((run) => run.session ?? "none")).size;
   const [first] = [...runs].sort((a, b) => a.ts.localeCompare(b.ts));
   const rows = [
     ...sessionStartRows(events),
-    ...listingRow("Skill listing", skills, "skills"),
-    ...listingRow("Subagent listing", subagents, "subagents"),
+    ...listings.flatMap(listingRow),
     ...hookRows(runs, hookSessions),
   ];
 
