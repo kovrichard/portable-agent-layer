@@ -166,13 +166,13 @@ describe("the records as printed", () => {
       })
     ).toEqual([
       "\n  Records\n",
-      "    most projects registered in a day    4  (2026-07-28)",
-      "    most commits in a day                1,094  (2026-10-12)",
-      "    longest project                      1 day  (pal)",
       "    longest streak                       39 days  (2026-08-03 → 2026-09-10)",
       "    longest agent-alone run              38m  (2026-10-12)",
-      "    most expensive turn                  unknown",
+      "    most commits in a day                1,094  (2026-10-12)",
       "    biggest tool burst                   1,673 tool calls  (2026-10-12, pal)",
+      "    most expensive turn                  unknown",
+      "    longest project                      1 day  (pal)",
+      "    most projects registered in a day    4  (2026-07-28)",
     ]);
   });
 });

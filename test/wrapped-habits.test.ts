@@ -20,7 +20,36 @@ describe("habits", () => {
       channels: [],
       skimRate: null,
       correctionRate: null,
+      hours: Array.from({ length: 24 }, () => 0),
+      weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => ({
+        name,
+        count: 0,
+      })),
+      months: [],
     });
+  });
+
+  test("charts count active hours per hour, weekday and month, from January on", () => {
+    const habits = wrappedHabits([
+      commitAt("2026-03-02T08:01:00.000Z"),
+      commitAt("2026-03-02T08:30:00.000Z"),
+      commitAt("2026-03-03T08:00:00.000Z"),
+      commitAt("2026-03-03T13:00:00.000Z"),
+    ]);
+
+    expect(habits.hours[9]).toBe(2);
+    expect(habits.hours[14]).toBe(1);
+    expect(habits.hours.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(habits.weekdays.slice(0, 3)).toEqual([
+      { name: "Mon", count: 1 },
+      { name: "Tue", count: 2 },
+      { name: "Wed", count: 0 },
+    ]);
+    expect(habits.months).toEqual([
+      { name: "2026-01", count: 0 },
+      { name: "2026-02", count: 0 },
+      { name: "2026-03", count: 3 },
+    ]);
   });
 
   test("the most active hour counts days, not how busy each hour was", () => {
@@ -133,6 +162,9 @@ describe("the habits as printed", () => {
         ],
         skimRate: 0.015,
         correctionRate: 0,
+        hours: [],
+        weekdays: [],
+        months: [],
       })
     ).toEqual([
       "\n  Habits\n",
@@ -158,6 +190,9 @@ describe("the habits as printed", () => {
         channels: [],
         skimRate: null,
         correctionRate: null,
+        hours: [],
+        weekdays: [],
+        months: [],
       }).slice(1)
     ).toEqual([
       "    most active hour     unknown",

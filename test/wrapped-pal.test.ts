@@ -22,6 +22,7 @@ describe("PAL", () => {
     expect(wrappedPal([], null)).toEqual({
       skillsUsed: [],
       skillsNeverUsed: null,
+      skillGroups: [],
       promisesOnTime: null,
       promisesKept: 0,
     });
@@ -59,6 +60,34 @@ describe("PAL", () => {
     });
   });
 
+  test("skills split into PAL's, personal and other, each with its own never used", () => {
+    const pal = wrappedPal(
+      [skillCall("think"), skillCall("mine"), skillCall("mine"), skillCall("plugin:x")],
+      indexOf("think", "council", "mine", "unused-mine"),
+      new Set(["think", "council"])
+    );
+
+    expect(pal.skillGroups).toEqual([
+      {
+        origin: "pal",
+        used: [{ name: "think", count: 1 }],
+        neverUsed: { names: ["council"], installed: 2, since: "2026-06-01" },
+      },
+      {
+        origin: "personal",
+        used: [{ name: "mine", count: 2 }],
+        neverUsed: { names: ["unused-mine"], installed: 2, since: "2026-06-01" },
+      },
+      { origin: "other", used: [{ name: "plugin:x", count: 1 }], neverUsed: null },
+    ]);
+  });
+
+  test("a group with nothing installed and nothing used is left out", () => {
+    const pal = wrappedPal([skillCall("think")], indexOf("think"), new Set(["think"]));
+
+    expect(pal.skillGroups.map((g) => g.origin)).toEqual(["pal"]);
+  });
+
   test("without a logged tool call or a skill index, never used is unknown", () => {
     expect(wrappedPal([], indexOf("think")).skillsNeverUsed).toBeNull();
     expect(wrappedPal([skillCall("think")], null).skillsNeverUsed).toBeNull();
@@ -91,14 +120,30 @@ describe("PAL as printed", () => {
           installed: 3,
           since: "2026-10-12",
         },
+        skillGroups: [
+          {
+            origin: "pal",
+            used: [{ name: "projects", count: 1200 }],
+            neverUsed: { names: ["council", "telos"], installed: 3, since: "2026-10-12" },
+          },
+          {
+            origin: "personal",
+            used: [],
+            neverUsed: { names: [], installed: 1, since: "2026-10-12" },
+          },
+        ],
         promisesOnTime: 1,
         promisesKept: 2,
       })
     ).toEqual([
       "\n  PAL\n",
       "    skills used          projects 1,200",
+      "      PAL                projects 1,200",
+      "      personal           none",
       "    skills never used    2 of 3 since 2026-10-12",
       "                         council, telos",
+      "      PAL                2 of 3: council, telos",
+      "      personal           0 of 1",
       "    rules approved       unknown",
       "    promises on time     1 of 2",
     ]);
@@ -109,6 +154,7 @@ describe("PAL as printed", () => {
       palLines({
         skillsUsed: [],
         skillsNeverUsed: { names: [], installed: 1, since: "2026-10-12" },
+        skillGroups: [],
         promisesOnTime: null,
         promisesKept: 0,
       }).slice(1)
@@ -122,6 +168,7 @@ describe("PAL as printed", () => {
       palLines({
         skillsUsed: [],
         skillsNeverUsed: null,
+        skillGroups: [],
         promisesOnTime: null,
         promisesKept: 0,
       })[2]

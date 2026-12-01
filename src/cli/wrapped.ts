@@ -1,4 +1,5 @@
 import { readSkillIndex } from "../context/skill-match";
+import { shippedSkillNames } from "../context/skill-origin";
 import { leaf, UsageError } from "../tools/lib/command";
 import { wrappedAgents } from "../tools/lib/wrapped/agents";
 import { wrappedHabits } from "../tools/lib/wrapped/habits";
@@ -13,6 +14,8 @@ import {
 } from "../tools/lib/wrapped/render";
 import { wrappedTotals } from "../tools/lib/wrapped/totals";
 import { eventsOfYear } from "../tools/lib/wrapped/year";
+import { createStyle, type Style } from "./ui/style";
+import { richWrappedLines, type Wrapped } from "./wrapped-render";
 
 function yearFrom(value: string | undefined): number {
   if (value === undefined) return new Date().getFullYear();
@@ -22,25 +25,32 @@ function yearFrom(value: string | undefined): number {
   return Number(value);
 }
 
-function printWrapped(year: number): undefined {
-  const events = eventsOfYear(year);
-  console.log(`\n  PAL Wrapped ${year}`);
-
-  if (events.length === 0) {
-    console.log(`\n  No events logged in ${year}\n`);
-
-    return;
-  }
-
-  const lines = [
-    ...totalsLines(wrappedTotals(events)),
-    ...recordsLines(wrappedRecords(events)),
-    ...habitsLines(wrappedHabits(events)),
-    ...agentsLines(wrappedAgents(events)),
-    ...palLines(wrappedPal(events, readSkillIndex())),
+function plainLines(w: Wrapped): string[] {
+  return [
+    `\n  PAL Wrapped ${w.year}`,
+    ...totalsLines(w.totals),
+    ...recordsLines(w.records),
+    ...habitsLines(w.habits),
+    ...agentsLines(w.agents),
+    ...palLines(w.pal),
   ];
+}
 
-  for (const line of lines) console.log(line);
+export function wrappedLines(style: Style, year: number): string[] {
+  const events = eventsOfYear(year);
+
+  if (events.length === 0)
+    return [`\n  PAL Wrapped ${year}`, `\n  No events logged in ${year}\n`];
+  const wrapped: Wrapped = {
+    year,
+    totals: wrappedTotals(events),
+    records: wrappedRecords(events),
+    habits: wrappedHabits(events),
+    agents: wrappedAgents(events),
+    pal: wrappedPal(events, readSkillIndex(), shippedSkillNames()),
+  };
+
+  return style.term.rich ? richWrappedLines(style, wrapped) : plainLines(wrapped);
 }
 
 export const wrappedCommand = leaf({
@@ -52,5 +62,8 @@ export const wrappedCommand = leaf({
       description: "Which year (default: this one)",
     },
   },
-  run: ({ values }) => printWrapped(yearFrom(values.year)),
+  run: ({ values }) => {
+    for (const line of wrappedLines(createStyle(), yearFrom(values.year)))
+      console.log(line);
+  },
 });
