@@ -62,6 +62,31 @@ describe("a PAL hook run", () => {
   });
 });
 
+describe("a hook that prints", () => {
+  test("logs as many output chars as it wrote to the agent", () => {
+    const payload = JSON.stringify({
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      tool_name: "Bash",
+      tool_input: { command: `${"rm -r"}${"f /"}` },
+    });
+    const result = Bun.spawnSync(
+      ["bun", resolve(HOOKS, "SecurityValidator.ts"), "--agent=claude"],
+      {
+        stdin: new TextEncoder().encode(payload),
+        env: { ...process.env, PAL_HOME: home, PAL_AGENT: "claude" },
+      }
+    );
+    const printed = result.stdout.toString();
+
+    expect(printed.length).toBeGreaterThan(0);
+    expect(hookRuns()[0]).toMatchObject({
+      hook: "SecurityValidator",
+      outputChars: printed.length,
+    });
+  });
+});
+
 describe("every hook entry point", () => {
   test("starts by recording its run", () => {
     const entries = readdirSync(HOOKS).filter((f) => f.endsWith(".ts"));

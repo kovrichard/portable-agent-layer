@@ -1,0 +1,274 @@
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { appendEvent } from "../src/bronze/events";
+import { contextCommand } from "../src/cli/context";
+import { runCommand } from "../src/tools/lib/command";
+import { contextFootprint } from "../src/tools/lib/context/footprint";
+import { footprintLines } from "../src/tools/lib/context/render";
+import { budapestHome, event } from "./lib/wrapped-events";
+
+let home: string;
+
+beforeEach(() => {
+  home = budapestHome(import.meta.file);
+});
+
+const hookRun = (
+  session: string | null,
+  hook: string,
+  outputChars: number | undefined,
+  part?: string,
+  ts = "2026-06-02T10:00:00.000Z"
+) =>
+  event(
+    "hook_run",
+    { hook, event: "UserPromptSubmit", part: part ?? null, outputChars },
+    { session, ts }
+  );
+
+const injected = (session: string) =>
+  event(
+    "context_injected",
+    { instructionsChars: 400, semiStaticChars: 200, dynamicChars: 100 },
+    { session, ts: "2026-06-01T10:00:00.000Z" }
+  );
+
+describe("the context footprint", () => {
+  test("averages each hook's output over the sessions measured, largest first", () => {
+    const footprint = contextFootprint(
+      [
+        hookRun("a", "UserPromptOrchestrator", 300),
+        hookRun("a", "UserPromptOrchestrator", 100),
+        hookRun("b", "UserPromptOrchestrator", 200),
+        hookRun("b", "PostToolOrchestrator", 50, "ledger"),
+      ],
+      []
+    );
+
+    expect(footprint.rows).toEqual([
+      {
+        source: "UserPromptSubmit hook UserPromptOrchestrator",
+        charsPerSession: 300,
+        note: "1.5 runs, 200 chars each",
+      },
+      {
+        source: "UserPromptSubmit hook PostToolOrchestrator:ledger",
+        charsPerSession: 25,
+        note: "0.5 runs, 50 chars each",
+      },
+    ]);
+    expect(footprint.hookSessions).toBe(2);
+  });
+
+  test("a run without an event or session still counts, under its own labels", () => {
+    const runs = [
+      { ...hookRun(null, "SkillGuard", 10), event: null },
+      { ...hookRun(null, "SkillGuard", 30), event: null },
+      hookRun("", "SkillGuard", 20),
+    ];
+
+    expect(contextFootprint(runs, []).rows).toEqual([
+      {
+        source: "unknown event hook SkillGuard",
+        charsPerSession: 20,
+        note: "1 runs, 20 chars each",
+      },
+      {
+        source: "UserPromptSubmit hook SkillGuard",
+        charsPerSession: 10,
+        note: "0.5 runs, 20 chars each",
+      },
+    ]);
+  });
+
+  test("starts the hook window at the earliest measured run, whatever order it was read in", () => {
+    const footprint = contextFootprint(
+      [
+        hookRun("a", "X", 1, undefined, "2026-06-05T10:00:00.000Z"),
+        hookRun("a", "X", 1, undefined, "2026-06-03T10:00:00.000Z"),
+        hookRun("a", "X", 1, undefined, "2026-06-04T10:00:00.000Z"),
+      ],
+      []
+    );
+
+    expect(footprint.hookSince).toBe("2026-06-03");
+  });
+
+  test("skips runs logged before output was counted, silent hooks and LoadContext", () => {
+    const footprint = contextFootprint(
+      [
+        hookRun("old", "Old", undefined),
+        hookRun("a", "Silent", 0),
+        hookRun("b", "LoadContext", 5000),
+      ],
+      []
+    );
+
+    expect(footprint.rows).toEqual([]);
+    expect(footprint.hookSessions).toBe(1);
+  });
+
+  test("sizes the session start and each listing, saying where each number comes from", () => {
+    const footprint = contextFootprint(
+      [injected("s")],
+      [
+        {
+          source: "Skill listing",
+          listed: [{ name: "abc", description: "x".repeat(94) }],
+          noun: "skills",
+        },
+        {
+          source: "Subagent listing",
+          listed: [{ name: "a", description: "b" }],
+          noun: "subagents",
+        },
+        { source: "Empty listing", listed: [], noun: "skills" },
+      ]
+    );
+    const startNote = "once per session, 1 sessions";
+
+    expect(footprint.rows).toEqual([
+      {
+        source: "Instructions file (CLAUDE.md / AGENTS.md)",
+        charsPerSession: 400,
+        note: startNote,
+      },
+      {
+        source: "Semi-static imports (opinions, steering)",
+        charsPerSession: 200,
+        note: startNote,
+      },
+      { source: "Skill listing", charsPerSession: 101, note: "1 skills, sized today" },
+      {
+        source: "Session-start reminder (progress, projects)",
+        charsPerSession: 100,
+        note: startNote,
+      },
+      {
+        source: "Subagent listing",
+        charsPerSession: 6,
+        note: "1 subagents, sized today",
+      },
+    ]);
+    expect(footprint.hookSince).toBeNull();
+  });
+});
+
+describe("the context footprint as printed", () => {
+  test("a row per source, a total and how the hook output was measured", () => {
+    const footprint = {
+      rows: [
+        { source: "Skill listing", charsPerSession: 1000, note: "2 skills, sized today" },
+      ],
+      hookSessions: 3,
+      hookSince: "2026-06-02",
+    };
+
+    expect(footprintLines(footprint, 7)).toEqual([
+      "\n  What PAL adds to an agent's context per session, last 7 days, largest first\n",
+      "       chars   ~tokens  source",
+      "       1,000       250  Skill listing  (2 skills, sized today)",
+      "       1,000       250  Total",
+      "",
+      "  Hook output measured over 3 sessions since 2026-06-02.",
+      "  ~tokens is chars / 4. The agent resends all of it on every later turn.",
+    ]);
+  });
+
+  test("says when no hook output is measured yet", () => {
+    const lines = footprintLines({ rows: [], hookSessions: 0, hookSince: null }, 30);
+
+    expect(lines.at(-2)).toBe(
+      "  Hook output is recorded from this version on; no hook runs measured yet."
+    );
+  });
+});
+
+function writeHome(path: string[], text: string) {
+  mkdirSync(resolve(home, ...path.slice(0, -1)), { recursive: true });
+  writeFileSync(resolve(home, ...path), text);
+}
+
+async function printed(args: string[] = []): Promise<string> {
+  const log = spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    expect(await runCommand(contextCommand, args, ["pal", "cli", "context"])).toBe(0);
+
+    return log.mock.calls.join("\n");
+  } finally {
+    log.mockRestore();
+  }
+}
+
+const personalSubagentChars = (output: string) =>
+  Number(
+    /([\d,]+)\s+[\d,]+ {2}Subagent listing, personal/
+      .exec(output)?.[1]
+      .replaceAll(",", "")
+  );
+
+describe("pal cli context", () => {
+  test("lists the indexed skills apart, PAL's from personal ones; a broken index lists none", async () => {
+    expect(await printed()).not.toContain("Skill listing");
+
+    writeHome(["cache", "skill-index.json"], "{not json");
+    expect(await printed()).not.toContain("Skill listing");
+
+    writeHome(
+      ["cache", "skill-index.json"],
+      JSON.stringify({
+        skills: {
+          mine: { name: "mine", description: "bb" },
+          "analyze-pdf": { name: "analyze-pdf", description: "c" },
+        },
+      })
+    );
+    const output = await printed();
+    expect(output).toContain(
+      "          10         3  Skill listing, personal  (1 skills, sized today)"
+    );
+    expect(output).toContain(
+      "          16         4  Skill listing, PAL  (1 skills, sized today)"
+    );
+  });
+
+  test("lists PAL's subagents apart from personal ones", async () => {
+    const output = await printed();
+    expect(output).toContain("Subagent listing, PAL");
+    expect(output).not.toContain("Subagent listing, personal");
+  });
+
+  test("sizes a personal subagent by its frontmatter description, quoted or not", async () => {
+    writeHome(
+      ["agents", "quoted.md"],
+      '---\nname: quoted\nnotes-description: wrong\ndescription:  "Quoted desc"  \n---\n'
+    );
+    writeHome(["agents", "plain.md"], "---\nname: plain\ndescription: Plain one\n---\n");
+    writeHome(["agents", "bare.md"], "---\nname: bare\n---\n");
+    writeHome(["agents", "notes.txt"], "description: not an agent");
+
+    const quoted = "quoted".length + "Quoted desc".length + 4;
+    const plain = "plain".length + "Plain one".length + 4;
+    const bare = "bare".length + 4;
+    expect(personalSubagentChars(await printed())).toBe(quoted + plain + bare);
+  });
+
+  test("reads the last 30 days unless told otherwise", async () => {
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString();
+    appendEvent(
+      "context_injected",
+      { instructionsChars: 400, semiStaticChars: 0, dynamicChars: 0 },
+      { ts: tenDaysAgo, session: "s" }
+    );
+
+    const thirty = await printed();
+    expect(thirty).toContain("last 30 days");
+    expect(thirty).toContain("Instructions file");
+
+    const seven = await printed(["--days", "7"]);
+    expect(seven).toContain("last 7 days");
+    expect(seven).not.toContain("Instructions file");
+  });
+});

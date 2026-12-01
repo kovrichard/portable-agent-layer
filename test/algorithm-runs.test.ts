@@ -34,7 +34,8 @@ import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
 const REFLECT_ARGS = ["--task", "t", "--q1", "a", "--q2", "b", "--q3", "c"];
-const AT = (minute: number) => new Date(Date.UTC(2026, 10, 15, 10, minute));
+const HALF_HOUR_AGO = Date.now() - 30 * 60_000;
+const AT = (minute: number) => new Date(HALF_HOUR_AGO + minute * 60_000);
 
 function sandbox(): RunSandbox {
   return makeSandbox(freshTestDir(import.meta.file));

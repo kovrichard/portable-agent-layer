@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { reload } from "../src/core/settings";
 import {
   logHookRun,
+  noteHookOutput,
   noteHookPayload,
   noteHookPayloadText,
   recordHookRunOnExit,
@@ -82,6 +83,18 @@ describe("a logged hook run", () => {
   });
 });
 
+describe("a hook's output", () => {
+  test("counts chars of text and bytes of binary chunks", () => {
+    logHookRun("X.ts", 0, 1);
+    noteHookOutput("abc");
+    noteHookOutput(new Uint8Array(2));
+    logHookRun("X.ts", 0, 1);
+
+    const [before, after] = hookRuns().map((run) => run.outputChars as number);
+    expect(after - before).toBe(5);
+  });
+});
+
 describe("the payload a hook read", () => {
   test("takes each runtime's own names for the event and the session", () => {
     noteHookPayload({ hookEventName: "agentStop", sessionId: "cp1" });
@@ -136,5 +149,16 @@ describe("recording a run on exit", () => {
     expect(hookRuns()).toEqual([
       expect.objectContaining({ hook: "SkillGuard", exitCode: 3 }),
     ]);
+  });
+
+  test("counts what the hook writes to stdout from then on", () => {
+    const listeners: ((code: number) => void)[] = [];
+    logHookRun("X.ts", 0, 1);
+    recordHookRunOnExit("/x/SkillGuard.ts", (listener) => listeners.push(listener));
+    process.stdout.write("\n");
+
+    for (const listener of listeners) listener(0);
+    const [before, after] = hookRuns().map((run) => run.outputChars as number);
+    expect(after - before).toBe(1);
   });
 });

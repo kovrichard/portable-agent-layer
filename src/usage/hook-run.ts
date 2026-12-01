@@ -6,10 +6,29 @@
 import { basename } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
 
-const run: { event: string | null; session: string | null } = {
+const run: { event: string | null; session: string | null; outputChars: number } = {
   event: null,
   session: null,
+  outputChars: 0,
 };
+
+export function noteHookOutput(chunk: string | Uint8Array): void {
+  run.outputChars += chunk.length;
+}
+
+let countingStdout = false;
+
+/** What a hook prints is what the agent adds to its context. */
+function countStdoutChars(): void {
+  if (countingStdout) return;
+  countingStdout = true;
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    noteHookOutput(chunk);
+
+    return (write as (...args: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+}
 
 function firstString(payload: Record<string, unknown>, names: string[]): string | null {
   const value = names.map((n) => payload[n]).find((v) => typeof v === "string" && v);
@@ -56,6 +75,7 @@ export function logHookRun(
         part: hookPart(argv),
         durationMs: Math.round(durationMs),
         exitCode,
+        outputChars: run.outputChars,
       },
       { session: run.session, project: null }
     )
@@ -70,5 +90,6 @@ export function recordHookRunOnExit(
   entry: string = process.argv[1] ?? "unknown",
   onExit: OnExit = onProcessExit
 ): void {
+  countStdoutChars();
   onExit((exitCode) => logHookRun(entry, exitCode));
 }
