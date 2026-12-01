@@ -4,6 +4,14 @@ import { assets } from "../core/paths";
 
 export type SkillOrigin = "pal" | "personal" | "other";
 
+export const SKILL_ORIGINS: readonly SkillOrigin[] = ["pal", "personal", "other"];
+
+export const SKILL_ORIGIN_LABELS: Record<SkillOrigin, string> = {
+  pal: "PAL",
+  personal: "personal",
+  other: "other",
+};
+
 export function shippedSkillNames(): Set<string> {
   const dir = assets.skills();
   if (!existsSync(dir)) return new Set();

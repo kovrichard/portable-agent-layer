@@ -12,7 +12,12 @@ export interface WrappedHabits {
   channels: Tally[];
   skimRate: number | null;
   correctionRate: number | null;
+  hours: number[];
+  weekdays: Tally[];
+  months: Tally[];
 }
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 interface HourSlot {
   day: string;
@@ -55,6 +60,35 @@ const isNight = ({ hour }: HourSlot) => hour >= NIGHT_FROM || hour < NIGHT_UNTIL
 export const channelOf = (turn: LoggedEvent) =>
   typeof turn.channel === "string" ? turn.channel : "terminal";
 
+function slotsPerHour(slots: HourSlot[]): number[] {
+  return Array.from(
+    { length: 24 },
+    (_, hour) => slots.filter((s) => s.hour === hour).length
+  );
+}
+
+function slotsPerWeekday(slots: HourSlot[]): Tally[] {
+  return WEEKDAYS.map((name) => ({
+    name,
+    count: slots.filter((s) => s.weekday === name).length,
+  }));
+}
+
+/** Every month from January to the last one with activity, quiet months included. */
+function slotsPerMonth(slots: HourSlot[]): Tally[] {
+  const months = slots.map((s) => s.day.slice(0, 7)).sort();
+  const last = months.at(-1);
+  if (last === undefined) return [];
+  const year = last.slice(0, 4);
+  const lastMonth = Number(last.slice(5, 7));
+
+  return Array.from({ length: lastMonth }, (_, i) => {
+    const name = `${year}-${String(i + 1).padStart(2, "0")}`;
+
+    return { name, count: months.filter((m) => m === name).length };
+  });
+}
+
 /** Skimming is only measured on a turn that answered a reply. */
 export function wrappedHabits(events: LoggedEvent[]): WrappedHabits {
   const slots = activeSlots(events);
@@ -72,5 +106,8 @@ export function wrappedHabits(events: LoggedEvent[]): WrappedHabits {
       (t) => t.skimmed === true
     ),
     correctionRate: shareOf(turns, (t) => t.corrected === true),
+    hours: slotsPerHour(slots),
+    weekdays: slotsPerWeekday(slots),
+    months: slotsPerMonth(slots),
   };
 }

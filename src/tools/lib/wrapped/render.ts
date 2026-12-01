@@ -1,3 +1,4 @@
+import { SKILL_ORIGIN_LABELS } from "../../../context/skill-origin";
 import { labelOfRuntime } from "../../../core/agent-registry";
 import type { CostTotals } from "../cost-report";
 import { count, days, row, tallyLabel } from "../report-rows";
@@ -5,7 +6,7 @@ import { fmtDuration } from "../session-usage";
 import { fmtCost } from "../token-report";
 import type { RuntimeCost, WrappedAgents } from "./agents";
 import type { WrappedHabits } from "./habits";
-import type { SkillsNeverUsed, WrappedPal } from "./pal";
+import type { SkillGroup, SkillsNeverUsed, WrappedPal } from "./pal";
 import type { Best, WrappedRecords } from "./records";
 import type { WrappedTotals } from "./totals";
 import type { Tally } from "./year";
@@ -21,26 +22,40 @@ function recordRow(
   return `    ${label.padEnd(36)} ${value}`;
 }
 
+export interface RecordEntry {
+  label: string;
+  record: Best | null;
+  format: (value: number) => string;
+}
+
+export function recordEntries(records: WrappedRecords): RecordEntry[] {
+  return [
+    { label: "longest streak", record: records.longestStreak, format: days },
+    {
+      label: "longest agent-alone run",
+      record: records.longestAgentRun,
+      format: (sec) => fmtDuration(sec * 1000),
+    },
+    { label: "most commits in a day", record: records.commitsInADay, format: count },
+    {
+      label: "biggest tool burst",
+      record: records.biggestToolBurst,
+      format: (n) => `${count(n)} tool calls`,
+    },
+    { label: "most expensive turn", record: records.mostExpensiveTurn, format: fmtCost },
+    { label: "longest project", record: records.longestProject, format: days },
+    {
+      label: "most projects registered in a day",
+      record: records.projectsRegisteredInADay,
+      format: count,
+    },
+  ];
+}
+
 export function recordsLines(records: WrappedRecords): string[] {
   return [
     "\n  Records\n",
-    recordRow(
-      "most projects registered in a day",
-      records.projectsRegisteredInADay,
-      count
-    ),
-    recordRow("most commits in a day", records.commitsInADay, count),
-    recordRow("longest project", records.longestProject, days),
-    recordRow("longest streak", records.longestStreak, days),
-    recordRow("longest agent-alone run", records.longestAgentRun, (sec) =>
-      fmtDuration(sec * 1000)
-    ),
-    recordRow("most expensive turn", records.mostExpensiveTurn, fmtCost),
-    recordRow(
-      "biggest tool burst",
-      records.biggestToolBurst,
-      (n) => `${count(n)} tool calls`
-    ),
+    ...recordEntries(records).map((e) => recordRow(e.label, e.record, e.format)),
   ];
 }
 
@@ -78,6 +93,24 @@ function neverUsedLines(never: SkillsNeverUsed | null): string[] {
   return [row("skills never used", summary), ...names];
 }
 
+const groupLabel = (group: SkillGroup) => `  ${SKILL_ORIGIN_LABELS[group.origin]}`;
+
+function usedByOriginLines(groups: SkillGroup[]): string[] {
+  return groups.map((group) =>
+    row(groupLabel(group), group.used.length > 0 ? tallyLabel(group.used) : "none")
+  );
+}
+
+function neverUsedByOriginLines(groups: SkillGroup[]): string[] {
+  return groups.flatMap(({ origin, neverUsed }) => {
+    if (neverUsed === null) return [];
+    const summary = `${count(neverUsed.names.length)} of ${count(neverUsed.installed)}`;
+    const names = neverUsed.names.length > 0 ? `: ${neverUsed.names.join(", ")}` : "";
+
+    return [row(`  ${SKILL_ORIGIN_LABELS[origin]}`, `${summary}${names}`)];
+  });
+}
+
 /** Nothing logs a steering rule being approved yet. */
 export function palLines(pal: WrappedPal): string[] {
   const onTime = pal.promisesOnTime;
@@ -85,7 +118,9 @@ export function palLines(pal: WrappedPal): string[] {
   return [
     "\n  PAL\n",
     row("skills used", tallyLabel(pal.skillsUsed)),
+    ...usedByOriginLines(pal.skillGroups),
     ...neverUsedLines(pal.skillsNeverUsed),
+    ...neverUsedByOriginLines(pal.skillGroups),
     row("rules approved", "unknown"),
     row(
       "promises on time",
