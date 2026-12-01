@@ -106,7 +106,7 @@ export function contextFootprint(
     ...sessionStartRows(events),
     ...listingRow("Skill listing", skills, "skills"),
     ...listingRow("Subagent listing", subagents, "subagents"),
-    ...(hookSessions > 0 ? hookRows(runs, hookSessions) : []),
+    ...hookRows(runs, hookSessions),
   ];
 
   return {

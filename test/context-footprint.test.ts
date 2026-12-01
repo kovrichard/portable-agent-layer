@@ -1,22 +1,30 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { appendEvent } from "../src/bronze/events";
+import { contextCommand } from "../src/cli/context";
+import { runCommand } from "../src/tools/lib/command";
 import { contextFootprint } from "../src/tools/lib/context/footprint";
 import { footprintLines } from "../src/tools/lib/context/render";
 import { budapestHome, event } from "./lib/wrapped-events";
 
+let home: string;
+
 beforeEach(() => {
-  budapestHome(import.meta.file);
+  home = budapestHome(import.meta.file);
 });
 
 const hookRun = (
-  session: string,
+  session: string | null,
   hook: string,
   outputChars: number | undefined,
-  part?: string
+  part?: string,
+  ts = "2026-06-02T10:00:00.000Z"
 ) =>
   event(
     "hook_run",
     { hook, event: "UserPromptSubmit", part: part ?? null, outputChars },
-    { session, ts: "2026-06-02T10:00:00.000Z" }
+    { session, ts }
   );
 
 const injected = (session: string) =>
@@ -52,15 +60,49 @@ describe("the context footprint", () => {
       },
     ]);
     expect(footprint.hookSessions).toBe(2);
-    expect(footprint.hookSince).toBe("2026-06-02");
+  });
+
+  test("a run without an event or session still counts, under its own labels", () => {
+    const runs = [
+      { ...hookRun(null, "SkillGuard", 10), event: null },
+      { ...hookRun(null, "SkillGuard", 30), event: null },
+      hookRun("", "SkillGuard", 20),
+    ];
+
+    expect(contextFootprint(runs, [], []).rows).toEqual([
+      {
+        source: "unknown event hook SkillGuard",
+        charsPerSession: 20,
+        note: "1 runs, 20 chars each",
+      },
+      {
+        source: "UserPromptSubmit hook SkillGuard",
+        charsPerSession: 10,
+        note: "0.5 runs, 20 chars each",
+      },
+    ]);
+  });
+
+  test("starts the hook window at the earliest measured run, whatever order it was read in", () => {
+    const footprint = contextFootprint(
+      [
+        hookRun("a", "X", 1, undefined, "2026-06-05T10:00:00.000Z"),
+        hookRun("a", "X", 1, undefined, "2026-06-03T10:00:00.000Z"),
+        hookRun("a", "X", 1, undefined, "2026-06-04T10:00:00.000Z"),
+      ],
+      [],
+      []
+    );
+
+    expect(footprint.hookSince).toBe("2026-06-03");
   });
 
   test("skips runs logged before output was counted, silent hooks and LoadContext", () => {
     const footprint = contextFootprint(
       [
-        hookRun("a", "Old", undefined),
+        hookRun("old", "Old", undefined),
         hookRun("a", "Silent", 0),
-        hookRun("a", "LoadContext", 5000),
+        hookRun("b", "LoadContext", 5000),
       ],
       [],
       []
@@ -70,27 +112,137 @@ describe("the context footprint", () => {
     expect(footprint.hookSessions).toBe(1);
   });
 
-  test("sizes the skill and subagent listings by name and description", () => {
+  test("sizes the session start and both listings, saying where each number comes from", () => {
     const footprint = contextFootprint(
       [injected("s")],
       [{ name: "abc", description: "x".repeat(94) }],
       [{ name: "a", description: "b" }]
     );
+    const startNote = "once per session, 1 sessions";
 
-    expect(footprint.rows.map((row) => [row.source, row.charsPerSession])).toEqual([
-      ["Instructions file (CLAUDE.md / AGENTS.md)", 400],
-      ["Semi-static imports (opinions, steering)", 200],
-      ["Skill listing", 101],
-      ["Session-start reminder (progress, projects)", 100],
-      ["Subagent listing", 6],
+    expect(footprint.rows).toEqual([
+      {
+        source: "Instructions file (CLAUDE.md / AGENTS.md)",
+        charsPerSession: 400,
+        note: startNote,
+      },
+      {
+        source: "Semi-static imports (opinions, steering)",
+        charsPerSession: 200,
+        note: startNote,
+      },
+      { source: "Skill listing", charsPerSession: 101, note: "1 skills, sized today" },
+      {
+        source: "Session-start reminder (progress, projects)",
+        charsPerSession: 100,
+        note: startNote,
+      },
+      {
+        source: "Subagent listing",
+        charsPerSession: 6,
+        note: "1 subagents, sized today",
+      },
     ]);
     expect(footprint.hookSince).toBeNull();
   });
+});
 
-  test("renders a total and says when no hook output is measured yet", () => {
-    const lines = footprintLines(contextFootprint([injected("s")], [], []), 30);
+describe("the context footprint as printed", () => {
+  test("a row per source, a total and how the hook output was measured", () => {
+    const footprint = {
+      rows: [
+        { source: "Skill listing", charsPerSession: 1000, note: "2 skills, sized today" },
+      ],
+      hookSessions: 3,
+      hookSince: "2026-06-02",
+    };
 
-    expect(lines).toContain(`  ${"700".padStart(10)} ${"175".padStart(9)}  Total`);
-    expect(lines.join("\n")).toContain("no hook runs measured yet");
+    expect(footprintLines(footprint, 7)).toEqual([
+      "\n  What PAL adds to an agent's context per session, last 7 days, largest first\n",
+      "       chars   ~tokens  source",
+      "       1,000       250  Skill listing  (2 skills, sized today)",
+      "       1,000       250  Total",
+      "",
+      "  Hook output measured over 3 sessions since 2026-06-02.",
+      "  ~tokens is chars / 4. The agent resends all of it on every later turn.",
+    ]);
+  });
+
+  test("says when no hook output is measured yet", () => {
+    const lines = footprintLines({ rows: [], hookSessions: 0, hookSince: null }, 30);
+
+    expect(lines.at(-2)).toBe(
+      "  Hook output is recorded from this version on; no hook runs measured yet."
+    );
+  });
+});
+
+function writeHome(path: string[], text: string) {
+  mkdirSync(resolve(home, ...path.slice(0, -1)), { recursive: true });
+  writeFileSync(resolve(home, ...path), text);
+}
+
+async function printed(args: string[] = []): Promise<string> {
+  const log = spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    expect(await runCommand(contextCommand, args, ["pal", "cli", "context"])).toBe(0);
+
+    return log.mock.calls.join("\n");
+  } finally {
+    log.mockRestore();
+  }
+}
+
+const subagentChars = (output: string) =>
+  Number(/([\d,]+)\s+[\d,]+ {2}Subagent listing/.exec(output)?.[1].replaceAll(",", ""));
+
+describe("pal cli context", () => {
+  test("lists the indexed skills; a missing or broken index lists none", async () => {
+    expect(await printed()).not.toContain("Skill listing");
+
+    writeHome(["cache", "skill-index.json"], "{not json");
+    expect(await printed()).not.toContain("Skill listing");
+
+    writeHome(
+      ["cache", "skill-index.json"],
+      JSON.stringify({ skills: { a: { name: "a", description: "bb" } } })
+    );
+    expect(await printed()).toContain(
+      "           7         2  Skill listing  (1 skills, sized today)"
+    );
+  });
+
+  test("sizes a personal subagent by its frontmatter description, quoted or not", async () => {
+    const shipped = subagentChars(await printed());
+    writeHome(
+      ["agents", "quoted.md"],
+      '---\nname: quoted\nnotes-description: wrong\ndescription:  "Quoted desc"  \n---\n'
+    );
+    writeHome(["agents", "plain.md"], "---\nname: plain\ndescription: Plain one\n---\n");
+    writeHome(["agents", "bare.md"], "---\nname: bare\n---\n");
+    writeHome(["agents", "notes.txt"], "description: not an agent");
+
+    const quoted = "quoted".length + "Quoted desc".length + 4;
+    const plain = "plain".length + "Plain one".length + 4;
+    const bare = "bare".length + 4;
+    expect(subagentChars(await printed()) - shipped).toBe(quoted + plain + bare);
+  });
+
+  test("reads the last 30 days unless told otherwise", async () => {
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString();
+    appendEvent(
+      "context_injected",
+      { instructionsChars: 400, semiStaticChars: 0, dynamicChars: 0 },
+      { ts: tenDaysAgo, session: "s" }
+    );
+
+    const thirty = await printed();
+    expect(thirty).toContain("last 30 days");
+    expect(thirty).toContain("Instructions file");
+
+    const seven = await printed(["--days", "7"]);
+    expect(seven).toContain("last 7 days");
+    expect(seven).not.toContain("Instructions file");
   });
 });

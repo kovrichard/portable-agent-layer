@@ -13,11 +13,15 @@ const run: { event: string | null; session: string | null; outputChars: number }
 };
 
 export function noteHookOutput(chunk: string | Uint8Array): void {
-  run.outputChars += typeof chunk === "string" ? chunk.length : chunk.byteLength;
+  run.outputChars += chunk.length;
 }
+
+let countingStdout = false;
 
 /** What a hook prints is what the agent adds to its context. */
 function countStdoutChars(): void {
+  if (countingStdout) return;
+  countingStdout = true;
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
     noteHookOutput(chunk);

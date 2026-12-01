@@ -150,4 +150,15 @@ describe("recording a run on exit", () => {
       expect.objectContaining({ hook: "SkillGuard", exitCode: 3 }),
     ]);
   });
+
+  test("counts what the hook writes to stdout from then on", () => {
+    const listeners: ((code: number) => void)[] = [];
+    logHookRun("X.ts", 0, 1);
+    recordHookRunOnExit("/x/SkillGuard.ts", (listener) => listeners.push(listener));
+    process.stdout.write("\n");
+
+    for (const listener of listeners) listener(0);
+    const [before, after] = hookRuns().map((run) => run.outputChars as number);
+    expect(after - before).toBe(1);
+  });
 });
