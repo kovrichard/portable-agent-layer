@@ -79,8 +79,9 @@ try {
 
   if (envelope.file) writeCopilotInstructions(envelope.file);
 
-  if (envelope.kind === "text") console.log(envelope.payload);
-  else process.stdout.write(envelope.payload);
+  process.stdout.write(
+    envelope.kind === "text" ? `${envelope.payload}\n` : envelope.payload
+  );
   logContextInjected(input, reminder);
   logDebug("LoadContext", `Reminder injected: ${reminder.length} chars`);
 } catch (err) {

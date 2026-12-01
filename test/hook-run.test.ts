@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { reload } from "../src/core/settings";
 import {
   logHookRun,
+  noteHookOutput,
   noteHookPayload,
   noteHookPayloadText,
   recordHookRunOnExit,
@@ -79,6 +80,18 @@ describe("a logged hook run", () => {
     logHookRun("X.ts", 0, 1);
 
     expect(hookRuns()[0]).toMatchObject({ event: "Stop", session: "s1" });
+  });
+});
+
+describe("a hook's output", () => {
+  test("counts chars of text and bytes of binary chunks", () => {
+    logHookRun("X.ts", 0, 1);
+    noteHookOutput("abc");
+    noteHookOutput(new Uint8Array(2));
+    logHookRun("X.ts", 0, 1);
+
+    const [before, after] = hookRuns().map((run) => run.outputChars as number);
+    expect(after - before).toBe(5);
   });
 });
 

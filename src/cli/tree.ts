@@ -19,6 +19,7 @@ import { builtinTools } from "./builtin-tools";
 import { calibrateCommand } from "./calibrate";
 import { compactionCommand } from "./compaction";
 import { contentCommand } from "./content";
+import { contextCommand } from "./context";
 import { correctionCommand } from "./correction";
 import { costCommand } from "./cost";
 import { envCommand } from "./env";
@@ -224,7 +225,12 @@ function adminCommands(admin: AdminHandlers): Record<string, Leaf | Group> {
 }
 
 function usageCommands(): Record<string, Leaf | Group> {
-  return { usage: usageCommand, cost: costCommand, wrapped: wrappedCommand };
+  return {
+    usage: usageCommand,
+    cost: costCommand,
+    context: contextCommand,
+    wrapped: wrappedCommand,
+  };
 }
 
 /** What the user states about themselves and how PAL behaves for them. */
