@@ -72,7 +72,7 @@ A PO session can run the build's deterministic checks one at a time with `node <
 
 | Role | Model | Job |
 | --- | --- | --- |
-| PO | Fable | Settles every decision before the build, writes the spec, answers the other roles, asks you only what changes the product and nothing settles |
+| PO | Opus, xhigh effort | Settles every decision before the build, writes the spec, answers the other roles, asks you only what changes the product and nothing settles |
 | Architect | Opus | Designs large changes |
 | Planner | Opus | Writes a plan detailed enough for a small model |
 | Test writer | Sonnet | Writes failing tests for every acceptance criterion |

@@ -1,26 +1,36 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   poCommand,
+  poEffort,
   poModel,
   poUnattendedCommand,
 } from "../assets/plugins/dark-factory/scripts/task.mjs";
 import { FABLE_MODEL } from "../src/inference/models";
-import { FACTORY_MODELS, ROLE_TIERS } from "../src/tools/dark-factory/stamp";
+import { FACTORY_MODELS, PLUGIN_DIR, ROLE_TIERS } from "../src/tools/dark-factory/stamp";
 
 describe("the product owner's model", () => {
-  test("the PO is the only role on the flagship tier", () => {
-    const flagshipRoles = Object.keys(ROLE_TIERS).filter(
-      (role) => ROLE_TIERS[role] === "flagship"
+  test("no factory tier is Fable, so no role can run on it", () => {
+    expect(Object.values(FACTORY_MODELS)).not.toContain(FABLE_MODEL);
+  });
+
+  test("the PO is on the large tier, at xhigh effort", () => {
+    expect(ROLE_TIERS.po).toBe("large");
+    expect(poModel()).toBe(FACTORY_MODELS.large);
+    expect(poEffort()).toBe("xhigh");
+  });
+
+  test("no shipped role file names a Fable model", () => {
+    const agents = resolve(PLUGIN_DIR, "agents");
+    const fableRoles = readdirSync(agents).filter((file) =>
+      readFileSync(resolve(agents, file), "utf8").includes(FABLE_MODEL)
     );
-    expect(flagshipRoles).toEqual(["po"]);
+    expect(fableRoles).toEqual([]);
   });
 
-  test("the flagship tier is Fable", () => {
-    expect(FACTORY_MODELS.flagship).toBe(FABLE_MODEL);
-  });
-
-  test("poModel reads the model stamped into the PO's agent file", () => {
-    expect(poModel()).toBe(FACTORY_MODELS.flagship);
+  test("poEffort is undefined without a PO agent file", () => {
+    expect(poEffort("/no/such/plugin")).toBeUndefined();
   });
 
   test("poModel is undefined for a plugin folder without a PO agent file", () => {
@@ -38,6 +48,21 @@ describe("the product owner's model", () => {
       })
     ).toBe(
       'cd /w/t1 && claude --model m1 --setting-sources local --plugin-dir /p "/dark-factory:build-with-agents t1"'
+    );
+  });
+
+  test("the PO session starts at the given effort", () => {
+    expect(
+      poCommand({
+        id: "t1",
+        worktree: "/w/t1",
+        settingsFile: null,
+        pluginDir: "/p",
+        model: "m1",
+        effort: "xhigh",
+      })
+    ).toBe(
+      'cd /w/t1 && claude --model m1 --effort xhigh --setting-sources local --plugin-dir /p "/dark-factory:build-with-agents t1"'
     );
   });
 
