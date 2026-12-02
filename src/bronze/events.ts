@@ -4,7 +4,14 @@
  * any text goes to the content store, which never leaves the machine.
  */
 
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  type Stats,
+  statSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { currentAttribution, type RecordAttribution } from "../core/actor";
 import type { AgentType } from "../core/agent";
@@ -200,6 +207,41 @@ export function parseLines<T = LoggedEvent>(file: string): T[] {
     });
 }
 
+interface ParsedMonth {
+  size: number;
+  mtimeMs: number;
+  events: WeakRef<LoggedEvent[]>;
+}
+
+const parsedMonths = new Map<string, ParsedMonth>();
+
+function unchangedSinceParsed(parsed: ParsedMonth | undefined, now: Stats) {
+  return parsed?.size === now.size && parsed.mtimeMs === now.mtimeMs;
+}
+
+/** An append-only month parsed once per process while it stays the same size; the garbage collector may drop it between reads. */
+function monthEvents(file: string): LoggedEvent[] {
+  let now: Stats;
+
+  try {
+    now = statSync(file);
+  } catch {
+    return [];
+  }
+
+  const parsed = parsedMonths.get(file);
+  const kept = unchangedSinceParsed(parsed, now) ? parsed?.events.deref() : undefined;
+  if (kept) return kept;
+  const events = parseLines(file);
+  parsedMonths.set(file, {
+    size: now.size,
+    mtimeMs: now.mtimeMs,
+    events: new WeakRef(events),
+  });
+
+  return events;
+}
+
 /** Every id already in the log, so a source read twice appends nothing new. */
 export function loggedEventIds(): Set<string> {
   const dir = eventsDir();
@@ -207,7 +249,7 @@ export function loggedEventIds(): Set<string> {
   return new Set(
     readdirSync(dir)
       .filter((f) => f.endsWith(".jsonl"))
-      .flatMap((f) => parseLines(resolve(dir, f)))
+      .flatMap((f) => monthEvents(resolve(dir, f)))
       .map((e) => e.id)
   );
 }
@@ -219,7 +261,7 @@ export function eventMonthFile(month: Date): string {
 export function eventsInMonth(type: EventType, month: Date): LoggedEvent[] {
   const file = eventMonthFile(month);
 
-  return parseLines(file).filter((e) => e.type === type);
+  return monthEvents(file).filter((e) => e.type === type);
 }
 
 export function allEventsSince(since: Date): LoggedEvent[] {
@@ -230,7 +272,7 @@ export function allEventsSince(since: Date): LoggedEvent[] {
   return readdirSync(dir)
     .filter((f) => f.endsWith(".jsonl") && f.slice(0, 7) >= fromMonth)
     .sort()
-    .flatMap((f) => parseLines(resolve(dir, f)))
+    .flatMap((f) => monthEvents(resolve(dir, f)))
     .filter((e) => e.ts >= sinceTs);
 }
 

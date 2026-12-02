@@ -37,7 +37,9 @@ function longestProject(events: LoggedEvent[]): Best | null {
 
   for (const e of events) {
     if (e.project === null) continue;
-    daysOf.set(e.project, [...(daysOf.get(e.project) ?? []), dayOf(e)]);
+    const days = daysOf.get(e.project) ?? [];
+    days.push(dayOf(e));
+    daysOf.set(e.project, days);
   }
 
   return best(
