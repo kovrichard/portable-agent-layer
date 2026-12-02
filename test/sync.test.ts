@@ -114,7 +114,7 @@ describe("two machines", () => {
       file: fs.PathOrFileDescriptor,
       options?: { encoding?: null; flag?: string } | null
     ) => {
-      if (waiting && String(file).endsWith(EVENTS)) {
+      if (waiting && file === resolve(homes.B, EVENTS)) {
         waiting = false;
         fs.appendFileSync(file as string, '{"id":"b2","type":"commit"}\n');
       }
