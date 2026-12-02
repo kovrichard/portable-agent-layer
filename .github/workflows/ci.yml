@@ -15,7 +15,35 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # 2026-12-02: owner approved: a push whose file tree already passed every required check on its PR releases untested
+  tested-tree:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Did this tree pass on its pull request?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun .agents/scripts/tested-tree.ts "${{ github.repository }}" "${{ github.ref_name }}" "${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: tested-tree
+    if: ${{ !cancelled() && needs.tested-tree.outputs.passed != 'true' }}
     name: test (${{ matrix.os }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -91,6 +119,8 @@ jobs:
     # launched a browser in CI. Its own job so the ~150MB Chromium download stays
     # off the three-OS test matrix, which explicitly skips it; this runs in
     # parallel, so it costs no wall-clock time there.
+    needs: tested-tree
+    if: ${{ !cancelled() && needs.tested-tree.outputs.passed != 'true' }}
     name: browser-smoke (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 10
@@ -140,6 +170,8 @@ jobs:
     # Breaks a sandboxed install on purpose and runs every fix the doctor prints
     # as PAL's own command, in package and repo mode. Its own job because it
     # packs, installs and reinstalls PAL about forty times.
+    needs: tested-tree
+    if: ${{ !cancelled() && needs.tested-tree.outputs.passed != 'true' }}
     name: doctor-fixes (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -179,6 +211,8 @@ jobs:
           BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
 
   pkg-e2e:
+    needs: tested-tree
+    if: ${{ !cancelled() && needs.tested-tree.outputs.passed != 'true' }}
     name: pkg-e2e (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -261,8 +295,13 @@ jobs:
           echo "$out" | grep -qE "(Already up to date|Updated:)"
 
   release:
-    needs: [test, pkg-e2e, browser-smoke, doctor-fixes]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary')
+    needs: [tested-tree, test, pkg-e2e, browser-smoke, doctor-fixes]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push'
+      && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/canary')
+      && (needs.tested-tree.outputs.passed == 'true'
+      || (needs.test.result == 'success' && needs.pkg-e2e.result == 'success'
+      && needs.browser-smoke.result == 'success' && needs.doctor-fixes.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
