@@ -177,7 +177,9 @@ export default {
     ".claude",
     ".codex",
     ".cursor",
-    ".github",
+    // 2026-12-02: the CI scripts moved to .github/scripts and their tests import them
+    ".github/*",
+    "!.github/scripts",
     ".husky",
     ".opencode",
     ".test",

@@ -14,6 +14,7 @@
         "src/targets/**/uninstall.ts",
         ".agents/hooks/*.ts",
         ".agents/scripts/*.ts",
+        ".github/scripts/*.ts",
         "assets/skills/*/tools/*.ts",
         ".opencode/plugins/*.ts"
       ],
