@@ -16,11 +16,6 @@ export function ofType(events: LoggedEvent[], type: EventType): LoggedEvent[] {
   return events.filter((e) => e.type === type);
 }
 
-export const isUserActivity = (e: LoggedEvent) =>
-  e.type === "commit" ||
-  e.type === "turn" ||
-  (e.type === "model_call" && e.entrypoint !== "sdk-cli");
-
 export interface Tally {
   name: string;
   count: number;

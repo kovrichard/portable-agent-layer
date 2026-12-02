@@ -3,6 +3,7 @@ import { contextInjectionsTable } from "./context-injections";
 import { machineNamesTable } from "./machines";
 import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
+import { projectActivityTable } from "./project-activity";
 import { readSilver, type SilverTable } from "./silver";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
@@ -14,6 +15,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   machineNamesTable as SilverTable<unknown, unknown>,
   modelCallsTable as SilverTable<unknown, unknown>,
   palInferenceTable as SilverTable<unknown, unknown>,
+  projectActivityTable as SilverTable<unknown, unknown>,
   turnCostsTable as SilverTable<unknown, unknown>,
   turnsTable as SilverTable<unknown, unknown>,
   workDoneTable as SilverTable<unknown, unknown>,

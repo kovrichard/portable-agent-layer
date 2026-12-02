@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
 import { compactionsSince } from "../src/silver/compactions";
+import { userActivity } from "../src/silver/project-activity";
 import { forgetSilver } from "../src/silver/silver";
 import { measuredTurns } from "../src/silver/turns";
 import { lastCompactionAt } from "../src/usage/session-events";
@@ -18,6 +19,56 @@ const turn = (ts: string, words: number, id?: string) =>
     { words, gapSec: 30, afterBreak: false },
     { ts, session: "s", id, runtime: "codex", channel: "discord" }
   );
+
+describe("the project-activity silver table", () => {
+  const at = "2026-11-02T10:00:00.000Z";
+  const inProject = {
+    project: "pal",
+    session: "s",
+    runtime: "codex",
+    channel: "discord",
+  } as const;
+
+  test("keeps the user's own turns, commits and model calls in a project, slimmed", () => {
+    appendEvent("turn", { words: 3 }, { ts: at, id: "turn", ...inProject });
+    appendEvent("commit", {}, { ts: at, id: "commit", ...inProject });
+    appendEvent(
+      "model_call",
+      { entrypoint: "cli" },
+      { ts: at, id: "call", ...inProject }
+    );
+    appendEvent(
+      "model_call",
+      { entrypoint: "sdk-cli" },
+      { ts: at, id: "pal", ...inProject }
+    );
+    appendEvent("turn", { words: 3 }, { ts: at, id: "nowhere", session: "s" });
+    appendEvent("reply", {}, { ts: at, id: "reply", ...inProject });
+
+    expect(userActivity() as object[]).toEqual(
+      ["turn", "commit", "call"].map((id) => ({
+        id,
+        ts: at,
+        type: id === "call" ? "model_call" : id,
+        project: "pal",
+        runtime: "codex",
+        channel: "discord",
+      }))
+    );
+  });
+
+  test("holds an event logged twice once, however the reads fell", () => {
+    appendEvent("turn", { words: 1 }, { ts: at, id: "same", ...inProject });
+    userActivity();
+    appendEvent("turn", { words: 1 }, { ts: at, id: "same", ...inProject });
+    appendEvent("commit", {}, { ts: at, id: "next", ...inProject });
+
+    const pieces = userActivity();
+    forgetSilver("project-activity");
+    expect(pieces).toEqual(userActivity());
+    expect(pieces.map((e) => e.id)).toEqual(["same", "next"]);
+  });
+});
 
 describe("the turns silver table", () => {
   test("keeps each turn's measures and nothing it does not need", () => {

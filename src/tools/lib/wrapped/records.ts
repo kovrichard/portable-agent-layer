@@ -1,6 +1,7 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { isUserActivity } from "../../../silver/project-activity";
 import { apiPriceOf } from "../cost-report";
-import { dayOf, daysBetween, isUserActivity, numberOf, ofType } from "./year";
+import { dayOf, daysBetween, numberOf, ofType } from "./year";
 
 export interface Best {
   value: number;

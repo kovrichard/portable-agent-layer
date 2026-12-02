@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { freshTestDir } from "./lib/test-home";
@@ -96,6 +96,41 @@ describe("the reminder", () => {
     const { getWallClockReminder } = await load();
 
     expect(getWallClockReminder(NOON_UTC)).toBeNull();
+  });
+
+  test("dates each moment in its own quarter hour, even in a zone 45 minutes off the hour", async () => {
+    await setSettings({ identity: { principal: { timezone: "Asia/Kathmandu" } } });
+    const { localClock, localDay } = await load();
+    const lastBeforeMidnight = new Date("2026-09-05T18:14:59.999Z");
+    const midnight = new Date("2026-09-05T18:15:00.000Z");
+
+    expect(localDay(lastBeforeMidnight)).toBe("2026-09-05");
+    expect(localDay(midnight)).toBe("2026-09-06");
+    expect(localClock(lastBeforeMidnight)).toEqual({ hour: 23, weekday: "Sat" });
+    expect(localClock(midnight)).toEqual({ hour: 0, weekday: "Sun" });
+  });
+
+  test("asks Intl once for every moment of one quarter hour", async () => {
+    await setSettings({ identity: { principal: { timezone: "Asia/Tokyo" } } });
+    const { localClock, localDay } = await load();
+    const formatted = spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+
+    localDay(new Date("2026-09-07T10:15:00.000Z"));
+    localDay(new Date("2026-09-07T10:22:30.000Z"));
+    localClock(new Date("2026-09-07T10:29:59.999Z"));
+
+    expect(formatted).toHaveBeenCalledTimes(1);
+    formatted.mockRestore();
+  });
+
+  test("dates the same instant again by the zone set now, not the one it was first read in", async () => {
+    const instant = new Date("2026-09-05T23:30:00.000Z");
+    await setSettings({ identity: { principal: { timezone: "Europe/Budapest" } } });
+    const { localDay } = await load();
+    expect(localDay(instant)).toBe("2026-09-06");
+
+    await setSettings({ identity: { principal: { timezone: "America/New_York" } } });
+    expect(localDay(instant)).toBe("2026-09-05");
   });
 
   test("stays cheap: the whole reminder fits in one short line", async () => {
