@@ -531,6 +531,11 @@
           "name": "rebuild",
           "summary": "Forget a table's files and build it again from bronze (default: every table)",
           "args": "[table...]"
+        },
+        {
+          "name": "verify",
+          "summary": "Check that every stored month equals a build from bronze alone (default: every table)",
+          "args": "[table...]"
         }
       ]
     },

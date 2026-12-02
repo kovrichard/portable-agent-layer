@@ -330,6 +330,49 @@ describe("pal cli silver", () => {
     expect((await printed(silverCommand, ["rebuild", "machine-names"])).code).toBe(0);
   });
 
+  function keepStale(table: string, month: string, part: unknown) {
+    const bronze = statSync(resolve(eventsDir(), `${month}.jsonl`));
+    const kept = resolve(silverDir(), table, `${month}.json`);
+    mkdirSync(dirname(kept), { recursive: true });
+    writeFileSync(
+      kept,
+      JSON.stringify({ version: 1, size: bronze.size, mtimeMs: bronze.mtimeMs, part })
+    );
+  }
+
+  test("a verify names every table and month that differs from bronze, and fails", async () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    named("laptop", "2026-10-01T10:00:00.000Z");
+    keepStale("machine-names", "2026-09", []);
+    keepStale("machine-names", "2026-10", []);
+    keepStale("compactions", "2026-09", [{ session: "never-compacted" }]);
+
+    const { out, code } = await printed(silverCommand, [
+      "verify",
+      "compactions",
+      "machine-names",
+    ]);
+
+    expect(out).toBe(
+      [
+        "compactions: 2026-09 differ from a build from bronze",
+        "machine-names: 2026-09, 2026-10 differ from a build from bronze",
+        "Build them again with: pal cli silver rebuild compactions machine-names",
+      ].join("\n")
+    );
+    expect(code).toBe(1);
+  });
+
+  test("a verify of tables that match bronze says so and passes", async () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+
+    const { out, code } = await printed(silverCommand, ["verify"]);
+
+    expect(out.split("\n")).toContain("machine-names: matches bronze in every month (1)");
+    expect(out).not.toContain("Build them again");
+    expect(code).toBe(0);
+  });
+
   test("refuses a table it does not know, naming it", async () => {
     const errors = spyOn(console, "error").mockImplementation(() => {});
     expect((await printed(silverCommand, ["rebuild", "nope"])).code).not.toBe(0);
