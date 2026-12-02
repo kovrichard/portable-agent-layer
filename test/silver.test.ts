@@ -15,6 +15,7 @@ import {
   type SilverTable,
   type SilverWindow,
   silverDir,
+  verifySilver,
 } from "../src/silver/silver";
 import { freshTestDir } from "./lib/test-home";
 
@@ -302,6 +303,45 @@ describe("a silver table that merges", () => {
 
     expect(readSilver({ ...merging, version: 2 })).toEqual([1, 2]);
     expect(parsed).toEqual([1, 2]);
+  });
+});
+
+describe("verifying a silver table", () => {
+  const appendingFirst: SilverTable<number[], number[]> = {
+    ...wordsTable(),
+    name: "appending-first",
+    merge: (earlier, later) => [...later, ...earlier],
+  };
+
+  test("finds every month it keeps equal to a build from bronze alone", () => {
+    turn(1, "2026-09-01T10:00:00.000Z");
+    turn(2, "2026-10-01T10:00:00.000Z");
+    readSilver(wordsTable());
+    turn(3, "2026-10-02T10:00:00.000Z");
+
+    expect(verifySilver(wordsTable())).toEqual([
+      { month: "2026-09", matches: true },
+      { month: "2026-10", matches: true },
+    ]);
+  });
+
+  test("catches a merge that does not equal one build of the whole month", () => {
+    turn(1, "2026-09-01T10:00:00.000Z");
+    readSilver(appendingFirst);
+    turn(2, "2026-09-02T10:00:00.000Z");
+
+    expect(verifySilver(appendingFirst)).toEqual([{ month: "2026-09", matches: false }]);
+  });
+
+  test("catches a changed build whose version was not raised", () => {
+    turn(1, "2026-09-01T10:00:00.000Z");
+    readSilver(wordsTable());
+    const doubled = {
+      ...wordsTable(),
+      fromMonth: (events: LoggedEvent[]) => events.map((e) => 2 * Number(e.words)),
+    };
+
+    expect(verifySilver(doubled)).toEqual([{ month: "2026-09", matches: false }]);
   });
 });
 

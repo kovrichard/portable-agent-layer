@@ -129,6 +129,38 @@ function monthAsOf<Part>(
   );
 }
 
+function monthsRead(
+  table: SilverTable<unknown, unknown>,
+  at: Date,
+  since?: Date
+): BronzeMonth[] {
+  const windowStart = firstMonthOf(table.window, at);
+  const sinceMonth = since?.toISOString().slice(0, 7) ?? "";
+  const from = windowStart > sinceMonth ? windowStart : sinceMonth;
+
+  return bronzeMonths().filter((m) => m.month >= from);
+}
+
+export interface MonthCheck {
+  month: string;
+  matches: boolean;
+}
+
+/**
+ * Each month a read of the table returns, compared with that month built again
+ * from all of its bronze: a mismatch is a merge that broke its contract, or a
+ * fromMonth change shipped without a version bump.
+ */
+export function verifySilver<Part>(table: SilverTable<Part, unknown>): MonthCheck[] {
+  return monthsRead(table, new Date()).map((bronze) => ({
+    month: bronze.month,
+    matches: Bun.deepEquals(
+      builtMonth(table, bronze),
+      table.fromMonth(ofTypes(table, eventsOfMonth(bronze)))
+    ),
+  }));
+}
+
 /**
  * The table as it stands now, or as bronze held it at `asOf` for time travel.
  * Only months inside the table's window are read, and none before `since`'s month.
@@ -139,13 +171,8 @@ export function readSilver<Part, Table>(
   since?: Date
 ): Table {
   const at = asOf ?? new Date();
-  const windowStart = firstMonthOf(table.window, at);
-  const sinceMonth = since?.toISOString().slice(0, 7) ?? "";
-  const from = windowStart > sinceMonth ? windowStart : sinceMonth;
   const atMonth = at.toISOString().slice(0, 7);
-  const months = bronzeMonths().filter(
-    (m) => m.month >= from && (!asOf || m.month <= atMonth)
-  );
+  const months = monthsRead(table, at, since).filter((m) => !asOf || m.month <= atMonth);
 
   return table.combine(
     months.map((m) =>
