@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { EVENT_FIELDS } from "../src/bronze/event-fields";
 import {
   admittedFields,
   appendEvent,
   EVENT_SCHEMA_VERSION,
+  eventsInMonth,
   eventsSince,
 } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
@@ -40,6 +48,10 @@ function streamLines(month: string): Record<string, unknown>[] {
     .split("\n")
     .map((l) => JSON.parse(l));
 }
+
+const SEPTEMBER = new Date("2026-09-01T00:00:00Z");
+
+const septemberFile = () => resolve(home, "records", "bronze", "events", "2026-09.jsonl");
 
 beforeEach(() => {
   home = freshTestDir(import.meta.file);
@@ -239,6 +251,37 @@ describe("reading events back", () => {
       (e) => e.words
     );
     expect(words).toEqual([2]);
+  });
+
+  test("a month that has not changed is parsed once per process", () => {
+    appendEvent("turn", { words: 1 }, { ts: "2026-09-01T10:00:00.000Z" });
+    const [first] = eventsSince("turn", SEPTEMBER);
+    const [again] = eventsSince("turn", SEPTEMBER);
+
+    expect(again).toBe(first);
+  });
+
+  test("an event appended after a read is in the next read", () => {
+    appendEvent("turn", { words: 1 }, { ts: "2026-09-01T10:00:00.000Z" });
+    expect(eventsSince("turn", SEPTEMBER)).toHaveLength(1);
+
+    appendEvent("turn", { words: 2 }, { ts: "2026-09-02T10:00:00.000Z" });
+    expect(eventsSince("turn", SEPTEMBER).map((e) => e.words)).toEqual([1, 2]);
+  });
+
+  test("a month rewritten to the same size is read again", () => {
+    appendEvent("turn", { words: 1 }, { ts: "2026-09-01T10:00:00.000Z" });
+    expect(eventsSince("turn", SEPTEMBER).map((e) => e.words)).toEqual([1]);
+
+    const file = septemberFile();
+    writeFileSync(file, readFileSync(file, "utf-8").replace('"words":1', '"words":7'));
+    utimesSync(file, new Date(), new Date(Date.now() + 60_000));
+    expect(eventsSince("turn", SEPTEMBER).map((e) => e.words)).toEqual([7]);
+  });
+
+  test("a month with no file has no events", () => {
+    expect(eventsInMonth("turn", SEPTEMBER)).toEqual([]);
+    expect(eventsSince("turn", SEPTEMBER)).toEqual([]);
   });
 });
 

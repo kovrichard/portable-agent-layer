@@ -44,8 +44,20 @@ export function numberOf(value: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
+const WIDEST_UTC_OFFSET_MS = 14 * 3_600_000;
+
+function inYearInEveryTimezone(year: number): (e: LoggedEvent) => boolean {
+  const from = new Date(Date.UTC(year, 0, 1) + WIDEST_UTC_OFFSET_MS).toISOString();
+  const to = new Date(Date.UTC(year + 1, 0, 1) - WIDEST_UTC_OFFSET_MS).toISOString();
+
+  return (e) => e.ts >= from && e.ts < to;
+}
+
 export function eventsOfYear(year: number): LoggedEvent[] {
   const dayBeforeInUtc = new Date(Date.UTC(year - 1, 11, 31));
+  const surelyInYear = inYearInEveryTimezone(year);
 
-  return allEventsSince(dayBeforeInUtc).filter((e) => dayOf(e).startsWith(`${year}-`));
+  return allEventsSince(dayBeforeInUtc).filter(
+    (e) => surelyInYear(e) || dayOf(e).startsWith(`${year}-`)
+  );
 }

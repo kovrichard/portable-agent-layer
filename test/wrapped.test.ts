@@ -1,15 +1,28 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { wrappedCommand } from "../src/cli/wrapped";
+import { reload } from "../src/core/settings";
 import { runCommand } from "../src/tools/lib/command";
 import { totalsLines } from "../src/tools/lib/wrapped/render";
 import { type WrappedTotals, wrappedTotals } from "../src/tools/lib/wrapped/totals";
 import { eventsOfYear } from "../src/tools/lib/wrapped/year";
 import { budapestHome, event } from "./lib/wrapped-events";
 
+let home: string;
+
 beforeEach(() => {
-  budapestHome(import.meta.file);
+  home = budapestHome(import.meta.file);
 });
+
+function inTimezone(timezone: string) {
+  writeFileSync(
+    resolve(home, "memory", "pal-settings.json"),
+    JSON.stringify({ identity: { principal: { timezone } } })
+  );
+  reload();
+}
 
 describe("the year's events", () => {
   test("a year starts and ends at midnight in the principal's timezone", () => {
@@ -29,6 +42,27 @@ describe("the year's events", () => {
     expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
       "new-year-in-budapest",
       "last-hour",
+    ]);
+  });
+
+  test("the year's edges hold in the timezones furthest from UTC", () => {
+    appendEvent("commit", {}, { ts: "2026-12-31T10:30:00.000Z", id: "kiritimati-2027" });
+    appendEvent("commit", {}, { ts: "2026-12-31T09:30:00.000Z", id: "kiritimati-2026" });
+    appendEvent("commit", {}, { ts: "2026-01-01T11:30:00.000Z", id: "baker-2025" });
+    appendEvent("commit", {}, { ts: "2026-01-01T12:30:00.000Z", id: "baker-2026" });
+
+    inTimezone("Pacific/Kiritimati");
+    expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
+      "baker-2025",
+      "baker-2026",
+      "kiritimati-2026",
+    ]);
+
+    inTimezone("Etc/GMT+12");
+    expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
+      "baker-2026",
+      "kiritimati-2027",
+      "kiritimati-2026",
     ]);
   });
 });
