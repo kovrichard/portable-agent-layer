@@ -516,6 +516,16 @@ describe("the last background call to Claude that logged in", () => {
     expect(Math.round((Date.now() - lastClaudeSuccessAt(Date.now())) / MINUTE)).toBe(30);
   });
 
+  test("counts only inference calls, not System One judge calls", () => {
+    appendEvent(
+      "judge_call",
+      { route: "claude-spawn", failure: null },
+      { ts: new Date(Date.now() - 2 * MINUTE).toISOString() }
+    );
+
+    expect(lastClaudeSuccessAt(Date.now())).toBe(0);
+  });
+
   test("is 0 when none did in the last day", () => {
     call(25 * 60, { route: "claude-spawn", failure: null });
 
