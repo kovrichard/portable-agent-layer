@@ -4,7 +4,7 @@ import { machineNamesTable } from "./machines";
 import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
 import { projectActivityTable } from "./project-activity";
-import { readSilver, type SilverTable } from "./silver";
+import { refreshTables, type SilverTable } from "./silver";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
 import { workDoneTable } from "./work-done";
@@ -26,5 +26,5 @@ export const silverTableNamed = (name: string) =>
 
 /** Bring every table up to date with bronze, so the next read only reads its files. */
 export function refreshSilver(): void {
-  for (const table of SILVER_TABLES) readSilver(table);
+  refreshTables(SILVER_TABLES);
 }
