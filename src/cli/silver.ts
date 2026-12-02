@@ -48,7 +48,7 @@ function verify(names: string[]): number {
     if (months.length > 0) differing.push(table.name);
     console.log(
       months.length === 0
-        ? `${table.name}: all ${checks.length} months match bronze`
+        ? `${table.name}: matches bronze in every month (${checks.length})`
         : `${table.name}: ${months.join(", ")} differ from a build from bronze`
     );
   }

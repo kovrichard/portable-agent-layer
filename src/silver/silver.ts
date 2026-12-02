@@ -136,9 +136,8 @@ function monthsRead(
 ): BronzeMonth[] {
   const windowStart = firstMonthOf(table.window, at);
   const sinceMonth = since?.toISOString().slice(0, 7) ?? "";
-  const from = windowStart > sinceMonth ? windowStart : sinceMonth;
 
-  return bronzeMonths().filter((m) => m.month >= from);
+  return bronzeMonths().filter((m) => m.month >= windowStart && m.month >= sinceMonth);
 }
 
 export interface MonthCheck {
