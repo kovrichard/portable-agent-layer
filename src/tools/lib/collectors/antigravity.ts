@@ -61,6 +61,9 @@ function workspaceOf(row: SummaryRow): string {
   }
 }
 
+/** Antigravity dates a conversation that never ran with Go's zero time, 0001-01-01. */
+const neverRan = (row: SummaryRow) => row.last_modified_time.startsWith("0001-01-01");
+
 function emitConversation(row: SummaryRow): void {
   appendEvent(
     "conversation",
@@ -95,7 +98,9 @@ export function collectAntigravity(dbPath: string): number {
       id: String(cursor.id ?? ""),
     }
   );
-  const conversations = rows.filter((row) => row.agent_name !== PAL_INFERENCE_AGENT);
+  const conversations = rows.filter(
+    (row) => row.agent_name !== PAL_INFERENCE_AGENT && !neverRan(row)
+  );
 
   for (const row of conversations) emitConversation(row);
   const last = rows.at(-1);

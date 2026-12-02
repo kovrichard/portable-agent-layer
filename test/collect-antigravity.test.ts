@@ -88,6 +88,16 @@ describe("collecting Antigravity's conversations", () => {
     expect(JSON.stringify(event)).not.toContain("a title");
   });
 
+  test("a conversation that never ran, dated with Go's zero time, is left out", () => {
+    const db = fixtureDb();
+    upsert(db, "conv_never", 0, "0001-01-01 00:00:00+00:00");
+    upsert(db, "conv_1", 5, "2026-10-08 18:03:20.758387904+00:00");
+    db.close();
+
+    expect(collectAntigravity(dbPath)).toBe(1);
+    expect(streamed().map((e) => e.session)).toEqual(["conv_1"]);
+  });
+
   test("PAL's own inference spawns are left out", () => {
     const db = fixtureDb();
     upsert(db, "conv_pal", 3, "2026-10-08 18:00:00.000000000+00:00", {
