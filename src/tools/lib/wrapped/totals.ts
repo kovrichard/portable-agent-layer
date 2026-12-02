@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { hoursOf } from "../../../silver/model-calls";
 import { type CostTotals, costMonths, costTotals } from "../cost-report";
 import { numberOf, ofType } from "./year";
 
@@ -54,6 +55,6 @@ export function wrappedTotals(events: LoggedEvent[]): WrappedTotals {
     commits: ofType(events, "commit").length,
     tokens: tokens.reduce<number>((sum, n) => sum + (n ?? 0), 0),
     callsWithoutTokens: tokens.filter((n) => n === null).length,
-    cost: costTotals(costMonths(calls)),
+    cost: costTotals(costMonths(hoursOf(calls))),
   };
 }

@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { costCommand } from "../src/cli/cost";
+import { modelCallsTable } from "../src/silver/model-calls";
+import { turnCostsTable } from "../src/silver/turn-costs";
 import { runCommand } from "../src/tools/lib/command";
-import { leaderboards } from "../src/tools/lib/cost/leaderboards";
+import { leaderboards as leaderboardsOf } from "../src/tools/lib/cost/leaderboards";
 import { leaderboardLines } from "../src/tools/lib/cost/render";
+import { silverOf } from "./lib/silver-of";
 import { budapestHome, event } from "./lib/wrapped-events";
+
+const leaderboards = (events: LoggedEvent[]) =>
+  leaderboardsOf(silverOf(modelCallsTable, events), silverOf(turnCostsTable, events));
 
 beforeEach(() => {
   budapestHome(import.meta.file);

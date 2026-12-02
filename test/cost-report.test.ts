@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { eventsSince, type LoggedEvent } from "../src/bronze/events";
+import type { LoggedEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { modelCallHours } from "../src/silver/model-calls";
+import { hoursOf, modelCallHours } from "../src/silver/model-calls";
 import { collectClaude } from "../src/tools/lib/collectors/claude";
-import { costLines, costMonths } from "../src/tools/lib/cost-report";
+import { costLines, costMonths as costMonthsOf } from "../src/tools/lib/cost-report";
 import { projectResolver } from "../src/tools/lib/project-resolver";
 import { usageByAgent } from "../src/tools/lib/silver-usage";
 import { emptyBucket } from "../src/tools/lib/usage-buckets";
 import { freshTestDir } from "./lib/test-home";
+
+const costMonths = (calls: LoggedEvent[]) => costMonthsOf(hoursOf(calls));
 
 const NOW = new Date("2026-10-20T00:00:00.000Z");
 const LONG_AGO = new Date("2026-10-01T00:00:00.000Z");
@@ -102,9 +104,7 @@ describe("a month in the event log costs what pal cli usage says", () => {
     await collectClaude(projects, NOW);
     const [claude] = usageByAgent(modelCallHours(), NOW, projectResolver([], {}));
     const usage = claude?.usage.buckets.total ?? emptyBucket();
-    const month = costMonths(eventsSince("model_call", new Date(0)))
-      .get("2026-10")
-      ?.get("claude");
+    const month = costMonthsOf(modelCallHours()).get("2026-10")?.get("claude");
     expect(usage.calls).toBe(3);
     expect(month?.calls).toBe(3);
     expect(month?.apiEquivalent).toBeCloseTo(usage.cost, 10);
@@ -113,7 +113,8 @@ describe("a month in the event log costs what pal cli usage says", () => {
 
 describe("subscription against API-equivalent, per agent and month", () => {
   test("a subscription month is paid at its plan price, with the leverage over it", () => {
-    const lines = costLines(costMonths([call(MAX_5X), call(MAX_5X)]), label);
+    const later = { ...MAX_5X, ts: "2026-10-02T10:30:00.000Z" };
+    const lines = costLines(costMonths([call(MAX_5X), call(later)]), label);
     expect(lines.join("\n")).toContain(
       "paid $100.00   API-equivalent $48.00   leverage 0.5x"
     );

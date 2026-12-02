@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { efficiency } from "../src/tools/lib/cost/efficiency";
+import type { LoggedEvent } from "../src/bronze/events";
+import { modelCallsTable } from "../src/silver/model-calls";
+import { workDoneTable } from "../src/silver/work-done";
+import { efficiency as efficiencyOf } from "../src/tools/lib/cost/efficiency";
 import { efficiencyLines } from "../src/tools/lib/cost/render";
+import { silverOf } from "./lib/silver-of";
 import { budapestHome, event } from "./lib/wrapped-events";
+
+const efficiency = (events: LoggedEvent[]) =>
+  efficiencyOf(silverOf(modelCallsTable, events), silverOf(workDoneTable, events));
 
 beforeEach(() => {
   budapestHome(import.meta.file);

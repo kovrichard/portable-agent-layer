@@ -75,13 +75,13 @@ function longestAgentRun(events: LoggedEvent[]): Best | null {
   );
 }
 
-export interface TurnSpan {
+interface TurnSpan {
   turn: LoggedEvent;
   inside: LoggedEvent[];
 }
 
 /** Each user turn and what happened in its session until the next one. */
-export function turnSpans(events: LoggedEvent[]): TurnSpan[] {
+function turnSpans(events: LoggedEvent[]): TurnSpan[] {
   const open = new Map<string, TurnSpan>();
   const spans: TurnSpan[] = [];
   const inTimeOrder = [...events].sort((a, b) => a.ts.localeCompare(b.ts));
@@ -99,11 +99,11 @@ export function turnSpans(events: LoggedEvent[]): TurnSpan[] {
   return spans;
 }
 
-export const whereAndWhen = (turn: LoggedEvent) =>
+const whereAndWhen = (turn: LoggedEvent) =>
   turn.project === null ? dayOf(turn) : `${dayOf(turn)}, ${turn.project}`;
 
 /** A turn with any call PAL cannot price is left out rather than undercounted. */
-export function turnCost({ inside }: TurnSpan): number | null {
+function turnCost({ inside }: TurnSpan): number | null {
   const prices = ofType(inside, "model_call").map(apiPriceOf);
   if (prices.length === 0 || prices.includes(null)) return null;
 

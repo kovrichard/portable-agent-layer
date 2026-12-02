@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { costCommand } from "../src/cli/cost";
+import { injectedSessionsOf } from "../src/silver/context-injections";
 import { runCommand } from "../src/tools/lib/command";
-import { contextOverhead } from "../src/tools/lib/cost/overhead";
+import { contextOverhead as overheadOf } from "../src/tools/lib/cost/overhead";
 import { overheadLines } from "../src/tools/lib/cost/render";
 import { budapestHome, event } from "./lib/wrapped-events";
+
+const contextOverhead = (events: LoggedEvent[]) => overheadOf(injectedSessionsOf(events));
 
 beforeEach(() => {
   budapestHome(import.meta.file);

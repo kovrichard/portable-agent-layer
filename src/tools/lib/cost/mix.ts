@@ -1,5 +1,6 @@
 import type { LoggedEvent } from "../../../bronze/events";
-import { apiPriceOf } from "../cost-report";
+import type { ModelCallHour } from "../../../silver/model-calls";
+import { costOfHour } from "../silver-usage";
 import { numberOf, ofType } from "../wrapped/year";
 
 export interface Share {
@@ -9,20 +10,21 @@ export interface Share {
   unpriced: number;
 }
 
-function shares(
-  calls: LoggedEvent[],
-  labelOf: (call: LoggedEvent) => string,
-  priceOf: (call: LoggedEvent) => number | null
+function shares<T>(
+  rows: T[],
+  labelOf: (row: T) => string,
+  priceOf: (row: T) => number | null,
+  callsOf: (row: T) => number
 ): Share[] {
   const byLabel = new Map<string, Share>();
 
-  for (const call of calls) {
-    const label = labelOf(call);
+  for (const row of rows) {
+    const label = labelOf(row);
     const share = byLabel.get(label) ?? { label, calls: 0, cost: 0, unpriced: 0 };
     byLabel.set(label, share);
-    share.calls++;
-    const price = priceOf(call);
-    if (price === null) share.unpriced++;
+    share.calls += callsOf(row);
+    const price = priceOf(row);
+    if (price === null) share.unpriced += callsOf(row);
     else share.cost += price;
   }
 
@@ -34,11 +36,12 @@ function shares(
 const textOr = (value: unknown, fallback: string) =>
   typeof value === "string" ? value : fallback;
 
-export function modelMix(events: LoggedEvent[]): Share[] {
+export function modelMix(hours: ModelCallHour[]): Share[] {
   return shares(
-    ofType(events, "model_call"),
-    (call) => textOr(call.model, "unknown model"),
-    apiPriceOf
+    hours,
+    (hour) => (hour.model === "unknown" ? "unknown model" : hour.model),
+    costOfHour,
+    (hour) => hour.calls
   );
 }
 
@@ -47,6 +50,7 @@ export function palSpend(events: LoggedEvent[]): Share[] {
   return shares(
     ofType(events, "inference_call"),
     (call) => textOr(call.caller, "unknown caller"),
-    (call) => numberOf(call.costUsd)
+    (call) => numberOf(call.costUsd),
+    () => 1
   );
 }

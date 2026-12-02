@@ -5,7 +5,7 @@
 
 import { AGENT_NAMES, labelOfRuntime } from "../../core/agent-registry";
 import { costOfUsage } from "../../inference/models";
-import type { ModelCallHour } from "../../silver/model-calls";
+import type { ModelCallHour, PricedCalls } from "../../silver/model-calls";
 import type { ProjectResolver } from "./project-resolver";
 import type { AgentReport } from "./token-report";
 import { usageTally } from "./usage-buckets";
@@ -15,10 +15,10 @@ export interface UsageFilter {
   machine?: string;
 }
 
-const hourStart = (hour: string) => `${hour}:00:00.000Z`;
+export const hourStart = (hour: string) => `${hour}:00:00.000Z`;
 
 /** Claude Code at its dated rates, opencode at the cost it recorded, anything else unpriced. */
-export function costOfHour(hour: ModelCallHour): number | null {
+export function costOfHour(hour: PricedCalls): number | null {
   if (hour.runtime === "opencode") return hour.recordedCost;
 
   if (hour.runtime !== "claude") return null;

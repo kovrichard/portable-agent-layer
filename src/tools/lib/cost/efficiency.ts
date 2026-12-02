@@ -1,6 +1,7 @@
-import type { LoggedEvent } from "../../../bronze/events";
-import { apiPriceOf } from "../cost-report";
-import { dayOf, numberOf, ofType } from "../wrapped/year";
+import { localDay } from "../../../core/wall-clock";
+import type { ModelCallHour } from "../../../silver/model-calls";
+import type { WorkDone } from "../../../silver/work-done";
+import { costOfHour, hourStart } from "../silver-usage";
 
 export interface PerUnit {
   cost: number;
@@ -15,20 +16,13 @@ export interface Efficiency {
   cacheHitRate: number | null;
 }
 
-const PROMPT_FIELDS = [
-  "inputTokens",
-  "cacheRead",
-  "cacheWrite5m",
-  "cacheWrite1h",
-] as const;
-
-function cacheHitRate(calls: LoggedEvent[]): number | null {
+function cacheHitRate(hours: ModelCallHour[]): number | null {
   let read = 0;
   let prompt = 0;
 
-  for (const call of calls) {
-    for (const field of PROMPT_FIELDS) prompt += numberOf(call[field]) ?? 0;
-    read += numberOf(call.cacheRead) ?? 0;
+  for (const { tokens } of hours) {
+    prompt += tokens.input + tokens.cacheRead + tokens.cacheWrite5m + tokens.cacheWrite1h;
+    read += tokens.cacheRead;
   }
 
   return prompt === 0 ? null : read / prompt;
@@ -38,24 +32,21 @@ function perUnit(spent: number, unpriced: number, units: number): PerUnit | null
   return units === 0 ? null : { cost: spent / units, units, lowerBound: unpriced > 0 };
 }
 
-/** Only since the first logged model call: older commits and ISCs cost nothing PAL saw. */
-export function efficiency(events: LoggedEvent[]): Efficiency | null {
-  const calls = ofType(events, "model_call");
-  const [first] = [...calls].sort((a, b) => a.ts.localeCompare(b.ts));
+/** Only since the hour of the first logged model call: older work cost nothing PAL saw. */
+export function efficiency(hours: ModelCallHour[], work: WorkDone[]): Efficiency | null {
+  const [first] = hours.map((h) => h.hour).sort();
   if (first === undefined) return null;
-  const since = (e: LoggedEvent) => e.ts >= first.ts;
-  const prices = calls.map(apiPriceOf);
-  const spent = prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
-  const unpriced = prices.filter((p) => p === null).length;
-  const commits = ofType(events, "commit").filter(since).length;
-  const closed = ofType(events, "commitment").filter(
-    (e) => since(e) && e.outcome === "kept"
-  ).length;
+  const since = hourStart(first);
+  const prices = hours.map((hour) => ({ price: costOfHour(hour), calls: hour.calls }));
+  const spent = prices.reduce((sum, p) => sum + (p.price ?? 0), 0);
+  const unpriced = prices.reduce((n, p) => n + (p.price === null ? p.calls : 0), 0);
+  const counted = (kind: WorkDone["kind"]) =>
+    work.filter((w) => w.kind === kind && w.ts >= since).length;
 
   return {
-    since: dayOf(first),
-    perCommit: perUnit(spent, unpriced, commits),
-    perClosedIsc: perUnit(spent, unpriced, closed),
-    cacheHitRate: cacheHitRate(calls),
+    since: localDay(new Date(since)),
+    perCommit: perUnit(spent, unpriced, counted("commit")),
+    perClosedIsc: perUnit(spent, unpriced, counted("kept")),
+    cacheHitRate: cacheHitRate(hours),
   };
 }
