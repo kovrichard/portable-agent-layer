@@ -1,5 +1,4 @@
 import { resolve } from "node:path";
-import { eventsSince } from "../../bronze/events";
 import { type HookErrorGroup, recentHookErrors } from "../../core/log";
 import { palEnvPath } from "../../core/pal-env";
 import { palHome } from "../../core/paths";
@@ -8,6 +7,7 @@ import type { AgentLogin } from "../../inference/agent-login";
 import { loggedClaudeAuthMode } from "../../inference/inference-agents";
 import { readLoginCache } from "../../inference/login-cache";
 import { CLAUDE_LOGIN_REJECTED } from "../../inference/login-rejected";
+import { palInferenceCallsSince } from "../../silver/pal-inference";
 import { checkPendingMigrations } from "../migrate";
 import { type Finding, failing, passed, warning } from "./finding";
 
@@ -174,8 +174,16 @@ export function updateFinding(cache: UpdateCache | null): Finding {
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export function lastClaudeSuccessAt(now: number): number {
-  return eventsSince("inference_call", new Date(now - DAY_MS))
-    .filter((call) => String(call.route ?? "").startsWith("claude") && !call.failure)
+  const since = new Date(now - DAY_MS);
+
+  return palInferenceCallsSince(since)
+    .filter(
+      (call) =>
+        call.type === "inference_call" &&
+        call.ts >= since.toISOString() &&
+        String(call.route ?? "").startsWith("claude") &&
+        !call.failure
+    )
     .reduce((latest, call) => Math.max(latest, Date.parse(call.ts)), 0);
 }
 

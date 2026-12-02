@@ -30,3 +30,7 @@ export const palInferenceTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
 
 export const palInferenceCalls = (asOf?: Date): LoggedEvent[] =>
   readSilver(palInferenceTable, asOf);
+
+/** Every call from `since`'s month on. */
+export const palInferenceCallsSince = (since: Date): LoggedEvent[] =>
+  readSilver(palInferenceTable, undefined, since);
