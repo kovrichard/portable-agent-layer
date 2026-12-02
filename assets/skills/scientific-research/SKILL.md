@@ -283,7 +283,7 @@ Keep the whole answer under 1200 words unless the user asks for more.
 
 - To research a company or person. Use `research-entity`.
 - For a general, market, news or non-scientific topic. Use `deep-research`.
-- To summarise one PDF or video the user has already given you. Use `analyze-pdf`
-  or `analyze-youtube`.
+- To summarise one PDF or video the user has already given you. Read the PDF
+  directly, or use `analyze-youtube` for a video.
 - To answer from your own knowledge when web access is missing. Say the skill cannot
   run instead.

@@ -114,9 +114,9 @@ Scan ALL 14 capabilities below. For each, assign exactly one disposition:
 
 | # | Capability | Invocation |
 |---|-----------|------------|
-| 4 | Think (analysis router) | `think` skill |
+| 4 | Extended reasoning | Reason it through in-session before acting |
 | 5 | First Principles | `first-principles` skill |
-| 6 | Council (multi-perspective) | `council` skill |
+| 6 | Multi-perspective | Parallel subagents (Agent tool), one brief per perspective |
 | 7 | Plan Mode | EnterPlanMode tool |
 
 **C: Agents & Research**
