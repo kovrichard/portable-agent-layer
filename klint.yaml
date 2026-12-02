@@ -197,6 +197,33 @@ arch:
         - "!src/context/claude-md.ts"
       message: "Raw symlinkSync — a directory symlink needs Developer Mode on Windows. Create links in src/targets/symlink.ts, where ensureSymlink() picks a junction on Windows."
 
+    # 2026-12-02: owner's medallion rule: anything that reads and displays reads silver, never bronze.
+    # Backfills read bronze only to skip what it already holds. The rest is a ratchet: shrink it, never add.
+    - pattern: 're:\b(allEventsSince|eventsSince|eventsInMonth|eventsOfMonth)\('
+      in:
+        - "src/**"
+        - "!src/bronze/**"
+        - "!src/silver/**"
+        - "!src/tools/lib/backfill/**"
+        - "!src/cli/algorithm-run.ts"
+        - "!src/cli/compaction.ts"
+        - "!src/cli/context.ts"
+        - "!src/cli/doctor/health.ts"
+        - "!src/cli/patterns.ts"
+        - "!src/cli/sync.ts"
+        - "!src/hooks/lib/telemetry.ts"
+        - "!src/opinions/calibration-score.ts"
+        - "!src/opinions/calibration.ts"
+        - "!src/opinions/interaction.ts"
+        - "!src/progress/algorithm-runs.ts"
+        - "!src/progress/binding-history.ts"
+        - "!src/report/doctor-signal.ts"
+        - "!src/report/signals.ts"
+        - "!src/tools/lib/run-stats.ts"
+        - "!src/tools/lib/wrapped/year.ts"
+        - "!src/usage/session-events.ts"
+      message: "Bronze events read outside bronze — whatever reads to show or decide reads a silver table (src/silver/); add one there if none fits."
+
   singleton:
     - pattern: "process.env.PAL_HOME"
       only: "src/core/paths.ts"
