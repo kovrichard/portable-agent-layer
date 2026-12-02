@@ -2,7 +2,7 @@ import { forgetSilver, readSilver, type SilverWindow } from "../silver/silver";
 import { SILVER_TABLES, silverTableNamed } from "../silver/tables";
 import { group, leaf, UsageError } from "../tools/lib/command";
 
-const windowLabel = (window: SilverWindow) =>
+export const windowLabel = (window: SilverWindow) =>
   window === "all" ? "all of bronze" : `last ${window.days} days`;
 
 function listTables(): number {

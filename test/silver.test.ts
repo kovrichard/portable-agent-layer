@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, utimesSync } from "node:fs";
-import { resolve } from "node:path";
-import { appendEvent, type LoggedEvent } from "../src/bronze/events";
+import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { appendEvent, bronzeMonths, type LoggedEvent } from "../src/bronze/events";
 import {
   forgetSilver,
   readSilver,
@@ -93,6 +93,17 @@ describe("a silver table", () => {
     expect(existsSync(resolve(silverDir(), "words"))).toBe(false);
     expect(readSilver(wordsTable())).toEqual(before);
     forgetSilver("never-built");
+  });
+
+  test("reads only the month logs in bronze, oldest first, whatever else lies beside them", () => {
+    turn(2, "2026-10-01T10:00:00.000Z");
+    turn(1, "2026-09-01T10:00:00.000Z");
+    const line = `${JSON.stringify({ id: "x", ts: "2026-09-05T10:00:00.000Z", type: "turn", words: 9 })}\n`;
+    writeFileSync(`${bronzeFile("2026-09")}.tmp`, line);
+    writeFileSync(resolve(dirname(bronzeFile("2026-09")), "old-2026-08.jsonl"), line);
+
+    expect(bronzeMonths().map((m) => m.month)).toEqual(["2026-09", "2026-10"]);
+    expect(readSilver(wordsTable())).toEqual([1, 2]);
   });
 
   test("keeps one file per month under records/silver", () => {
