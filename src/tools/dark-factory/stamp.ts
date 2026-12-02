@@ -1,23 +1,18 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import {
-  FABLE_MODEL,
-  HAIKU_5_5_MODEL,
-  OPUS_MODEL,
-  SONNET_MODEL,
-} from "../../inference/models";
+import { HAIKU_5_5_MODEL, OPUS_MODEL, SONNET_MODEL } from "../../inference/models";
 
-type FactoryTier = "small" | "medium" | "large" | "flagship";
+type FactoryTier = "small" | "medium" | "large";
 
+// 2026-12-01: no factory role on Fable for now; the PO runs on Opus at xhigh effort (agents/po.md)
 export const FACTORY_MODELS: Record<FactoryTier, string> = {
   small: HAIKU_5_5_MODEL,
   medium: SONNET_MODEL,
   large: OPUS_MODEL,
-  flagship: FABLE_MODEL,
 };
 
 export const ROLE_TIERS: Record<string, FactoryTier> = {
-  po: "flagship",
+  po: "large",
   architect: "large",
   planner: "large",
   "test-writer": "medium",

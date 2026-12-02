@@ -276,6 +276,7 @@ export function prepare(id, env = process.env) {
       settingsFile,
       pluginDir: PLUGIN_ROOT,
       model: poModel(),
+      effort: poEffort(),
     }),
     poUnattended: poUnattendedCommand({
       id,
@@ -284,15 +285,26 @@ export function prepare(id, env = process.env) {
       pluginDir: PLUGIN_ROOT,
       taskDir: taskDir(id, env),
       model: poModel(),
+      effort: poEffort(),
     }),
   };
 }
 
-export function poModel(pluginDir = PLUGIN_ROOT) {
+function poFrontmatter(key, pluginDir) {
   const agentFile = join(pluginDir, "agents", "po.md");
   if (!existsSync(agentFile)) return undefined;
 
-  return /^model: (.+)$/m.exec(readFileSync(agentFile, "utf8"))?.[1].trim();
+  return new RegExp(`^${key}: (.+)$`, "m")
+    .exec(readFileSync(agentFile, "utf8"))?.[1]
+    .trim();
+}
+
+export function poModel(pluginDir = PLUGIN_ROOT) {
+  return poFrontmatter("model", pluginDir);
+}
+
+export function poEffort(pluginDir = PLUGIN_ROOT) {
+  return poFrontmatter("effort", pluginDir);
 }
 
 function shellArg(value) {
@@ -305,7 +317,7 @@ const PO_UNATTENDED_TOOLS =
   "Read,Grep,Glob,Bash,Edit,Write,Agent,SendMessage,Skill,TodoWrite";
 
 function poSession(
-  { id, worktree, settingsFile, pluginDir, model },
+  { id, worktree, settingsFile, pluginDir, model, effort },
   headless = [],
   extra = []
 ) {
@@ -316,6 +328,7 @@ function poSession(
     "claude",
     ...headless,
     ...(model ? ["--model", shellArg(model)] : []),
+    ...(effort ? ["--effort", shellArg(effort)] : []),
     "--setting-sources",
     "local",
     ...(settingsFile ? ["--settings", shellArg(settingsFile)] : []),
