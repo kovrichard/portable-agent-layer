@@ -1,5 +1,5 @@
-import type { LoggedEvent } from "../../../bronze/events";
-import { dayOf, numberOf, ofType } from "../wrapped/year";
+import { localDay } from "../../../core/wall-clock";
+import type { InjectedSession } from "../../../silver/context-injections";
 
 type Tier = "instructionsChars" | "semiStaticChars" | "dynamicChars";
 
@@ -10,17 +10,15 @@ export interface Overhead {
 }
 
 /** A compacted session is injected again; its injections add up. */
-export function contextOverhead(events: LoggedEvent[]): Overhead | null {
-  const injections = ofType(events, "context_injected");
-  const [first] = [...injections].sort((a, b) => a.ts.localeCompare(b.ts));
+export function contextOverhead(sessions: InjectedSession[]): Overhead | null {
+  const [first] = sessions.map((s) => s.since).sort();
   if (first === undefined) return null;
-  const sessions = new Set(injections.map((e) => e.session ?? e.id)).size;
   const average = (tier: Tier) =>
-    injections.reduce((sum, e) => sum + (numberOf(e[tier]) ?? 0), 0) / sessions;
+    sessions.reduce((sum, s) => sum + s[tier], 0) / sessions.length;
 
   return {
-    since: dayOf(first),
-    sessions,
+    since: localDay(new Date(first)),
+    sessions: sessions.length,
     perSession: {
       instructionsChars: average("instructionsChars"),
       semiStaticChars: average("semiStaticChars"),

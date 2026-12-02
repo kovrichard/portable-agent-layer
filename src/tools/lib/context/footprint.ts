@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { injectedSessionsOf } from "../../../silver/context-injections";
 import { contextOverhead } from "../cost/overhead";
 import { dayOf, numberOf, ofType } from "../wrapped/year";
 
@@ -22,7 +23,7 @@ export interface Footprint {
 const round = (n: number) => Math.round(n * 10) / 10;
 
 function sessionStartRows(events: LoggedEvent[]): FootprintRow[] {
-  const overhead = contextOverhead(events);
+  const overhead = contextOverhead(injectedSessionsOf(events));
   if (overhead === null) return [];
   const note = `once per session, ${overhead.sessions} sessions`;
   const { instructionsChars, semiStaticChars, dynamicChars } = overhead.perSession;

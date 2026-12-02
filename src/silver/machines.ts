@@ -20,13 +20,11 @@ function nameOf(event: LoggedEvent): MachineName[] {
   return [{ event: event.id, machineId, label, os: textOf(event.os), since: event.ts }];
 }
 
-/** One name per event, oldest first; a backfill that two machines both logged counts once. */
+/** One name per event, oldest first, names given at one moment in the order logged; a backfill two machines both logged counts once. */
 function history(parts: MachineName[][]): MachineName[] {
   const byEvent = new Map(parts.flat().map((name) => [name.event, name]));
 
-  return [...byEvent.values()].sort(
-    (a, b) => a.since.localeCompare(b.since) || a.event.localeCompare(b.event)
-  );
+  return [...byEvent.values()].sort((a, b) => a.since.localeCompare(b.since));
 }
 
 export const machineNamesTable: SilverTable<MachineName[], MachineName[]> = {

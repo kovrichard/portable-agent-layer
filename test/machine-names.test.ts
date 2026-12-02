@@ -67,11 +67,11 @@ describe("machine names in silver", () => {
     expect(machineNameHistory()).toEqual([]);
   });
 
-  test("order names logged out of order within a month, and names given at one moment by event", () => {
+  test("order names logged out of order within a month, and names given at one moment as logged", () => {
     named("later", "2026-09-20T10:00:00.000Z");
     named("earlier", "2026-09-01T10:00:00.000Z");
-    named("second", "2026-09-25T10:00:00.000Z", MAC, "event-b");
-    named("first", "2026-09-25T10:00:00.000Z", MAC, "event-a");
+    named("first", "2026-09-25T10:00:00.000Z", MAC, "event-z");
+    named("second", "2026-09-25T10:00:00.000Z", MAC, "event-a");
 
     expect(machineNameHistory().map((n) => n.label)).toEqual([
       "earlier",
@@ -285,9 +285,12 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
+        "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
         "machine-names — Every name each synced machine has had, oldest first (all of bronze)",
-        "model-calls — Every agent's model calls per hour, machine, model and folder, duplicates removed (all of bronze)",
+        "model-calls — Every agent's model calls per hour, machine, model, folder, session and billing, duplicates removed (all of bronze)",
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
+        "turn-costs — Every user message with the model calls its session made until the next one (all of bronze)",
+        "work-done — Every commit and every commitment kept (all of bronze)",
       ].join("\n")
     );
   });
@@ -307,7 +310,16 @@ describe("pal cli silver", () => {
     expect(knownMachines()).toEqual([]);
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
-      "Rebuilt machine-names from bronze\nRebuilt model-calls from bronze\nRebuilt pal-inference from bronze"
+      [
+        "context-injections",
+        "machine-names",
+        "model-calls",
+        "pal-inference",
+        "turn-costs",
+        "work-done",
+      ]
+        .map((table) => `Rebuilt ${table} from bronze`)
+        .join("\n")
     );
     expect(existsSync(kept)).toBe(true);
     expect(knownMachines()[0]?.label).toBe("macbook");

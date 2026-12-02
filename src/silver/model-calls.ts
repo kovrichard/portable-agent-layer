@@ -10,7 +10,7 @@ interface CallTokens {
   cacheRead: number;
 }
 
-/** Every model call of one hour that shares a machine, agent, model, folder and project. */
+/** Every model call of one hour that shares a machine, agent, model, folder, project, session and billing. */
 export interface ModelCallHour {
   hour: string;
   machine: string;
@@ -18,14 +18,25 @@ export interface ModelCallHour {
   model: string;
   project: string | null;
   cwd: string;
+  session: string | null;
+  billing: string;
+  plan: string | null;
+  extraUsage: boolean;
   tokens: CallTokens;
   calls: number;
   recordedCost: number | null;
 }
 
+/** What pricing a group of calls reads. */
+export type PricedCalls = Pick<
+  ModelCallHour,
+  "hour" | "runtime" | "model" | "tokens" | "calls" | "recordedCost"
+>;
+
 const countOf = (value: unknown) => (typeof value === "number" ? value : 0);
 const textOf = (value: unknown, fallback: string) =>
   typeof value === "string" ? value : fallback;
+const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
 
 function tokensOf(event: LoggedEvent): CallTokens {
   return {
@@ -41,7 +52,7 @@ function tokensOf(event: LoggedEvent): CallTokens {
 const uniqueKeyOf = (event: LoggedEvent) =>
   event.runtime === "claude" ? `claude|${claudeCallKey(event)}` : event.id;
 
-function uniqueCalls(events: LoggedEvent[]): LoggedEvent[] {
+export function uniqueCalls(events: LoggedEvent[]): LoggedEvent[] {
   const byKey = new Map<string, LoggedEvent>();
 
   for (const event of events) {
@@ -60,8 +71,12 @@ function hourOf(
     machine: textOf(event.machine, ""),
     runtime: textOf(event.runtime, "unknown"),
     model: textOf(event.model, "unknown"),
-    project: typeof event.project === "string" ? event.project : null,
+    project: textOrNull(event.project),
     cwd: textOf(event.cwd, ""),
+    session: textOrNull(event.session),
+    billing: textOf(event.billing, "unknown"),
+    plan: textOrNull(event.plan),
+    extraUsage: event.extraUsage === true,
   };
 }
 
@@ -93,7 +108,7 @@ function addCall(hours: Map<string, ModelCallHour>, event: LoggedEvent): void {
   hours.set(key, hour);
 }
 
-function hoursOf(events: LoggedEvent[]): ModelCallHour[] {
+export function hoursOf(events: LoggedEvent[]): ModelCallHour[] {
   const hours = new Map<string, ModelCallHour>();
 
   for (const event of uniqueCalls(events)) addCall(hours, event);
@@ -104,8 +119,8 @@ function hoursOf(events: LoggedEvent[]): ModelCallHour[] {
 export const modelCallsTable: SilverTable<ModelCallHour[], ModelCallHour[]> = {
   name: "model-calls",
   summary:
-    "Every agent's model calls per hour, machine, model and folder, duplicates removed",
-  version: 1,
+    "Every agent's model calls per hour, machine, model, folder, session and billing, duplicates removed",
+  version: 2,
   window: "all",
   types: ["model_call"],
   fromMonth: hoursOf,

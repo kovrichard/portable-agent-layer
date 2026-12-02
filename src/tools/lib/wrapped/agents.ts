@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { hoursOf } from "../../../silver/model-calls";
 import { type CostTotals, costMonths, costTotals } from "../cost-report";
 import { ofType, type Tally, tally } from "./year";
 
@@ -18,7 +19,7 @@ const runtimeOf = (e: LoggedEvent) => e.runtime;
 function costOf(runtime: string, calls: LoggedEvent[]): RuntimeCost {
   const own = calls.filter((c) => c.runtime === runtime);
 
-  return { runtime, calls: own.length, cost: costTotals(costMonths(own)) };
+  return { runtime, calls: own.length, cost: costTotals(costMonths(hoursOf(own))) };
 }
 
 /** Shares are counted on the user's messages: sessions are minutes long on one agent and days long on another. */

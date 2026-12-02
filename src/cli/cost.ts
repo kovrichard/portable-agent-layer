@@ -1,5 +1,9 @@
-import { allEventsSince } from "../bronze/events";
 import { labelOfRuntime } from "../core/agent-registry";
+import { injectedSessions } from "../silver/context-injections";
+import { modelCallHours } from "../silver/model-calls";
+import { palInferenceCalls } from "../silver/pal-inference";
+import { turnCalls } from "../silver/turn-costs";
+import { workDone } from "../silver/work-done";
 import { leaf } from "../tools/lib/command";
 import { efficiency } from "../tools/lib/cost/efficiency";
 import { leaderboards } from "../tools/lib/cost/leaderboards";
@@ -12,18 +16,19 @@ import {
   shareLines,
 } from "../tools/lib/cost/render";
 import { costLines, costMonths } from "../tools/lib/cost-report";
-import { ofType } from "../tools/lib/wrapped/year";
 
 function printCost(): undefined {
-  const events = allEventsSince(new Date(0));
-  const months = costMonths(ofType(events, "model_call"));
+  const hours = modelCallHours();
   const lines = [
-    ...costLines(months, labelOfRuntime),
-    ...leaderboardLines(leaderboards(events)),
-    ...efficiencyLines(efficiency(events)),
-    ...shareLines("Model mix", modelMix(events)),
-    ...shareLines("PAL's own spend per caller, already in the totals", palSpend(events)),
-    ...overheadLines(contextOverhead(events)),
+    ...costLines(costMonths(hours), labelOfRuntime),
+    ...leaderboardLines(leaderboards(hours, turnCalls())),
+    ...efficiencyLines(efficiency(hours, workDone())),
+    ...shareLines("Model mix", modelMix(hours)),
+    ...shareLines(
+      "PAL's own spend per caller, already in the totals",
+      palSpend(palInferenceCalls())
+    ),
+    ...overheadLines(contextOverhead(injectedSessions())),
   ];
 
   for (const line of lines) console.log(line);

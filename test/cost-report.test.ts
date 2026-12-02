@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { eventsSince, type LoggedEvent } from "../src/bronze/events";
+import type { LoggedEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { modelCallHours } from "../src/silver/model-calls";
+import { hoursOf, modelCallHours } from "../src/silver/model-calls";
 import { collectClaude } from "../src/tools/lib/collectors/claude";
-import { costLines, costMonths } from "../src/tools/lib/cost-report";
+import { costLines, costMonths as costMonthsOf } from "../src/tools/lib/cost-report";
 import { projectResolver } from "../src/tools/lib/project-resolver";
 import { usageByAgent } from "../src/tools/lib/silver-usage";
 import { emptyBucket } from "../src/tools/lib/usage-buckets";
 import { freshTestDir } from "./lib/test-home";
+
+const costMonths = (calls: LoggedEvent[]) => costMonthsOf(hoursOf(calls));
 
 const NOW = new Date("2026-10-20T00:00:00.000Z");
 const LONG_AGO = new Date("2026-10-01T00:00:00.000Z");
@@ -102,9 +104,7 @@ describe("a month in the event log costs what pal cli usage says", () => {
     await collectClaude(projects, NOW);
     const [claude] = usageByAgent(modelCallHours(), NOW, projectResolver([], {}));
     const usage = claude?.usage.buckets.total ?? emptyBucket();
-    const month = costMonths(eventsSince("model_call", new Date(0)))
-      .get("2026-10")
-      ?.get("claude");
+    const month = costMonthsOf(modelCallHours()).get("2026-10")?.get("claude");
     expect(usage.calls).toBe(3);
     expect(month?.calls).toBe(3);
     expect(month?.apiEquivalent).toBeCloseTo(usage.cost, 10);
@@ -113,7 +113,8 @@ describe("a month in the event log costs what pal cli usage says", () => {
 
 describe("subscription against API-equivalent, per agent and month", () => {
   test("a subscription month is paid at its plan price, with the leverage over it", () => {
-    const lines = costLines(costMonths([call(MAX_5X), call(MAX_5X)]), label);
+    const later = { ...MAX_5X, ts: "2026-10-02T10:30:00.000Z" };
+    const lines = costLines(costMonths([call(MAX_5X), call(later)]), label);
     expect(lines.join("\n")).toContain(
       "paid $100.00   API-equivalent $48.00   leverage 0.5x"
     );
@@ -149,6 +150,36 @@ describe("subscription against API-equivalent, per agent and month", () => {
     expect(text).toContain("codex            paid unknown   API-equivalent unknown");
     expect(text).not.toContain("$0.00");
     expect(text).not.toContain("leverage");
+  });
+
+  test("a month billed both ways pays the API calls at their price plus the plan", () => {
+    const api = {
+      billing: "api",
+      plan: null,
+      extraUsage: null,
+      ts: "2026-10-03T10:00:00.000Z",
+    };
+    const lines = costLines(costMonths([call(MAX_5X), call(api)]), label);
+    expect(lines.join("\n")).toContain("paid $124.00   API-equivalent $48.00");
+  });
+
+  test("only a subscription's recorded plan is paid for", () => {
+    const api = {
+      billing: "api",
+      plan: "default_claude_max_20x",
+      extraUsage: null,
+      ts: "2026-10-03T10:00:00.000Z",
+    };
+    const planless = { ...MAX_5X, plan: null, ts: "2026-10-04T10:00:00.000Z" };
+    const lines = costLines(costMonths([call(MAX_5X), call(api), call(planless)]), label);
+    expect(lines.join("\n")).toContain("paid $124.00   API-equivalent $72.00");
+  });
+
+  test("a plan is priced as of the first hour it was billed, whatever order the hours come in", () => {
+    const afterLaunch = { ...MAX_5X, ts: "2025-04-10T10:00:00.000Z" };
+    const beforeLaunch = { ...MAX_5X, ts: "2025-04-02T10:00:00.000Z" };
+    const lines = costLines(costMonths([call(afterLaunch), call(beforeLaunch)]), label);
+    expect(lines.join("\n")).toContain("paid unknown");
   });
 
   test("months come oldest first, each with its own agents", () => {

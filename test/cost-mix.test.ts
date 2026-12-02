@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { costCommand } from "../src/cli/cost";
+import { modelCallsTable } from "../src/silver/model-calls";
 import { runCommand } from "../src/tools/lib/command";
-import { modelMix, palSpend } from "../src/tools/lib/cost/mix";
+import { modelMix as modelMixOf, palSpend } from "../src/tools/lib/cost/mix";
 import { shareLines } from "../src/tools/lib/cost/render";
+import { silverOf } from "./lib/silver-of";
 import { budapestHome, event } from "./lib/wrapped-events";
+
+const modelMix = (events: LoggedEvent[]) => modelMixOf(silverOf(modelCallsTable, events));
 
 beforeEach(() => {
   budapestHome(import.meta.file);

@@ -1,7 +1,7 @@
-import type { LoggedEvent } from "../../../bronze/events";
-import { apiPriceOf } from "../cost-report";
-import { turnCost, turnSpans, whereAndWhen } from "../wrapped/records";
-import { dayOf, ofType, tally } from "../wrapped/year";
+import { localDay } from "../../../core/wall-clock";
+import type { ModelCallHour } from "../../../silver/model-calls";
+import type { TurnCalls } from "../../../silver/turn-costs";
+import { costOfHour, hourStart } from "../silver-usage";
 
 export interface Entry {
   label: string;
@@ -21,68 +21,90 @@ const TOP = 5;
 const mostExpensive = (entries: Entry[]) =>
   entries.sort((a, b) => b.cost - a.cost || a.label.localeCompare(b.label)).slice(0, TOP);
 
-function board(calls: LoggedEvent[], labelOf: (call: LoggedEvent) => string): Entry[] {
+const dayOf = (ts: string) => localDay(new Date(ts));
+
+function board(
+  hours: ModelCallHour[],
+  labelOf: (hour: ModelCallHour) => string
+): Entry[] {
   const entries = new Map<string, Entry>();
 
-  for (const call of calls) {
-    const label = labelOf(call);
+  for (const hour of hours) {
+    const label = labelOf(hour);
     const entry = entries.get(label) ?? { label, cost: 0, unpriced: 0 };
     entries.set(label, entry);
-    const price = apiPriceOf(call);
-    if (price === null) entry.unpriced++;
+    const price = costOfHour(hour);
+    if (price === null) entry.unpriced += hour.calls;
     else entry.cost += price;
   }
 
   return mostExpensive([...entries.values()]);
 }
 
-const projectOf = (call: LoggedEvent) => call.project ?? "no project";
+const projectOf = (hour: ModelCallHour) => hour.project ?? "no project";
 
-function sessionLabel(session: string | null, own: LoggedEvent[]): string {
-  const [project] = tally(
-    own.filter((call) => call.project !== null),
-    projectOf
-  );
-  const [first] = own.sort((a, b) => a.ts.localeCompare(b.ts));
-  const id = session?.slice(0, 8) ?? "no session";
+function busiestProject(own: ModelCallHour[]): string {
+  const calls = new Map<string, number>();
 
-  return `${id} (${project?.name ?? "no project"}, ${dayOf(first)})`;
+  for (const hour of own) {
+    if (hour.project !== null)
+      calls.set(hour.project, (calls.get(hour.project) ?? 0) + hour.calls);
+  }
+
+  const [top] = [...calls].sort(([a, m], [b, n]) => n - m || a.localeCompare(b));
+
+  return top?.[0] ?? "no project";
 }
 
 /** A session is named by the project most of its calls ran in, and the day it started. */
-function sessionLabels(calls: LoggedEvent[]): Map<string | null, string> {
-  const bySession = new Map<string | null, LoggedEvent[]>();
+function sessionLabels(hours: ModelCallHour[]): Map<string | null, string> {
+  const bySession = new Map<string | null, ModelCallHour[]>();
 
-  for (const call of calls) {
-    const own = bySession.get(call.session) ?? [];
-    bySession.set(call.session, own);
-    own.push(call);
+  for (const hour of hours) {
+    const own = bySession.get(hour.session) ?? [];
+    bySession.set(hour.session, own);
+    own.push(hour);
   }
 
   return new Map(
-    [...bySession].map(([session, own]) => [session, sessionLabel(session, own)])
+    [...bySession].map(([session, own]) => {
+      const first = own.map((h) => h.hour).sort()[0] ?? "";
+      const id = session?.slice(0, 8) ?? "no session";
+
+      return [session, `${id} (${busiestProject(own)}, ${dayOf(hourStart(first))})`];
+    })
   );
 }
 
-function turnBoard(events: LoggedEvent[]): Entry[] {
-  return mostExpensive(
-    turnSpans(events).flatMap((span) => {
-      const cost = turnCost(span);
+/** A turn with any call PAL cannot price is left out rather than undercounted. */
+export function turnCost(turn: TurnCalls): number | null {
+  const prices = turn.calls.map(costOfHour);
+  if (prices.length === 0 || prices.includes(null)) return null;
 
-      return cost === null ? [] : [{ label: whereAndWhen(span.turn), cost, unpriced: 0 }];
+  return prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
+}
+
+const whereAndWhen = (turn: TurnCalls) =>
+  turn.project === null ? dayOf(turn.ts) : `${dayOf(turn.ts)}, ${turn.project}`;
+
+function turnBoard(turns: TurnCalls[]): Entry[] {
+  return mostExpensive(
+    turns.flatMap((turn) => {
+      const cost = turnCost(turn);
+
+      return cost === null ? [] : [{ label: whereAndWhen(turn), cost, unpriced: 0 }];
     })
   );
 }
 
 /** Every model call counts, PAL's own spawns included; its inference_call twins never do. */
-export function leaderboards(events: LoggedEvent[]): Leaderboards {
-  const calls = ofType(events, "model_call");
-  const sessions = sessionLabels(calls);
+export function leaderboards(hours: ModelCallHour[], turns: TurnCalls[]): Leaderboards {
+  const sessions = sessionLabels(hours);
 
   return {
-    projects: board(calls, projectOf),
-    sessions: board(calls, (call) => String(sessions.get(call.session))),
-    days: board(calls, dayOf),
-    turns: turnBoard(events),
+    projects: board(hours, projectOf),
+    sessions: board(hours, (hour) => String(sessions.get(hour.session))),
+    days: board(hours, (hour) => dayOf(hourStart(hour.hour))),
+    turns: turnBoard(turns),
   };
 }

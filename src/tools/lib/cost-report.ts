@@ -6,7 +6,9 @@
 
 import type { LoggedEvent } from "../../bronze/events";
 import { costOfUsage } from "../../inference/models";
+import type { ModelCallHour } from "../../silver/model-calls";
 import { planPriceFor } from "./plan-prices";
+import { costOfHour, hourStart } from "./silver-usage";
 import { fmtCost } from "./token-report";
 
 interface AgentMonth {
@@ -55,33 +57,33 @@ function emptyAgentMonth(): AgentMonth {
   };
 }
 
-function addCall(month: AgentMonth, event: LoggedEvent): void {
-  const price = apiPriceOf(event);
-  const billing = typeof event.billing === "string" ? event.billing : "unknown";
-  month.calls++;
-  month.billing.add(billing);
+function addHour(month: AgentMonth, hour: ModelCallHour): void {
+  const price = costOfHour(hour);
+  month.calls += hour.calls;
+  month.billing.add(hour.billing);
 
-  if (price === null) month.unpriced++;
+  if (price === null) month.unpriced += hour.calls;
   else month.apiEquivalent += price;
 
-  if (billing === "api") month.apiBilled += price ?? 0;
+  if (hour.billing === "api") month.apiBilled += price ?? 0;
 
-  if (billing === "subscription" && typeof event.plan === "string")
-    month.plans.set(event.plan, month.plans.get(event.plan) ?? event.ts);
+  if (hour.billing === "subscription" && hour.plan !== null)
+    month.plans.set(hour.plan, month.plans.get(hour.plan) ?? hourStart(hour.hour));
 
-  if (event.extraUsage === true) month.extraUsage = true;
+  if (hour.extraUsage) month.extraUsage = true;
 }
 
-export function costMonths(events: LoggedEvent[]): CostMonths {
+/** Hours in time order, so a plan is dated by the first hour it was billed in. */
+export function costMonths(hours: ModelCallHour[]): CostMonths {
   const months: CostMonths = new Map();
 
-  for (const event of events) {
-    const month = event.ts.slice(0, 7);
+  for (const hour of [...hours].sort((a, b) => a.hour.localeCompare(b.hour))) {
+    const month = hour.hour.slice(0, 7);
     const agents = months.get(month) ?? new Map<string, AgentMonth>();
     months.set(month, agents);
-    const agent = agents.get(event.runtime) ?? emptyAgentMonth();
-    agents.set(event.runtime, agent);
-    addCall(agent, event);
+    const agent = agents.get(hour.runtime) ?? emptyAgentMonth();
+    agents.set(hour.runtime, agent);
+    addHour(agent, hour);
   }
 
   return months;
