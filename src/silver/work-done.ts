@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../bronze/events";
+import { lastPerId } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
 /** A commit, or a commitment kept: what the spend bought. */
@@ -14,9 +15,7 @@ function workOf(event: LoggedEvent): WorkDone[] {
   return event.outcome === "kept" ? [{ id: event.id, ts: event.ts, kind: "kept" }] : [];
 }
 
-const onePerEvent = (work: WorkDone[]) => [
-  ...new Map(work.map((w) => [w.id, w])).values(),
-];
+const onePerEvent = (work: WorkDone[]) => lastPerId(work, (w) => w.id);
 
 export const workDoneTable: SilverTable<WorkDone[], WorkDone[]> = {
   name: "work-done",
@@ -26,6 +25,7 @@ export const workDoneTable: SilverTable<WorkDone[], WorkDone[]> = {
   types: ["commit", "commitment"],
   fromMonth: (events) => onePerEvent(events.flatMap(workOf)),
   combine: (parts) => onePerEvent(parts.flat()),
+  merge: (earlier, later) => onePerEvent([...earlier, ...later]),
 };
 
 export const workDone = (asOf?: Date): WorkDone[] => readSilver(workDoneTable, asOf);
