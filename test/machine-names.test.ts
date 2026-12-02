@@ -62,8 +62,23 @@ describe("machine names in silver", () => {
   test("skip an event that names no machine or no label", () => {
     appendEvent("machine_named", { label: "orphan" }, {});
     appendEvent("machine_named", { machineId: MAC }, {});
+    appendEvent("machine_named", { machineId: MAC, label: 42 }, {});
 
     expect(machineNameHistory()).toEqual([]);
+  });
+
+  test("order names logged out of order within a month, and names given at one moment by event", () => {
+    named("later", "2026-09-20T10:00:00.000Z");
+    named("earlier", "2026-09-01T10:00:00.000Z");
+    named("second", "2026-09-25T10:00:00.000Z", MAC, "event-b");
+    named("first", "2026-09-25T10:00:00.000Z", MAC, "event-a");
+
+    expect(machineNameHistory().map((n) => n.label)).toEqual([
+      "earlier",
+      "later",
+      "first",
+      "second",
+    ]);
   });
 
   test("read as they stood at a past moment", () => {
@@ -84,6 +99,23 @@ describe("the name a machine had at a moment", () => {
     expect(machineNameAt(names(), MAC, "2026-10-01T00:00:00Z")).toBe("macbook");
     expect(machineNameAt(names(), MAC, "2026-12-01T00:00:00Z")).toBe("work-laptop");
     expect(machineNameAt(names(), MAC, "2026-01-01T00:00:00Z")).toBe("macbook");
+  });
+
+  test("is the new name from the moment it was given, among three", () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    named("work-laptop", "2026-10-01T10:00:00.000Z");
+    named("desk", "2026-11-26T10:00:00.000Z");
+
+    expect(machineNameAt(names(), MAC, "2026-11-26T10:00:00.000Z")).toBe("desk");
+    expect(machineNameAt(names(), MAC, "2026-12-01T00:00:00Z")).toBe("desk");
+  });
+
+  test("is never another machine's name", () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    named("pi", "2026-10-01T10:00:00.000Z", OTHER);
+
+    expect(machineNameAt(names(), MAC, "2026-11-01T00:00:00Z")).toBe("macbook");
+    expect(machineNameAt(names(), OTHER, "2026-09-15T00:00:00Z")).toBe("pi");
   });
 
   test("is the short id for a machine never named", () => {
