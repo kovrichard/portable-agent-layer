@@ -4,7 +4,6 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { allEventsSince, type LoggedEvent } from "../bronze/events";
 import { AGENT_REGISTRY, type AgentName } from "../core/agent-registry";
 import { shortId } from "../core/identity-store";
 import { readBindings } from "../core/project-bindings";
@@ -12,6 +11,7 @@ import { findBinaryOnPath } from "../core/which";
 import { readAllProjects } from "../progress/projects";
 import { knownMachines, type MachineName } from "../silver/machines";
 import { modelCallHours } from "../silver/model-calls";
+import { palInferenceCalls } from "../silver/pal-inference";
 import { projectResolver } from "./lib/project-resolver";
 import { type UsageFilter, usageByAgent, usageByMachine } from "./lib/silver-usage";
 import { parseRtkSummary, type RtkGain, type UsageData } from "./lib/token-report";
@@ -39,13 +39,6 @@ function rtkGain(): RtkGain {
     installed: true,
     summary: parseRtkSummary(result.status, result.stdout ?? ""),
   };
-}
-
-/** PAL's inference and System One judgment events, read from the log once. */
-export function palInferenceEvents(): LoggedEvent[] {
-  return allEventsSince(new Date(0)).filter(
-    (e) => e.type === "inference_call" || e.type === "judge_call"
-  );
 }
 
 export class UnknownMachineError extends Error {}
@@ -79,7 +72,7 @@ export function collectUsage(project?: string, machineName?: string): UsageData 
   return {
     agents,
     machines: usageByMachine(hours, now, projectOf, nameIn(machines), filter),
-    pal: readPalInference(palInferenceEvents()),
+    pal: readPalInference(palInferenceCalls()),
     rtk: rtkGain(),
     untracked: installedUntracked(agents.map((agent) => agent.label)),
   };
