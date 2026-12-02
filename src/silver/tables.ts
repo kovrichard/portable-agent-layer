@@ -8,6 +8,7 @@ import { refreshTables, type SilverTable } from "./silver";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
 import { workDoneTable } from "./work-done";
+import { wrappedEventsTable } from "./wrapped-events";
 
 export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   compactionsTable as SilverTable<unknown, unknown>,
@@ -19,6 +20,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   turnCostsTable as SilverTable<unknown, unknown>,
   turnsTable as SilverTable<unknown, unknown>,
   workDoneTable as SilverTable<unknown, unknown>,
+  wrappedEventsTable as SilverTable<unknown, unknown>,
 ];
 
 export const silverTableNamed = (name: string) =>

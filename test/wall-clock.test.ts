@@ -123,6 +123,17 @@ describe("the reminder", () => {
     formatted.mockRestore();
   });
 
+  test("checks a configured zone with Intl once, however many moments it dates", async () => {
+    await setSettings({ identity: { principal: { timezone: "Pacific/Auckland" } } });
+    const { localDay } = await load();
+    const resolved = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+
+    for (const hour of [1, 5, 9]) localDay(new Date(Date.UTC(2026, 8, 7, hour)));
+
+    expect(resolved).toHaveBeenCalledTimes(1);
+    resolved.mockRestore();
+  });
+
   test("dates the same instant again by the zone set now, not the one it was first read in", async () => {
     const instant = new Date("2026-09-05T23:30:00.000Z");
     await setSettings({ identity: { principal: { timezone: "Europe/Budapest" } } });

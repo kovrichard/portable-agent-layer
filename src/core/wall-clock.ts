@@ -38,7 +38,7 @@ function fieldsIn(now: Date, timeZone: string): Record<string, string> {
 
 const QUARTER_HOUR_MS = 900_000;
 
-type DateAndHour = Record<"year" | "month" | "day" | "hour" | "weekday", string>;
+type DateAndHour = Record<"date" | "hour" | "weekday", string>;
 
 const quarterHours = new Map<string, DateAndHour>();
 
@@ -48,7 +48,7 @@ function dateAndHourIn(at: Date, timeZone: string): DateAndHour {
   const cached = quarterHours.get(key);
   if (cached) return cached;
   const { year, month, day, hour, weekday } = fieldsIn(at, timeZone);
-  const fields = { year, month, day, hour, weekday };
+  const fields = { date: `${year}-${month}-${day}`, hour, weekday };
   quarterHours.set(key, fields);
 
   return fields;
@@ -69,8 +69,15 @@ export function isValidTimeZone(timeZone: string): boolean {
 
 /** A configured timezone is user input, and Intl throws on a bad one. UTC is always true. */
 function zoneOrUtc(timeZone: string): string {
-  return timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const checked = checkedZones.get(timeZone);
+  if (checked) return checked;
+  const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
+  checkedZones.set(timeZone, zone);
+
+  return zone;
 }
+
+const checkedZones = new Map<string, string>();
 
 /** @lintignore exercised directly by test/wall-clock.test.ts */
 export function wallClockLine(now: Date, configuredZone: string): string {
@@ -84,11 +91,7 @@ export function wallClockLine(now: Date, configuredZone: string): string {
 export function localDays(): (at: Date) => string {
   const zone = zoneOrUtc(identity().principal.timezone);
 
-  return (at) => {
-    const f = dateAndHourIn(at, zone);
-
-    return `${f.year}-${f.month}-${f.day}`;
-  };
+  return (at) => dateAndHourIn(at, zone).date;
 }
 
 /** The calendar date in the principal's timezone, YYYY-MM-DD. */
