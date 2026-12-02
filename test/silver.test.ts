@@ -264,6 +264,7 @@ describe("a silver table that merges", () => {
 
     const text = readFileSync(september(), "utf-8");
     writeFileSync(september(), text.replace('"words":1', '"words":7'));
+    utimesSync(september(), new Date(), new Date(Date.now() + 60_000));
     expect(readSilver(merging)).toEqual([7, 2]);
     expect(parsed).toEqual([2, 2]);
   });
