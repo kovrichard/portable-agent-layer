@@ -120,7 +120,6 @@
     "marked": "18.3.0",
     "pdf-lib": "1.17.1",
     "playwright": "1.65.1",
-    "unpdf": "2.2.2",
     "zod": "4.6.7"
   },
   "overrides": {

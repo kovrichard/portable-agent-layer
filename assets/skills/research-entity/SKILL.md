@@ -59,5 +59,5 @@ The profile as printed: summary, links, registry, news and sources. Then one lin
 
 ## Do NOT use
 
-- To pull every person and company out of an article, video or paste. Use `entities` for that.
+- To pull every person and company out of an article, video or paste. PAL extracts those into the knowledge store on its own at the end of each session.
 - For a broad topic, market or question rather than one named entity. Use `deep-research` for that.

@@ -171,20 +171,13 @@ PAL ships with built-in skills that extend your agent's capabilities:
 
 | Skill | Description |
 |-------|-------------|
-| `analyze-pdf` | Download and analyze PDF files |
 | `analyze-youtube` | Analyze YouTube videos using Gemini |
 | `consulting-report` | Generate consulting-style reports as PDFs |
-| `council` | Multi-perspective parallel debate on decisions |
 | `create-pdf` | Render structured content into a PDF |
 | `create-skill` | Scaffold a new skill from a description |
 | `create-subagent` | Scaffold a subagent and install it into every agent |
 | `deep-research` | Multi-agent parallel research in quick, standard, or extensive mode |
-| `entities` | Detect, save, and query people & companies in the personal knowledge graph |
-| `extract-wisdom` | Extract structured insights from content |
 | `first-principles` | Break down problems to fundamentals |
-| `frontend-design` | Build production-grade frontend interfaces |
-| `fyzz-chat-api` | Query Fyzz Chat conversations via API |
-| `humanize` | Rewrite text to strip AI tells and read as human |
 | `minimum` | Keep working on a task for at least a given time, fixing its weakest part each pass |
 | `onboarding` | Interview the user to fill empty TELOS topics and the timezone, one topic at a time |
 | `pal-analyze` | Surface rating trends, failure patterns, and graduation candidates |
@@ -200,7 +193,6 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | `scientific-research` | Answer health and scientific questions from cited, verified sources: PubMed, guidelines, NEJM, Lancet, JAMA, BMJ |
 | `scout` | Hand a simple, judgment-free search to a read-only subagent on the small model, and act on its report |
 | `telos` | Inspect or update goals, beliefs, strategies, narratives |
-| `think` | Structured first-pass reasoning on a problem |
 | `timebox` | Work under a time limit and stop at the deadline with a report |
 | `unattended` | Run approved tasks while you are away, and leave a report for your return |
 

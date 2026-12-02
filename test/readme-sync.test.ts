@@ -132,7 +132,7 @@ describe("skill extraction", () => {
     // Skills are directories holding a SKILL.md, not loose .md files. An empty
     // list here means the skills check passes vacuously and never sees drift.
     expect(shippedSkillNames().length).toBeGreaterThan(10);
-    expect(shippedSkillNames()).toContain("humanize");
+    expect(shippedSkillNames()).toContain("first-principles");
   });
 
   test("flags a README row naming a skill that no longer ships", () => {

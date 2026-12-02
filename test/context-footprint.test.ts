@@ -221,7 +221,7 @@ describe("pal cli context", () => {
       JSON.stringify({
         skills: {
           mine: { name: "mine", description: "bb" },
-          "analyze-pdf": { name: "analyze-pdf", description: "c" },
+          playwright: { name: "playwright", description: "c" },
         },
       })
     );
@@ -230,7 +230,7 @@ describe("pal cli context", () => {
       "          10         3  Skill listing, personal  (1 skills, sized today)"
     );
     expect(output).toContain(
-      "          16         4  Skill listing, PAL  (1 skills, sized today)"
+      "          15         4  Skill listing, PAL  (1 skills, sized today)"
     );
   });
 
