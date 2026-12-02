@@ -35,12 +35,12 @@ function bytesOf(file: string, from: number, to?: number): Buffer {
  */
 export function typeOfLine(bytes: Buffer, start: number, end: number): string | null {
   const key = bytes.indexOf(TYPE_KEY, start);
-  if (key < 0 || key >= Math.min(end, start + TYPE_WITHIN_BYTES)) return null;
+  if (key === -1 || key >= Math.min(end, start + TYPE_WITHIN_BYTES)) return null;
 
   if (bytes.subarray(start + 1, key).includes(OPEN_BRACE)) return null;
   const valueStart = key + TYPE_KEY.length;
   const valueEnd = bytes.indexOf(QUOTE, valueStart);
-  if (valueEnd < 0 || valueEnd >= end) return null;
+  if (valueEnd === -1 || valueEnd >= end) return null;
 
   if (bytes.subarray(valueStart, valueEnd).includes(BACKSLASH)) return null;
 
@@ -79,7 +79,7 @@ function scanLines(
   let newline = bytes.indexOf(NEWLINE);
 
   while (newline !== -1) {
-    const event = newline > start ? wantedEvent(bytes, start, newline, wants) : null;
+    const event = wantedEvent(bytes, start, newline, wants);
     if (event) onEvent(event, offset + start);
     start = newline + 1;
     newline = bytes.indexOf(NEWLINE, start);
@@ -103,13 +103,12 @@ export function scanMonth(
   const fd = openSync(month.file, "r");
 
   try {
-    const size = fstatSync(fd).size;
+    const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
     let carried = Buffer.alloc(0);
     let carriedFrom = from;
     let next = from;
 
-    while (next < size) {
-      const chunk = Buffer.alloc(Math.min(CHUNK_BYTES, size - next));
+    for (;;) {
       const read = readSync(fd, chunk, 0, chunk.length, next);
       if (read === 0) break;
       next += read;

@@ -338,6 +338,7 @@ describe("refreshing several silver tables", () => {
   });
 
   test("gives each table only the lines it has not read yet", () => {
+    turn(4, "2026-09-01T09:00:00.000Z");
     commit("c1", "2026-09-01T10:00:00.000Z");
     readSilver(commits);
     commit("c2", "2026-09-02T10:00:00.000Z");
@@ -356,14 +357,14 @@ describe("refreshing several silver tables", () => {
 
     expect(seen).toEqual([1]);
     expect(readSilver(commits)).toEqual(["c1", "c2"]);
-    expect(readSilver(wordsTable())).toEqual([5]);
+    expect(readSilver(wordsTable())).toEqual([4, 5]);
   });
 
-  test("reads a month only for the tables whose window reaches it", () => {
+  test("reads a month only for the tables whose window reaches it, its first month included", () => {
     turn(1, new Date(Date.now() - 90 * 86_400_000).toISOString());
     turn(2, new Date().toISOString());
 
-    refreshTables([wordsTable({ days: 7 })]);
+    refreshTables([wordsTable({ days: 0 })]);
 
     expect(built).toEqual([new Date().toISOString().slice(0, 7)]);
   });
@@ -376,13 +377,19 @@ describe("refreshing several silver tables", () => {
       `{"v":1,"id":"big","ts":"2026-09-01T10:00:00.000Z","type":"turn","words":1,"pad":"${pad}"}\n`,
       { flag: "a" }
     );
+    const extending = {
+      ...wordsTable(),
+      merge: (a: number[], b: number[]) => [...a, ...b],
+    };
     const collect = spyOn(Bun, "gc");
 
-    refreshTables([wordsTable()]);
-    expect(collect).toHaveBeenCalledTimes(1);
-    refreshTables([wordsTable()]);
+    refreshTables([extending]);
+    expect(collect.mock.calls).toEqual([[true]]);
+    turn(3, "2026-09-02T10:00:00.000Z");
+    refreshTables([extending]);
     expect(collect).toHaveBeenCalledTimes(1);
     collect.mockRestore();
+    expect(readSilver(extending)).toEqual([1, 3, 2]);
   });
 });
 

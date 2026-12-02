@@ -107,14 +107,12 @@ function behind(
   table: AnyTable,
   bronze: BronzeMonth,
   stored: StoredMonth<unknown> | null
-) {
-  const grewOnly =
-    table.merge !== undefined &&
-    stored?.read !== undefined &&
-    monthFingerprint(bronze, stored.read) === stored.tail;
+): Behind {
+  const read = stored?.read;
+  const grewOnly = read !== undefined && monthFingerprint(bronze, read) === stored?.tail;
 
-  return grewOnly && stored?.read !== undefined
-    ? { table, extends: stored, from: stored.read, events: [] }
+  return grewOnly
+    ? { table, extends: stored, from: read, events: [] }
     : { table, extends: null, from: 0, events: [] };
 }
 
@@ -248,8 +246,6 @@ export function refreshTables(tables: readonly AnyTable[]): void {
 
   for (const bronze of bronzeMonths()) {
     const reading = tables.filter((t) => bronze.month >= firstMonthOf(t.window, now));
-    if (reading.length === 0) continue;
-
     // Bun collects lazily: without this a cold refresh holds every finished month's garbage, twice the live peak.
     if (partsOfMonth(reading, bronze).scanned > COLLECT_AFTER_BYTES) Bun.gc(true);
   }

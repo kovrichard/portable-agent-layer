@@ -41,8 +41,18 @@ describe("reading an event's type off its bytes", () => {
     expect(typeOf('{"v":1,"meta":{"x":1},"type":"turn"}')).toBeNull();
   });
 
-  test("reads nothing when the type lies past where PAL writes it", () => {
-    expect(typeOf(`{"v":1,"id":"${"x".repeat(200)}","type":"turn"}`)).toBeNull();
+  test("reads the type only within the line's first 200 bytes", () => {
+    const keyAt = (at: number) => `{"v":1,"id":"${"x".repeat(at - 14)}","type":"turn"}`;
+
+    expect(keyAt(199).indexOf(',"type"')).toBe(199);
+    expect(typeOf(keyAt(199))).toBe("turn");
+    expect(typeOf(keyAt(200))).toBeNull();
+  });
+
+  test("reads nothing from a type value that does not close on its own line", () => {
+    expect(typeOf('{"v":1,"type":"tu')).toBeNull();
+    const torn = '{"v":1,"type":"tu\n{"v":1,"type":"turn"}';
+    expect(typeOfLine(Buffer.from(torn), 0, torn.indexOf("\n"))).toBeNull();
   });
 
   test("reads nothing from a type with an escape in it, or none at all", () => {
