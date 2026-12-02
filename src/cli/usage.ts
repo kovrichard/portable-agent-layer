@@ -1,11 +1,21 @@
-import { leaf, runCommand } from "../tools/lib/command";
+import { leaf, runCommand, UsageError } from "../tools/lib/command";
 import { scriptArgs } from "../tools/lib/script-args";
-import { collectUsage } from "../tools/token-cost";
+import { collectUsage, UnknownMachineError } from "../tools/token-cost";
 import { createStyle } from "./ui/style";
 import { renderUsage } from "./usage-render";
 
-function printUsage(project: string | undefined): undefined {
-  for (const line of renderUsage(createStyle(), collectUsage(project))) console.log(line);
+function usageOf(project?: string, machine?: string) {
+  try {
+    return collectUsage(project, machine);
+  } catch (err) {
+    if (err instanceof UnknownMachineError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
+function printUsage(project?: string, machine?: string): undefined {
+  for (const line of renderUsage(createStyle(), usageOf(project, machine)))
+    console.log(line);
 }
 
 export const usageCommand = leaf({
@@ -16,8 +26,13 @@ export const usageCommand = leaf({
       value: "<name>",
       description: "Only sessions of this project",
     },
+    machine: {
+      type: "string",
+      value: "<name>",
+      description: "Only calls made on this synced machine (see pal cli machine list)",
+    },
   },
-  run: ({ values }) => printUsage(values.project),
+  run: ({ values }) => printUsage(values.project, values.machine),
 });
 
 if (import.meta.main)

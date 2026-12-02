@@ -258,6 +258,12 @@
           "type": "string",
           "value": "<name>",
           "description": "Only sessions of this project"
+        },
+        {
+          "name": "machine",
+          "type": "string",
+          "value": "<name>",
+          "description": "Only calls made on this synced machine (see pal cli machine list)"
         }
       ]
     },

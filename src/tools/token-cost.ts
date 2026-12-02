@@ -1,65 +1,31 @@
 /**
- * Summarize token usage and estimated cost: every agent's own session records,
- * PAL's inference log, and rtk's savings.
+ * Summarize token usage and estimated cost: every agent's model calls from
+ * silver, PAL's inference log, and rtk's savings.
  */
 
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
 import { allEventsSince, type LoggedEvent } from "../bronze/events";
-import { transcriptArchive } from "../bronze/transcript-preserve";
 import { AGENT_REGISTRY, type AgentName } from "../core/agent-registry";
-import { platform } from "../core/paths";
+import { shortId } from "../core/identity-store";
 import { readBindings } from "../core/project-bindings";
 import { findBinaryOnPath } from "../core/which";
 import { readAllProjects } from "../progress/projects";
-import {
-  opencodeDatabase,
-  readCodex,
-  readCopilot,
-  readOpencode,
-} from "./lib/agent-usage";
+import { knownMachines, type MachineName } from "../silver/machines";
+import { modelCallHours } from "../silver/model-calls";
 import { projectResolver } from "./lib/project-resolver";
-import {
-  type AgentReport,
-  parseRtkSummary,
-  type RtkGain,
-  type UsageData,
-} from "./lib/token-report";
-import { readClaudeCode, readPalInference } from "./lib/usage-buckets";
+import { type UsageFilter, usageByAgent, usageByMachine } from "./lib/silver-usage";
+import { parseRtkSummary, type RtkGain, type UsageData } from "./lib/token-report";
+import { readPalInference } from "./lib/usage-buckets";
 
 const UNTRACKED_AGENTS: AgentName[] = ["cursor", "antigravity"];
 
-function agentReports(project: string | undefined): AgentReport[] {
-  const report = (agent: AgentName, read: () => AgentReport["usage"]) => ({
-    label: AGENT_REGISTRY[agent].label,
-    usage: read(),
-  });
-  const projectOf = projectResolver(readAllProjects(), readBindings());
-
-  return [
-    report("claude", () =>
-      readClaudeCode(
-        resolve(platform.claudeDir(), "projects"),
-        project,
-        new Date(),
-        transcriptArchive(),
-        projectOf
-      )
-    ),
-    report("codex", () => readCodex(platform.codexDir(), project, new Date(), projectOf)),
-    report("opencode", () =>
-      readOpencode(opencodeDatabase(), project, new Date(), projectOf)
-    ),
-    report("copilot", () =>
-      readCopilot(platform.copilotDir(), project, new Date(), projectOf)
-    ),
-  ];
+function installedUntracked(tracked: string[]): string[] {
+  return UNTRACKED_AGENTS.filter((agent) =>
+    findBinaryOnPath(AGENT_REGISTRY[agent].binary)
+  )
+    .map((agent) => AGENT_REGISTRY[agent].label)
+    .filter((label) => !tracked.includes(label));
 }
-
-const installedUntracked = () =>
-  UNTRACKED_AGENTS.filter((agent) => findBinaryOnPath(AGENT_REGISTRY[agent].binary)).map(
-    (agent) => AGENT_REGISTRY[agent].label
-  );
 
 function rtkGain(): RtkGain {
   const rtk = findBinaryOnPath("rtk");
@@ -82,11 +48,39 @@ export function palInferenceEvents(): LoggedEvent[] {
   );
 }
 
-export function collectUsage(project: string | undefined): UsageData {
+export class UnknownMachineError extends Error {}
+
+/** The machine a name or short id points at, among the machines silver knows. */
+function machineNamed(name: string, machines: MachineName[]): string {
+  const wanted = name.trim().toLowerCase();
+  const found = machines.find(
+    (m) => m.label.toLowerCase() === wanted || m.machineId.startsWith(wanted)
+  );
+  if (found) return found.machineId;
+  const known = machines.map((m) => m.label).join(", ") || "none recorded yet";
+
+  throw new UnknownMachineError(`no machine is named ${name} (known: ${known})`);
+}
+
+const nameIn = (machines: MachineName[]) => (id: string) =>
+  machines.find((m) => m.machineId === id)?.label ?? shortId(id);
+
+export function collectUsage(project?: string, machineName?: string): UsageData {
+  const machines = knownMachines();
+  const filter: UsageFilter = {
+    project,
+    machine: machineName ? machineNamed(machineName, machines) : undefined,
+  };
+  const hours = modelCallHours();
+  const projectOf = projectResolver(readAllProjects(), readBindings());
+  const now = new Date();
+  const agents = usageByAgent(hours, now, projectOf, filter);
+
   return {
-    agents: agentReports(project),
+    agents,
+    machines: usageByMachine(hours, now, projectOf, nameIn(machines), filter),
     pal: readPalInference(palInferenceEvents()),
     rtk: rtkGain(),
-    untracked: installedUntracked(),
+    untracked: installedUntracked(agents.map((agent) => agent.label)),
   };
 }

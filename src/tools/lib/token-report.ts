@@ -24,6 +24,7 @@ export interface AgentReport {
 /** `untracked` names the agents on this machine that keep no token counts at all. */
 export interface UsageData {
   agents: AgentReport[];
+  machines: AgentReport[];
   pal: PalInferenceUsage;
   rtk: RtkGain;
   untracked: string[];
@@ -190,6 +191,23 @@ function agentLines(agents: AgentReport[]): string[] {
   ]);
 }
 
+/** One machine is the machine you are on; a breakdown of it says nothing new. */
+export const splitMachines = (machines: AgentReport[]) => {
+  const used = usedAgents(machines);
+
+  return used.length <= 1 ? [] : used;
+};
+
+function byMachineLines(machines: AgentReport[]): string[] {
+  const split = splitMachines(machines);
+  if (split.length === 0) return [];
+
+  return [
+    "\n  By Machine\n",
+    ...split.map(({ label, usage }) => rowLine(label, usage.buckets.total)),
+  ];
+}
+
 function untrackedLines(untracked: string[]): string[] {
   return untracked.length === 0
     ? []
@@ -259,6 +277,7 @@ export function usageLines(data: UsageData): string[] {
     ...untrackedLines(data.untracked),
     ...byModelLines(data.agents),
     ...byProjectLines(data.agents),
+    ...byMachineLines(data.machines),
     ...palInferenceLines(data.pal),
     ...rtkLines(data.rtk),
     ...unpricedLines(data.agents),

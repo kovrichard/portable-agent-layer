@@ -8,6 +8,7 @@ import {
   modelsByCost,
   projectsByCost,
   type RtkGain,
+  splitMachines,
   type UsageData,
   unpricedAgents,
   usageLines,
@@ -102,6 +103,18 @@ function projectSection(style: Style, agents: AgentReport[]): string[] {
   ];
 }
 
+function machineSection(style: Style, machines: AgentReport[]): string[] {
+  const split = splitMachines(machines);
+  if (split.length === 0) return [];
+  const width = Math.max(LABEL_WIDTH, ...split.map(({ label }) => label.length + 2));
+
+  return [
+    subtle(style, "By machine", "all time"),
+    ...split.map(({ label, usage }) => row(style, label, usage.buckets.total, width)),
+    "",
+  ];
+}
+
 function inferenceSections(style: Style, data: UsageData): string[] {
   return usedInferenceModels(data.pal).flatMap(([model, buckets]) => [
     subtle(style, "PAL inference", modelLabel(model)),
@@ -167,6 +180,7 @@ function richLines(style: Style, data: UsageData): string[] {
     ...agentSections(style, data.agents),
     ...modelSection(style, data.agents),
     ...projectSection(style, data.agents),
+    ...machineSection(style, data.machines),
     ...inferenceSections(style, data),
     ...rtkSection(style, data.rtk),
     ...(notes.length > 0 ? [...notes, ""] : []),

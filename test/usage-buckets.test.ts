@@ -4,6 +4,7 @@ import { join, posix, win32 } from "node:path";
 import type { Bindings } from "../src/core/project-bindings";
 import { PRICE_HISTORY } from "../src/inference/models";
 import type { ProjectProgress } from "../src/progress/projects";
+import { costOfHour } from "../src/tools/lib/silver-usage";
 import {
   addToBucket,
   addToTimeBuckets,
@@ -11,7 +12,6 @@ import {
   emptyTimeBuckets,
   grandTotal,
   horizonsFrom,
-  readClaudeCode,
   readPalInference,
   totalTokens,
 } from "../src/tools/lib/usage-buckets";
@@ -87,15 +87,6 @@ function repo(parent: string, ...parts: string[]): string {
 
   return dir;
 }
-
-function transcriptIn(dir: string, folder: string, lines: string[]): void {
-  mkdirSync(join(dir, folder), { recursive: true });
-  writeFileSync(join(dir, folder, "s.jsonl"), lines.join("\n"));
-}
-
-const TS = "2026-09-06T08:00:00.000Z";
-const call = (input: number, cwd?: string) =>
-  assistantLine(TS, "claude-opus-5", { input_tokens: input }, cwd);
 
 describe("emptyBucket / emptyTimeBuckets", () => {
   test("starts every counter at zero", () => {
@@ -321,404 +312,6 @@ describe("project resolver", () => {
   });
 });
 
-describe("readClaudeCode", () => {
-  test("returns empty buckets when the projects directory does not exist", () => {
-    const result = readClaudeCode(join(tempHome(), "nope"), undefined, NOW);
-    expect(result.buckets.total.calls).toBe(0);
-    expect(result.byModel).toEqual({});
-    expect(result.byProject).toEqual({});
-  });
-
-  test("reads a transcript into the windows, by model and by project", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-home-user-git-pal");
-    const pal = repo(dir, "work", "pal");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s1.jsonl"),
-      [
-        assistantLine(
-          "2026-09-06T08:00:00.000Z",
-          "claude-opus-5",
-          { input_tokens: 100, output_tokens: 200 },
-          pal
-        ),
-        assistantLine(
-          "2026-08-20T08:00:00.000Z",
-          "claude-opus-5",
-          { input_tokens: 5, output_tokens: 5 },
-          pal
-        ),
-      ].join("\n")
-    );
-
-    const result = readClaudeCode(dir, undefined, NOW);
-    expect(result.buckets.total.calls).toBe(2);
-    expect(result.buckets.today.calls).toBe(1);
-    expect(result.buckets.today.input).toBe(100);
-    expect(result.buckets.today.output).toBe(200);
-    expect(result.buckets.total.output).toBe(205);
-    expect(result.byModel["claude-opus-5"].calls).toBe(2);
-    expect(result.byProject.pal.total.calls).toBe(2);
-  });
-
-  describe("with PAL's archive of the transcripts", () => {
-    let palCwd = "";
-    let goneCwd = "";
-    beforeEach(() => {
-      const base = tempHome();
-      palCwd = repo(base, "pal");
-      goneCwd = repo(base, "gone");
-    });
-    const turn = (input: number) =>
-      assistantLine(
-        NOW.toISOString(),
-        "claude-opus-5",
-        { input_tokens: input, output_tokens: 0 },
-        input >= 1000 ? goneCwd : palCwd
-      );
-
-    function transcript(path: string, input: number): void {
-      mkdirSync(join(path, ".."), { recursive: true });
-      writeFileSync(path, turn(input));
-    }
-
-    function archived(path: string, input: number): void {
-      mkdirSync(join(path, ".."), { recursive: true });
-      writeFileSync(`${path}.gz`, Bun.gzipSync(turn(input)));
-    }
-
-    function homes() {
-      const dir = tempHome();
-
-      return { live: join(dir, "projects"), archive: join(dir, "archive") };
-    }
-
-    test("a transcript Claude Code deleted is still read from PAL's archive", () => {
-      const { live, archive } = homes();
-      transcript(join(live, "-w-pal", "kept.jsonl"), 1);
-      archived(join(archive, "-w-pal", "kept.jsonl"), 1);
-      archived(join(archive, "-w-pal", "deleted.jsonl"), 10);
-      archived(join(archive, "-w-pal", "deleted", "subagents", "agent-a.jsonl"), 100);
-      archived(join(archive, "-w-gone", "only.jsonl"), 1000);
-      archived(join(archive, "-w-gone", "notes.json"), 10_000);
-
-      const usage = readClaudeCode(live, undefined, NOW, archive);
-      expect(usage.buckets.total.input).toBe(1111);
-      expect(usage.byProject.pal.total.input).toBe(111);
-      expect(usage.byProject.gone.total.input).toBe(1000);
-    });
-
-    test("without an archive only the live transcripts count", () => {
-      const { live, archive } = homes();
-      transcript(join(live, "-w-pal", "kept.jsonl"), 1);
-      archived(join(archive, "-w-pal", "deleted.jsonl"), 10);
-      expect(readClaudeCode(live, undefined, NOW).buckets.total.input).toBe(1);
-      expect(
-        readClaudeCode(live, undefined, NOW, join(archive, "absent")).buckets.total.input
-      ).toBe(1);
-    });
-
-    test("an archived copy that is not gzip is skipped", () => {
-      const { live, archive } = homes();
-      mkdirSync(join(archive, "-w-pal"), { recursive: true });
-      writeFileSync(join(archive, "-w-pal", "broken.jsonl.gz"), "not gzip");
-      expect(readClaudeCode(live, undefined, NOW, archive).buckets.total.calls).toBe(0);
-    });
-  });
-
-  test("a message written as one line per content block is billed once, at its final usage", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-real");
-    mkdirSync(proj, { recursive: true });
-    const block = (id: string, type: string, output = 300) =>
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2026-09-06T08:00:00.000Z",
-        message: {
-          id,
-          model: "claude-opus-5",
-          content: [{ type }],
-          usage: { input_tokens: 10, output_tokens: output },
-        },
-      });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      [
-        block("msg_1", "thinking", 3),
-        block("msg_2", "text"),
-        block("msg_1", "tool_use"),
-      ].join("\n")
-    );
-    const total = readClaudeCode(dir, undefined, NOW).buckets.total;
-    expect([total.calls, total.input, total.output]).toEqual([2, 20, 600]);
-  });
-
-  test("ignores a stray file sitting beside the project directories", () => {
-    const dir = tempHome();
-    writeFileSync(join(dir, "stray.jsonl"), "not a project");
-    const proj = join(dir, "-p-real");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 3 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(3);
-  });
-
-  test("bills a subagent transcript to the project that spawned it", () => {
-    const dir = tempHome();
-    const subagents = join(dir, "-home-user-git-pal", "session-a", "subagents");
-    mkdirSync(subagents, { recursive: true });
-    writeFileSync(
-      join(subagents, "sub.jsonl"),
-      assistantLine(
-        "2026-09-06T08:00:00.000Z",
-        "claude-opus-5",
-        { input_tokens: 7, output_tokens: 3 },
-        repo(dir, "work", "pal")
-      )
-    );
-
-    const result = readClaudeCode(dir, undefined, NOW);
-    expect(result.buckets.total.calls).toBe(1);
-    expect(result.byProject.pal.total.input).toBe(7);
-  });
-
-  test("reads only the transcripts in a subagents directory", () => {
-    const dir = tempHome();
-    const subagents = join(dir, "-p-mixed", "session-a", "subagents");
-    mkdirSync(subagents, { recursive: true });
-    writeFileSync(
-      join(subagents, "notes.md"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 500 })
-    );
-    writeFileSync(
-      join(subagents, "sub.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 9 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(9);
-  });
-
-  test("a directory that happens to be named like a transcript is skipped", () => {
-    const dir = tempHome();
-    const subagents = join(dir, "-p-dirlike", "session-a", "subagents");
-    mkdirSync(join(subagents, "impostor.jsonl"), { recursive: true });
-    writeFileSync(
-      join(subagents, "real.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 11 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(11);
-  });
-
-  test("an assistant turn with no message at all is skipped, not thrown on", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-headless");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      [
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2026-09-06T08:00:00.000Z",
-          note: "usage",
-        }),
-        assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 8 }),
-      ].join("\n")
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(8);
-  });
-
-  test("a project directory with no subagents dir is not an error", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-home-user-git-pal");
-    mkdirSync(join(proj, "session-a"), { recursive: true });
-    writeFileSync(
-      join(proj, "s1.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 4 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.calls).toBe(1);
-  });
-
-  test("the project filter is a substring match on the resolved name", () => {
-    const dir = tempHome();
-    const layer = repo(dir, "work", "portable-agent-layer");
-    const widgets = repo(dir, "work", "widgets");
-    transcriptIn(dir, "-a", [call(10, layer)]);
-    transcriptIn(dir, "-b", [call(20, widgets)]);
-
-    const byWidgets = readClaudeCode(dir, "idge", NOW);
-    expect(Object.keys(byWidgets.byProject)).toEqual(["widgets"]);
-    expect(byWidgets.buckets.total.input).toBe(20);
-
-    const byLayer = readClaudeCode(dir, "portable-agent-layer", NOW);
-    expect(Object.keys(byLayer.byProject)).toEqual(["portable-agent-layer"]);
-    expect(byLayer.buckets.total.input).toBe(10);
-  });
-
-  test("the project comes from the line's cwd, whatever the folder is called", () => {
-    const dir = tempHome();
-    const layer = repo(dir, "git", "portable-agent-layer");
-    transcriptIn(dir, "-x-git-portable-agent-layer", [call(1, layer)]);
-    expect(Object.keys(readClaudeCode(dir, undefined, NOW).byProject)).toEqual([
-      "portable-agent-layer",
-    ]);
-    const other = tempHome();
-    transcriptIn(other, "-anything-else", [call(1, layer)]);
-    expect(Object.keys(readClaudeCode(other, undefined, NOW).byProject)).toEqual([
-      "portable-agent-layer",
-    ]);
-  });
-
-  test("a line without a cwd is filed under (unknown)", () => {
-    const dir = tempHome();
-    transcriptIn(dir, "-x-git-widgets", [call(1)]);
-    const result = readClaudeCode(dir, undefined, NOW);
-    expect(Object.keys(result.byProject)).toEqual(["(unknown)"]);
-    expect(result.buckets.total.calls).toBe(1);
-  });
-
-  test("each call resolves from its own line's cwd", () => {
-    const dir = tempHome();
-    const widgets = repo(dir, "widgets");
-    mkdirSync(join(widgets, "sub"), { recursive: true });
-    const other = repo(dir, "other");
-    transcriptIn(dir, "-w", [
-      call(1, widgets),
-      call(2, join(widgets, "sub")),
-      call(4, other),
-    ]);
-    const result = readClaudeCode(dir, undefined, NOW);
-    expect(result.byProject.widgets.total.input).toBe(3);
-    expect(result.byProject.other.total.input).toBe(4);
-  });
-
-  test("a registered project's name is used, via the resolver handed in", async () => {
-    const make = await projectResolver();
-    const dir = tempHome();
-    const docs = join(dir, "docs");
-    mkdirSync(docs, { recursive: true });
-    transcriptIn(dir, "-d", [call(1, join(docs, "sub"))]);
-    const resolver = make([registered("bidding-ecosystem")], {
-      "bidding-ecosystem": docs,
-    });
-    const result = readClaudeCode(dir, undefined, NOW, undefined, resolver);
-    expect(Object.keys(result.byProject)).toEqual(["bidding-ecosystem"]);
-  });
-
-  test("skips lines that are not assistant turns", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-user");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      [
-        JSON.stringify({
-          type: "user",
-          timestamp: "2026-09-06T08:00:00.000Z",
-          message: { model: "claude-opus-5", usage: { input_tokens: 999 } },
-        }),
-        assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 1 }),
-      ].join("\n")
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(1);
-  });
-
-  test("skips an assistant turn with no timestamp", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-notime");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      JSON.stringify({
-        type: "assistant",
-        message: { model: "claude-opus-5", usage: { input_tokens: 5 } },
-      })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.calls).toBe(0);
-  });
-
-  test("skips an assistant turn with no model", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-nomodel");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2026-09-06T08:00:00.000Z",
-        message: { usage: { input_tokens: 5 } },
-      })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.calls).toBe(0);
-  });
-
-  test("survives a malformed line that still mentions usage", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-broken");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      [
-        '{"usage" broken json',
-        assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 2 }),
-      ].join("\n")
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(2);
-  });
-
-  test("reads the cache-write breakdown when the transcript carries one", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-breakdown");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", {
-        cache_creation_input_tokens: 999,
-        cache_creation: {
-          ephemeral_5m_input_tokens: 10,
-          ephemeral_1h_input_tokens: 20,
-        },
-        cache_read_input_tokens: 30,
-      })
-    );
-    const total = readClaudeCode(dir, undefined, NOW).buckets.total;
-    expect(total.cacheWrite5m).toBe(10);
-    expect(total.cacheWrite1h).toBe(20);
-    expect(total.cacheRead).toBe(30);
-  });
-
-  test("bills an older transcript's single cache-write total as 5m", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-legacy");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", {
-        cache_creation_input_tokens: 500,
-      })
-    );
-    const total = readClaudeCode(dir, undefined, NOW).buckets.total;
-    expect(total.cacheWrite5m).toBe(500);
-    expect(total.cacheWrite1h).toBe(0);
-  });
-
-  test("ignores files in a project directory that are not transcripts", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-noise");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "notes.md"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 400 })
-    );
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      assistantLine("2026-09-06T08:00:00.000Z", "claude-opus-5", { input_tokens: 6 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.input).toBe(6);
-  });
-});
-
 describe("a price change reaches every reader", () => {
   const OPUS_5_LAUNCH = {
     input: 6,
@@ -733,15 +326,19 @@ describe("a price change reaches every reader", () => {
     PRICE_HISTORY["claude-opus-5"] = [{ until: "2026-09-01", rates: OPUS_5_LAUNCH }];
   });
 
-  test("a transcript call is priced at the rate on its own date", () => {
-    const dir = tempHome();
-    const proj = join(dir, "-p-real");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(
-      join(proj, "s.jsonl"),
-      assistantLine(BEFORE, "claude-opus-5", { input_tokens: 1_000_000 })
-    );
-    expect(readClaudeCode(dir, undefined, NOW).buckets.total.cost).toBeCloseTo(6, 10);
+  test("a Claude Code hour of calls is priced at the rate on its own date", () => {
+    const hour = {
+      hour: BEFORE.slice(0, 13),
+      machine: "m",
+      runtime: "claude",
+      model: "claude-opus-5",
+      project: null,
+      cwd: "",
+      tokens: { ...tokens(1_000_000, 0) },
+      calls: 1,
+      recordedCost: null,
+    };
+    expect(costOfHour(hour)).toBeCloseTo(6, 10);
   });
 
   test("a PAL inference call is too, in its windows and under its caller", () => {
