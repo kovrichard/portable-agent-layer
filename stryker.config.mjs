@@ -67,6 +67,8 @@ export default {
   mutate: [
     "src/core/**/*.ts",
     "src/bronze/**/*.ts",
+    // 2026-12-02: silver joined the medallion; its tables are mutation-tested like bronze
+    "src/silver/**/*.ts",
     "src/inference/**/*.ts",
     "src/usage/**/*.ts",
     "src/knowledge/**/*.ts",

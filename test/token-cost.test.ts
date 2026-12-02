@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { palInferenceEvents } from "../src/tools/token-cost";
+import { palInferenceCalls } from "../src/silver/pal-inference";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -9,23 +9,50 @@ beforeEach(() => {
   reload();
 });
 
-test("palInferenceEvents returns inference_call and judge_call events and nothing else", () => {
+test("the pal-inference table holds inference_call and judge_call events and nothing else", () => {
   appendEvent(
     "judge_call",
     { caller: "rating", model: "jev-1.14.0", inputTokens: 1000 },
+    {}
+  );
+  appendEvent("inference_call", { caller: "rating", model: "claude-haiku-4-5" }, {});
+  appendEvent("session_start", {}, {});
+
+  const types = palInferenceCalls().map((e) => e.type);
+  expect(types.sort()).toEqual(["inference_call", "judge_call"]);
+});
+
+test("keeps only the fields a usage report reads", () => {
+  appendEvent(
+    "inference_call",
+    { caller: "rating", model: "claude-haiku-4-5", inputTokens: 3, outputTokens: 4 },
+    { id: "c1", ts: "2026-11-20T10:00:00.000Z", session: "s", cwd: "/work" }
+  );
+
+  expect(palInferenceCalls() as unknown[]).toEqual([
     {
-      session: null,
-    }
+      id: "c1",
+      ts: "2026-11-20T10:00:00.000Z",
+      type: "inference_call",
+      caller: "rating",
+      model: "claude-haiku-4-5",
+      inputTokens: 3,
+      outputTokens: 4,
+    },
+  ]);
+});
+
+test("a call logged twice under one id counts once", () => {
+  appendEvent(
+    "inference_call",
+    { caller: "a" },
+    { id: "same", ts: "2026-11-20T10:00:00.000Z" }
   );
   appendEvent(
     "inference_call",
-    { caller: "rating", model: "claude-haiku-4-5" },
-    {
-      session: null,
-    }
+    { caller: "a" },
+    { id: "same", ts: "2026-11-20T10:00:00.000Z" }
   );
-  appendEvent("session_start", {}, { session: null });
 
-  const types = palInferenceEvents().map((e) => e.type);
-  expect(types.sort()).toEqual(["inference_call", "judge_call"]);
+  expect(palInferenceCalls()).toHaveLength(1);
 });

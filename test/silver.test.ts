@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appendEvent, bronzeMonths, type LoggedEvent } from "../src/bronze/events";
 import {
@@ -75,6 +75,18 @@ describe("a silver table", () => {
     expect(built).toEqual(["2026-09"]);
   });
 
+  test("builds a month again when its bronze grew but kept its time", () => {
+    const moment = new Date("2026-09-03T00:00:00Z");
+    turn(1, "2026-09-01T10:00:00.000Z");
+    utimesSync(bronzeFile("2026-09"), moment, moment);
+    readSilver(wordsTable());
+
+    turn(2, "2026-09-02T10:00:00.000Z");
+    utimesSync(bronzeFile("2026-09"), moment, moment);
+    expect(statSync(bronzeFile("2026-09")).mtimeMs).toBe(moment.getTime());
+    expect(readSilver(wordsTable())).toEqual([1, 2]);
+  });
+
   test("builds every month again when the table's version is raised", () => {
     turn(1, "2026-09-01T10:00:00.000Z");
     readSilver(wordsTable());
@@ -126,6 +138,16 @@ describe("a silver table", () => {
     expect(readSilver(wordsTable({ days: 7 }))).toEqual([2]);
     expect(built).toEqual([now.toISOString().slice(0, 7)]);
   });
+
+  test("reads the whole month its window starts in", () => {
+    turn(1, "2026-08-01T10:00:00.000Z");
+    turn(2, "2026-09-01T10:00:00.000Z");
+    turn(3, "2026-10-01T10:00:00.000Z");
+
+    expect(readSilver(wordsTable({ days: 7 }), new Date("2026-10-03T00:00:00Z"))).toEqual(
+      [2, 3]
+    );
+  });
 });
 
 describe("a silver table as it stood at a past moment", () => {
@@ -137,6 +159,9 @@ describe("a silver table as it stood at a past moment", () => {
     expect(readSilver(wordsTable(), new Date("2026-09-10T00:00:00Z"))).toEqual([1]);
     expect(existsSync(resolve(silverDir(), "words", "2026-09.json"))).toBe(false);
     expect(readSilver(wordsTable(), new Date("2026-09-30T00:00:00Z"))).toEqual([1, 2]);
+    expect(readSilver(wordsTable(), new Date("2026-09-20T10:00:00.000Z"))).toEqual([
+      1, 2,
+    ]);
   });
 
   test("reuses the stored months that lie wholly before it", () => {

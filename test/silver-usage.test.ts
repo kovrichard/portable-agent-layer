@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
 import { appendEvent } from "../src/bronze/events";
 import { logMachineNamed } from "../src/bronze/machine-names";
 import { createStyle } from "../src/cli/ui/style";
@@ -124,16 +125,33 @@ describe("the model-calls silver table", () => {
     ]);
   });
 
-  test("files a call with no project, model or agent under what it lacks", () => {
-    appendEvent(
-      "model_call",
-      {},
-      { ts: "2026-11-20T10:00:00.000Z", project: null, cwd: "" }
-    );
+  test("files a call with no machine, agent, model, folder or text project under what it lacks", () => {
+    const events = storeLocation("events");
+    mkdirSync(events, { recursive: true });
+    const bare = {
+      id: "bare",
+      ts: "2026-11-20T10:00:00.000Z",
+      type: "model_call",
+      project: 7,
+    };
+    writeFileSync(resolve(events, "2026-11.jsonl"), `${JSON.stringify(bare)}\n`);
 
     expect(modelCallHours()[0]).toEqual(
-      expect.objectContaining({ model: "unknown", project: null, cwd: "" })
+      expect.objectContaining({
+        machine: "",
+        runtime: "unknown",
+        model: "unknown",
+        project: null,
+        cwd: "",
+      })
     );
+  });
+
+  test("files a copied Claude Code call under the session that logged it first", () => {
+    call({ session: "original", cwd: "/work/pal" });
+    call({ session: "fork", cwd: "/work/fork" });
+
+    expect(modelCallHours().map((h) => h.cwd)).toEqual(["/work/pal"]);
   });
 });
 
@@ -224,12 +242,12 @@ describe("usage per machine from silver", () => {
       hourOf({ machine: "b", runtime: "codex" }),
       hourOf({ machine: "a" }),
     ];
-    const names: Record<string, string> = { a: "zeta", b: "alpha" };
+    const names: Record<string, string> = { a: "alpha", b: "zeta" };
     const reports = usageByMachine(hours, NOW, resolveNone, (id) => names[id] ?? id);
 
     expect(reports.map((r) => [r.label, r.usage.buckets.total.calls])).toEqual([
-      ["alpha", 2],
-      ["zeta", 1],
+      ["alpha", 1],
+      ["zeta", 2],
     ]);
   });
 });
