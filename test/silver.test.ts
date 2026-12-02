@@ -388,8 +388,11 @@ describe("refreshing several silver tables", () => {
     turn(3, "2026-09-02T10:00:00.000Z");
     refreshTables([extending]);
     expect(collect).toHaveBeenCalledTimes(1);
+    turn(4, "2026-09-03T10:00:00.000Z");
+    refreshTables([extending, { ...extending, name: "words-from-scratch" }]);
+    expect(collect).toHaveBeenCalledTimes(2);
     collect.mockRestore();
-    expect(readSilver(extending)).toEqual([1, 3, 2]);
+    expect(readSilver(extending)).toEqual([1, 3, 4, 2]);
   });
 });
 
