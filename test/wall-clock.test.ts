@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { freshTestDir } from "./lib/test-home";
@@ -108,6 +108,19 @@ describe("the reminder", () => {
     expect(localDay(midnight)).toBe("2026-09-06");
     expect(localClock(lastBeforeMidnight)).toEqual({ hour: 23, weekday: "Sat" });
     expect(localClock(midnight)).toEqual({ hour: 0, weekday: "Sun" });
+  });
+
+  test("asks Intl once for every moment of one quarter hour", async () => {
+    await setSettings({ identity: { principal: { timezone: "Asia/Tokyo" } } });
+    const { localClock, localDay } = await load();
+    const formatted = spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+
+    localDay(new Date("2026-09-07T10:15:00.000Z"));
+    localDay(new Date("2026-09-07T10:22:30.000Z"));
+    localClock(new Date("2026-09-07T10:29:59.999Z"));
+
+    expect(formatted).toHaveBeenCalledTimes(1);
+    formatted.mockRestore();
   });
 
   test("dates the same instant again by the zone set now, not the one it was first read in", async () => {
