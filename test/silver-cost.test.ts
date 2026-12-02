@@ -54,6 +54,24 @@ describe("the turn-costs silver table", () => {
     expect(turnCalls().map(turnCost)).toEqual([2]);
   });
 
+  test("reads a month in time order, whatever order bronze logged it in", () => {
+    call("2026-10-01T10:01:00.000Z", "s1", 2);
+    turn("2026-10-01T10:00:00.000Z");
+
+    expect(turnCalls().map(turnCost)).toEqual([2]);
+  });
+
+  test("a turn or call with no session belongs to no turn", () => {
+    appendEvent("turn", {}, { ts: "2026-10-01T10:00:00.000Z", session: null });
+    appendEvent(
+      "model_call",
+      { model: "kimi", costUsd: 1 },
+      { ts: "2026-10-01T10:01:00.000Z", session: null, runtime: "opencode" }
+    );
+
+    expect(turnCalls()).toEqual([]);
+  });
+
   test("calls before a session's first turn belong to no turn", () => {
     call("2026-10-01T09:00:00.000Z");
     turn("2026-10-01T10:00:00.000Z");
@@ -138,6 +156,13 @@ describe("the context-injections silver table", () => {
         dynamicChars: 15,
       },
     ]);
+  });
+
+  test("dates a session by its earliest injection even when that was logged later", () => {
+    injected("2026-10-05T10:00:00.000Z", "s1", 1);
+    injected("2026-10-01T10:00:00.000Z", "s1", 1);
+
+    expect(injectedSessions()[0]?.since).toBe("2026-10-01T10:00:00.000Z");
   });
 
   test("counts an injection logged twice once", () => {

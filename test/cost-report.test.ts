@@ -152,6 +152,36 @@ describe("subscription against API-equivalent, per agent and month", () => {
     expect(text).not.toContain("leverage");
   });
 
+  test("a month billed both ways pays the API calls at their price plus the plan", () => {
+    const api = {
+      billing: "api",
+      plan: null,
+      extraUsage: null,
+      ts: "2026-10-03T10:00:00.000Z",
+    };
+    const lines = costLines(costMonths([call(MAX_5X), call(api)]), label);
+    expect(lines.join("\n")).toContain("paid $124.00   API-equivalent $48.00");
+  });
+
+  test("only a subscription's recorded plan is paid for", () => {
+    const api = {
+      billing: "api",
+      plan: "default_claude_max_20x",
+      extraUsage: null,
+      ts: "2026-10-03T10:00:00.000Z",
+    };
+    const planless = { ...MAX_5X, plan: null, ts: "2026-10-04T10:00:00.000Z" };
+    const lines = costLines(costMonths([call(MAX_5X), call(api), call(planless)]), label);
+    expect(lines.join("\n")).toContain("paid $124.00   API-equivalent $72.00");
+  });
+
+  test("a plan is priced as of the first hour it was billed, whatever order the hours come in", () => {
+    const afterLaunch = { ...MAX_5X, ts: "2025-04-10T10:00:00.000Z" };
+    const beforeLaunch = { ...MAX_5X, ts: "2025-04-02T10:00:00.000Z" };
+    const lines = costLines(costMonths([call(afterLaunch), call(beforeLaunch)]), label);
+    expect(lines.join("\n")).toContain("paid unknown");
+  });
+
   test("months come oldest first, each with its own agents", () => {
     const lines = costLines(
       costMonths([

@@ -65,6 +65,30 @@ describe("leaderboards", () => {
     ]);
   });
 
+  test("a session's project counts its calls over every hour, ties going to the first name", () => {
+    const at = (ts: string, project: string, session: string) =>
+      call(1, { session, ts, project });
+    const boards = leaderboards([
+      at("2026-06-02T08:00:00.000Z", "zeta", "busy"),
+      at("2026-06-02T09:00:00.000Z", "zeta", "busy"),
+      at("2026-06-02T10:00:00.000Z", "alpha", "busy"),
+      at("2026-06-02T08:00:00.000Z", "zeta", "tied"),
+      at("2026-06-02T09:00:00.000Z", "alpha", "tied"),
+    ]);
+    expect(boards.sessions.map((s) => s.label)).toEqual([
+      "busy (zeta, 2026-06-02)",
+      "tied (alpha, 2026-06-02)",
+    ]);
+  });
+
+  test("a turn outside any project is named by its day alone", () => {
+    const boards = leaderboards([
+      event("turn", {}, { session: "s", ts: "2026-06-01T08:00:00.000Z", project: null }),
+      call(1, { session: "s", ts: "2026-06-01T08:01:00.000Z" }),
+    ]);
+    expect(boards.turns).toEqual([{ label: "2026-06-01", cost: 1, unpriced: 0 }]);
+  });
+
   test("days are local", () => {
     const boards = leaderboards([
       call(1, { ts: "2026-06-01T21:59:00.000Z" }),
