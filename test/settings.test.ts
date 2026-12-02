@@ -107,4 +107,24 @@ describe("cache", () => {
       removeOnceReleased(otherHome);
     }
   });
+
+  test("a settings file that appears later is read on reload, not on every lookup", async () => {
+    const { identity, reload } = await import("../src/core/settings");
+    reload();
+    expect(identity().principal.timezone).toBe("UTC");
+    const current = resolve(TEST_HOME, "settings.json");
+    writeFileSync(
+      current,
+      JSON.stringify({ identity: { principal: { timezone: "Europe/Budapest" } } })
+    );
+
+    try {
+      expect(identity().principal.timezone).toBe("UTC");
+      reload();
+      expect(identity().principal.timezone).toBe("Europe/Budapest");
+    } finally {
+      removeOnceReleased(current);
+      reload();
+    }
+  });
 });

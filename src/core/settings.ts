@@ -64,7 +64,7 @@ const IDENTITY_DEFAULTS: Identity = {
 
 // ── Singleton ──
 
-let cached: { path: string; data: PalSettingsData } | null = null;
+let cached: { home: string; data: PalSettingsData } | null = null;
 
 export const SETTINGS_FILE = "settings.json";
 
@@ -96,9 +96,11 @@ function readSettingsFile(p: string): PalSettingsData {
   }
 }
 
+/** Read once per PAL home until reload() or write(): a lookup costs no file system call. */
 function load(): PalSettingsData {
-  const p = settingsPath();
-  if (cached?.path !== p) cached = { path: p, data: readSettingsFile(p) };
+  const home = palHome();
+  if (cached?.home !== home)
+    cached = { home, data: readSettingsFile(settingsPath(home)) };
 
   return cached.data;
 }
