@@ -86,6 +86,21 @@ export async function writeManifest(ctx: SyncContext): Promise<void> {
   );
 }
 
+/** Whether `text` sits at byte `at`: no local line was written between reading the file and appending. */
+function landedAt(file: string, at: number, text: string): boolean {
+  const expected = Buffer.from(text);
+  const found = Buffer.alloc(expected.length);
+  const fd = openSync(file, "r");
+
+  try {
+    readSync(fd, found, 0, found.length, at);
+  } finally {
+    closeSync(fd);
+  }
+
+  return found.equals(expected);
+}
+
 const isSyncEvent = (line: string) => line.includes('"type":"sync"');
 
 /**
@@ -104,7 +119,7 @@ function applyLines(ctx: SyncContext, path: string, id: string, text: string): b
   const before = Buffer.byteLength(local);
   const pushed = ctx.state.pushed[path] ?? { bytes: 0, seq: 0, id };
 
-  if (pushed.bytes === before)
+  if (pushed.bytes === before && landedAt(file, before, appended))
     ctx.state.pushed[path] = { ...pushed, bytes: before + Buffer.byteLength(appended) };
   ctx.result.pulled += added.filter((line) => !isSyncEvent(line)).length;
 

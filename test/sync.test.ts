@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -100,6 +101,26 @@ describe("two machines", () => {
         refused: [],
       });
     expect(blobFiles().length).toBe(blobs);
+  });
+
+  test("a local line written while pulling neither tears an upload nor stays behind", async () => {
+    put("B", EVENTS, '{"id":"b1","type":"turn"}\n');
+    await sync("B");
+    put("A", EVENTS, '{"id":"a1","type":"turn"}\n');
+    await sync("A");
+    const append = fs.appendFileSync;
+    const meanwhile = spyOn(fs, "appendFileSync").mockImplementation((file, data) => {
+      if (String(data).includes('"a1"')) append(file, '{"id":"b2","type":"commit"}\n');
+      append(file, data);
+    });
+
+    await sync("B");
+    meanwhile.mockRestore();
+    await sync("B");
+    await sync("A");
+
+    const lines = read("A", EVENTS).split("\n").filter(Boolean);
+    expect(lines.map((line) => JSON.parse(line).id).sort()).toEqual(["a1", "b1", "b2"]);
   });
 
   test("lines pulled from another machine are not uploaded back", async () => {
