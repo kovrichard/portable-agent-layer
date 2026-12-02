@@ -1,5 +1,5 @@
-import { allEventsSince } from "../bronze/events";
 import { localDay } from "../core/wall-clock";
+import { userActivity } from "../silver/project-activity";
 import { leaf } from "../tools/lib/command";
 import { projectActivity } from "../tools/lib/patterns/activity";
 import { contextSwitches, dayShape } from "../tools/lib/patterns/days";
@@ -14,7 +14,7 @@ import {
 import { currentSprint, quietAfterBurst } from "../tools/lib/patterns/sprint";
 
 function printPatterns(): undefined {
-  const activity = projectActivity(allEventsSince(new Date(0)));
+  const activity = projectActivity(userActivity());
   console.log("\n  PAL Patterns");
   const lines = [
     ...momentumLines(currentSprint(activity), quietAfterBurst(activity, localDay())),

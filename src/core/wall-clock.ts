@@ -36,6 +36,24 @@ function fieldsIn(now: Date, timeZone: string): Record<string, string> {
   return Object.fromEntries(parts.map((p) => [p.type, p.value]));
 }
 
+const QUARTER_HOUR_MS = 900_000;
+
+type DateAndHour = Record<"year" | "month" | "day" | "hour" | "weekday", string>;
+
+const quarterHours = new Map<string, DateAndHour>();
+
+/** Every UTC offset in use is a whole number of quarter hours, so a quarter hour shares one local date and hour. */
+function dateAndHourIn(at: Date, timeZone: string): DateAndHour {
+  const key = `${timeZone} ${Math.floor(at.getTime() / QUARTER_HOUR_MS)}`;
+  const cached = quarterHours.get(key);
+  if (cached) return cached;
+  const { year, month, day, hour, weekday } = fieldsIn(at, timeZone);
+  const fields = { year, month, day, hour, weekday };
+  quarterHours.set(key, fields);
+
+  return fields;
+}
+
 /** The IANA name Intl settles on, or null when it does not recognise the input. */
 export function canonicalTimeZone(timeZone: string): string | null {
   try {
@@ -67,7 +85,7 @@ export function localDays(): (at: Date) => string {
   const zone = zoneOrUtc(identity().principal.timezone);
 
   return (at) => {
-    const f = fieldsIn(at, zone);
+    const f = dateAndHourIn(at, zone);
 
     return `${f.year}-${f.month}-${f.day}`;
   };
@@ -78,7 +96,7 @@ export const localDay = (now: Date = new Date()): string => localDays()(now);
 
 /** Hour (0-23) and short weekday in the principal's timezone. */
 export function localClock(now: Date = new Date()): { hour: number; weekday: string } {
-  const f = fieldsIn(now, zoneOrUtc(identity().principal.timezone));
+  const f = dateAndHourIn(now, zoneOrUtc(identity().principal.timezone));
 
   return { hour: Number(f.hour), weekday: f.weekday };
 }

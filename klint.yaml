@@ -210,7 +210,6 @@ arch:
         - "!src/cli/compaction.ts"
         - "!src/cli/context.ts"
         - "!src/cli/doctor/health.ts"
-        - "!src/cli/patterns.ts"
         - "!src/cli/sync.ts"
         - "!src/hooks/lib/telemetry.ts"
         - "!src/opinions/calibration-score.ts"

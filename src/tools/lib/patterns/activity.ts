@@ -1,5 +1,6 @@
 import type { LoggedEvent } from "../../../bronze/events";
-import { dayOf, isUserActivity } from "../wrapped/year";
+import { isUserActivity } from "../../../silver/project-activity";
+import { dayOf } from "../wrapped/year";
 
 export interface Activity {
   ms: number;
