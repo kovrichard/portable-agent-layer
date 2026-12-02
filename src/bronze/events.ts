@@ -242,6 +242,24 @@ function monthEvents(file: string): LoggedEvent[] {
   return events;
 }
 
+export interface BronzeMonth {
+  month: string;
+  file: string;
+}
+
+/** Every month the event log holds, oldest first. */
+export function bronzeMonths(): BronzeMonth[] {
+  const dir = eventsDir();
+
+  return readdirSync(dir)
+    .filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f))
+    .sort()
+    .map((f) => ({ month: f.slice(0, 7), file: resolve(dir, f) }));
+}
+
+export const eventsOfMonth = (month: BronzeMonth): LoggedEvent[] =>
+  monthEvents(month.file);
+
 /** Every id already in the log, so a source read twice appends nothing new. */
 export function loggedEventIds(): Set<string> {
   const dir = eventsDir();

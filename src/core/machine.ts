@@ -35,7 +35,7 @@ export function machineFilePath(home: string = palHome()): string {
   return resolve(home, "machine.json");
 }
 
-function machinesDir(): string {
+export function machinesDir(): string {
   return resolve(paths.memory(), "machines");
 }
 

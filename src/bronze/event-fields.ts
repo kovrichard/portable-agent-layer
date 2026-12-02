@@ -165,6 +165,7 @@ export const EVENT_FIELDS = {
   rating: ["rating", "source"],
   forgotten: ["target", "undone"],
   project: ["change", "status"],
+  machine_named: ["machineId", "label", "os"],
   setting: ["key", "change"],
   rule_decision: ["rule", "decision"],
   calibration_label: ["deck", "item", "answer"],

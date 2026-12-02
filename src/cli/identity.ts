@@ -7,6 +7,7 @@
  * on the next export.
  */
 
+import { logMachineNamed, MAX_MACHINE_LABEL } from "../bronze/machine-names";
 import {
   actorFilePath,
   ensureActorRegistered,
@@ -20,6 +21,7 @@ import {
   machineFilePath,
   setLabel,
 } from "../core/machine";
+import { knownMachines } from "../silver/machines";
 import { log } from "../targets/log";
 import { type Group, group, leaf, runCommand, UsageError } from "../tools/lib/command";
 
@@ -52,7 +54,12 @@ const SUBJECTS: Record<IdentitySubject, SubjectOps> = {
     details: "The machine's label and id never leave this machine.",
     read: () => loadMachine(),
     rename: (name) => {
+      if (name.length > MAX_MACHINE_LABEL)
+        throw new UsageError(`a machine name is at most ${MAX_MACHINE_LABEL} characters`);
+      const before = loadMachine();
       const updated = setLabel(name);
+      if (updated.label !== before.label)
+        logMachineNamed({ ...updated, since: new Date().toISOString() });
 
       return updated;
     },
@@ -97,6 +104,26 @@ function renameTo(subject: IdentitySubject, words: string[]): number {
   return rename(subject, name);
 }
 
+function listMachines(): number {
+  const self = loadMachine().id;
+  const machines = knownMachines();
+  if (machines.length === 0) console.log("No machine names recorded yet.");
+
+  for (const machine of machines) {
+    const here = machine.machineId === self ? "  (this machine)" : "";
+    console.log(
+      `${machine.label} (${shortId(machine.machineId)}) — ${machine.os || "unknown os"}, named ${machine.since.slice(0, 10)}${here}`
+    );
+  }
+
+  return 0;
+}
+
+const machineListCommand = leaf({
+  summary: "Every synced machine under its current name, read from silver",
+  run: listMachines,
+});
+
 export function identityCommand(subject: IdentitySubject): Group {
   const { noun, details } = SUBJECTS[subject];
 
@@ -114,6 +141,7 @@ export function identityCommand(subject: IdentitySubject): Group {
         args: "<name...>",
         run: ({ positionals }) => renameTo(subject, positionals),
       }),
+      ...(subject === "machine" && { list: machineListCommand }),
     },
   });
 }

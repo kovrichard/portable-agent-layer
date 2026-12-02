@@ -244,6 +244,7 @@ describe("collecting every source", () => {
         codex: 0,
         copilot: 0,
         antigravity: 0,
+        machines: 1,
       });
     } finally {
       for (const env of overrides) delete process.env[env];
