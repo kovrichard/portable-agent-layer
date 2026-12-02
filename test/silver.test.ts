@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   appendFileSync,
   existsSync,
@@ -12,6 +12,7 @@ import { appendEvent, bronzeMonths, type LoggedEvent } from "../src/bronze/event
 import {
   forgetSilver,
   readSilver,
+  refreshTables,
   type SilverTable,
   type SilverWindow,
   silverDir,
@@ -303,6 +304,95 @@ describe("a silver table that merges", () => {
 
     expect(readSilver({ ...merging, version: 2 })).toEqual([1, 2]);
     expect(parsed).toEqual([1, 2]);
+  });
+});
+
+describe("refreshing several silver tables", () => {
+  const commits: SilverTable<string[], string[]> = {
+    name: "commit-ids",
+    summary: "every commit's id",
+    version: 1,
+    window: "all",
+    types: ["commit"],
+    fromMonth: (events) => events.map((e) => e.id),
+    combine: (parts) => parts.flat(),
+    merge: (earlier, later) => [...earlier, ...later],
+  };
+  const commit = (id: string, ts: string) => appendEvent("commit", {}, { id, ts });
+
+  test("parses each line of a month once for all of them, and none no table reads", () => {
+    turn(1, "2026-09-01T10:00:00.000Z");
+    commit("c1", "2026-09-01T11:00:00.000Z");
+    appendEvent("reply", {}, { ts: "2026-09-01T12:00:00.000Z" });
+    const parse = spyOn(JSON, "parse");
+
+    const turnIds = { ...commits, name: "turn-ids", types: ["turn"] as const };
+
+    refreshTables([wordsTable(), commits, turnIds]);
+
+    expect(parse).toHaveBeenCalledTimes(2);
+    parse.mockRestore();
+    expect(readSilver(wordsTable())).toEqual([1]);
+    expect(readSilver(commits)).toEqual(["c1"]);
+    expect(readSilver(turnIds)).toHaveLength(1);
+  });
+
+  test("gives each table only the lines it has not read yet", () => {
+    turn(4, "2026-09-01T09:00:00.000Z");
+    commit("c1", "2026-09-01T10:00:00.000Z");
+    readSilver(commits);
+    commit("c2", "2026-09-02T10:00:00.000Z");
+    turn(5, "2026-09-02T11:00:00.000Z");
+    const seen: number[] = [];
+    const counting = {
+      ...commits,
+      fromMonth: (events: LoggedEvent[]) => {
+        seen.push(events.length);
+
+        return commits.fromMonth(events);
+      },
+    };
+
+    refreshTables([wordsTable(), counting]);
+
+    expect(seen).toEqual([1]);
+    expect(readSilver(commits)).toEqual(["c1", "c2"]);
+    expect(readSilver(wordsTable())).toEqual([4, 5]);
+  });
+
+  test("reads a month only for the tables whose window reaches it, its first month included", () => {
+    turn(1, new Date(Date.now() - 90 * 86_400_000).toISOString());
+    turn(2, new Date().toISOString());
+
+    refreshTables([wordsTable({ days: 0 })]);
+
+    expect(built).toEqual([new Date().toISOString().slice(0, 7)]);
+  });
+
+  test("frees a large scan's garbage before the next month, and nothing after a small one", () => {
+    const pad = "x".repeat(9 * 1024 * 1024);
+    turn(2, "2026-10-01T10:00:00.000Z");
+    writeFileSync(
+      bronzeFile("2026-09"),
+      `{"v":1,"id":"big","ts":"2026-09-01T10:00:00.000Z","type":"turn","words":1,"pad":"${pad}"}\n`,
+      { flag: "a" }
+    );
+    const extending = {
+      ...wordsTable(),
+      merge: (a: number[], b: number[]) => [...a, ...b],
+    };
+    const collect = spyOn(Bun, "gc");
+
+    refreshTables([extending]);
+    expect(collect.mock.calls).toEqual([[true]]);
+    turn(3, "2026-09-02T10:00:00.000Z");
+    refreshTables([extending]);
+    expect(collect).toHaveBeenCalledTimes(1);
+    turn(4, "2026-09-03T10:00:00.000Z");
+    refreshTables([extending, { ...extending, name: "words-from-scratch" }]);
+    expect(collect).toHaveBeenCalledTimes(2);
+    collect.mockRestore();
+    expect(readSilver(extending)).toEqual([1, 3, 4, 2]);
   });
 });
 

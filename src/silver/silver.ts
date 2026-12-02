@@ -16,13 +16,8 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import type { EventType } from "../bronze/event-fields";
-import {
-  type BronzeMonth,
-  bronzeMonths,
-  eventsOfMonth,
-  type LoggedEvent,
-} from "../bronze/events";
-import { eventsOfMonthFrom, monthFingerprint } from "../bronze/month-tail";
+import { type BronzeMonth, bronzeMonths, type LoggedEvent } from "../bronze/events";
+import { monthFingerprint, scanMonth } from "../bronze/month-tail";
 import { palHome } from "../core/paths";
 
 export type SilverWindow = "all" | { days: number };
@@ -52,9 +47,18 @@ interface StoredMonth<Part> {
   part: Part;
 }
 
-type Built<Part> = Pick<StoredMonth<Part>, "part" | "read" | "tail">;
+type AnyTable = SilverTable<unknown, unknown>;
+
+/** A table whose stored month is behind bronze, and the events it still lacks. */
+interface Behind {
+  table: AnyTable;
+  extends: StoredMonth<unknown> | null;
+  from: number;
+  events: LoggedEvent[];
+}
 
 const DAY_MS = 86_400_000;
+const COLLECT_AFTER_BYTES = 8 * 1024 * 1024;
 
 export const silverDir = () => resolve(palHome(), "records", "silver");
 
@@ -77,46 +81,100 @@ function storedMonth<Part>(name: string, month: string): StoredMonth<Part> | nul
   }
 }
 
-function ofTypes(table: SilverTable<unknown, unknown>, events: LoggedEvent[]) {
-  return events.filter((e) => table.types.includes(e.type as EventType));
+const reads = (table: AnyTable, type: string) => table.types.includes(type as EventType);
+
+/** Every event of the table's types in the month, parsing no line of another type. */
+function eventsFor(table: AnyTable, bronze: BronzeMonth): LoggedEvent[] {
+  const events: LoggedEvent[] = [];
+  scanMonth(
+    bronze,
+    0,
+    (type) => reads(table, type),
+    (event) => events.push(event)
+  );
+
+  return events;
 }
 
-/** Only what was appended since the stored read; the whole month when anything before it changed. */
-function appendedMonth<Part>(
-  table: SilverTable<Part, unknown>,
-  merge: (earlier: Part, later: Part) => Part,
+function currentStored(table: AnyTable, month: string): StoredMonth<unknown> | null {
+  const found = storedMonth<unknown>(table.name, month);
+
+  return found?.version === table.version ? found : null;
+}
+
+/** Where the table's month must be read from: past its last read when bronze only grew since. */
+function behind(
+  table: AnyTable,
   bronze: BronzeMonth,
-  stored: StoredMonth<Part> | null
-): Built<Part> {
-  const grewOnly =
-    stored?.read !== undefined && monthFingerprint(bronze, stored.read) === stored.tail;
-  const from = grewOnly ? (stored?.read ?? 0) : 0;
-  const { events, end } = eventsOfMonthFrom(bronze, from);
-  const added = table.fromMonth(ofTypes(table, events));
+  stored: StoredMonth<unknown> | null
+): Behind {
+  const read = stored?.read;
+  const grewOnly = read !== undefined && monthFingerprint(bronze, read) === stored?.tail;
+
+  return grewOnly
+    ? { table, extends: stored, from: read, events: [] }
+    : { table, extends: null, from: 0, events: [] };
+}
+
+/** Each lagging table's events from one scan of the bytes the furthest-behind one lacks. */
+function scanFor(lagging: Behind[], bronze: BronzeMonth): number {
+  return scanMonth(
+    bronze,
+    Math.min(...lagging.map((b) => b.from)),
+    (type) => lagging.some((b) => reads(b.table, type)),
+    (event, at) => {
+      for (const b of lagging) {
+        if (at >= b.from && reads(b.table, event.type)) b.events.push(event);
+      }
+    }
+  );
+}
+
+function stored(b: Behind, bronze: BronzeMonth, end: number, tail: string) {
+  const added = b.table.fromMonth(b.events);
+  const part = b.extends && b.table.merge ? b.table.merge(b.extends.part, added) : added;
+  const { size, mtimeMs } = statSync(bronze.file);
+  const read = b.table.merge ? { read: end, tail } : {};
+  mkdirSync(tableDir(b.table.name), { recursive: true });
+  writeFileSync(
+    monthFile(b.table.name, bronze.month),
+    JSON.stringify({ version: b.table.version, size, mtimeMs, ...read, part })
+  );
+
+  return part;
+}
+
+/**
+ * Every table's part of one bronze month, bringing each stale one up to date
+ * from a single scan: each line is parsed at most once, and only if some
+ * table reads its type.
+ */
+function partsOfMonth(
+  tables: AnyTable[],
+  bronze: BronzeMonth
+): { parts: unknown[]; scanned: number } {
+  const { size, mtimeMs } = statSync(bronze.file);
+  const kept = tables.map((table) => currentStored(table, bronze.month));
+  const isFresh = (k: StoredMonth<unknown> | null) =>
+    k?.size === size && k.mtimeMs === mtimeMs;
+  const lagging = tables.flatMap((table, i) =>
+    isFresh(kept[i]) ? [] : [behind(table, bronze, kept[i])]
+  );
+  if (lagging.length === 0) return { parts: kept.map((k) => k?.part), scanned: 0 };
+  const end = scanFor(lagging, bronze);
+  const tail = monthFingerprint(bronze, end);
+  const built = new Map(lagging.map((b) => [b.table, stored(b, bronze, end, tail)]));
 
   return {
-    part: grewOnly && stored ? merge(stored.part, added) : added,
-    read: end,
-    tail: monthFingerprint(bronze, end),
+    parts: tables.map((table, i) =>
+      built.has(table) ? built.get(table) : kept[i]?.part
+    ),
+    scanned: end - Math.min(...lagging.map((b) => b.from)),
   };
 }
 
-function builtMonth<Part>(table: SilverTable<Part, unknown>, bronze: BronzeMonth): Part {
-  const { size, mtimeMs } = statSync(bronze.file);
-  const found = storedMonth<Part>(table.name, bronze.month);
-  const stored = found?.version === table.version ? found : null;
-  if (stored?.size === size && stored.mtimeMs === mtimeMs) return stored.part;
-  const built: Built<Part> = table.merge
-    ? appendedMonth(table, table.merge, bronze, stored)
-    : { part: table.fromMonth(ofTypes(table, eventsOfMonth(bronze))) };
-  mkdirSync(tableDir(table.name), { recursive: true });
-  writeFileSync(
-    monthFile(table.name, bronze.month),
-    JSON.stringify({ version: table.version, size, mtimeMs, ...built })
-  );
-
-  return built.part;
-}
+const builtMonth = <Part>(table: SilverTable<Part, unknown>, bronze: BronzeMonth) =>
+  partsOfMonth([table as AnyTable], bronze).parts[0] as Part;
 
 /** A past month's part as it stood at `asOf`, never stored: only the present is kept. */
 function monthAsOf<Part>(
@@ -125,7 +183,7 @@ function monthAsOf<Part>(
   asOf: string
 ): Part {
   return table.fromMonth(
-    ofTypes(table, eventsOfMonth(bronze)).filter((e) => e.ts <= asOf)
+    eventsFor(table as AnyTable, bronze).filter((e) => e.ts <= asOf)
   );
 }
 
@@ -155,7 +213,7 @@ export function verifySilver<Part>(table: SilverTable<Part, unknown>): MonthChec
     month: bronze.month,
     matches: Bun.deepEquals(
       builtMonth(table, bronze),
-      table.fromMonth(ofTypes(table, eventsOfMonth(bronze)))
+      table.fromMonth(eventsFor(table as AnyTable, bronze))
     ),
   }));
 }
@@ -180,6 +238,17 @@ export function readSilver<Part, Table>(
         : builtMonth(table, m)
     )
   );
+}
+
+/** Bring every given table up to date with bronze, reading each month once for all of them. */
+export function refreshTables(tables: readonly AnyTable[]): void {
+  const now = new Date();
+
+  for (const bronze of bronzeMonths()) {
+    const reading = tables.filter((t) => bronze.month >= firstMonthOf(t.window, now));
+    // Bun collects lazily: without this a cold refresh holds every finished month's garbage, twice the live peak.
+    if (partsOfMonth(reading, bronze).scanned > COLLECT_AFTER_BYTES) Bun.gc(true);
+  }
 }
 
 /** Drop what a table keeps, so the next read builds it from bronze alone. */
