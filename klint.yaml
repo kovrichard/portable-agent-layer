@@ -220,7 +220,6 @@ arch:
         - "!src/report/doctor-signal.ts"
         - "!src/report/signals.ts"
         - "!src/tools/lib/run-stats.ts"
-        - "!src/tools/lib/wrapped/year.ts"
         - "!src/usage/session-events.ts"
       message: "Bronze events read outside bronze — whatever reads to show or decide reads a silver table (src/silver/); add one there if none fits."
 

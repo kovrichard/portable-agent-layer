@@ -5,6 +5,7 @@ import { compactionsSince } from "../src/silver/compactions";
 import { userActivity } from "../src/silver/project-activity";
 import { forgetSilver } from "../src/silver/silver";
 import { measuredTurns } from "../src/silver/turns";
+import { wrappedEvents } from "../src/silver/wrapped-events";
 import { lastCompactionAt } from "../src/usage/session-events";
 import { freshTestDir } from "./lib/test-home";
 
@@ -67,6 +68,123 @@ describe("the project-activity silver table", () => {
     forgetSilver("project-activity");
     expect(pieces).toEqual(userActivity());
     expect(pieces.map((e) => e.id)).toEqual(["same", "next"]);
+  });
+});
+
+describe("the wrapped-events silver table", () => {
+  const since = new Date("2026-11-01T00:00:00.000Z");
+  const at = (time: string) => `2026-11-02T${time}.000Z`;
+  const inSession = (session: string, project: string) =>
+    ({ session, project, runtime: "claude" }) as const;
+
+  test("keeps the events Wrapped looks inside, with only the fields it reads", () => {
+    appendEvent(
+      "turn",
+      { words: 9, skimmed: true, corrected: false },
+      { ts: at("10:00:00"), id: "t", channel: "discord", ...inSession("s", "pal") }
+    );
+    appendEvent(
+      "reply",
+      { words: 120, latencySec: 42 },
+      { ts: at("10:01:00"), id: "r", ...inSession("s", "pal") }
+    );
+
+    expect(wrappedEvents(since) as object[]).toEqual([
+      {
+        id: "t",
+        ts: at("10:00:00"),
+        type: "turn",
+        channel: "discord",
+        skimmed: true,
+        corrected: false,
+        ...inSession("s", "pal"),
+      },
+      {
+        id: "r",
+        ts: at("10:01:00"),
+        type: "reply",
+        latencySec: 42,
+        ...inSession("s", "pal"),
+      },
+    ]);
+  });
+
+  const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime"];
+  const readFields: Record<string, { kept: Record<string, unknown>; dropped: string }> = {
+    model_call: {
+      kept: {
+        inputTokens: 1,
+        outputTokens: 2,
+        cacheWrite5m: 3,
+        cacheWrite1h: 4,
+        cacheRead: 5,
+        entrypoint: "cli",
+        model: "m",
+        billing: "subscription",
+        plan: "max",
+        extraUsage: false,
+        costUsd: 0.5,
+      },
+      dropped: "durationMs",
+    },
+    turn: {
+      kept: { reply: { words: 1 }, skimmed: true, corrected: true },
+      dropped: "words",
+    },
+    reply: { kept: { latencySec: 3 }, dropped: "words" },
+    tool_call: { kept: { skill: "s" }, dropped: "tool" },
+    promise: { kept: { change: "done", lateSec: 0 }, dropped: "dueInSec" },
+    project: { kept: { change: "registered" }, dropped: "status" },
+    commit: { kept: {}, dropped: "hash" },
+  };
+
+  for (const [type, { kept, dropped }] of Object.entries(readFields)) {
+    test(`keeps exactly the ${type} fields Wrapped reads`, () => {
+      appendEvent(
+        type as "turn",
+        { ...kept, [dropped]: 7 },
+        {
+          ts: at("10:00:00"),
+          channel: "discord",
+          ...inSession("s", "pal"),
+        }
+      );
+      const [row] = wrappedEvents(since);
+      const envelope = type === "model_call" ? [...ENVELOPE, "machine", "cwd"] : ENVELOPE;
+      const channel = type === "turn" ? ["channel"] : [];
+
+      expect(Object.keys(row ?? {}).sort()).toEqual(
+        [...envelope, ...channel, ...Object.keys(kept)].sort()
+      );
+    });
+  }
+
+  test("stands one row per session, project and quarter hour for every other event", () => {
+    appendEvent("hook_run", {}, { ts: at("10:00:05"), ...inSession("s", "pal") });
+    appendEvent("hook_run", {}, { ts: at("10:14:59"), ...inSession("s", "pal") });
+    appendEvent("session_start", {}, { ts: at("10:05:00"), ...inSession("s", "pal") });
+    appendEvent("hook_run", {}, { ts: at("10:15:00"), ...inSession("s", "pal") });
+    appendEvent("hook_run", {}, { ts: at("10:05:00"), ...inSession("other", "pal") });
+    appendEvent("hook_run", {}, { ts: at("10:05:00"), ...inSession("s", "klint") });
+
+    expect(wrappedEvents(since).map((e) => [e.session, e.project, e.ts])).toEqual([
+      ["s", "pal", at("10:00:00")],
+      ["s", "pal", at("10:15:00")],
+      ["other", "pal", at("10:00:00")],
+      ["s", "klint", at("10:00:00")],
+    ]);
+  });
+
+  test("holds a row once however the reads fell", () => {
+    appendEvent("hook_run", {}, { ts: at("10:00:05"), ...inSession("s", "pal") });
+    wrappedEvents(since);
+    appendEvent("hook_run", {}, { ts: at("10:10:00"), ...inSession("s", "pal") });
+    appendEvent("commit", {}, { ts: at("10:11:00"), id: "c", ...inSession("s", "pal") });
+
+    const pieces = wrappedEvents(since);
+    forgetSilver("wrapped-events");
+    expect(pieces).toEqual(wrappedEvents(since));
+    expect(pieces).toHaveLength(2);
   });
 });
 

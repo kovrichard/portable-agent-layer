@@ -1,6 +1,7 @@
 import type { EventType } from "../../../bronze/event-fields";
-import { allEventsSince, type LoggedEvent } from "../../../bronze/events";
+import type { LoggedEvent } from "../../../bronze/events";
 import { localDay } from "../../../core/wall-clock";
+import { wrappedEvents } from "../../../silver/wrapped-events";
 
 export function dayOf(event: LoggedEvent): string {
   return localDay(new Date(event.ts));
@@ -52,7 +53,7 @@ export function eventsOfYear(year: number): LoggedEvent[] {
   const dayBeforeInUtc = new Date(Date.UTC(year - 1, 11, 31));
   const surelyInYear = inYearInEveryTimezone(year);
 
-  return allEventsSince(dayBeforeInUtc).filter(
+  return wrappedEvents(dayBeforeInUtc).filter(
     (e) => surelyInYear(e) || dayOf(e).startsWith(`${year}-`)
   );
 }
