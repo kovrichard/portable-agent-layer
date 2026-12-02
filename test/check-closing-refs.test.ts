@@ -3,7 +3,7 @@ import {
   findMissingRefs,
   formatReport,
   sourcesOf,
-} from "../.agents/scripts/check-closing-refs";
+} from "../.github/scripts/check-closing-refs";
 
 const REPO = "kovrichard/portable-agent-layer";
 const EXISTING = new Set([183]);

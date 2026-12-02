@@ -39,7 +39,7 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun .agents/scripts/tested-tree.ts "${{ github.repository }}" "${{ github.ref_name }}" "${{ github.sha }}" >> "$GITHUB_OUTPUT"
+        run: bun .github/scripts/tested-tree.ts "${{ github.repository }}" "${{ github.ref_name }}" "${{ github.sha }}" >> "$GITHUB_OUTPUT"
 
   test:
     needs: tested-tree

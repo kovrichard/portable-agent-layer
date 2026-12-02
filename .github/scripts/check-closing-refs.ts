@@ -104,7 +104,7 @@ if (import.meta.main) {
   const pr = process.argv[2];
   if (!pr) {
     process.stderr.write(
-      "Usage: bun .agents/scripts/check-closing-refs.ts <pr-number>\n"
+      "Usage: bun .github/scripts/check-closing-refs.ts <pr-number>\n"
     );
     process.exit(2);
   }

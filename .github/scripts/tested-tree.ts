@@ -8,22 +8,34 @@ import { spawnSync } from "node:child_process";
 
 export interface CheckRun {
   name: string;
+  appId: number;
   conclusion: string | null;
   completedAt: string | null;
 }
 
-/** Every required check's latest run on the commit succeeded. */
-export function allRequiredPassed(required: string[], runs: CheckRun[]): boolean {
+/** A ruleset's required check; appId is null when the rule accepts any app. */
+export interface RequiredCheck {
+  name: string;
+  appId: number | null;
+}
+
+const postedBy = (required: RequiredCheck) => (run: CheckRun) =>
+  run.name === required.name && (required.appId === null || run.appId === required.appId);
+
+const latestOf = (runs: CheckRun[]) =>
+  runs.reduce<CheckRun | undefined>(
+    (latest, run) =>
+      !latest || (run.completedAt ?? "") > (latest.completedAt ?? "") ? run : latest,
+    undefined
+  );
+
+/** Every required check's latest run, from the app the rule names, succeeded. */
+export function allRequiredPassed(required: RequiredCheck[], runs: CheckRun[]): boolean {
   if (required.length === 0) return false;
-  const latest = new Map<string, CheckRun>();
 
-  for (const run of runs) {
-    const seen = latest.get(run.name);
-    if (!seen || (run.completedAt ?? "") > (seen.completedAt ?? ""))
-      latest.set(run.name, run);
-  }
-
-  return required.every((name) => latest.get(name)?.conclusion === "success");
+  return required.every(
+    (check) => latestOf(runs.filter(postedBy(check)))?.conclusion === "success"
+  );
 }
 
 function run(command: string, args: string[]): string {
@@ -39,13 +51,13 @@ const gh = (path: string, jq: string) =>
 const treeOf = (sha: string) => run("git", ["rev-parse", `${sha}^{tree}`]);
 const lines = (text: string) => text.split("\n").filter(Boolean);
 
-function requiredChecks(repo: string, branch: string): string[] {
+function requiredChecks(repo: string, branch: string): RequiredCheck[] {
   return lines(
     gh(
       `repos/${repo}/rules/branches/${branch}`,
-      '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'
+      '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[] | {name: .context, appId: .integration_id} | @json'
     )
-  );
+  ).map((line) => JSON.parse(line) as RequiredCheck);
 }
 
 /** The merged PR head and every commit GitHub ties to the push, that hold the same files. */
@@ -71,7 +83,7 @@ function checkRuns(repo: string, sha: string): CheckRun[] {
   return lines(
     gh(
       `repos/${repo}/commits/${sha}/check-runs`,
-      ".check_runs[] | {name, conclusion, completedAt: .completed_at} | @json"
+      ".check_runs[] | {name, appId: .app.id, conclusion, completedAt: .completed_at} | @json"
     )
   ).map((line) => JSON.parse(line) as CheckRun);
 }
