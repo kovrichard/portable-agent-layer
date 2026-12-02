@@ -35,6 +35,7 @@ export const machineNamesTable: SilverTable<MachineName[], MachineName[]> = {
   types: ["machine_named"],
   fromMonth: (events) => events.flatMap(nameOf),
   combine: history,
+  merge: (earlier, later) => [...earlier, ...later],
 };
 
 export const machineNameHistory = (asOf?: Date): MachineName[] =>

@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../bronze/events";
+import { lastPerId } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
 /** What PAL injected into one session at its start, every injection after a compaction added. */
@@ -34,31 +35,40 @@ function merged(sessions: InjectedSession[]): InjectedSession[] {
   return [...bySession.values()];
 }
 
-/** An injection with no session counts as a session of its own. */
-export function injectedSessionsOf(events: LoggedEvent[]): InjectedSession[] {
-  const injections = new Map(
-    events.filter((e) => e.type === "context_injected").map((e) => [e.id, e])
-  );
-
-  return merged(
-    [...injections.values()].map((e) => ({
-      session: e.session ?? e.id,
-      since: e.ts,
-      instructionsChars: charsOf(e.instructionsChars),
-      semiStaticChars: charsOf(e.semiStaticChars),
-      dynamicChars: charsOf(e.dynamicChars),
-    }))
-  );
+/** One injection, kept by its event so an injection logged twice counts once. */
+interface Injection extends InjectedSession {
+  id: string;
 }
 
-export const contextInjectionsTable: SilverTable<InjectedSession[], InjectedSession[]> = {
+/** An injection with no session counts as a session of its own. */
+const injectionOf = (e: LoggedEvent): Injection => ({
+  id: e.id,
+  session: e.session ?? e.id,
+  since: e.ts,
+  instructionsChars: charsOf(e.instructionsChars),
+  semiStaticChars: charsOf(e.semiStaticChars),
+  dynamicChars: charsOf(e.dynamicChars),
+});
+
+const onePerInjection = (injections: Injection[]) => lastPerId(injections, (i) => i.id);
+
+const sessionsOf = (injections: Injection[]): InjectedSession[] =>
+  merged(injections.map(({ id: _, ...session }) => session));
+
+export const injectedSessionsOf = (events: LoggedEvent[]): InjectedSession[] =>
+  sessionsOf(
+    onePerInjection(events.filter((e) => e.type === "context_injected").map(injectionOf))
+  );
+
+export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]> = {
   name: "context-injections",
   summary: "The context PAL injected into each session, in characters per tier",
-  version: 1,
+  version: 2,
   window: "all",
   types: ["context_injected"],
-  fromMonth: injectedSessionsOf,
-  combine: (parts) => merged(parts.flat()),
+  fromMonth: (events) => onePerInjection(events.map(injectionOf)),
+  combine: (parts) => sessionsOf(parts.flat()),
+  merge: (earlier, later) => onePerInjection([...earlier, ...later]),
 };
 
 export const injectedSessions = (asOf?: Date): InjectedSession[] =>

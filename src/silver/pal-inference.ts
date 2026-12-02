@@ -1,5 +1,6 @@
 import { EVENT_FIELDS } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
+import { lastPerId, slim } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
 const PAL_CALL_TYPES = ["inference_call", "judge_call"] as const;
@@ -12,18 +13,9 @@ const KEPT = new Set<string>([
 ]);
 
 /** The call with only what a usage report reads; an id seen twice is one call. */
-function slimCalls(events: LoggedEvent[]): LoggedEvent[] {
-  const byId = new Map<string, LoggedEvent>();
+const onePerId = (calls: LoggedEvent[]) => lastPerId(calls, (call) => call.id);
 
-  for (const event of events) {
-    const slim = Object.fromEntries(
-      Object.entries(event).filter(([key]) => KEPT.has(key))
-    ) as LoggedEvent;
-    byId.set(event.id, slim);
-  }
-
-  return [...byId.values()];
-}
+const slimCalls = (events: LoggedEvent[]) => onePerId(events.map((e) => slim(e, KEPT)));
 
 export const palInferenceTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "pal-inference",
@@ -33,6 +25,7 @@ export const palInferenceTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   types: PAL_CALL_TYPES,
   fromMonth: slimCalls,
   combine: (parts) => parts.flat(),
+  merge: (earlier, later) => onePerId([...earlier, ...later]),
 };
 
 export const palInferenceCalls = (asOf?: Date): LoggedEvent[] =>

@@ -9,6 +9,11 @@ export function firstPerId<T extends { id: string }>(rows: T[]): T[] {
   return [...byId.values()];
 }
 
+/** One row per id, where it first came, holding its latest copy: merging two runs equals one run over both. */
+export function lastPerId<T>(rows: T[], idOf: (row: T) => string): T[] {
+  return [...new Map(rows.map((row) => [idOf(row), row])).values()];
+}
+
 /** The event with only the named fields. */
 export function slim(event: LoggedEvent, kept: ReadonlySet<string>): LoggedEvent {
   return Object.fromEntries(
