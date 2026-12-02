@@ -3,9 +3,12 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince, type LoggedEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
+import { modelCallHours } from "../src/silver/model-calls";
 import { collectClaude } from "../src/tools/lib/collectors/claude";
 import { costLines, costMonths } from "../src/tools/lib/cost-report";
-import { readClaudeCode } from "../src/tools/lib/usage-buckets";
+import { projectResolver } from "../src/tools/lib/project-resolver";
+import { usageByAgent } from "../src/tools/lib/silver-usage";
+import { emptyBucket } from "../src/tools/lib/usage-buckets";
 import { freshTestDir } from "./lib/test-home";
 
 const NOW = new Date("2026-10-20T00:00:00.000Z");
@@ -96,8 +99,9 @@ const label = (runtime: string) => runtime;
 describe("a month in the event log costs what pal cli usage says", () => {
   test("the same transcripts price identically either way", async () => {
     const projects = claudeMonth();
-    const usage = readClaudeCode(projects, undefined, NOW).buckets.total;
     await collectClaude(projects, NOW);
+    const [claude] = usageByAgent(modelCallHours(), NOW, projectResolver([], {}));
+    const usage = claude?.usage.buckets.total ?? emptyBucket();
     const month = costMonths(eventsSince("model_call", new Date(0)))
       .get("2026-10")
       ?.get("claude");

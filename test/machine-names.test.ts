@@ -252,7 +252,10 @@ describe("pal cli machine", () => {
 describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
-      "machine-names — Every name each synced machine has had, oldest first (all of bronze)"
+      [
+        "machine-names — Every name each synced machine has had, oldest first (all of bronze)",
+        "model-calls — Every agent's model calls per hour, machine, model and folder, duplicates removed (all of bronze)",
+      ].join("\n")
     );
   });
 
@@ -271,7 +274,7 @@ describe("pal cli silver", () => {
     expect(knownMachines()).toEqual([]);
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
-      "Rebuilt machine-names from bronze"
+      "Rebuilt machine-names from bronze\nRebuilt model-calls from bronze"
     );
     expect(existsSync(kept)).toBe(true);
     expect(knownMachines()[0]?.label).toBe("macbook");

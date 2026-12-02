@@ -1,8 +1,10 @@
 import { machineNamesTable } from "./machines";
+import { modelCallsTable } from "./model-calls";
 import { readSilver, type SilverTable } from "./silver";
 
 export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   machineNamesTable as SilverTable<unknown, unknown>,
+  modelCallsTable as SilverTable<unknown, unknown>,
 ];
 
 export const silverTableNamed = (name: string) =>

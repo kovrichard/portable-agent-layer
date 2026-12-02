@@ -75,6 +75,7 @@ function report(
 ): UsageData {
   return {
     agents: [{ label: "Claude Code", usage: cc }],
+    machines: [],
     pal,
     rtk: NO_RTK,
     untracked: [],
@@ -518,7 +519,7 @@ describe("System One spend in the report", () => {
       ],
       new Date(TS)
     );
-    const data: UsageData = { agents: [], pal, rtk: NO_RTK, untracked: [] };
+    const data: UsageData = { agents: [], machines: [], pal, rtk: NO_RTK, untracked: [] };
     const lines = usageLines(data).join("\n");
     expect(lines).toContain("PAL Inference (jev-1.14.0)");
     expect(grandBucket(data).cost).toBeCloseTo(0.5, 10);

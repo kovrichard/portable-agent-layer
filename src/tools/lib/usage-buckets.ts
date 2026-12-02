@@ -1,19 +1,12 @@
 /**
- * What has been spent: the buckets every agent's reader fills, Claude Code's
- * transcripts, and PAL's inference log. Readers take the directory to read
- * rather than finding it themselves, which is what makes them testable.
+ * What has been spent: the buckets every usage report fills, where Claude
+ * Code keeps its transcripts, and PAL's inference log.
  */
 
-import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import type { LoggedEvent } from "../../bronze/events";
 import { costOfUsage } from "../../inference/models";
-import {
-  cacheWritesOf,
-  finalPerMessage,
-  type TranscriptUsage,
-} from "../../inference/transcript-usage";
-import { type ProjectResolver, projectResolver } from "./project-resolver";
 
 export interface Bucket {
   input: number;
@@ -187,13 +180,6 @@ export function usageTally(projectFilter?: string, now: Date = new Date()): Usag
   return { usage, record };
 }
 
-interface TranscriptLine {
-  type?: string;
-  timestamp?: string;
-  cwd?: string;
-  message?: { id?: string; model?: string; usage?: TranscriptUsage };
-}
-
 /**
  * Every transcript under a project directory, including the ones a subagent
  * wrote — those sit one level down and are billed to the same project, so
@@ -237,134 +223,6 @@ export function claudeTranscripts(projectsDir: string): string[] {
   return readdirSync(projectsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) => transcriptsIn(resolve(projectsDir, entry.name)));
-}
-
-interface PricedCall {
-  messageId?: string;
-  ts: string;
-  model: string;
-  tokens: Tokens;
-  cwd?: string;
-}
-
-/** Null for anything that is not a priced assistant turn. */
-function pricedCallOf(line: string): PricedCall | null {
-  let entry: TranscriptLine;
-
-  try {
-    entry = JSON.parse(line) as TranscriptLine;
-  } catch {
-    return null;
-  }
-
-  if (entry.type !== "assistant") return null;
-
-  const usage = entry.message?.usage;
-  const model = entry.message?.model;
-  const ts = entry.timestamp;
-  if (!usage || !model || !ts) return null;
-
-  return {
-    messageId: entry.message?.id,
-    ts,
-    model,
-    cwd: entry.cwd,
-    tokens: {
-      input: usage.input_tokens ?? 0,
-      output: usage.output_tokens ?? 0,
-      cacheRead: usage.cache_read_input_tokens ?? 0,
-      ...cacheWritesOf(usage),
-    },
-  };
-}
-
-const projectDirsIn = (dir: string) =>
-  entriesOf(dir)
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name);
-
-const GZIP = ".gz";
-
-/** Claude Code deletes a transcript after cleanupPeriodDays; PAL's gzipped copy outlives it. */
-function deletedTranscriptsIn(archivedProject: string, liveProject: string): string[] {
-  return transcriptsIn(archivedProject, `.jsonl${GZIP}`).filter((copy) => {
-    const original = relative(archivedProject, copy).slice(0, -GZIP.length);
-
-    return !existsSync(resolve(liveProject, original));
-  });
-}
-
-function transcriptText(filepath: string): string | null {
-  try {
-    const raw = readFileSync(filepath);
-
-    return filepath.endsWith(GZIP)
-      ? new TextDecoder().decode(Bun.gunzipSync(raw))
-      : raw.toString("utf-8");
-  } catch {
-    return null;
-  }
-}
-
-function projectTranscripts(
-  claudeDir: string,
-  archiveDir: string | undefined,
-  dirName: string
-) {
-  const live = resolve(claudeDir, dirName);
-
-  return [
-    ...transcriptsIn(live),
-    ...(archiveDir ? deletedTranscriptsIn(resolve(archiveDir, dirName), live) : []),
-  ];
-}
-
-function pricedCallsIn(filepath: string): PricedCall[] {
-  const content = transcriptText(filepath);
-  if (content === null) return [];
-  const calls: PricedCall[] = [];
-
-  for (const line of content.split("\n")) {
-    // Cheap reject before the parse: most lines are not model turns.
-    if (!line.includes('"usage"')) continue;
-    const call = pricedCallOf(line);
-    if (call) calls.push(call);
-  }
-
-  return calls;
-}
-
-export function readClaudeCode(
-  claudeDir: string,
-  projectFilter?: string,
-  now: Date = new Date(),
-  archiveDir?: string,
-  projectOf: ProjectResolver = projectResolver([], {})
-): AgentUsage {
-  const tally = usageTally(projectFilter, now);
-  const calls: PricedCall[] = [];
-  const projectDirs = new Set([
-    ...projectDirsIn(claudeDir),
-    ...(archiveDir ? projectDirsIn(archiveDir) : []),
-  ]);
-
-  for (const dirName of projectDirs) {
-    for (const filepath of projectTranscripts(claudeDir, archiveDir, dirName)) {
-      calls.push(...pricedCallsIn(filepath));
-    }
-  }
-
-  for (const call of finalPerMessage(calls, (c) => c.messageId)) {
-    tally.record({
-      ts: call.ts,
-      model: call.model,
-      tokens: call.tokens,
-      project: projectOf(call.cwd),
-      cost: costOfUsage(call.model, call.tokens, call.ts),
-    });
-  }
-
-  return tally.usage;
 }
 
 export interface PalInferenceUsage {

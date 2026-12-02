@@ -41,6 +41,7 @@ function data(more: Partial<UsageData> = {}): UsageData {
       { label: "Claude Code", usage: claudeUsage() },
       { label: "Codex", usage: emptyAgentUsage() },
     ],
+    machines: [],
     pal: { buckets: emptyTimeBuckets(), byModel: {}, byCaller: {} },
     rtk: { installed: false, summary: null },
     untracked: [],

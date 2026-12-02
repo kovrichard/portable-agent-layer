@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { appendEvent } from "../../../bronze/events";
+import { claudeCallKey } from "../../../bronze/model-call-key";
 import { transcriptBytes, transcriptLines } from "../../../bronze/transcript-lines";
 import { cacheWritesOf, type TranscriptUsage } from "../../../inference/transcript-usage";
 import { type Billing, UNKNOWN } from "../../../usage/billing";
@@ -133,13 +134,6 @@ function emitModelCall(line: ModelCallLine, fields: Record<string, unknown>): vo
   });
 }
 
-/** Without the session: a forked session copies earlier calls under a new session id. */
-function callKey(call: Record<string, unknown>): string {
-  return [call.ts, call.model, call.inputTokens, call.outputTokens, call.cacheRead].join(
-    "|"
-  );
-}
-
 function isSettled(filepath: string, now: Date): boolean {
   return now.getTime() - statSync(filepath).mtimeMs > SETTLE_MS;
 }
@@ -201,7 +195,7 @@ export async function collectClaude(
   copiesDir?: string
 ): Promise<number> {
   const cursor = readCursor("claude");
-  const alreadyLogged = alreadyLoggedCheck("model_call", callKey);
+  const alreadyLogged = alreadyLoggedCheck("model_call", claudeCallKey);
   let emitted = 0;
 
   for (const transcript of claudeTranscriptSources(projectsDir, now, copiesDir)) {
