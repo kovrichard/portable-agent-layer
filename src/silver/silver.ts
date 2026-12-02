@@ -1,8 +1,9 @@
 /**
  * Silver: every table PAL reads and displays, built from bronze and owning
  * nothing bronze lacks. Each table is kept as one small file per bronze month,
- * rebuilt only when that month's file changed, so a read parses only what is
- * new. Deleting records/silver loses nothing: the next read rebuilds it.
+ * rebuilt only when that month's file changed, or extended by just the appended
+ * lines when the table can merge. Deleting records/silver loses nothing: the
+ * next read rebuilds it.
  */
 
 import {
@@ -21,6 +22,7 @@ import {
   eventsOfMonth,
   type LoggedEvent,
 } from "../bronze/events";
+import { eventsOfMonthFrom, monthFingerprint } from "../bronze/month-tail";
 import { palHome } from "../core/paths";
 
 export type SilverWindow = "all" | { days: number };
@@ -34,14 +36,23 @@ export interface SilverTable<Part, Table> {
   types: readonly EventType[];
   fromMonth(events: LoggedEvent[]): Part;
   combine(parts: Part[]): Table;
+  /**
+   * Set only when merge(fromMonth(a), fromMonth(b)) equals fromMonth(a ++ b):
+   * a read then parses just the lines appended to a month since the last one.
+   */
+  merge?(earlier: Part, later: Part): Part;
 }
 
 interface StoredMonth<Part> {
   version: number;
   size: number;
   mtimeMs: number;
+  read?: number;
+  tail?: string;
   part: Part;
 }
+
+type Built<Part> = Pick<StoredMonth<Part>, "part" | "read" | "tail">;
 
 const DAY_MS = 86_400_000;
 
@@ -70,22 +81,41 @@ function ofTypes(table: SilverTable<unknown, unknown>, events: LoggedEvent[]) {
   return events.filter((e) => table.types.includes(e.type as EventType));
 }
 
+/** Only what was appended since the stored read; the whole month when anything before it changed. */
+function appendedMonth<Part>(
+  table: SilverTable<Part, unknown>,
+  merge: (earlier: Part, later: Part) => Part,
+  bronze: BronzeMonth,
+  stored: StoredMonth<Part> | null
+): Built<Part> {
+  const grewOnly =
+    stored?.read !== undefined && monthFingerprint(bronze, stored.read) === stored.tail;
+  const from = grewOnly ? (stored?.read ?? 0) : 0;
+  const { events, end } = eventsOfMonthFrom(bronze, from);
+  const added = table.fromMonth(ofTypes(table, events));
+
+  return {
+    part: grewOnly && stored ? merge(stored.part, added) : added,
+    read: end,
+    tail: monthFingerprint(bronze, end),
+  };
+}
+
 function builtMonth<Part>(table: SilverTable<Part, unknown>, bronze: BronzeMonth): Part {
   const { size, mtimeMs } = statSync(bronze.file);
-  const stored = storedMonth<Part>(table.name, bronze.month);
-  const fresh =
-    stored?.version === table.version &&
-    stored.size === size &&
-    stored.mtimeMs === mtimeMs;
-  if (fresh) return stored.part;
-  const part = table.fromMonth(ofTypes(table, eventsOfMonth(bronze)));
+  const found = storedMonth<Part>(table.name, bronze.month);
+  const stored = found?.version === table.version ? found : null;
+  if (stored?.size === size && stored.mtimeMs === mtimeMs) return stored.part;
+  const built: Built<Part> = table.merge
+    ? appendedMonth(table, table.merge, bronze, stored)
+    : { part: table.fromMonth(ofTypes(table, eventsOfMonth(bronze))) };
   mkdirSync(tableDir(table.name), { recursive: true });
   writeFileSync(
     monthFile(table.name, bronze.month),
-    JSON.stringify({ version: table.version, size, mtimeMs, part })
+    JSON.stringify({ version: table.version, size, mtimeMs, ...built })
   );
 
-  return part;
+  return built.part;
 }
 
 /** A past month's part as it stood at `asOf`, never stored: only the present is kept. */
@@ -101,14 +131,17 @@ function monthAsOf<Part>(
 
 /**
  * The table as it stands now, or as bronze held it at `asOf` for time travel.
- * Only months inside the table's window are read.
+ * Only months inside the table's window are read, and none before `since`'s month.
  */
 export function readSilver<Part, Table>(
   table: SilverTable<Part, Table>,
-  asOf?: Date
+  asOf?: Date,
+  since?: Date
 ): Table {
   const at = asOf ?? new Date();
-  const from = firstMonthOf(table.window, at);
+  const windowStart = firstMonthOf(table.window, at);
+  const sinceMonth = since?.toISOString().slice(0, 7) ?? "";
+  const from = windowStart > sinceMonth ? windowStart : sinceMonth;
   const atMonth = at.toISOString().slice(0, 7);
   const months = bronzeMonths().filter(
     (m) => m.month >= from && (!asOf || m.month <= atMonth)

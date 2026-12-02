@@ -285,11 +285,13 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
+        "compactions — When each session's context was compacted (all of bronze)",
         "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
         "machine-names — Every name each synced machine has had, oldest first (all of bronze)",
         "model-calls — Every agent's model calls per hour, machine, model, folder, session and billing, duplicates removed (all of bronze)",
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
         "turn-costs — Every user message with the model calls its session made until the next one (all of bronze)",
+        "turns — Every message the user sent, measured, without its text (all of bronze)",
         "work-done — Every commit and every commitment kept (all of bronze)",
       ].join("\n")
     );
@@ -311,11 +313,13 @@ describe("pal cli silver", () => {
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
+        "compactions",
         "context-injections",
         "machine-names",
         "model-calls",
         "pal-inference",
         "turn-costs",
+        "turns",
         "work-done",
       ]
         .map((table) => `Rebuilt ${table} from bronze`)

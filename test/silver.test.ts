@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appendEvent, bronzeMonths, type LoggedEvent } from "../src/bronze/events";
 import {
@@ -172,5 +179,148 @@ describe("a silver table as it stood at a past moment", () => {
 
     expect(readSilver(wordsTable(), new Date("2026-10-01T00:00:00Z"))).toEqual([1]);
     expect(built).toEqual(["empty"]);
+  });
+});
+
+describe("a silver table that merges", () => {
+  let parsed: number[];
+
+  beforeEach(() => {
+    parsed = [];
+  });
+
+  const merging: SilverTable<number[], number[]> = {
+    name: "merged-words",
+    summary: "words per turn, extended by what was appended",
+    version: 1,
+    window: "all",
+    types: ["turn"],
+    fromMonth: (events) => {
+      parsed.push(events.length);
+
+      return events.map((e) => Number(e.words));
+    },
+    combine: (parts) => parts.flat(),
+    merge: (earlier, later) => [...earlier, ...later],
+  };
+
+  const september = () => bronzeFile("2026-09");
+  const turnOn = (day: number, words: number) =>
+    turn(words, `2026-09-${String(day).padStart(2, "0")}T10:00:00.000Z`);
+
+  test("parses only the lines appended since its last read", () => {
+    turnOn(1, 1);
+    turnOn(2, 2);
+    expect(readSilver(merging)).toEqual([1, 2]);
+
+    turnOn(3, 3);
+    expect(readSilver(merging)).toEqual([1, 2, 3]);
+    expect(parsed).toEqual([2, 1]);
+  });
+
+  test("parses only what was appended to a month longer than its fingerprint", () => {
+    const padding = "x".repeat(3000);
+
+    for (let day = 1; day <= 4; day++)
+      appendEvent(
+        "turn",
+        { words: day },
+        { ts: `2026-09-0${day}T10:00:00.000Z`, session: `${day}${padding}` }
+      );
+    readSilver(merging);
+
+    turnOn(5, 5);
+    expect(statSync(september()).size).toBeGreaterThan(8192);
+    expect(readSilver(merging)).toEqual([1, 2, 3, 4, 5]);
+    expect(parsed).toEqual([4, 1]);
+  });
+
+  test("skips a line that is not an event and reads on", () => {
+    turnOn(1, 1);
+    readSilver(merging);
+    appendFileSync(september(), "not json\n");
+    turnOn(2, 2);
+
+    expect(readSilver(merging)).toEqual([1, 2]);
+  });
+
+  test("read piece by piece, it holds what one read of the whole month holds", () => {
+    for (let day = 1; day <= 12; day++) {
+      turnOn(day, day);
+
+      if (day % 5 === 0) readSilver(merging);
+    }
+
+    const pieces = readSilver(merging);
+    forgetSilver("merged-words");
+    expect(pieces).toEqual(readSilver(merging));
+    expect(pieces).toHaveLength(12);
+  });
+
+  test("reads the whole month again when a line it already read was rewritten", () => {
+    turnOn(1, 1);
+    turnOn(2, 2);
+    readSilver(merging);
+
+    const text = readFileSync(september(), "utf-8");
+    writeFileSync(september(), text.replace('"words":1', '"words":7'));
+    utimesSync(september(), new Date(), new Date(Date.now() + 60_000));
+    expect(readSilver(merging)).toEqual([7, 2]);
+    expect(parsed).toEqual([2, 2]);
+  });
+
+  test("reads the whole month again when the month shrank", () => {
+    turnOn(1, 1);
+    turnOn(2, 2);
+    readSilver(merging);
+
+    const [first] = readFileSync(september(), "utf-8").split("\n");
+    writeFileSync(september(), `${first}\n`);
+    expect(readSilver(merging)).toEqual([1]);
+  });
+
+  test("waits for a line still being written, then reads it once", () => {
+    turnOn(1, 1);
+    const line = JSON.stringify({
+      id: "late",
+      ts: "2026-09-02T10:00:00.000Z",
+      type: "turn",
+      words: 5,
+    });
+    appendFileSync(september(), line.slice(0, 20));
+    expect(readSilver(merging)).toEqual([1]);
+
+    appendFileSync(september(), `${line.slice(20)}\n`);
+    expect(readSilver(merging)).toEqual([1, 5]);
+    expect(readSilver(merging)).toEqual([1, 5]);
+  });
+
+  test("reads the whole month again when the table's version is raised", () => {
+    turnOn(1, 1);
+    readSilver(merging);
+    turnOn(2, 2);
+
+    expect(readSilver({ ...merging, version: 2 })).toEqual([1, 2]);
+    expect(parsed).toEqual([1, 2]);
+  });
+});
+
+describe("a silver read from a moment on", () => {
+  test("skips the months before it", () => {
+    turn(1, "2026-08-01T10:00:00.000Z");
+    turn(2, "2026-09-01T10:00:00.000Z");
+
+    expect(readSilver(wordsTable(), undefined, new Date("2026-09-20T00:00:00Z"))).toEqual(
+      [2]
+    );
+    expect(built).toEqual(["2026-09"]);
+  });
+
+  test("never reaches past the table's own window", () => {
+    const old = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    turn(1, old);
+    turn(2, new Date().toISOString());
+
+    expect(readSilver(wordsTable({ days: 7 }), undefined, new Date(0))).toEqual([2]);
   });
 });
