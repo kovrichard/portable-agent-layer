@@ -109,6 +109,56 @@ describe("the wrapped-events silver table", () => {
     ]);
   });
 
+  const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime"];
+  const readFields: Record<string, { kept: Record<string, unknown>; dropped: string }> = {
+    model_call: {
+      kept: {
+        inputTokens: 1,
+        outputTokens: 2,
+        cacheWrite5m: 3,
+        cacheWrite1h: 4,
+        cacheRead: 5,
+        entrypoint: "cli",
+        model: "m",
+        billing: "subscription",
+        plan: "max",
+        extraUsage: false,
+        costUsd: 0.5,
+      },
+      dropped: "durationMs",
+    },
+    turn: {
+      kept: { reply: { words: 1 }, skimmed: true, corrected: true },
+      dropped: "words",
+    },
+    reply: { kept: { latencySec: 3 }, dropped: "words" },
+    tool_call: { kept: { skill: "s" }, dropped: "tool" },
+    promise: { kept: { change: "done", lateSec: 0 }, dropped: "dueInSec" },
+    project: { kept: { change: "registered" }, dropped: "status" },
+    commit: { kept: {}, dropped: "hash" },
+  };
+
+  for (const [type, { kept, dropped }] of Object.entries(readFields)) {
+    test(`keeps exactly the ${type} fields Wrapped reads`, () => {
+      appendEvent(
+        type as "turn",
+        { ...kept, [dropped]: 7 },
+        {
+          ts: at("10:00:00"),
+          channel: "discord",
+          ...inSession("s", "pal"),
+        }
+      );
+      const [row] = wrappedEvents(since);
+      const envelope = type === "model_call" ? [...ENVELOPE, "machine", "cwd"] : ENVELOPE;
+      const channel = type === "turn" ? ["channel"] : [];
+
+      expect(Object.keys(row ?? {}).sort()).toEqual(
+        [...envelope, ...channel, ...Object.keys(kept)].sort()
+      );
+    });
+  }
+
   test("stands one row per session, project and quarter hour for every other event", () => {
     appendEvent("hook_run", {}, { ts: at("10:00:05"), ...inSession("s", "pal") });
     appendEvent("hook_run", {}, { ts: at("10:14:59"), ...inSession("s", "pal") });
