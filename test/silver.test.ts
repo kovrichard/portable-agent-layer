@@ -218,6 +218,32 @@ describe("a silver table that merges", () => {
     expect(parsed).toEqual([2, 1]);
   });
 
+  test("parses only what was appended to a month longer than its fingerprint", () => {
+    const padding = "x".repeat(3000);
+
+    for (let day = 1; day <= 4; day++)
+      appendEvent(
+        "turn",
+        { words: day },
+        { ts: `2026-09-0${day}T10:00:00.000Z`, session: `${day}${padding}` }
+      );
+    readSilver(merging);
+
+    turnOn(5, 5);
+    expect(statSync(september()).size).toBeGreaterThan(8192);
+    expect(readSilver(merging)).toEqual([1, 2, 3, 4, 5]);
+    expect(parsed).toEqual([4, 1]);
+  });
+
+  test("skips a line that is not an event and reads on", () => {
+    turnOn(1, 1);
+    readSilver(merging);
+    appendFileSync(september(), "not json\n");
+    turnOn(2, 2);
+
+    expect(readSilver(merging)).toEqual([1, 2]);
+  });
+
   test("read piece by piece, it holds what one read of the whole month holds", () => {
     for (let day = 1; day <= 12; day++) {
       turnOn(day, day);

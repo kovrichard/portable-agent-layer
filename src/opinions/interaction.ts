@@ -246,21 +246,15 @@ export function turnsSince(since: Date): TurnEvent[] {
   );
 }
 
-function turnsInMonth(month: Date, measured: LoggedEvent[]): TurnEvent[] {
-  const key = month.toISOString().slice(0, 7);
-
-  return withStreamed(
-    readLegacyTurns(resolve(legacyTurnsDir(), `${key}.jsonl`)),
-    measured.filter((e) => e.ts.startsWith(key))
-  );
-}
+const legacyTurnsOfMonth = (month: Date) =>
+  readLegacyTurns(resolve(legacyTurnsDir(), `${month.toISOString().slice(0, 7)}.jsonl`));
 
 /** This month and last, outside the session being judged. */
 function historyOutside(session: string, now: Date): TurnEvent[] {
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const measured = measuredTurns(lastMonth);
+  const legacy = [lastMonth, now].flatMap(legacyTurnsOfMonth);
 
-  return [...turnsInMonth(lastMonth, measured), ...turnsInMonth(now, measured)].filter(
+  return withStreamed(legacy, measuredTurns(lastMonth)).filter(
     (e) => e.session !== session
   );
 }
