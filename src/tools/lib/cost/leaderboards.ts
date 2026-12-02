@@ -1,4 +1,4 @@
-import { localDay } from "../../../core/wall-clock";
+import { localDays } from "../../../core/wall-clock";
 import type { ModelCallHour } from "../../../silver/model-calls";
 import type { TurnCalls } from "../../../silver/turn-costs";
 import { costOfHour, hourStart } from "../silver-usage";
@@ -21,7 +21,20 @@ const TOP = 5;
 const mostExpensive = (entries: Entry[]) =>
   entries.sort((a, b) => b.cost - a.cost || a.label.localeCompare(b.label)).slice(0, TOP);
 
-const dayOf = (ts: string) => localDay(new Date(ts));
+type DayOf = (ts: string) => string;
+
+/** Thousands of hourly rows share a few hundred hours: each is dated once, in the timezone set now. */
+function dayReader(): DayOf {
+  const dayAt = localDays();
+  const days = new Map<string, string>();
+
+  return (ts) => {
+    const day = days.get(ts) ?? dayAt(new Date(ts));
+    days.set(ts, day);
+
+    return day;
+  };
+}
 
 function board(
   hours: ModelCallHour[],
@@ -57,7 +70,7 @@ function busiestProject(own: ModelCallHour[]): string {
 }
 
 /** A session is named by the project most of its calls ran in, and the day it started. */
-function sessionLabels(hours: ModelCallHour[]): Map<string | null, string> {
+function sessionLabels(hours: ModelCallHour[], dayOf: DayOf): Map<string | null, string> {
   const bySession = new Map<string | null, ModelCallHour[]>();
 
   for (const hour of hours) {
@@ -84,10 +97,10 @@ export function turnCost(turn: TurnCalls): number | null {
   return prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
 }
 
-const whereAndWhen = (turn: TurnCalls) =>
-  turn.project === null ? dayOf(turn.ts) : `${dayOf(turn.ts)}, ${turn.project}`;
+function turnBoard(turns: TurnCalls[], dayOf: DayOf): Entry[] {
+  const whereAndWhen = (turn: TurnCalls) =>
+    turn.project === null ? dayOf(turn.ts) : `${dayOf(turn.ts)}, ${turn.project}`;
 
-function turnBoard(turns: TurnCalls[]): Entry[] {
   return mostExpensive(
     turns.flatMap((turn) => {
       const cost = turnCost(turn);
@@ -99,12 +112,13 @@ function turnBoard(turns: TurnCalls[]): Entry[] {
 
 /** Every model call counts, PAL's own spawns included; its inference_call twins never do. */
 export function leaderboards(hours: ModelCallHour[], turns: TurnCalls[]): Leaderboards {
-  const sessions = sessionLabels(hours);
+  const dayOf = dayReader();
+  const sessions = sessionLabels(hours, dayOf);
 
   return {
     projects: board(hours, projectOf),
     sessions: board(hours, (hour) => String(sessions.get(hour.session))),
     days: board(hours, (hour) => dayOf(hourStart(hour.hour))),
-    turns: turnBoard(turns),
+    turns: turnBoard(turns, dayOf),
   };
 }
