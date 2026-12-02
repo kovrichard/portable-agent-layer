@@ -1,0 +1,301 @@
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
+import { appendEvent } from "../src/bronze/events";
+import {
+  backfillMachineName,
+  logMachineNamed,
+  namedMachines,
+} from "../src/bronze/machine-names";
+import { eventsCommand } from "../src/cli/events";
+import { identityCommand } from "../src/cli/identity";
+import { silverCommand, windowLabel } from "../src/cli/silver";
+import { silverDir } from "../src/silver/silver";
+
+const eventsDir = () => storeLocation("events");
+
+import { loadMachine, machinesDir, writeRegistryEntry } from "../src/core/machine";
+import { knownMachines, machineNameAt, machineNameHistory } from "../src/silver/machines";
+import { syncKindOf } from "../src/sync/scope";
+import { collectEvents } from "../src/tools/lib/collectors";
+import {
+  collectMachineNames as recordMachineNames,
+  unrecordedMachineNames,
+} from "../src/tools/lib/collectors/machines";
+import { runCommand } from "../src/tools/lib/command";
+import { freshTestDir } from "./lib/test-home";
+
+const MAC = "64847d80-5dc8-4856-b5d7-649016242193";
+const OTHER = "aaaaaaaa-0000-4000-8000-000000000000";
+
+beforeEach(() => {
+  process.env.PAL_HOME = freshTestDir(import.meta.file);
+});
+
+function registryEntry(id: string, fields: string) {
+  mkdirSync(machinesDir(), { recursive: true });
+  writeFileSync(resolve(machinesDir(), `${id}.md`), `---\nid: "${id}"\n${fields}\n---\n`);
+}
+
+const named = (label: string, since: string, machineId = MAC, id?: string) =>
+  logMachineNamed({ id: machineId, label, os: "darwin", since }, id);
+
+describe("machine names in silver", () => {
+  test("hold every name a machine had, oldest first, and its latest as current", () => {
+    named("work-laptop", "2026-11-26T10:00:00.000Z");
+    named("macbook", "2026-09-01T10:00:00.000Z");
+
+    expect(machineNameHistory().map((n) => n.label)).toEqual(["macbook", "work-laptop"]);
+    expect(knownMachines()).toEqual([
+      expect.objectContaining({ machineId: MAC, label: "work-laptop", os: "darwin" }),
+    ]);
+  });
+
+  test("count an event two machines both logged once", () => {
+    named("macbook", "2026-09-01T10:00:00.000Z", MAC, "same-backfill");
+    named("macbook", "2026-09-01T10:00:00.000Z", MAC, "same-backfill");
+
+    expect(machineNameHistory()).toHaveLength(1);
+  });
+
+  test("skip an event that names no machine or no label", () => {
+    appendEvent("machine_named", { label: "orphan" }, {});
+    appendEvent("machine_named", { machineId: MAC }, {});
+
+    expect(machineNameHistory()).toEqual([]);
+  });
+
+  test("read as they stood at a past moment", () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    named("work-laptop", "2026-11-26T10:00:00.000Z");
+
+    expect(knownMachines(new Date("2026-10-01T00:00:00Z"))[0]?.label).toBe("macbook");
+  });
+});
+
+describe("the name a machine had at a moment", () => {
+  const names = () => machineNameHistory();
+
+  test("is the last name given before it, or the first name before any", () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    named("work-laptop", "2026-11-26T10:00:00.000Z");
+
+    expect(machineNameAt(names(), MAC, "2026-10-01T00:00:00Z")).toBe("macbook");
+    expect(machineNameAt(names(), MAC, "2026-12-01T00:00:00Z")).toBe("work-laptop");
+    expect(machineNameAt(names(), MAC, "2026-01-01T00:00:00Z")).toBe("macbook");
+  });
+
+  test("is the short id for a machine never named", () => {
+    expect(machineNameAt(names(), MAC, "2026-10-01T00:00:00Z")).toBe("6484");
+  });
+});
+
+describe("recording the names bronze lacks", () => {
+  test("records this machine and every synced machine once", () => {
+    const self = loadMachine();
+    writeRegistryEntry({ id: MAC, label: "macbook", os: "darwin" });
+
+    expect(
+      unrecordedMachineNames()
+        .map((m) => m.label)
+        .sort()
+    ).toEqual(["macbook", self.label].sort());
+    expect(recordMachineNames()).toBe(2);
+    expect(unrecordedMachineNames()).toEqual([]);
+    expect(knownMachines().find((m) => m.machineId === self.id)?.since).toBe(
+      self.createdAt
+    );
+  });
+
+  test("dates a synced machine by its registry entry", () => {
+    registryEntry(
+      MAC,
+      'label: "macbook"\nos: "darwin"\nupdated: "2026-09-01T10:00:00.000Z"'
+    );
+    recordMachineNames();
+
+    expect(knownMachines().find((m) => m.machineId === MAC)).toEqual(
+      expect.objectContaining({
+        label: "macbook",
+        os: "darwin",
+        since: "2026-09-01T10:00:00.000Z",
+      })
+    );
+  });
+
+  test("a synced entry with no os or date reads as unknown os, dated from this machine's creation", () => {
+    const self = loadMachine();
+    registryEntry(MAC, 'label: "macbook"');
+    recordMachineNames();
+
+    expect(knownMachines().find((m) => m.machineId === MAC)).toEqual(
+      expect.objectContaining({ os: "", since: self.createdAt })
+    );
+  });
+
+  test("dates this machine by its registry entry when the entry carries its name", () => {
+    const self = loadMachine();
+    registryEntry(
+      self.id,
+      `label: "${self.label}"\nos: "${self.os}"\nupdated: "2020-01-01T00:00:00.000Z"`
+    );
+    recordMachineNames();
+
+    expect(knownMachines()).toEqual([
+      expect.objectContaining({ machineId: self.id, since: "2020-01-01T00:00:00.000Z" }),
+    ]);
+  });
+
+  test("dates this machine from its creation when its entry names it otherwise", () => {
+    const self = loadMachine();
+    registryEntry(self.id, 'label: "an older name"\nupdated: "2020-01-01T00:00:00.000Z"');
+    recordMachineNames();
+
+    expect(knownMachines()).toEqual([
+      expect.objectContaining({ label: self.label, since: self.createdAt }),
+    ]);
+  });
+
+  test("a synced machine renamed since is recorded again under its new name", () => {
+    writeRegistryEntry({ id: MAC, label: "macbook", os: "darwin" });
+    recordMachineNames();
+    writeRegistryEntry({ id: MAC, label: "work laptop", os: "darwin" });
+
+    expect(unrecordedMachineNames().map((m) => m.label)).toEqual(["work laptop"]);
+  });
+
+  test("two machines backfilling the same entry log one event", () => {
+    writeRegistryEntry({ id: MAC, label: "macbook", os: "darwin" });
+    const [, mac] = namedMachines();
+    if (mac) {
+      backfillMachineName(mac);
+      backfillMachineName(mac);
+    }
+
+    expect(machineNameHistory().filter((n) => n.machineId === MAC)).toHaveLength(1);
+  });
+
+  test("a collect records them, and the next collect records none", async () => {
+    const first = await collectEvents();
+    expect(first?.machines).toBe(1);
+    expect((await collectEvents())?.machines).toBe(0);
+  });
+});
+
+async function printed(command: Parameters<typeof runCommand>[0], args: string[]) {
+  const log = spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    const code = await runCommand(command, args, ["pal", "cli"]);
+
+    return { code, out: log.mock.calls.join("\n") };
+  } finally {
+    log.mockRestore();
+  }
+}
+
+describe("pal cli machine", () => {
+  test("a rename is recorded in bronze at once; the same name again is not", async () => {
+    await printed(identityCommand("machine"), ["label", "linux", "box"]);
+    expect(machineNameHistory().map((n) => n.label)).toEqual(["linux box"]);
+
+    await printed(identityCommand("machine"), ["label", "linux", "box"]);
+    await printed(identityCommand("machine"), ["label", "desk"]);
+    expect(machineNameHistory().map((n) => n.label)).toEqual(["linux box", "desk"]);
+  });
+
+  test("takes a name as long as an event can hold, and refuses a longer one", async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    const longest = "x".repeat(64);
+    expect((await printed(identityCommand("machine"), ["label", longest])).code).toBe(0);
+
+    const { code } = await printed(identityCommand("machine"), ["label", `${longest}y`]);
+    expect(code).not.toBe(0);
+    expect(errors.mock.calls.join("\n")).toContain(
+      "a machine name is at most 64 characters"
+    );
+    expect(machineNameHistory().map((n) => n.label)).toEqual([longest]);
+    errors.mockRestore();
+  });
+
+  test("lists every machine under its current name, marking only this one", async () => {
+    expect((await printed(identityCommand("machine"), ["list"])).out).toBe(
+      "No machine names recorded yet."
+    );
+
+    const self = loadMachine();
+    recordMachineNames();
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    logMachineNamed({
+      id: OTHER,
+      label: "pi",
+      os: "",
+      since: "2026-10-02T10:00:00.000Z",
+    });
+    const lines = (await printed(identityCommand("machine"), ["list"])).out.split("\n");
+
+    expect(lines).toEqual([
+      "macbook (6484) — darwin, named 2026-09-01",
+      "pi (aaaa) — unknown os, named 2026-10-02",
+      `${self.label} (${self.id.slice(0, 4)}) — ${self.os}, named ${self.createdAt.slice(0, 10)}  (this machine)`,
+    ]);
+  });
+
+  test("an actor has no list", async () => {
+    const { code } = await printed(identityCommand("actor"), ["list"]);
+
+    expect(code).not.toBe(0);
+  });
+});
+
+describe("pal cli silver", () => {
+  test("lists each table with the window it reads", async () => {
+    expect((await printed(silverCommand, [])).out).toBe(
+      "machine-names — Every name each synced machine has had, oldest first (all of bronze)"
+    );
+  });
+
+  test("names a window of days by its length", () => {
+    expect(windowLabel({ days: 30 })).toBe("last 30 days");
+    expect(windowLabel("all")).toBe("all of bronze");
+  });
+
+  test("a rebuild replaces what the table kept with what bronze holds", async () => {
+    named("macbook", "2026-09-01T10:00:00.000Z");
+    const bronze = statSync(resolve(eventsDir(), "2026-09.jsonl"));
+    const kept = resolve(silverDir(), "machine-names", "2026-09.json");
+    mkdirSync(dirname(kept), { recursive: true });
+    const stale = { version: 1, size: bronze.size, mtimeMs: bronze.mtimeMs, part: [] };
+    writeFileSync(kept, JSON.stringify(stale));
+    expect(knownMachines()).toEqual([]);
+
+    expect((await printed(silverCommand, ["rebuild"])).out).toBe(
+      "Rebuilt machine-names from bronze"
+    );
+    expect(existsSync(kept)).toBe(true);
+    expect(knownMachines()[0]?.label).toBe("macbook");
+    expect((await printed(silverCommand, ["rebuild", "machine-names"])).code).toBe(0);
+  });
+
+  test("refuses a table it does not know, naming it", async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    expect((await printed(silverCommand, ["rebuild", "nope"])).code).not.toBe(0);
+    expect(errors.mock.calls.join("\n")).toContain("no silver table is named nope");
+    errors.mockRestore();
+  });
+});
+
+describe("pal cli events collect", () => {
+  test("brings silver up to date once bronze has the new events", async () => {
+    await runCommand(eventsCommand, ["collect"], ["pal", "cli", "events"]);
+
+    expect(existsSync(resolve(silverDir(), "machine-names"))).toBe(true);
+  });
+});
+
+describe("silver files", () => {
+  test("never leave the machine", () => {
+    expect(syncKindOf("records/silver/machine-names/2026-09.json")).toBeNull();
+  });
+});

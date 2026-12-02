@@ -17,6 +17,7 @@ import { collectClaude } from "./claude";
 import { collectClaudeDenials } from "./claude-denials";
 import { collectCodex } from "./codex";
 import { collectCopilot, copilotDatabase } from "./copilot";
+import { collectMachineNames } from "./machines";
 import { collectOpencode } from "./opencode";
 
 const LOCK_STALE_MS = 10 * 60_000;
@@ -40,6 +41,7 @@ const COLLECTORS: Record<string, () => number | Promise<number>> = {
   copilot: () => collectCopilot(copilotDatabase(platform.copilotDir())),
   antigravity: () =>
     collectAntigravity(antigravityDatabase(platform.antigravityCliDir())),
+  machines: collectMachineNames,
 };
 
 function lockPath(): string {

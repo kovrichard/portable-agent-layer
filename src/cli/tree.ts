@@ -40,6 +40,7 @@ import { minimumCommand, timeboxCommand, unattendedCommand } from "./run-mode";
 import { scheduleCommand } from "./schedule";
 import { serverCommand } from "./server";
 import { settingsCommand } from "./settings-command";
+import { silverCommand } from "./silver";
 import { skillCommand } from "./skill";
 import { subagentCommand } from "./subagent";
 import { syncCommand } from "./sync";
@@ -256,6 +257,7 @@ export function cliTree(admin: AdminHandlers): Group {
       patterns: patternsCommand,
       content: contentCommand,
       events: eventsCommand,
+      silver: silverCommand,
       evidence: evidenceCommand,
       infer: inferCommand,
       judge: judgeCommand,

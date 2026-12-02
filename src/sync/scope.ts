@@ -28,6 +28,7 @@ const HOLDS_MESSAGE_TEXT = ["memory/adaptation/reaction-samples.json"];
  */
 const LOCAL_ONLY = [
   "records/raw",
+  "records/silver",
   "records/ledger",
   "memory/state",
   "memory/content",

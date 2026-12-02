@@ -1,4 +1,5 @@
 import { ANOTHER_COLLECT_RUNNING } from "../hooks/lib/collect-trigger";
+import { refreshSilver } from "../silver/tables";
 import { collectEvents } from "../tools/lib/collectors";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { isNagStage, logDiscordNag, NAG_STAGES } from "../usage/discord-events";
@@ -41,6 +42,7 @@ async function reportCollected(): Promise<number | undefined> {
     return ANOTHER_COLLECT_RUNNING;
   }
 
+  refreshSilver();
   const sources = Object.entries(emitted);
   if (sources.length === 0) {
     console.log("No source to collect from.");
