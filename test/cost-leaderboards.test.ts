@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { costCommand } from "../src/cli/cost";
+import { reload } from "../src/core/settings";
 import { modelCallsTable } from "../src/silver/model-calls";
 import { turnCostsTable } from "../src/silver/turn-costs";
 import { runCommand } from "../src/tools/lib/command";
@@ -87,6 +90,18 @@ describe("leaderboards", () => {
       call(1, { session: "s", ts: "2026-06-01T08:01:00.000Z" }),
     ]);
     expect(boards.turns).toEqual([{ label: "2026-06-01", cost: 1, unpriced: 0 }]);
+  });
+
+  test("days follow a timezone changed since the last report", () => {
+    const late = [call(1, { ts: "2026-06-01T22:30:00.000Z" })];
+    expect(leaderboards(late).days[0]?.label).toBe("2026-06-02");
+
+    writeFileSync(
+      resolve(process.env.PAL_HOME ?? "", "memory", "pal-settings.json"),
+      JSON.stringify({ identity: { principal: { timezone: "UTC" } } })
+    );
+    reload();
+    expect(leaderboards(late).days[0]?.label).toBe("2026-06-01");
   });
 
   test("days are local", () => {

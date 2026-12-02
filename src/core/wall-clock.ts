@@ -62,12 +62,19 @@ export function wallClockLine(now: Date, configuredZone: string): string {
   return `Now: ${f.weekday} ${f.year}-${f.month}-${f.day} ${f.hour}:${f.minute} ${zone}`;
 }
 
-/** The calendar date in the principal's timezone, YYYY-MM-DD. */
-export function localDay(now: Date = new Date()): string {
-  const f = fieldsIn(now, zoneOrUtc(identity().principal.timezone));
+/** localDay with the principal's timezone read once, for dating many moments in one go. */
+export function localDays(): (at: Date) => string {
+  const zone = zoneOrUtc(identity().principal.timezone);
 
-  return `${f.year}-${f.month}-${f.day}`;
+  return (at) => {
+    const f = fieldsIn(at, zone);
+
+    return `${f.year}-${f.month}-${f.day}`;
+  };
 }
+
+/** The calendar date in the principal's timezone, YYYY-MM-DD. */
+export const localDay = (now: Date = new Date()): string => localDays()(now);
 
 /** Hour (0-23) and short weekday in the principal's timezone. */
 export function localClock(now: Date = new Date()): { hour: number; weekday: string } {
