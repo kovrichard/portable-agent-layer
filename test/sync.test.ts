@@ -103,6 +103,34 @@ describe("two machines", () => {
     expect(blobFiles().length).toBe(blobs);
   });
 
+  test("a local line still waiting to upload when a pull reads the file is uploaded after", async () => {
+    put("B", EVENTS, '{"id":"b1","type":"turn"}\n');
+    await sync("B");
+    put("A", EVENTS, '{"id":"a1","type":"turn"}\n');
+    await sync("A");
+    const readFile = fs.readFileSync;
+    let waiting = true;
+    const meanwhile = spyOn(fs, "readFileSync").mockImplementation(((
+      file: fs.PathOrFileDescriptor,
+      options?: { encoding?: null; flag?: string } | null
+    ) => {
+      if (waiting && String(file).endsWith(EVENTS)) {
+        waiting = false;
+        fs.appendFileSync(file as string, '{"id":"b2","type":"commit"}\n');
+      }
+
+      return readFile(file, options);
+    }) as typeof fs.readFileSync);
+
+    await sync("B");
+    meanwhile.mockRestore();
+    await sync("B");
+    await sync("A");
+
+    expect(lineSet("A", EVENTS)).toEqual(lineSet("B", EVENTS));
+    expect(read("A", EVENTS)).toContain('"b2"');
+  });
+
   test("a local line written while pulling neither tears an upload nor stays behind", async () => {
     put("B", EVENTS, '{"id":"b1","type":"turn"}\n');
     await sync("B");
