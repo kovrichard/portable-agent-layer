@@ -13,18 +13,13 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { currentChannel } from "../bronze/channel";
-import {
-  appendEvent,
-  eventsInMonth,
-  eventsSince,
-  type LoggedEvent,
-  logQuietly,
-} from "../bronze/events";
+import { appendEvent, eventsSince, type LoggedEvent, logQuietly } from "../bronze/events";
 import { hearsPromptContext } from "../core/agent";
 import { paths } from "../core/paths";
 import { isSystemText, stripInjectedTags } from "../core/prompt-text";
 import { isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
+import { measuredTurns } from "../silver/turns";
 import { backAfterNotificationSec } from "../usage/waiting-on-user";
 import { asksForLess, followedHint, ignoredHintReminder } from "./interaction-hint-check";
 import {
@@ -251,20 +246,21 @@ export function turnsSince(since: Date): TurnEvent[] {
   );
 }
 
-function turnsInMonth(month: Date): TurnEvent[] {
-  const file = `${month.toISOString().slice(0, 7)}.jsonl`;
+function turnsInMonth(month: Date, measured: LoggedEvent[]): TurnEvent[] {
+  const key = month.toISOString().slice(0, 7);
 
   return withStreamed(
-    readLegacyTurns(resolve(legacyTurnsDir(), file)),
-    eventsInMonth("turn", month)
+    readLegacyTurns(resolve(legacyTurnsDir(), `${key}.jsonl`)),
+    measured.filter((e) => e.ts.startsWith(key))
   );
 }
 
 /** This month and last, outside the session being judged. */
 function historyOutside(session: string, now: Date): TurnEvent[] {
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const measured = measuredTurns(lastMonth);
 
-  return [...turnsInMonth(lastMonth), ...turnsInMonth(now)].filter(
+  return [...turnsInMonth(lastMonth, measured), ...turnsInMonth(now, measured)].filter(
     (e) => e.session !== session
   );
 }

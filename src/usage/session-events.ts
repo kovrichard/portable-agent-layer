@@ -15,6 +15,7 @@ import { dirname, resolve } from "node:path";
 import { appendEvent, eventsSince, type LoggedEvent, logQuietly } from "../bronze/events";
 import { type HookTurnPayload, hookSessionId } from "../core/hook-payload";
 import { palPkg } from "../core/paths";
+import { compactionsSince } from "../silver/compactions";
 
 const SESSION_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
@@ -243,8 +244,9 @@ export function lastCompactionAt(
 ): string | null {
   if (!session) return null;
   const since = new Date(now.getTime() - SESSION_LOOKBACK_MS);
-  const times = eventsSince("compaction", since)
-    .filter((e) => e.session === session)
+  const sinceTs = since.toISOString();
+  const times = compactionsSince(since)
+    .filter((e) => e.session === session && e.ts >= sinceTs)
     .map((e) => e.ts);
 
   return times.length > 0 ? (times.toSorted().at(-1) ?? null) : null;

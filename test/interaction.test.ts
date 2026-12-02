@@ -356,8 +356,13 @@ function seedHistory(history: string[]) {
 
 function seedStreamedHistory(history: string[]) {
   mkdirSync(eventsDir(), { recursive: true });
-  const asTurns = history.map((line) =>
-    JSON.stringify({ type: "turn", ...JSON.parse(line) })
+  const asTurns = history.map((line, i) =>
+    JSON.stringify({
+      id: `streamed-${i}`,
+      ts: `2026-09-01T10:${String(i).padStart(2, "0")}:00.000Z`,
+      type: "turn",
+      ...JSON.parse(line),
+    })
   );
   writeFileSync(resolve(eventsDir(), "2026-09.jsonl"), `${asTurns.join("\n")}\n`);
 }
