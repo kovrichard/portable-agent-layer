@@ -1,5 +1,4 @@
 import { toPath } from "../core/paths";
-import { runScreenJob } from "../safety/injection-screen";
 import { leaf } from "../tools/lib/command";
 
 async function screenJob(file: string | undefined): Promise<number> {
@@ -9,6 +8,7 @@ async function screenJob(file: string | undefined): Promise<number> {
     return 1;
   }
 
+  const { runScreenJob } = await import("../safety/injection-screen");
   await runScreenJob(toPath(file));
 
   return 0;
