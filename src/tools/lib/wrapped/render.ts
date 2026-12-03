@@ -1,11 +1,12 @@
 import { SKILL_ORIGIN_LABELS } from "../../../context/skill-origin";
 import { labelOfRuntime } from "../../../core/agent-registry";
 import type { CostTotals } from "../cost-report";
-import { count, days, row, tallyLabel } from "../report-rows";
+import { count, counted, days, row, tallyLabel } from "../report-rows";
 import { fmtDuration } from "../session-usage";
 import { fmtCost } from "../token-report";
 import type { RuntimeCost, WrappedAgents } from "./agents";
 import type { WrappedHabits } from "./habits";
+import type { MachineYear } from "./machines";
 import type { SkillGroup, SkillsNeverUsed, WrappedPal } from "./pal";
 import type { Best, WrappedRecords } from "./records";
 import type { WrappedTotals } from "./totals";
@@ -166,6 +167,20 @@ export function agentsLines(agents: WrappedAgents): string[] {
     row("cost by agent", first ?? "unknown"),
     ...rest.map((label) => row("", label)),
     row("Cursor human vs AI", "unknown"),
+  ];
+}
+
+export function machinesLines(machines: MachineYear[]): string[] {
+  if (machines.length < 2) return [];
+
+  return [
+    "\n  Machines\n",
+    ...machines.map((m) =>
+      row(
+        m.name,
+        `${counted(m.sessions, "session")}, API-equivalent ${fmtCost(m.apiEquivalent)}`
+      )
+    ),
   ];
 }
 

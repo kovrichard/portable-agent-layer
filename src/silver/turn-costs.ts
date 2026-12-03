@@ -7,6 +7,7 @@ export interface TurnCalls {
   id: string;
   ts: string;
   project: string | null;
+  machine: string;
   calls: PricedCalls[];
 }
 
@@ -56,6 +57,7 @@ function turnsOfMonth(events: LoggedEvent[]): MonthTurns {
       id: turn.id,
       ts: turn.ts,
       project: turn.project,
+      machine: turn.machine,
       session,
       calls: priced(inside),
     })),
@@ -84,7 +86,7 @@ function joinMonths(parts: MonthTurns[]): TurnCalls[] {
 export const turnCostsTable: SilverTable<MonthTurns, TurnCalls[]> = {
   name: "turn-costs",
   summary: "Every user message with the model calls its session made until the next one",
-  version: 1,
+  version: 2,
   window: "all",
   types: ["turn", "model_call"],
   fromMonth: turnsOfMonth,

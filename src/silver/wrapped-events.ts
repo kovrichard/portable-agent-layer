@@ -3,7 +3,7 @@ import type { LoggedEvent } from "../bronze/events";
 import { firstPerId, slim } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
-const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime"];
+const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime", "machine"];
 
 const TOKENS = [
   "inputTokens",
@@ -19,7 +19,6 @@ const KEPT: Partial<Record<EventType, ReadonlySet<string>>> = {
     ...ENVELOPE,
     ...TOKENS,
     "entrypoint",
-    "machine",
     "model",
     "cwd",
     "billing",
@@ -47,8 +46,8 @@ function presenceOf(event: LoggedEvent): LoggedEvent {
   const ts = new Date(quarter).toISOString();
 
   return {
-    ...slim(event, new Set(["type", "session", "project"])),
-    id: `presence|${event.session}|${event.project}|${ts}`,
+    ...slim(event, new Set(["type", "session", "project", "machine"])),
+    id: `presence|${event.machine}|${event.session}|${event.project}|${ts}`,
     ts,
   } as LoggedEvent;
 }
@@ -62,8 +61,8 @@ const wrappedRow = (event: LoggedEvent) => {
 export const wrappedEventsTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "wrapped-events",
   summary:
-    "What Wrapped reads: the events it looks inside, slimmed, and one row per session, project and quarter hour for the rest",
-  version: 1,
+    "What Wrapped reads: the events it looks inside, slimmed, and one row per machine, session, project and quarter hour for the rest",
+  version: 2,
   window: "all",
   types: Object.keys(EVENT_FIELDS) as EventType[],
   fromMonth: (events) => firstPerId(events.map(wrappedRow)),

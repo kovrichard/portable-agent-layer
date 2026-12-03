@@ -9,7 +9,7 @@ import { shortId } from "../core/identity-store";
 import { readBindings } from "../core/project-bindings";
 import { findBinaryOnPath } from "../core/which";
 import { readAllProjects } from "../progress/projects";
-import { knownMachines, type MachineName } from "../silver/machines";
+import { knownMachines, type MachineName, machineNamed } from "../silver/machines";
 import { modelCallHours } from "../silver/model-calls";
 import { palInferenceCalls } from "../silver/pal-inference";
 import { projectResolver } from "./lib/project-resolver";
@@ -39,20 +39,6 @@ function rtkGain(): RtkGain {
     installed: true,
     summary: parseRtkSummary(result.status, result.stdout ?? ""),
   };
-}
-
-export class UnknownMachineError extends Error {}
-
-/** The machine a name or short id points at, among the machines silver knows. */
-function machineNamed(name: string, machines: MachineName[]): string {
-  const wanted = name.trim().toLowerCase();
-  const found = machines.find(
-    (m) => m.label.toLowerCase() === wanted || m.machineId.startsWith(wanted)
-  );
-  if (found) return found.machineId;
-  const known = machines.map((m) => m.label).join(", ") || "none recorded yet";
-
-  throw new UnknownMachineError(`no machine is named ${name} (known: ${known})`);
 }
 
 const nameIn = (machines: MachineName[]) => (id: string) =>

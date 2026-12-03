@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
+import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
 import { palInferenceCalls } from "../src/silver/pal-inference";
 import { freshTestDir } from "./lib/test-home";
@@ -34,6 +35,7 @@ test("keeps only the fields a usage report reads", () => {
       id: "c1",
       ts: "2026-11-20T10:00:00.000Z",
       type: "inference_call",
+      machine: loadMachine().id,
       caller: "rating",
       model: "claude-haiku-4-5",
       inputTokens: 3,

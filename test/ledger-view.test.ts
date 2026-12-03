@@ -135,6 +135,34 @@ describe("the rows", () => {
     expect(rows[0].actor.length).toBeLessThan("actor-nobody-knows".length);
   });
 
+  test("a machine appears by the name it had when the row was written", async () => {
+    const { appendEvent } = await import("../src/bronze/events");
+    const named = (label: string, ts: string) =>
+      appendEvent(
+        "machine_named",
+        { machineId: "machine-a", label, os: "linux" },
+        { ts }
+      );
+    named("old-laptop", "2026-09-01T00:00:00.000Z");
+    named("new-laptop", "2026-09-04T12:00:30.000Z");
+    writeLedger([
+      entry({ ts: "2026-09-04T12:00:10.000Z" }),
+      entry({ ts: "2026-09-04T12:00:40.000Z" }),
+    ]);
+
+    const machines = (await view()).ledgerView().rows.map((r) => r.machine);
+    expect(machines).toEqual(["new-laptop", "old-laptop"]);
+  });
+
+  test("this machine appears by its own name before silver has named it", async () => {
+    const { loadMachine } = await import("../src/core/machine");
+    const self = loadMachine();
+    writeLedger([entry({ machine: self.id })]);
+
+    const [row] = (await view()).ledgerView().rows;
+    expect(row.machine).toBe(self.label);
+  });
+
   test("an applied row carries its line counts", async () => {
     writeLedger([entry()]);
 

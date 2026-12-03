@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { appendFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
 import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { costCommand } from "../src/cli/cost";
 import { modelCallsTable } from "../src/silver/model-calls";
 import { runCommand } from "../src/tools/lib/command";
-import { modelMix as modelMixOf, palSpend } from "../src/tools/lib/cost/mix";
+import { machineMix, modelMix as modelMixOf, palSpend } from "../src/tools/lib/cost/mix";
 import { shareLines } from "../src/tools/lib/cost/render";
 import { silverOf } from "./lib/silver-of";
 import { budapestHome, event } from "./lib/wrapped-events";
@@ -76,6 +79,99 @@ describe("shares as printed", () => {
       "       unknown  dark  2 calls",
     ]);
     expect(shareLines("Model mix", [])).toEqual(["\n  Model mix\n", "    unknown"]);
+  });
+});
+
+describe("machine mix", () => {
+  test("each machine by the name it goes by, costliest first", () => {
+    const hours = silverOf(modelCallsTable, [
+      { ...call("a", 1), machine: "m-laptop" },
+      { ...call("a", 2), machine: "m-desk" },
+      { ...call("b", 2), machine: "m-desk" },
+    ]);
+    const names: Record<string, string> = { "m-laptop": "laptop", "m-desk": "desk" };
+
+    expect(machineMix(hours, (id) => names[id] ?? id)).toEqual([
+      { label: "desk", calls: 2, cost: 4, unpriced: 0 },
+      { label: "laptop", calls: 1, cost: 1, unpriced: 0 },
+    ]);
+  });
+});
+
+/** Lines another machine wrote, as sync appends them. */
+function syncedFrom(machine: string, ...events: LoggedEvent[]): void {
+  const lines = events.map((e) => `${JSON.stringify({ ...e, machine })}\n`).join("");
+  appendFileSync(
+    resolve(storeLocation("events"), `${events[0]?.ts.slice(0, 7)}.jsonl`),
+    lines
+  );
+}
+
+async function printedCost(args: string[]): Promise<{ code: number; text: string }> {
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  const error = spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    const code = await runCommand(costCommand, args, ["pal", "cli", "cost"]);
+
+    return { code, text: log.mock.calls.join("\n") };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
+}
+
+describe("pal cli cost --machine", () => {
+  const ts = new Date().toISOString();
+
+  beforeEach(() => {
+    appendEvent(
+      "model_call",
+      { model: "here-model", costUsd: 1 },
+      { runtime: "opencode" }
+    );
+    syncedFrom(
+      "m-desk",
+      event("machine_named", { machineId: "m-desk", label: "desk", os: "linux" }, { ts }),
+      event(
+        "model_call",
+        { model: "desk-model", costUsd: 3 },
+        { ts, runtime: "opencode" }
+      )
+    );
+  });
+
+  test("counts only that machine, and still splits the cost by every machine", async () => {
+    const { code, text } = await printedCost(["--machine", "desk"]);
+
+    expect(code).toBe(0);
+    expect(text).toContain("Model mix\n\n         $3.00  desk-model  1 call");
+    expect(text).not.toContain("here-model  1 call");
+    expect(text).toContain("Cost by machine\n\n         $3.00  desk  1 call");
+    expect(text).toContain("Efficiency covers every machine");
+  });
+
+  test("without it, counts every machine and gives efficiency", async () => {
+    const { text } = await printedCost([]);
+
+    expect(text).toContain("here-model  1 call");
+    expect(text).toContain("desk-model  1 call");
+    expect(text).not.toContain("Efficiency covers every machine");
+  });
+
+  test("a machine silver does not know is a usage error naming the known ones", async () => {
+    const error = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      expect(
+        await runCommand(costCommand, ["--machine", "nope"], ["pal", "cli", "cost"])
+      ).not.toBe(0);
+      expect(error.mock.calls.join("\n")).toContain(
+        "no machine is named nope (known: desk"
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

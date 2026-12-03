@@ -23,6 +23,10 @@ const never = (names: string[], installed: number) => ({
 function wrapped(): Wrapped {
   return {
     year: 2026,
+    machines: [
+      { name: "desk", sessions: 9000, apiEquivalent: 900 },
+      { name: "laptop", sessions: 3345, apiEquivalent: 334.5 },
+    ],
     totals: {
       projects: 3,
       sessions: 12_345,
@@ -140,6 +144,11 @@ describe("PAL Wrapped in a terminal", () => {
       "    Claude Code  ████████████████████████  100%  300",
       "    Codex        ▏                          <1%  1",
       "",
+      "  ✦ Your machines  sessions and API-equivalent cost",
+      "",
+      "    desk    ████████████████████████   9,000  $900.00",
+      "    laptop  ████████▉                  3,345  $334.50",
+      "",
       "  ✦ Your top skills",
       "",
       "    think     PAL      ████████████████  4",
@@ -185,6 +194,7 @@ describe("PAL Wrapped in a terminal", () => {
       months: [],
     };
     quiet.agents.messages = [];
+    quiet.machines = quiet.machines.slice(0, 1);
     quiet.pal = { ...quiet.pal, skillsUsed: [], skillGroups: [] };
     const text = richWrappedLines(style, quiet).join("\n");
 
@@ -193,6 +203,7 @@ describe("PAL Wrapped in a terminal", () => {
       "When you work",
       "Records",
       "Your agents",
+      "Your machines",
       "top skills",
     ])
       expect(text).not.toContain(section);
