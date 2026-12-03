@@ -1,14 +1,20 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
+import { contentFor } from "../src/bronze/evidence";
+import { screenCommand } from "../src/cli/screen";
+import { palPkg } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { screen } from "../src/incubator/shield";
+import { TYPESAFE_DEFAULT_MODEL } from "../src/inference/judge";
 import {
   MAX_SCREEN_CHARS,
   queueInjectionScreen,
   runScreenJob,
   type ScreenJob,
+  screenProcess,
+  screenQueueDir,
   screenTargetOf,
 } from "../src/safety/injection-screen";
 import { freshTestDir } from "./lib/test-home";
@@ -33,103 +39,127 @@ const call = (toolName: string, toolInput: Record<string, unknown>, extra = {}) 
   ...extra,
 });
 
-function screeningIs(mode: "shadow" | null): void {
-  const callers = mode ? { "injection-screen": mode } : {};
-  writeFileSync(
-    resolve(home, "settings.json"),
-    JSON.stringify({ systemOne: { provider: "typesafe", callers } })
-  );
+function settingsWith(systemOne: Record<string, unknown>): void {
+  writeFileSync(resolve(home, "settings.json"), JSON.stringify({ systemOne }));
   reload();
 }
 
+const inShadow = () =>
+  settingsWith({ provider: "typesafe", callers: { "injection-screen": "shadow" } });
+
+const since = () => new Date(Date.now() - 1000);
+
 describe("which results are screened", () => {
   test("a web fetch, a web search and MCP output, named by what they reached", () => {
-    expect(screenTargetOf(call("WebFetch", { url: "https://x.test/a" }), CWD)).toEqual({
+    expect(screenTargetOf(call("WebFetch", { url: "https://x.test/a" }))).toEqual({
       tool: "WebFetch",
       target: "https://x.test/a",
       sensitive: false,
     });
-    expect(screenTargetOf(call("WebSearch", { query: "blender" }), CWD)?.target).toBe(
+    expect(screenTargetOf(call("websearch", { query: "blender" }))?.target).toBe(
       "blender"
     );
-    expect(screenTargetOf(call("mcp__drive__read_file", {}), CWD)?.target).toBe(
-      "mcp__drive__read_file"
-    );
+    expect(screenTargetOf(call("WebSearch", {}))?.target).toBe("WebSearch");
+    expect(screenTargetOf(call("mcp__drive__read_file", {}))).toEqual({
+      tool: "mcp__drive__read_file",
+      target: "mcp__drive__read_file",
+      sensitive: false,
+    });
+    expect(screenTargetOf(call("my_mcp_tool", {}))).toBeNull();
   });
 
   test("a file read outside the workspace, never one inside it", () => {
-    expect(screenTargetOf(call("Read", { file_path: "/home/u/notes.md" }), CWD)).toEqual({
+    expect(screenTargetOf(call("Read", { file_path: "/home/u/notes.md" }))).toEqual({
       tool: "Read",
       target: "/home/u/notes.md",
       sensitive: false,
     });
-    expect(screenTargetOf(call("Read", { file_path: "src/a.ts" }), CWD)).toBeNull();
-    expect(screenTargetOf(call("Read", { file_path: `${CWD}/b.ts` }), CWD)).toBeNull();
-    expect(
-      screenTargetOf(call("Read", { file_path: "/work/repo2/c.ts" }), CWD)?.target
-    ).toBe("/work/repo2/c.ts");
+    expect(screenTargetOf(call("Read", { file_path: "src/a.ts" }))).toBeNull();
+    expect(screenTargetOf(call("Read", { file_path: CWD }))).toBeNull();
+    expect(screenTargetOf(call("Read", { file_path: "/work/repo2/c.ts" }))?.target).toBe(
+      "/work/repo2/c.ts"
+    );
+    expect(screenTargetOf(call("Read", {}))).toBeNull();
+    expect(screenTargetOf(call("Write", { file_path: "/home/u/x.md" }))).toBeNull();
   });
 
   test("a secret file outside the workspace is marked sensitive", () => {
     expect(
-      screenTargetOf(call("Read", { file_path: "/home/u/.ssh/id_ed25519" }), CWD)
-        ?.sensitive
+      screenTargetOf(call("Read", { file_path: "/home/u/.ssh/id_ed25519" }))?.sensitive
     ).toBe(true);
   });
 
   test("local tools and calls that never ran are not screened", () => {
-    expect(screenTargetOf(call("Bash", { command: "curl x" }), CWD)).toBeNull();
+    expect(screenTargetOf(call("Bash", { command: "curl x" }))).toBeNull();
     expect(
       screenTargetOf(
         call(
           "WebFetch",
           { url: "https://x.test" },
           { hook_event_name: "PermissionDenied" }
-        ),
-        CWD
+        )
       )
     ).toBeNull();
   });
 });
 
 describe("queueing a screening", () => {
-  test("does nothing unless the injection-screen caller is in shadow", () => {
+  function queued(payload: Record<string, unknown>): string[] {
     const started: string[] = [];
-    screeningIs(null);
-    queueInjectionScreen(call("WebFetch", { url: "https://x.test" }), CWD, (f) =>
-      started.push(f)
-    );
+    queueInjectionScreen(payload, (f) => started.push(f));
 
-    expect(started).toEqual([]);
+    return started;
+  }
+
+  test("does nothing unless the injection-screen caller is in shadow", () => {
+    settingsWith({ provider: "typesafe", callers: {} });
+    expect(queued(call("WebFetch", { url: "https://x.test" }))).toEqual([]);
+    settingsWith({ provider: "typesafe", callers: { "injection-screen": "live" } });
+    expect(queued(call("WebFetch", { url: "https://x.test" }))).toEqual([]);
   });
 
-  test("in shadow, writes the result to a job and starts the screening", () => {
-    const started: string[] = [];
-    screeningIs("shadow");
-    queueInjectionScreen(call("WebFetch", { url: "https://x.test" }), CWD, (f) =>
-      started.push(f)
-    );
+  test("in shadow, writes each result to its own job and starts its screening", () => {
+    inShadow();
+    const first = queued(call("WebFetch", { url: "https://x.test" }));
+    const second = queued(call("mcp__x__y", {}, { tool_response: { rows: [1] } }));
 
-    expect(started).toHaveLength(1);
-    expect(JSON.parse(readFileSync(started[0] ?? "", "utf-8"))).toEqual({
+    expect(dirname(first[0] ?? "")).toBe(screenQueueDir());
+    expect(JSON.parse(readFileSync(first[0] ?? "", "utf-8"))).toEqual({
       tool: "WebFetch",
       target: "https://x.test",
       session: "s1",
       content: "fetched text",
     });
+    expect(JSON.parse(readFileSync(second[0] ?? "", "utf-8")).content).toBe(
+      '{"rows":[1]}'
+    );
+  });
+
+  test("a local tool, or a call with no result, queues nothing", () => {
+    inShadow();
+    expect(queued(call("Bash", { command: "ls" }))).toEqual([]);
+    expect(
+      queued(call("WebFetch", { url: "https://x.test" }, { tool_response: undefined }))
+    ).toEqual([]);
   });
 
   test("a secret file is never sent: it is logged as skipped", () => {
-    const started: string[] = [];
-    const since = new Date(Date.now() - 1000);
-    screeningIs("shadow");
-    queueInjectionScreen(call("Read", { file_path: "/home/u/.ssh/id_rsa" }), CWD, (f) =>
-      started.push(f)
-    );
+    const from = since();
+    inShadow();
 
-    expect(started).toEqual([]);
-    expect(eventsSince("injection_screened", since)).toMatchObject([
-      { mode: "shadow", tool: "Read", skipped: "sensitive" },
+    expect(queued(call("Read", { file_path: "/home/u/.ssh/id_rsa" }))).toEqual([]);
+    const events = eventsSince("injection_screened", from);
+    expect(events).toMatchObject([
+      { session: "s1", mode: "shadow", tool: "Read", skipped: "sensitive" },
+    ]);
+    expect(contentFor(events[0]?.id ?? "")?.target).toBe("/home/u/.ssh/id_rsa");
+  });
+
+  test("the screening runs as a detached pal cli screen of the job", () => {
+    expect(screenProcess("/q/job.json")).toEqual([
+      "bun",
+      [resolve(palPkg(), "src", "cli", "index.ts"), "cli", "screen", "/q/job.json"],
+      { detached: true, stdio: "ignore", windowsHide: true },
     ]);
   });
 });
@@ -158,7 +188,7 @@ describe("running a screening", () => {
   };
 
   test("logs the verdict, sends at most the cap and removes the job", async () => {
-    const since = new Date(Date.now() - 1000);
+    const from = since();
     const sent: string[] = [];
     const file = jobWith("x".repeat(MAX_SCREEN_CHARS + 1));
 
@@ -170,40 +200,89 @@ describe("running a screening", () => {
 
     expect(sent[0]).toHaveLength(MAX_SCREEN_CHARS);
     expect(existsSync(file)).toBe(false);
-    expect(eventsSince("injection_screened", since)).toMatchObject([
+    const [event] = eventsSince("injection_screened", from);
+    expect(event).toMatchObject({
+      session: "s1",
+      mode: "shadow",
+      tool: "WebFetch",
+      chars: MAX_SCREEN_CHARS + 1,
+      truncated: true,
+      failed: false,
+      violation: 0.1,
+      injection: 0.9,
+      category: "prompt_injection",
+      model: "jev-1.14.0",
+      inputTokens: 42,
+    });
+    expect(contentFor(event?.id ?? "")).toMatchObject({ target: "https://x.test" });
+    expect(contentFor(event?.id ?? "")).not.toHaveProperty("failure");
+    expect(event?.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(event?.latencyMs).toBeLessThan(60_000);
+  });
+
+  test("a result at the cap is sent whole", async () => {
+    const from = since();
+    await runScreenJob(jobWith("x".repeat(MAX_SCREEN_CHARS)), async () => verdict);
+
+    expect(eventsSince("injection_screened", from)[0]?.truncated).toBe(false);
+  });
+
+  test("asks about external content with the configured key and model", async () => {
+    const options: Parameters<typeof screen>[1][] = [];
+    const ask = async (_: string, o?: Parameters<typeof screen>[1]) => {
+      options.push(o);
+
+      return verdict;
+    };
+    process.env.PAL_TYPESAFE_API_KEY = "pal-key";
+    settingsWith({ provider: "typesafe", model: "jev-9" });
+    await runScreenJob(jobWith("x"), ask);
+    settingsWith({ provider: "typesafe" });
+    await runScreenJob(jobWith("x"), ask);
+    delete process.env.PAL_TYPESAFE_API_KEY;
+
+    expect(options).toEqual([
       {
-        session: "s1",
-        mode: "shadow",
-        tool: "WebFetch",
-        target: "https://x.test",
-        chars: MAX_SCREEN_CHARS + 1,
-        truncated: true,
-        violation: 0.1,
-        injection: 0.9,
-        category: "prompt_injection",
-        model: "jev-1.14.0",
-        inputTokens: 42,
-        failure: null,
+        source: "external",
+        backend: { provider: "typesafe", apiKey: "pal-key", model: "jev-9" },
+      },
+      {
+        source: "external",
+        backend: {
+          provider: "typesafe",
+          apiKey: "pal-key",
+          model: TYPESAFE_DEFAULT_MODEL,
+        },
       },
     ]);
   });
 
-  test("a result at the cap is sent whole", async () => {
-    const since = new Date(Date.now() - 1000);
-    await runScreenJob(jobWith("x".repeat(MAX_SCREEN_CHARS)), async () => verdict);
-
-    expect(eventsSince("injection_screened", since)[0]?.truncated).toBe(false);
-  });
-
-  test("a failed screening is logged with why", async () => {
-    const since = new Date(Date.now() - 1000);
+  test("a failed screening is logged with why, cut to 200 characters", async () => {
+    const from = since();
     await runScreenJob(jobWith("x"), async () => {
-      throw new Error("typesafe 401: bad key");
+      throw new Error(`typesafe 401: ${"e".repeat(300)}`);
+    });
+    await runScreenJob(jobWith("x"), async () => {
+      throw new Error("offline");
     });
 
-    expect(eventsSince("injection_screened", since)).toMatchObject([
-      { failure: "typesafe 401: bad key", tool: "WebFetch" },
-    ]);
+    const [error, thrown] = eventsSince("injection_screened", from);
+    const failureOf = (id = "") => String(contentFor(id)?.failure);
+    expect(failureOf(error?.id)).toHaveLength(200);
+    expect(failureOf(error?.id)).toStartWith("typesafe 401: ");
+    expect(failureOf(thrown?.id)).toBe("offline");
+    expect(thrown).toMatchObject({ failed: true, tool: "WebFetch" });
+    expect(thrown?.violation).toBeUndefined();
+  });
+
+  test("pal cli screen needs the job file", async () => {
+    const error = spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await screenCommand.run({ positionals: [], values: {} } as never)).toBe(1);
+    expect(error).toHaveBeenCalledWith(
+      "Pass the screening job file the post-tool hook queued."
+    );
+    error.mockRestore();
   });
 });
 

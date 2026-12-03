@@ -214,17 +214,16 @@ export const EVENT_FIELDS = {
   injection_screened: [
     "mode",
     "tool",
-    "target",
     "skipped",
     "chars",
     "truncated",
     "latencyMs",
+    "failed",
     "violation",
     "injection",
     "category",
     "model",
     "inputTokens",
-    "failure",
   ],
   compaction_near: [
     "mode",

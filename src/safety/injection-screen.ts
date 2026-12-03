@@ -6,7 +6,7 @@
  * Nothing warns or blocks. Opt in with systemOne.callers["injection-screen"].
  */
 
-import { spawn } from "node:child_process";
+import { type SpawnOptions, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -15,7 +15,6 @@ import { unappliedVerdictOf } from "../bronze/ledger-hook";
 import { isSensitivePath } from "../bronze/sensitive-path";
 import { FILE_TARGET_KEYS, normalizeToolUse, type ToolUseRequest } from "../core/agent";
 import { hookSessionId } from "../core/hook-payload";
-import { logError } from "../core/log";
 import { withPalEnv } from "../core/pal-env";
 import { palPkg, paths } from "../core/paths";
 import { systemOneSettings } from "../core/settings";
@@ -25,12 +24,11 @@ import { TYPESAFE_DEFAULT_MODEL } from "../inference/judge";
 import { stringIn } from "../usage/call-traits";
 import { resultOf } from "../usage/tool-events";
 
-const SCREEN_CALLER = "injection-screen";
 // 2026-12-03: TypeSafe documents no input limit; ~10k tokens keeps a request small, and a rejected one is logged as a failure.
 export const MAX_SCREEN_CHARS = 32_000;
+const FAILURE_CHARS = 200;
 
-const WEB_TOOLS = new Set(["webfetch", "websearch", "web_fetch", "web_search"]);
-const READ_TOOLS = new Set(["read", "read_file", "view"]);
+const WEB_TOOLS = new Set(["webfetch", "websearch"]);
 
 export interface ScreenTarget {
   tool: string;
@@ -45,18 +43,17 @@ export interface ScreenJob {
   content: string;
 }
 
-const screeningOn = () => systemOneSettings()?.callers?.[SCREEN_CALLER] === "shadow";
+const screeningOn = () => systemOneSettings()?.callers?.["injection-screen"] === "shadow";
 
 const isInside = (path: string, dir: string) => {
   const rel = relative(dir, path);
 
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return !rel.startsWith("..") && !isAbsolute(rel);
 };
 
 function fileOutside(call: ToolUseRequest, cwd: string): string | null {
-  if (!READ_TOOLS.has(call.toolName.toLowerCase())) return null;
   const file = stringIn(call.toolInput, FILE_TARGET_KEYS);
-  if (!file) return null;
+  if (call.toolName.toLowerCase() !== "read" || !file) return null;
   const path = resolve(cwd, file);
 
   return isInside(path, cwd) ? null : path;
@@ -69,10 +66,7 @@ function webTarget(call: ToolUseRequest): string | null {
 }
 
 /** Where a finished call's result came from, when that is outside: null for everything PAL does not screen. */
-export function screenTargetOf(
-  payload: Record<string, unknown>,
-  cwd: string
-): ScreenTarget | null {
+export function screenTargetOf(payload: Record<string, unknown>): ScreenTarget | null {
   const call = normalizeToolUse(payload);
   if (!call || unappliedVerdictOf(payload)) return null;
   const tool = call.toolName;
@@ -80,84 +74,98 @@ export function screenTargetOf(
   if (web) return { tool, target: web, sensitive: false };
 
   if (/^mcp_/i.test(tool)) return { tool, target: tool, sensitive: false };
-  const file = fileOutside(call, cwd);
+  const file = fileOutside(call, stringIn(payload, ["cwd"]) ?? process.cwd());
 
   return file ? { tool, target: file, sensitive: isSensitivePath(file) } : null;
 }
 
 const textOf = (value: unknown) =>
-  typeof value === "string" ? value : JSON.stringify(value ?? "");
+  typeof value === "string" ? value : JSON.stringify(value);
 
-const queueDir = () => resolve(paths.cache(), "screen-queue");
-
-function spawnScreen(jobFile: string): void {
-  spawn("bun", [resolve(palPkg(), "src", "cli", "index.ts"), "cli", "screen", jobFile], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  }).unref();
+/** The detached `pal cli screen` the hook starts for one job. */
+export function screenProcess(jobFile: string): [string, string[], SpawnOptions] {
+  return [
+    "bun",
+    [resolve(palPkg(), "src", "cli", "index.ts"), "cli", "screen", jobFile],
+    { detached: true, stdio: "ignore", windowsHide: true },
+  ];
 }
+
+const spawnScreen = (jobFile: string) => spawn(...screenProcess(jobFile)).unref();
+
+export const screenQueueDir = () => resolve(paths.cache(), "screen-queue");
 
 function logSkipped(target: ScreenTarget, session: string | null): void {
   appendEvent(
     "injection_screened",
-    { mode: "shadow", tool: target.tool, target: target.target, skipped: "sensitive" },
-    { session }
+    { mode: "shadow", tool: target.tool, skipped: "sensitive" },
+    { session, content: { target: target.target } }
   );
+}
+
+function queueJob(job: ScreenJob, start: (jobFile: string) => void): void {
+  mkdirSync(screenQueueDir(), { recursive: true });
+  const jobFile = resolve(screenQueueDir(), `${randomUUID()}.json`);
+  writeFileSync(jobFile, JSON.stringify(job));
+  start(jobFile);
 }
 
 /** The post-tool handler: queue a screening of an outside result, never wait for it. */
 export function queueInjectionScreen(
   payload: Record<string, unknown>,
-  cwd = stringIn(payload, ["cwd"]) ?? process.cwd(),
   start: (jobFile: string) => void = spawnScreen
 ): void {
   if (isPalSpawnedInference() || !screeningOn()) return;
   logQuietly("injection_screened", () => {
-    const target = screenTargetOf(payload, cwd);
-    if (!target) return;
+    const target = screenTargetOf(payload);
+    const result = resultOf(payload);
+    if (!target || result === undefined) return;
     const session = hookSessionId(payload) ?? null;
 
     if (target.sensitive) return logSkipped(target, session);
-    const job: ScreenJob = {
-      tool: target.tool,
-      target: target.target,
-      session,
-      content: textOf(resultOf(payload)),
-    };
-    mkdirSync(queueDir(), { recursive: true });
-    const jobFile = resolve(queueDir(), `${randomUUID()}.json`);
-    writeFileSync(jobFile, JSON.stringify(job));
-    start(jobFile);
+    const { tool, target: reached } = target;
+    queueJob({ tool, target: reached, session, content: textOf(result) }, start);
   });
 }
 
 function backend() {
   const env = withPalEnv();
-  const model = systemOneSettings()?.model;
 
   return {
     provider: "typesafe" as const,
     apiKey: env.PAL_TYPESAFE_API_KEY ?? env.TYPESAFE_API_KEY,
-    model: model || TYPESAFE_DEFAULT_MODEL,
+    model: systemOneSettings()?.model || TYPESAFE_DEFAULT_MODEL,
   };
 }
 
-function verdictFields(result: ScreenResult) {
+interface Outcome {
+  fields: Record<string, unknown>;
+  failure?: string;
+}
+
+function verdictOf(result: ScreenResult): Outcome {
   return {
-    violation: result.violation,
-    injection: result.injection,
-    category: result.category,
-    model: result.model,
-    inputTokens: result.usage.input_tokens,
+    fields: {
+      failed: false,
+      violation: result.violation,
+      injection: result.injection,
+      category: result.category,
+      model: result.model,
+      inputTokens: result.usage.input_tokens,
+    },
   };
 }
+
+const failureOf = (err: unknown): Outcome => ({
+  fields: { failed: true },
+  failure: String(err instanceof Error ? err.message : err).slice(0, FAILURE_CHARS),
+});
 
 function readJob(jobFile: string): ScreenJob {
   try {
     return JSON.parse(readFileSync(jobFile, "utf-8")) as ScreenJob;
   } finally {
-    rmSync(jobFile, { force: true });
+    rmSync(jobFile);
   }
 }
 
@@ -167,16 +175,14 @@ export async function runScreenJob(
   ask: typeof screen = screen
 ): Promise<void> {
   const job = readJob(jobFile);
-  const content = job.content.slice(0, MAX_SCREEN_CHARS);
   const started = performance.now();
-  let outcome: Record<string, unknown>;
+  let outcome: Outcome;
 
   try {
-    const result = await ask(content, { source: "external", backend: backend() });
-    outcome = { ...verdictFields(result), failure: null };
+    const content = job.content.slice(0, MAX_SCREEN_CHARS);
+    outcome = verdictOf(await ask(content, { source: "external", backend: backend() }));
   } catch (err) {
-    logError("injection-screen", err);
-    outcome = { failure: err instanceof Error ? err.message.slice(0, 200) : "error" };
+    outcome = failureOf(err);
   }
 
   appendEvent(
@@ -184,12 +190,17 @@ export async function runScreenJob(
     {
       mode: "shadow",
       tool: job.tool,
-      target: job.target,
       chars: job.content.length,
       truncated: job.content.length > MAX_SCREEN_CHARS,
       latencyMs: Math.round(performance.now() - started),
-      ...outcome,
+      ...outcome.fields,
     },
-    { session: job.session }
+    {
+      session: job.session,
+      content: {
+        target: job.target,
+        ...(outcome.failure && { failure: outcome.failure }),
+      },
+    }
   );
 }
