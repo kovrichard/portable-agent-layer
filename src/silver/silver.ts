@@ -252,9 +252,9 @@ export function refreshTables(tables: readonly AnyTable[]): void {
   }
 }
 
-/** A stored month the table can no longer read: before its window starts. */
+/** A stored month the table can no longer read: `2026-05.json` sorts before `2026-06`. */
 const outsideWindow = (table: AnyTable, file: string, now: Date) =>
-  file.slice(0, 7) < firstMonthOf(table.window, now);
+  file < firstMonthOf(table.window, now);
 
 /** Remove what no table reads: a table no longer registered, and months before a table's window. */
 export function pruneSilver(tables: readonly AnyTable[], now: Date = new Date()): void {
@@ -264,7 +264,7 @@ export function pruneSilver(tables: readonly AnyTable[], now: Date = new Date())
   for (const name of readdirSync(silverDir())) {
     const table = byName.get(name);
     if (!table) {
-      rmSync(tableDir(name), { recursive: true, force: true });
+      rmSync(tableDir(name), { recursive: true });
       continue;
     }
 

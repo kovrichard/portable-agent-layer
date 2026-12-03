@@ -248,7 +248,9 @@ describe("pal cli compaction backtest", () => {
   });
 
   test("reaches back no further than single model calls are kept", async () => {
-    expect((await backtest("--window", "500000", "--days", "31")).code).toBe(1);
+    const { code, text } = await backtest("--window", "500000", "--days", "31");
+    expect(code).toBe(1);
+    expect(text).toContain("--days reaches back at most 30 days");
   });
 
   test("a margin outside (0, 1) is a usage error with exit 1", async () => {

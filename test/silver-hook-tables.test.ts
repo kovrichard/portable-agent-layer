@@ -228,6 +228,19 @@ describe("the wrapped-events silver table", () => {
     ]);
   });
 
+  test("keeps model calls, tool calls and the rest apart in one quarter hour", () => {
+    const where = { ts: at("10:00:05"), ...inSession("s", "pal") };
+    appendEvent("hook_run", {}, where);
+    appendEvent("model_call", { entrypoint: "cli" }, where);
+    appendEvent("tool_call", { tool: "Bash", skill: null }, where);
+    appendEvent("model_call", { entrypoint: "cli", skill: "s" }, where);
+    appendEvent("rating", {}, where);
+
+    const rows = wrappedEvents(since);
+    expect(rows.map((e) => e.type)).toEqual(["hook_run", "model_call", "tool_call"]);
+    expect(rows.every((e) => e.id.startsWith("presence|"))).toBe(true);
+  });
+
   test("stands one row per session, project and quarter hour for every other event", () => {
     appendEvent("hook_run", {}, { ts: at("10:00:05"), ...inSession("s", "pal") });
     appendEvent("hook_run", {}, { ts: at("10:14:59"), ...inSession("s", "pal") });

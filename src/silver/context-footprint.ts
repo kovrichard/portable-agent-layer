@@ -20,8 +20,7 @@ export interface HookHour {
 
 export type FootprintRow = LoggedEvent | HookHour;
 
-export const isHookHour = (row: FootprintRow): row is HookHour =>
-  row.type === "hook_run" && "runs" in row;
+export const isHookHour = (row: FootprintRow): row is HookHour => "runs" in row;
 
 const INJECTED = new Set([
   "id",
@@ -41,7 +40,7 @@ function hourOf(run: LoggedEvent): HookHour {
   const { machine, session, hook, event, part } = run;
 
   return {
-    id: ["hooks", machine, session, hook, event, part, ts].join("|"),
+    id: JSON.stringify([machine, session, hook, event, part, ts]),
     ts,
     type: "hook_run",
     machine,
@@ -54,19 +53,22 @@ function hourOf(run: LoggedEvent): HookHour {
   };
 }
 
-/** Rows of the same id are one hour of one hook: their runs and characters add up. */
+/** Two rows of one hook hour add up; an event read twice is kept once. */
+const added = (seen: FootprintRow, row: FootprintRow): FootprintRow =>
+  isHookHour(seen) && isHookHour(row)
+    ? {
+        ...seen,
+        runs: seen.runs + row.runs,
+        outputChars: seen.outputChars + row.outputChars,
+      }
+    : seen;
+
 function summed(rows: FootprintRow[]): FootprintRow[] {
   const byId = new Map<string, FootprintRow>();
 
   for (const row of rows) {
     const seen = byId.get(row.id);
-    if (seen && isHookHour(seen) && isHookHour(row))
-      byId.set(row.id, {
-        ...seen,
-        runs: seen.runs + row.runs,
-        outputChars: seen.outputChars + row.outputChars,
-      });
-    else if (!seen) byId.set(row.id, row);
+    byId.set(row.id, seen ? added(seen, row) : row);
   }
 
   return [...byId.values()];

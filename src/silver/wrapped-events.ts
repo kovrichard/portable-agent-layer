@@ -22,44 +22,45 @@ const quarterOf = (event: LoggedEvent) =>
   ).toISOString();
 
 /**
+ * A model call is counted and priced from the model-calls table, so here it only
+ * marks the user, or PAL's background inference, at work. Every other type
+ * shares one row per quarter hour.
+ */
+const OWN_PRESENCE: Partial<Record<EventType, readonly string[]>> = {
+  model_call: ["entrypoint"],
+  tool_call: [],
+};
+
+/**
  * One row per machine, session, project and quarter hour stands for every event
  * it holds; every UTC offset in use is whole quarter hours, so the row keeps
  * each event's local day and hour.
  */
-function presenceOf(
-  event: LoggedEvent,
-  kind: string,
-  kept: readonly string[]
-): LoggedEvent {
+function presenceOf(event: LoggedEvent): LoggedEvent {
+  const own = OWN_PRESENCE[event.type as EventType];
+  const kept = own ?? [];
   const ts = quarterOf(event);
-  const key = kept.map((field) => event[field]);
+  const key = [own ? event.type : null, ...kept.map((field) => event[field])];
 
   return {
     ...slim(event, new Set(["type", "session", "project", "machine", ...kept])),
     id: `presence|${Bun.hash(
-      JSON.stringify([kind, event.machine, event.session, event.project, ...key, ts])
+      JSON.stringify([event.machine, event.session, event.project, ...key, ts])
     ).toString(36)}`,
     ts,
   } as LoggedEvent;
 }
 
-/**
- * A model call is counted and priced from the model-calls table, so here it only
- * marks the user, or PAL's background inference, at work; a tool call only
- * matters for the skill it loaded.
- */
+const loadedSkill = (event: LoggedEvent) =>
+  event.type === "tool_call" && typeof event.skill === "string";
+
 function wrappedRow(event: LoggedEvent): LoggedEvent {
   const kept = KEPT[event.type as EventType];
   if (kept) return slim(event, kept);
 
-  if (event.type === "tool_call" && typeof event.skill === "string")
-    return slim(event, new Set([...ENVELOPE, "skill"]));
+  if (loadedSkill(event)) return slim(event, new Set([...ENVELOPE, "skill"]));
 
-  if (event.type === "model_call") return presenceOf(event, "model_call", ["entrypoint"]);
-
-  if (event.type === "tool_call") return presenceOf(event, "tool_call", []);
-
-  return presenceOf(event, "", []);
+  return presenceOf(event);
 }
 
 export const wrappedEventsTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {

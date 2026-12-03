@@ -19,6 +19,7 @@ import {
   silverDir,
   verifySilver,
 } from "../src/silver/silver";
+import { refreshSilver } from "../src/silver/tables";
 import { freshTestDir } from "./lib/test-home";
 
 let home: string;
@@ -336,6 +337,14 @@ describe("pruning silver", () => {
   test("is a no-op before anything was built", () => {
     expect(() => pruneSilver([wordsTable()], NOW)).not.toThrow();
     expect(existsSync(silverDir())).toBe(false);
+  });
+
+  test("a refresh drops a table no longer registered", () => {
+    readSilver({ ...wordsTable(), name: "gone" });
+
+    refreshSilver();
+
+    expect(existsSync(resolve(silverDir(), "gone"))).toBe(false);
   });
 });
 

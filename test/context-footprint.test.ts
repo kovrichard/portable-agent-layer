@@ -196,6 +196,42 @@ describe("the context-footprint silver table", () => {
       ["2026-06-02T11:00:00.000Z", 1, 7],
     ]);
   });
+
+  test("keeps a session start's sizes and envelope only, the first copy of each", () => {
+    const start = { ...injected("s"), id: "i", project: "pal", runtime: "claude" };
+    const rows = contextFootprintTable.fromMonth([
+      { ...start, words: 3 } as LoggedEvent,
+      { ...start, dynamicChars: 999 },
+      hookRun("s", "LoadContext", 5000),
+      hookRun("s", "Old", undefined),
+    ]);
+
+    expect(rows as object[]).toEqual([
+      {
+        id: "i",
+        ts: "2026-06-01T10:00:00.000Z",
+        type: "context_injected",
+        session: "s",
+        machine: start.machine,
+        instructionsChars: 400,
+        semiStaticChars: 200,
+        dynamicChars: 100,
+      },
+    ]);
+  });
+
+  test("keeps two hook hours apart when any of their parts differ", () => {
+    const rows = contextFootprintTable.fromMonth([
+      hookRun("s", "A", 1, "x"),
+      hookRun("s", "A", 1, "y"),
+      hookRun("s", "A", 1, "x"),
+    ]);
+
+    expect(rows.map((r) => [r.part, "runs" in r && r.runs])).toEqual([
+      ["x", 2],
+      ["y", 1],
+    ]);
+  });
 });
 
 describe("the context footprint as printed", () => {

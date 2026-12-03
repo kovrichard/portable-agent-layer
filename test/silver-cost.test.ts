@@ -103,9 +103,14 @@ describe("the turn-costs silver table", () => {
     tool("2026-10-01T00:00:20.000Z", "s2");
     turn("2026-10-01T00:05:00.000Z");
     tool("2026-10-01T00:06:00.000Z");
+    call("2026-10-01T00:07:00.000Z");
     tool("2026-10-02T00:00:00.000Z", "s3");
 
-    expect(turnCalls().map((t) => t.tools)).toEqual([2, 1]);
+    const turns = turnCalls();
+    expect(turns.map((t) => t.tools)).toEqual([2, 1]);
+    expect(turns.map((t) => t.calls.reduce((sum, c) => sum + c.calls, 0))).toEqual([
+      0, 1,
+    ]);
   });
 });
 

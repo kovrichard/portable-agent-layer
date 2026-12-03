@@ -27,8 +27,8 @@ export interface Footprint {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-function sessionStartRows(events: LoggedEvent[]): FootprintRow[] {
-  const overhead = contextOverhead(injectedSessionsOf(events));
+function sessionStartRows(silver: SilverRow[]): FootprintRow[] {
+  const overhead = contextOverhead(injectedSessionsOf(silver as LoggedEvent[]));
   if (overhead === null) return [];
   const note = `once per session, ${overhead.sessions} sessions`;
   const { instructionsChars, semiStaticChars, dynamicChars } = overhead.perSession;
@@ -106,12 +106,11 @@ function hookRows(hours: HookHour[], sessions: number): FootprintRow[] {
 }
 
 export function contextFootprint(silver: SilverRow[], listings: Listing[]): Footprint {
-  const events = silver.filter((row): row is LoggedEvent => !isHookHour(row));
   const runs = silver.filter(isHookHour);
   const hookSessions = new Set(runs.map((run) => run.session ?? "none")).size;
   const [first] = [...runs].sort((a, b) => a.ts.localeCompare(b.ts));
   const rows = [
-    ...sessionStartRows(events),
+    ...sessionStartRows(silver),
     ...listings.flatMap(listingRow),
     ...hookRows(runs, hookSessions),
   ];
