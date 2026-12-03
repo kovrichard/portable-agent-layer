@@ -5,6 +5,7 @@ import { readSilver, type SilverTable } from "./silver";
 /** What PAL injected into one session at its start, every injection after a compaction added. */
 export interface InjectedSession {
   session: string;
+  machine: string;
   since: string;
   instructionsChars: number;
   semiStaticChars: number;
@@ -24,6 +25,7 @@ function merged(sessions: InjectedSession[]): InjectedSession[] {
         ? { ...s }
         : {
             session: s.session,
+            machine: seen.machine,
             since: seen.since < s.since ? seen.since : s.since,
             instructionsChars: seen.instructionsChars + s.instructionsChars,
             semiStaticChars: seen.semiStaticChars + s.semiStaticChars,
@@ -44,6 +46,7 @@ interface Injection extends InjectedSession {
 const injectionOf = (e: LoggedEvent): Injection => ({
   id: e.id,
   session: e.session ?? e.id,
+  machine: e.machine,
   since: e.ts,
   instructionsChars: charsOf(e.instructionsChars),
   semiStaticChars: charsOf(e.semiStaticChars),
@@ -63,7 +66,7 @@ export const injectedSessionsOf = (events: LoggedEvent[]): InjectedSession[] =>
 export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]> = {
   name: "context-injections",
   summary: "The context PAL injected into each session, in characters per tier",
-  version: 2,
+  version: 3,
   window: "all",
   types: ["context_injected"],
   fromMonth: (events) => onePerInjection(events.map(injectionOf)),

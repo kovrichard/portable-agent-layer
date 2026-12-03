@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
+import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
 import { compactionsSince } from "../src/silver/compactions";
 import { userActivity } from "../src/silver/project-activity";
@@ -89,6 +90,7 @@ describe("the wrapped-events silver table", () => {
       { ts: at("10:01:00"), id: "r", ...inSession("s", "pal") }
     );
 
+    const machine = loadMachine().id;
     expect(wrappedEvents(since) as object[]).toEqual([
       {
         id: "t",
@@ -97,6 +99,7 @@ describe("the wrapped-events silver table", () => {
         channel: "discord",
         skimmed: true,
         corrected: false,
+        machine,
         ...inSession("s", "pal"),
       },
       {
@@ -104,12 +107,13 @@ describe("the wrapped-events silver table", () => {
         ts: at("10:01:00"),
         type: "reply",
         latencySec: 42,
+        machine,
         ...inSession("s", "pal"),
       },
     ]);
   });
 
-  const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime"];
+  const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime", "machine"];
   const readFields: Record<string, { kept: Record<string, unknown>; dropped: string }> = {
     model_call: {
       kept: {
@@ -150,7 +154,7 @@ describe("the wrapped-events silver table", () => {
         }
       );
       const [row] = wrappedEvents(since);
-      const envelope = type === "model_call" ? [...ENVELOPE, "machine", "cwd"] : ENVELOPE;
+      const envelope = type === "model_call" ? [...ENVELOPE, "cwd"] : ENVELOPE;
       const channel = type === "turn" ? ["channel"] : [];
 
       expect(Object.keys(row ?? {}).sort()).toEqual(

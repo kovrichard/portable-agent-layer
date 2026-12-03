@@ -310,7 +310,7 @@ describe("pal cli silver", () => {
         "turn-costs — Every user message with the model calls its session made until the next one (all of bronze)",
         "turns — Every message the user sent, measured, without its text (all of bronze)",
         "work-done — Every commit and every commitment kept (all of bronze)",
-        "wrapped-events — What Wrapped reads: the events it looks inside, slimmed, and one row per session, project and quarter hour for the rest (all of bronze)",
+        "wrapped-events — What Wrapped reads: the events it looks inside, slimmed, and one row per machine, session, project and quarter hour for the rest (all of bronze)",
       ].join("\n")
     );
   });

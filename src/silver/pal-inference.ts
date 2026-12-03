@@ -9,6 +9,7 @@ const KEPT = new Set<string>([
   "id",
   "ts",
   "type",
+  "machine",
   ...PAL_CALL_TYPES.flatMap((type) => EVENT_FIELDS[type] as readonly string[]),
 ]);
 
@@ -20,7 +21,7 @@ const slimCalls = (events: LoggedEvent[]) => onePerId(events.map((e) => slim(e, 
 export const palInferenceTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "pal-inference",
   summary: "PAL's own inference and System One calls, with only what usage reads",
-  version: 1,
+  version: 2,
   window: "all",
   types: PAL_CALL_TYPES,
   fromMonth: slimCalls,

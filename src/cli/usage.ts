@@ -1,6 +1,7 @@
+import { UnknownMachineError } from "../silver/machines";
 import { leaf, runCommand, UsageError } from "../tools/lib/command";
 import { scriptArgs } from "../tools/lib/script-args";
-import { collectUsage, UnknownMachineError } from "../tools/token-cost";
+import { collectUsage } from "../tools/token-cost";
 import { createStyle } from "./ui/style";
 import { renderUsage } from "./usage-render";
 

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { LoggedEvent } from "../bronze/events";
 import {
   type SkillOrigin,
   shippedSkillNames,
@@ -7,13 +8,19 @@ import {
 } from "../context/skill-origin";
 import { assets, palHome, paths } from "../core/paths";
 import { contextFootprintSince } from "../silver/context-footprint";
+import { knownMachines, type MachineName, machineNameAt } from "../silver/machines";
 import { leaf } from "../tools/lib/command";
 import {
   contextFootprint,
   type Listed,
   type Listing,
 } from "../tools/lib/context/footprint";
-import { footprintLines } from "../tools/lib/context/render";
+import {
+  footprintLines,
+  type MachineFootprint,
+  machineFootprintLines,
+} from "../tools/lib/context/render";
+import { MACHINE_OPTION, machineOption, onMachine } from "./machine-option";
 
 const DAY_MS = 86_400_000;
 
@@ -75,11 +82,27 @@ function subagentListings(): Listing[] {
   ];
 }
 
-function printContext(days: number): undefined {
-  const events = contextFootprintSince(new Date(Date.now() - days * DAY_MS));
-  const footprint = contextFootprint(events, [...skillListings(), ...subagentListings()]);
+const totalChars = (events: LoggedEvent[]) =>
+  contextFootprint(events, []).rows.reduce((sum, row) => sum + row.charsPerSession, 0);
 
-  for (const line of footprintLines(footprint, days)) console.log(line);
+function perMachine(events: LoggedEvent[], machines: MachineName[]): MachineFootprint[] {
+  const now = new Date().toISOString();
+
+  return [...Map.groupBy(events, (e) => e.machine)].map(([machine, own]) => ({
+    name: machineNameAt(machines, machine, now),
+    charsPerSession: totalChars(own),
+  }));
+}
+
+function printContext(days: number, machineName?: string): undefined {
+  const machines = knownMachines();
+  const machine = machineOption(machineName, machines);
+  const all = contextFootprintSince(new Date(Date.now() - days * DAY_MS));
+  const events = onMachine(all, machine);
+  const footprint = contextFootprint(events, [...skillListings(), ...subagentListings()]);
+  const split = machine ? [] : machineFootprintLines(perMachine(all, machines));
+
+  for (const line of [...footprintLines(footprint, days), ...split]) console.log(line);
 }
 
 export const contextCommand = leaf({
@@ -90,6 +113,7 @@ export const contextCommand = leaf({
       value: "<n>",
       description: "How many days back to read (default 30)",
     },
+    machine: MACHINE_OPTION,
   },
-  run: ({ values }) => printContext(Number(values.days ?? 30) || 30),
+  run: ({ values }) => printContext(Number(values.days ?? 30) || 30, values.machine),
 });

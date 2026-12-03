@@ -50,6 +50,20 @@ export function knownMachines(asOf?: Date): MachineName[] {
   return [...latest.values()];
 }
 
+export class UnknownMachineError extends Error {}
+
+/** The machine a name or short id points at, among the machines silver knows. */
+export function machineNamed(name: string, machines: MachineName[]): string {
+  const wanted = name.trim().toLowerCase();
+  const found = machines.find(
+    (m) => m.label.toLowerCase() === wanted || m.machineId.startsWith(wanted)
+  );
+  if (found) return found.machineId;
+  const known = machines.map((m) => m.label).join(", ") || "none recorded yet";
+
+  throw new UnknownMachineError(`no machine is named ${name} (known: ${known})`);
+}
+
 /** The name a machine had at `at`; before its first recorded name, that first name; never named, its short id. */
 export function machineNameAt(
   names: MachineName[],
