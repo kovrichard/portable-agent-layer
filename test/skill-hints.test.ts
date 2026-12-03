@@ -103,6 +103,15 @@ describe("logging the hints shown", () => {
     expect(skillHintsSince(null).map((h) => h.skill)).toEqual(["aaa"]);
   });
 
+  test("a hint whose line fills the cap exactly is still shown and logged", () => {
+    const frame = Buffer.byteLength('- big — B. (matched: "")');
+    const trigger = "x".repeat(700 - frame);
+    indexed({ skills: { big: { name: "big", description: "B.", triggers: [trigger] } } });
+
+    expect(getSkillReminder(trigger, "s1")).toContain("- big —");
+    expect(skillHintsSince(null).map((h) => h.skill)).toEqual(["big"]);
+  });
+
   test("nothing is logged when nothing matches", () => {
     indexed({
       skills: { deck: { name: "deck", description: "S.", triggers: ["slides"] } },
@@ -179,6 +188,84 @@ describe("a hint's verdict", () => {
       at("11:00:00"),
     ]);
     expect(skillHintsSince(new Date(at("11:00:00")), NOW)).toHaveLength(1);
+  });
+});
+
+describe("where a hint's window starts and ends", () => {
+  const SOON = new Date(at("10:06:00"));
+
+  test("a prompt at the hint's own moment is the prompt that drew it", () => {
+    logged(prompt("10:00:01", { command: "deck" }), hinted("deck", "10:00:01"));
+    expect(verdicts(SOON)).toEqual([["deck", "used"]]);
+  });
+
+  test("so a load after it still falls inside the window", () => {
+    logged(prompt("10:00:01"), hinted("deck", "10:00:01"), load("deck", "10:00:30"));
+    expect(verdicts(SOON)).toEqual([["deck", "used"]]);
+  });
+
+  test("a load at the hint's moment or the next prompt's is outside it", () => {
+    logged(
+      prompt("10:00:00"),
+      hinted("deck", "10:00:01"),
+      load("deck", "10:00:01"),
+      load("deck", "10:05:00"),
+      prompt("10:05:00")
+    );
+    expect(verdicts(SOON)).toEqual([["deck", "misfired"]]);
+  });
+
+  test("a later prompt running the skill does not count for an earlier hint", () => {
+    logged(
+      prompt("10:00:00"),
+      hinted("deck", "10:00:01"),
+      prompt("10:05:00", { command: "deck" })
+    );
+    expect(verdicts(SOON)).toEqual([["deck", "misfired"]]);
+  });
+
+  test("with no next prompt, a load any time after the hint is taking it", () => {
+    logged(prompt("10:00:00"), hinted("deck", "10:00:01"), load("deck", "10:40:00"));
+    expect(verdicts()).toEqual([["deck", "used"]]);
+  });
+
+  test("the next prompt decides a hint before the hour is up", () => {
+    logged(prompt("10:00:00"), hinted("deck", "10:00:01"), prompt("10:05:00"));
+    expect(verdicts(SOON)).toEqual([["deck", "misfired"]]);
+  });
+
+  test("exactly an hour on, a hint is still open", () => {
+    logged(prompt("10:00:00"), hinted("deck", "10:00:01"));
+    expect(verdicts(new Date(at("11:00:01")))).toEqual([["deck", "open"]]);
+  });
+
+  test("prompts synced out of order are read in time order", () => {
+    logged(
+      prompt("10:10:00"),
+      prompt("10:05:00"),
+      prompt("10:00:00"),
+      hinted("deck", "10:00:01"),
+      load("deck", "10:07:00")
+    );
+    expect(verdicts(SOON)).toEqual([["deck", "misfired"]]);
+  });
+
+  test("another session's prompts do not close the window", () => {
+    logged(
+      prompt("10:00:00"),
+      hinted("deck", "10:00:01"),
+      prompt("10:01:00", { session: "s2" }),
+      load("deck", "10:02:00")
+    );
+    expect(verdicts(SOON)).toEqual([["deck", "used"]]);
+  });
+
+  test("only the triggers that are text are kept", () => {
+    logged(
+      hinted("deck", "10:00:01", { triggers: ["slides", 4] }),
+      hinted("deck", "10:00:02", { triggers: "slides" })
+    );
+    expect(skillHintsSince(null, NOW).map((h) => h.triggers)).toEqual([["slides"], []]);
   });
 });
 

@@ -31,7 +31,8 @@ interface Prompt {
 }
 
 interface Evidence {
-  promptsBySession: Map<string, Prompt[]>;
+  promptsBySession: Map<unknown, Prompt[]>;
+  /** Every use; a slash command sits on a prompt, so only a Skill tool load can fall between two. */
   loads: SkillUse[];
   now: Date;
 }
@@ -39,11 +40,9 @@ interface Evidence {
 const textsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 
-function promptsBySession(turns: LoggedEvent[]): Map<string, Prompt[]> {
-  const bySession = Map.groupBy(
-    turns.filter((t) => typeof t.session === "string"),
-    (t) => String(t.session)
-  );
+/** Each session's prompts in time order, however sync appended them. */
+function promptsBySession(turns: LoggedEvent[]): Map<unknown, Prompt[]> {
+  const bySession = Map.groupBy(turns, (t) => t.session);
 
   return new Map(
     [...bySession].map(([session, own]) => [
@@ -60,9 +59,9 @@ function verdictOf(
   hint: LoggedEvent,
   { promptsBySession, loads, now }: Evidence
 ): HintVerdict {
-  const prompts = promptsBySession.get(String(hint.session)) ?? [];
-  const own = prompts.filter((p) => p.ts <= hint.ts).at(-1);
-  const next = prompts.find((p) => p.ts > hint.ts);
+  const prompts = promptsBySession.get(hint.session);
+  const own = prompts?.filter((p) => p.ts <= hint.ts).at(-1);
+  const next = prompts?.find((p) => p.ts > hint.ts);
   const loaded = loads.some(
     (u) =>
       u.session === hint.session &&
@@ -80,10 +79,11 @@ function verdictOf(
 
 /** Every hint shown at or after `since` (all of them when null), each with its verdict as of `now`. */
 export function skillHintsSince(since: Date | null, now: Date = new Date()): SkillHint[] {
-  const hints = eventsFrom(skillHintsTable, since ?? new Date(0));
+  const from = since ?? new Date(0);
+  const hints = eventsFrom(skillHintsTable, from);
   const evidence: Evidence = {
-    promptsBySession: promptsBySession(measuredTurns(since ?? undefined)),
-    loads: skillUsesSince(since).filter((u) => u.via === "tool"),
+    promptsBySession: promptsBySession(measuredTurns(from)),
+    loads: skillUsesSince(from),
     now,
   };
 
