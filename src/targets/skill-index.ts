@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { declaredTriggers } from "../context/skill-triggers";
+import { blockScalarField } from "../core/frontmatter";
 import { paths } from "../core/paths";
 import { writeJson } from "./json-file";
 import { palSkillsDir } from "./skills";
@@ -46,7 +47,8 @@ export function generateSkillIndex(): number {
       if (!nameMatch) continue;
 
       const skillName = nameMatch[1].trim();
-      const description = descMatch?.[1]?.trim() ?? "";
+      const description =
+        blockScalarField(fm, "description") ?? descMatch?.[1]?.trim() ?? "";
 
       const declared = declaredTriggers(fm);
 

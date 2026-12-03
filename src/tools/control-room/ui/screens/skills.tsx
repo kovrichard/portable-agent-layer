@@ -47,8 +47,6 @@ type SortKey =
   | "name"
   | "origin"
   | "uses"
-  | "byTool"
-  | "bySlash"
   | "sessions"
   | "lastUsed"
   | "hints"
@@ -64,18 +62,66 @@ const sortValue = (row: SkillRow, key: SortKey): string | number | null => {
   return row[key];
 };
 
-const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
-  { key: "name", label: "skill", numeric: false },
-  { key: "origin", label: "origin", numeric: false },
-  { key: "uses", label: "uses", numeric: true },
-  { key: "byTool", label: "agent", numeric: true },
-  { key: "bySlash", label: "you", numeric: true },
-  { key: "sessions", label: "sessions", numeric: true },
-  { key: "lastUsed", label: "last used", numeric: true },
-  { key: "hints", label: "hints", numeric: true },
-  { key: "precision", label: "taken", numeric: true },
-  { key: "listingChars", label: "listing", numeric: true },
-  { key: "bodyChars", label: "skill.md", numeric: true },
+interface Column {
+  key: SortKey;
+  label: string;
+  numeric: boolean;
+  meaning: string;
+}
+
+const COLUMNS: Column[] = [
+  {
+    key: "name",
+    label: "skill",
+    numeric: false,
+    meaning: "The skill's name. “not installed” means it was used but is not here now.",
+  },
+  {
+    key: "origin",
+    label: "origin",
+    numeric: false,
+    meaning: "PAL ships it, personal is yours in ~/.pal/skills, other is a plugin's.",
+  },
+  {
+    key: "uses",
+    label: "invokes",
+    numeric: true,
+    meaning:
+      "Times it ran: automatic when the agent loaded it, manual when you typed its slash command.",
+  },
+  {
+    key: "sessions",
+    label: "sessions",
+    numeric: true,
+    meaning: "Sessions it ran in; many invokes in one session count once.",
+  },
+  { key: "lastUsed", label: "last used", numeric: true, meaning: "Its latest invoke." },
+  {
+    key: "hints",
+    label: "hinted",
+    numeric: true,
+    meaning: "Times PAL suggested it because a prompt matched one of its triggers.",
+  },
+  {
+    key: "precision",
+    label: "hints followed",
+    numeric: true,
+    meaning:
+      "Share of decided hints where the skill then ran before the next prompt. — until one is decided.",
+  },
+  {
+    key: "listingChars",
+    label: "cost every turn",
+    numeric: true,
+    meaning:
+      "Its description, sent to the agent on every turn whether it runs or not. ~4 characters per token.",
+  },
+  {
+    key: "bodyChars",
+    label: "cost when used",
+    numeric: true,
+    meaning: "Its full instructions (SKILL.md), paid only on the turns it is invoked.",
+  },
 ];
 
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
@@ -106,7 +152,14 @@ function compare(a: SkillRow, b: SkillRow, { key, descending }: Sort): number {
 
 const direction = (sort: Sort) => (sort.descending ? "descending" : "ascending");
 
-const count = (n: number | null) => (n === null ? "—" : n.toLocaleString());
+const CHARS_PER_TOKEN = 4;
+
+function tokens(chars: number | null): string {
+  if (chars === null) return "—";
+  const estimate = Math.round(chars / CHARS_PER_TOKEN);
+
+  return estimate < 1000 ? `~${estimate} tok` : `~${(estimate / 1000).toFixed(1)}k tok`;
+}
 
 const percent = (share: number | null) =>
   share === null ? "—" : `${Math.round(share * 100)}%`;
@@ -115,11 +168,11 @@ const MONO_LABEL = "font-mono text-[12px] uppercase tracking-[0.2em]";
 
 function Stats({ page, rows }: { page: SkillsPage; rows: SkillRow[] }) {
   const stats = [
-    ["uses", rows.reduce((sum, r) => sum + r.uses, 0).toLocaleString()],
+    ["invokes", rows.reduce((sum, r) => sum + r.uses, 0).toLocaleString()],
     ["used", rows.filter((r) => r.uses > 0).length],
     ["installed", rows.filter((r) => r.installed).length],
     ["never used", rows.filter((r) => r.installed && r.uses === 0).length],
-    ["hints taken", percent(page.hints.precision)],
+    ["hints followed", percent(page.hints.precision)],
   ] as const;
 
   return (
@@ -248,11 +301,14 @@ function Row({
         <TableCell className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-600">
           {ORIGIN_LABELS[row.origin]}
         </TableCell>
-        <TableCell className="font-heading text-right text-[16px] font-semibold tabular-nums">
-          {row.uses}
+        <TableCell className="text-right tabular-nums">
+          <span className="font-heading text-[16px] font-semibold">{row.uses}</span>
+          {row.bySlash > 0 && (
+            <span className="block font-sans text-[11px] text-neutral-500">
+              {row.bySlash} manual
+            </span>
+          )}
         </TableCell>
-        <TableCell className="text-right tabular-nums">{row.byTool}</TableCell>
-        <TableCell className="text-right tabular-nums">{row.bySlash}</TableCell>
         <TableCell className="text-right tabular-nums">{row.sessions}</TableCell>
         <TableCell className="text-right font-mono text-[12px] whitespace-nowrap">
           {row.lastUsed ? clock(row.lastUsed) : "never"}
@@ -261,10 +317,12 @@ function Row({
         <TableCell className="text-right tabular-nums">
           {percent(row.hints.precision)}
         </TableCell>
-        <TableCell className="text-right tabular-nums">
-          {count(row.listingChars)}
+        <TableCell className="text-right tabular-nums whitespace-nowrap">
+          {tokens(row.listingChars)}
         </TableCell>
-        <TableCell className="text-right tabular-nums">{count(row.bodyChars)}</TableCell>
+        <TableCell className="text-right tabular-nums whitespace-nowrap">
+          {tokens(row.bodyChars)}
+        </TableCell>
       </TableRow>
       {open && (
         <TableRow className="hover:bg-transparent">
@@ -285,10 +343,11 @@ function Header({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }
           <TableHead
             key={column.key}
             className={cn(
-              "cursor-pointer bg-surface select-none hover:text-ink",
+              "cursor-pointer whitespace-nowrap bg-surface select-none hover:text-ink",
               column.numeric && "text-right"
             )}
             aria-sort={sort.key === column.key ? direction(sort) : undefined}
+            title={column.meaning}
             onClick={() => onSort(column.key)}
           >
             {column.label}
@@ -297,6 +356,21 @@ function Header({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }
         ))}
       </tr>
     </TableHeader>
+  );
+}
+
+function Legend() {
+  return (
+    <dl className="m-0 grid gap-x-6 gap-y-2 border-t border-accent-300 px-5 py-4 text-[12.5px] sm:grid-cols-2 sm:px-7">
+      {COLUMNS.map((column) => (
+        <div key={column.key} className="flex flex-col gap-0.5">
+          <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink">
+            {column.label}
+          </dt>
+          <dd className="m-0 text-neutral-500">{column.meaning}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -342,6 +416,7 @@ function SkillTable({ rows }: { rows: SkillRow[] }) {
           </Table>
         </div>
       )}
+      <Legend />
     </figure>
   );
 }

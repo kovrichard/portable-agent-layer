@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, relative, resolve } from "node:path";
 import { declaredTriggers } from "../../context/skill-triggers";
-import { splitFrontmatter } from "../../core/frontmatter";
+import { blockScalarField, splitFrontmatter } from "../../core/frontmatter";
 
 export interface ParsedSkill {
   name: string | null;
@@ -83,7 +83,9 @@ export function parseSkill(content: string): ParsedSkill {
     rawDescription.length >= 2 &&
     rawDescription.startsWith('"') &&
     rawDescription.endsWith('"');
-  const description = descriptionQuoted ? rawDescription.slice(1, -1) : rawDescription;
+  const description =
+    blockScalarField(frontmatter, "description") ??
+    (descriptionQuoted ? rawDescription.slice(1, -1) : rawDescription);
 
   return {
     name,

@@ -29,6 +29,22 @@ export function splitFrontmatter(content: string): FrontmatterSplit | null {
   return { leading: parts[0], frontmatter: parts[1], body: parts.slice(2).join("---") };
 }
 
+const BLOCK_SCALAR = /^[>|][-+]?$/;
+
+/** A `key: >` or `key: |` value spans the indented lines below it; null when the key is not one. */
+export function blockScalarField(frontmatter: string, key: string): string | null {
+  const raw = new RegExp(String.raw`^${key}:[ \t]*(.*?)\s*$`, "m").exec(frontmatter)?.[1];
+  if (!raw || !BLOCK_SCALAR.test(raw)) return null;
+
+  try {
+    const value = (Bun.YAML.parse(frontmatter) as Record<string, unknown> | null)?.[key];
+
+    return typeof value === "string" ? value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Parse frontmatter from a markdown string.
  * Returns typed meta + body. If no frontmatter found, meta is empty and body is the full content.

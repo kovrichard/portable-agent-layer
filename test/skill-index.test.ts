@@ -81,6 +81,17 @@ describe("generateSkillIndex", () => {
     expect(readIndexAfterGenerate().skills.quoted.description).toBe("Quoted text.");
   });
 
+  test("reads a folded description in full, not its '>' marker", () => {
+    writeSkill(
+      "folded",
+      "name: folded\ndescription: >\n  Builds things.\n  Use when asked."
+    );
+
+    expect(readIndexAfterGenerate().skills.folded.description).toBe(
+      "Builds things. Use when asked."
+    );
+  });
+
   test("keeps a skill's declared triggers, and gives one that declares none its name", () => {
     writeSkill(
       "declared",
