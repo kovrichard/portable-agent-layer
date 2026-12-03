@@ -1,7 +1,7 @@
 ---
 name: reflect
 license: MIT
-description: "Diagnose why a PAL behavior did not trigger as expected — trace hooks, instructions, and logic to find the gap. Use when a hook, skill, or automation didn't fire or behaved unexpectedly."
+description: "Traces hooks, instructions and logic to find why a PAL behavior misfired. Use when a hook, skill or automation didn't fire or behaved unexpectedly."
 argument-hint: <what went wrong>
 metadata:
   source: portable-agent-layer

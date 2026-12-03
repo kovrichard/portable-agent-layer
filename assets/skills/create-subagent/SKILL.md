@@ -1,7 +1,7 @@
 ---
 name: create-subagent
 license: MIT
-description: "Create a user-scoped subagent for every installed agent (Claude Code, opencode, Cursor, Copilot, Codex, Antigravity) from one merged definition, then install and run the doctor on it. Use when the user asks to create a subagent, add a custom agent, delegate a role to a specialized agent, or \"make a subagent that…\"."
+description: "Creates a personal subagent for every installed agent from one definition, then installs and checks it. Use when the user asks to create a subagent."
 argument-hint: <subagent name> <what it does + when to delegate>
 metadata:
   source: portable-agent-layer

@@ -41,6 +41,8 @@ export interface DoctorReport {
 const RESERVED_WORDS = ["anthropic", "claude"];
 const MAX_NAME = 64;
 const MAX_DESCRIPTION = 1024;
+// 2026-12-03: every description is resent on every turn; what + when fits in 160 chars (token plan P2).
+const DESCRIPTION_BUDGET = 160;
 const MAX_BODY_LINES = 500;
 const MIN_TRIGGERS = 3;
 
@@ -166,13 +168,7 @@ function checkDescriptionFormat(
   descriptionQuoted: boolean,
   add: AddFinding
 ): void {
-  description.length <= MAX_DESCRIPTION
-    ? add("pass", "description.length", `${description.length}/${MAX_DESCRIPTION} chars`)
-    : add(
-        "error",
-        "description.length",
-        `${description.length} chars exceeds ${MAX_DESCRIPTION}`
-      );
+  checkDescriptionLength(description.length, add);
   descriptionQuoted
     ? add("pass", "description.quoted", "value is wrapped in double quotes")
     : add(
@@ -180,6 +176,18 @@ function checkDescriptionFormat(
         "description.quoted",
         'value is not wrapped in double quotes — unquoted YAML mis-parses on colons, commas, and quotes; wrap it in "..." (escaping any inner " as \\")'
       );
+}
+
+function checkDescriptionLength(length: number, add: AddFinding): void {
+  if (length > MAX_DESCRIPTION)
+    add("error", "description.length", `${length} chars exceeds ${MAX_DESCRIPTION}`);
+  else if (length > DESCRIPTION_BUDGET)
+    add(
+      "warn",
+      "description.length",
+      `${length} chars is over the ${DESCRIPTION_BUDGET}-char budget — every session resends it on every turn; keep what it does and when to use it, and move keywords into metadata.triggers`
+    );
+  else add("pass", "description.length", `${length}/${DESCRIPTION_BUDGET} chars`);
 }
 
 function checkDescriptionWording(description: string, add: AddFinding): void {
@@ -213,7 +221,7 @@ function checkTriggers({ name, triggers }: ParsedSkill, add: AddFinding): void {
     add(
       "warn",
       "metadata.triggers",
-      "no metadata.triggers declared — add the words and phrases a prompt would contain so the prompt-time matcher can surface this skill; without them it falls back to keywords mined from the description"
+      "no metadata.triggers declared — add the words and phrases a prompt would contain so the prompt-time matcher can surface this skill; without them it is hinted only when a prompt names it"
     );
   } else if (triggers.length < MIN_TRIGGERS) {
     add(

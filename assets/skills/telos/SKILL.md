@@ -1,6 +1,6 @@
 ---
 name: telos
-description: "Personal context management. Use when discussing goals, beliefs, challenges, identity, updating telos, life context, changing a goal, what do I believe, current obstacles, mission, or strategies."
+description: "Manages the user's TELOS: goals, beliefs, challenges, mission and strategies. Use when discussing or updating any of them."
 argument-hint: "[area to view or update]"
 metadata:
   source: portable-agent-layer

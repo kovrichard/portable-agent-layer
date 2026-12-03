@@ -1,7 +1,7 @@
 ---
 name: pareto-analyze
 license: MIT
-description: "Finds the few units that drive most of an outcome (roughly the 20% behind 80%) in any domain, from a number per unit: the slowest tests, the costliest jobs, the clients who bring most revenue, the foods behind most excess calories, the one lever that fixes most of a problem. Ranks the units with a deterministic tool, finds the trait the top units share, and proposes one structural move per top cause, then stops for approval. Use when the user asks where to focus, what to cut or fix first, which few things matter most, for an 80/20 or Pareto analysis, or for the biggest offenders or contributors behind a total. Not for a single root-cause hunt without per-unit numbers, and not for answering a health question by itself."
+description: "Finds the few units behind most of an outcome (80/20) from a number per unit, and proposes fixes. Use when asked where to focus or what to cut or fix first."
 argument-hint: <problem or goal, and where the numbers are>
 metadata:
   source: portable-agent-layer
@@ -13,6 +13,8 @@ metadata:
     - "biggest offenders"
     - "find the 20 percent"
     - "where to focus"
+    - "what to fix first"
+    - "what to cut first"
 ---
 
 Find the few units that drive most of the outcome in $ARGUMENTS, so effort goes where it pays most. The result is approximate: "about 20% of the units carry about 80%" is a shape to test for, not a law. Some problems do not have it, and saying so is a valid result.

@@ -1,7 +1,7 @@
 ---
 name: timebox
 license: MIT
-description: "Works on a task under a user-given time limit and stops at the deadline with a report of what was found or done so far. Use when the request names a duration or a clock time for the work (\"stop in 15 minutes\", \"spend at most an hour\", \"stop at 6 PM\", \"timebox this\")."
+description: "Works on a task until a user-given deadline, then reports what was done. Use when the request names a duration or clock time, like \"stop in 15 minutes\"."
 argument-hint: <duration or HH:MM> <task>
 metadata:
   source: portable-agent-layer

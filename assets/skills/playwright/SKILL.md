@@ -1,7 +1,7 @@
 ---
 name: playwright
 license: MIT
-description: "Capture a screenshot of a URL or local page and load it into context for a visual check. Use when asked to check visually, use playwright, screenshot a page, see or look at the design yourself, or verify a layout on desktop and mobile widths."
+description: "Screenshots a URL or local page and loads it into context. Use when a design or layout needs a visual check, at desktop or mobile widths."
 argument-hint: <url> [--viewport WxH] [--full-page] [--selector <css>]
 metadata:
   source: portable-agent-layer

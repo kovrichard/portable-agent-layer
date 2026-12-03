@@ -1,7 +1,7 @@
 ---
 name: minimum
 license: MIT
-description: "Keeps working on one task for at least a user-given time, pass after pass, scoring the work against a written bar and fixing its weakest part each round, then summarises once the floor is reached. Works for code, writing, research, design, planning and personal decisions. Use when the user asks for a minimum amount of effort or for iteration until the result is good (\"work on this for at least 30 minutes\", \"keep improving this for an hour\", \"iterate until it's good\", \"cook it\")."
+description: "Keeps improving a task for at least a set time, scoring each pass against a written bar. Use when asked to \"work on this for at least an hour\" or \"cook it\"."
 argument-hint: "[duration or HH:MM] <task>"
 metadata:
   source: portable-agent-layer

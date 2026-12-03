@@ -1,7 +1,7 @@
 ---
 name: pal-analyze
 license: MIT
-description: "Run learning analysis — surface rating trends, recurring failure patterns, and graduation candidates. Use when learning analysis is due, or when the user asks about performance patterns, low ratings, or what to improve."
+description: "Analyzes PAL's ratings for trends, recurring failures and graduation candidates. Use when learning analysis is due or the user asks what to improve."
 argument-hint: "[optional: --actionable for AI-generated recommendations]"
 metadata:
   source: portable-agent-layer

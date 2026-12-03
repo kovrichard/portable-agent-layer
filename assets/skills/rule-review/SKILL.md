@@ -1,7 +1,7 @@
 ---
 name: rule-review
 license: MIT
-description: "Review the adaptation rule drafts PAL wrote from the user's corrections and record the user's approve-or-deny decision for each via the rule CLI. Use when the user asks what rule drafts are waiting, wants to review pending rules, or says to approve or deny a rule draft. Not for editing the shipped steering hints."
+description: "Records the user's approve or deny for each rule draft PAL wrote from their corrections. Use when asked to review pending rule drafts."
 argument-hint: "[list | approve <id> | deny <id>]"
 metadata:
   source: portable-agent-layer

@@ -1,7 +1,7 @@
 ---
 name: research-entity
 license: MIT
-description: "Research one company or person on the web and build a sourced profile: official website, LinkedIn, social accounts, the company registry entry (cégjegyzék for Hungarian companies), and recent news or statements. Use when the user asks to research, look up, profile, or background-check a specific company or person, or to enrich a knowledge-store entry."
+description: "Builds a sourced web profile of one company or person: site, LinkedIn, registry entry and news. Use when asked to research or background-check one."
 argument-hint: <company or person name> [what you know about them]
 metadata:
   source: portable-agent-layer

@@ -1,7 +1,7 @@
 ---
 name: scientific-research
 license: MIT
-description: "Answers scientific questions from trustworthy primary sources only (PubMed-indexed peer-reviewed literature, clinical guidelines from ERC, ESC, AHA, CDC and specialty societies, NEJM, The Lancet, JAMA, BMJ, UpToDate when accessible), with every claim cited to a source that was actually read, graded by evidence level and year, its funding and any vendor ties named, and cross-checked by a verifier agent. Excludes preprints and MDPI journals and prefers SJR Q1 journals. Use for EVERY health, medical, nutrition, drug, supplement, symptom, disease, treatment, diagnosis, exercise-physiology or other empirical scientific question, including 'is it safe to', 'does X work', 'what does the evidence say', 'side effects of', 'how much should I take' and 'what do the guidelines recommend'. Never answer such questions from memory; route them here."
+description: "Answers from cited peer-reviewed sources and guidelines. Use when asked ANY health, medical, nutrition, drug or scientific question; never answer from memory."
 argument-hint: <scientific or health question>
 metadata:
   source: portable-agent-layer
@@ -16,6 +16,8 @@ metadata:
     - "side effects of"
     - "does the research say"
     - "medical evidence"
+    - "how much should i take"
+    - "what do the guidelines recommend"
 ---
 
 ## Execution Contract (read first)
