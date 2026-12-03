@@ -69,6 +69,22 @@ describe("matchSkills", () => {
     expect(matchSkills("Do an OWASP-style pass, please.", INDEX)[0].name).toBe("review");
   });
 
+  test("a kebab-case name trigger matches the name written with hyphens or spaces", () => {
+    const index: SkillIndex = {
+      skills: {
+        "lead-profile": {
+          name: "lead-profile",
+          description: "",
+          triggers: ["lead-profile"],
+        },
+      },
+    };
+
+    expect(matchSkills("run lead-profile on acme", index)).toHaveLength(1);
+    expect(matchSkills("build a lead profile for acme", index)).toHaveLength(1);
+    expect(matchSkills("a profile of the lead singer", index)).toHaveLength(0);
+  });
+
   test("ranks a phrase hit above a single-word hit", () => {
     const index: SkillIndex = {
       skills: {
