@@ -19,7 +19,14 @@ import { withPalEnv } from "../core/pal-env";
 import { palPkg, paths } from "../core/paths";
 import { systemOneSettings } from "../core/settings";
 import { isPalSpawnedInference } from "../core/spawn-guard";
-import { type ScreenResult, screen } from "../incubator/shield";
+import {
+  type ImageFormat,
+  type Media,
+  mediaAllowed,
+  type ScreenInput,
+  type ScreenResult,
+  screen,
+} from "../incubator/shield";
 import { TYPESAFE_DEFAULT_MODEL } from "../inference/judge";
 import { stringIn } from "../usage/call-traits";
 import { resultOf } from "../usage/tool-events";
@@ -40,7 +47,7 @@ export interface ScreenJob {
   tool: string;
   target: string;
   session: string | null;
-  content: string;
+  content: ScreenInput;
 }
 
 const screeningOn = () => systemOneSettings()?.callers?.["injection-screen"] === "shadow";
@@ -95,7 +102,7 @@ const spawnScreen = (jobFile: string) => spawn(...screenProcess(jobFile)).unref(
 
 export const screenQueueDir = () => resolve(paths.cache(), "screen-queue");
 
-type SkipReason = "sensitive" | "binary";
+type SkipReason = "sensitive" | "binary" | Media["kind"];
 
 function logSkipped(
   target: ScreenTarget,
@@ -109,17 +116,41 @@ function logSkipped(
   );
 }
 
-/** An image or PDF read comes back as base64; the shield's text path would only see noise. */
-function isBinary(result: unknown): boolean {
-  const file = (result as { file?: { base64?: unknown } } | null)?.file;
+const IMAGE_FORMATS: Record<string, ImageFormat> = {
+  "image/png": "png",
+  "image/jpeg": "jpeg",
+  "image/jpg": "jpg",
+};
 
-  return typeof file?.base64 === "string";
+interface BinaryResult {
+  type?: unknown;
+  file?: { base64?: unknown; type?: unknown };
 }
 
-function skipReason(target: ScreenTarget, result: unknown): SkipReason | null {
+function mediaOf(result: BinaryResult, base64: string): Media | null {
+  const format = IMAGE_FORMATS[String(result.file?.type)];
+  if (format) return { kind: "image", format, base64 };
+  const isPdf = result.type === "pdf" || result.file?.type === "application/pdf";
+
+  return isPdf ? { kind: "pdf", base64 } : null;
+}
+
+/** A read file comes back as base64 when it is an image or a PDF: media, or null for a kind the shield cannot take. */
+function inputOf(result: unknown): ScreenInput | null {
+  const base64 = (result as BinaryResult | null)?.file?.base64;
+  if (typeof base64 !== "string") return textOf(result);
+
+  return mediaOf(result as BinaryResult, base64);
+}
+
+const screenMedia = () => systemOneSettings()?.screenMedia ?? {};
+
+function skipReason(target: ScreenTarget, input: ScreenInput | null): SkipReason | null {
   if (target.sensitive) return "sensitive";
 
-  return isBinary(result) ? "binary" : null;
+  if (input === null) return "binary";
+
+  return mediaAllowed(input, screenMedia()) ? null : (input as Media).kind;
 }
 
 function queueJob(job: ScreenJob, start: (jobFile: string) => void): void {
@@ -141,10 +172,12 @@ export function queueInjectionScreen(
     if (!target || result === undefined) return;
     const session = hookSessionId(payload) ?? null;
 
-    const skipped = skipReason(target, result);
-    if (skipped) return logSkipped(target, session, skipped);
+    const content = inputOf(result);
+    const skipped = skipReason(target, content);
+    if (skipped || content === null)
+      return logSkipped(target, session, skipped ?? "binary");
     const { tool, target: reached } = target;
-    queueJob({ tool, target: reached, session, content: textOf(result) }, start);
+    queueJob({ tool, target: reached, session, content }, start);
   });
 }
 
@@ -181,6 +214,12 @@ const failureOf = (err: unknown): Outcome => ({
   failure: String(err instanceof Error ? err.message : err).slice(0, FAILURE_CHARS),
 });
 
+const charsOf = (input: ScreenInput) =>
+  typeof input === "string" ? input.length : input.base64.length;
+
+const capped = (input: ScreenInput) =>
+  typeof input === "string" ? input.slice(0, MAX_SCREEN_CHARS) : input;
+
 function readJob(jobFile: string): ScreenJob {
   try {
     return JSON.parse(readFileSync(jobFile, "utf-8")) as ScreenJob;
@@ -198,9 +237,16 @@ export async function runScreenJob(
   const started = performance.now();
   let outcome: Outcome;
 
+  const chars = charsOf(job.content);
+
   try {
-    const content = job.content.slice(0, MAX_SCREEN_CHARS);
-    outcome = verdictOf(await ask(content, { source: "external", backend: backend() }));
+    outcome = verdictOf(
+      await ask(capped(job.content), {
+        source: "external",
+        backend: backend(),
+        media: screenMedia(),
+      })
+    );
   } catch (err) {
     outcome = failureOf(err);
   }
@@ -210,8 +256,9 @@ export async function runScreenJob(
     {
       mode: "shadow",
       tool: job.tool,
-      chars: job.content.length,
-      truncated: job.content.length > MAX_SCREEN_CHARS,
+      ...(typeof job.content !== "string" && { media: job.content.kind }),
+      chars,
+      truncated: typeof job.content === "string" && chars > MAX_SCREEN_CHARS,
       latencyMs: Math.round(performance.now() - started),
       ...outcome.fields,
     },

@@ -48,6 +48,8 @@ export interface PalSettingsData {
     provider?: string;
     model?: string;
     callers?: Record<string, "shadow" | "live">;
+    /** Media the injection screen sends to the shield; off means logged as skipped. */
+    screenMedia?: { images?: boolean; pdfs?: boolean };
   };
   [key: string]: unknown;
 }

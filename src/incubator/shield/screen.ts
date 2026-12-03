@@ -7,6 +7,7 @@ import {
   type TypeSafeBackend,
   type Usage,
 } from "./client";
+import { contentOf, type MediaOptions, type ScreenInput } from "./media";
 import { questionsFor } from "./questions";
 
 export type ScreenOptions = {
@@ -14,6 +15,7 @@ export type ScreenOptions = {
   task?: string;
   backend?: TypeSafeBackend;
   fetch?: typeof fetch;
+  media?: MediaOptions;
 };
 
 export type ScreenResult = {
@@ -44,16 +46,18 @@ function injectionOf(reply: Reply): number | null {
   return instructs && deviates ? instructs.noul * deviates.noul : null;
 }
 
-/** Screen one text with a single model request. */
+/** Screen one text, or one image when options.media allows it, with a single model request. */
 export async function screen(
-  content: string,
+  input: ScreenInput,
   options: ScreenOptions = {}
 ): Promise<ScreenResult> {
+  const { content, assets } = contentOf(input, options.media);
   const reply = await askModel(
     stateFor(content, options),
     questionsFor(options.source ?? "user"),
     options.backend ?? { provider: "typesafe" },
-    options.fetch
+    options.fetch,
+    assets
   );
 
   return {
