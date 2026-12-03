@@ -81,6 +81,18 @@ describe("generateSkillIndex", () => {
     expect(readIndexAfterGenerate().skills.quoted.description).toBe("Quoted text.");
   });
 
+  test("keeps a skill's declared triggers, and gives one that declares none its name", () => {
+    writeSkill(
+      "declared",
+      "name: declared\ndescription: Use when researching.\nmetadata:\n  triggers:\n    - slide deck"
+    );
+    writeSkill("lead-profile", "name: lead-profile\ndescription: Use when researching.");
+
+    const { skills } = readIndexAfterGenerate();
+    expect(skills.declared.triggers).toEqual(["slide deck"]);
+    expect(skills["lead-profile"].triggers).toEqual(["lead-profile"]);
+  });
+
   test("counts every valid skill", () => {
     writeSkill("one", "name: one");
     writeSkill("two", "name: two");
