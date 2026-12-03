@@ -12,12 +12,12 @@ import {
   loadActor,
   readActorRegistry,
 } from "../../core/actor";
+import { loadMachine } from "../../core/machine";
 import {
-  loadMachine,
-  displayName as machineDisplayName,
-  type RegistryEntry,
-  readRegistry as readMachineRegistry,
-} from "../../core/machine";
+  type MachineName,
+  machineNameAt,
+  machineNameHistory,
+} from "../../silver/machines";
 import { PAGE_OUTCOMES, type PageOutcome } from "./outcomes";
 import { anchorSlugOf, changedLines, type LedgerFilter, queryLedger } from "./query";
 
@@ -100,14 +100,14 @@ export function displayTarget(target: string): string {
 
 interface Names {
   actors: ActorRegistryEntry[];
-  machines: RegistryEntry[];
+  machines: MachineName[];
 }
 
 function toRow(entry: LedgerEntry, { actors, machines }: Names): LedgerViewRow {
   const row: LedgerViewRow = {
     id: entry.id,
     ts: entry.ts,
-    machine: machineDisplayName(entry.machine, machines),
+    machine: machineNameAt(machines, entry.machine, entry.ts),
     actor: actorDisplayName(entry.actor, actors),
     authority: entry.authority,
     runtime: entry.runtime,
@@ -124,17 +124,24 @@ function toRow(entry: LedgerEntry, { actors, machines }: Names): LedgerViewRow {
   return row;
 }
 
-/** This install first: on a fresh machine the registries may not list it yet. */
+/** This install's current name, for a fresh machine whose name is not in silver yet. */
+function thisMachineIfUnnamed(names: MachineName[]): MachineName[] {
+  const machine = loadMachine();
+  if (names.some((name) => name.machineId === machine.id)) return [];
+
+  return [
+    { event: "", machineId: machine.id, label: machine.label, os: machine.os, since: "" },
+  ];
+}
+
+/** This install's actor first: on a fresh machine the registry may not list it yet. */
 function knownNames(): Names {
   const actor = loadActor();
-  const machine = loadMachine();
+  const machines = machineNameHistory();
 
   return {
     actors: [{ id: actor.id, label: actor.label }, ...readActorRegistry()],
-    machines: [
-      { id: machine.id, label: machine.label, os: machine.os },
-      ...readMachineRegistry(),
-    ],
+    machines: [...thisMachineIfUnnamed(machines), ...machines],
   };
 }
 
