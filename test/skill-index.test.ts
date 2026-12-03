@@ -96,45 +96,6 @@ function readIndexAfterGenerate() {
   return readIndex();
 }
 
-describe("generateSkillIndex — trigger extraction", () => {
-  function triggersFor(description: string): string[] {
-    writeSkill("probe", `name: probe\ndescription: ${description}`);
-    generateSkillIndex();
-
-    return readIndex().skills.probe.triggers;
-  }
-
-  test("pulls keywords out of a 'Use when' clause", () => {
-    expect(triggersFor("Use when scheduling deployments.")).toContain("scheduling");
-    expect(triggersFor("Use when scheduling deployments.")).toContain("deployments");
-  });
-
-  test("drops stopwords and short words from the clause", () => {
-    const triggers = triggersFor("Use when the user wants that with your team.");
-
-    for (const dropped of ["the", "that", "with", "your", "when"]) {
-      expect(triggers).not.toContain(dropped);
-    }
-  });
-
-  test("picks up domain terms from anywhere in the description", () => {
-    const triggers = triggersFor("Handles security auditing and pdf output.");
-
-    expect(triggers).toContain("security");
-    expect(triggers).toContain("pdf");
-  });
-
-  test("does not repeat a term that appears twice", () => {
-    const triggers = triggersFor("Use when research is needed. Deep research here.");
-
-    expect(triggers.filter((t) => t === "research")).toHaveLength(1);
-  });
-
-  test("yields no triggers for a description with neither pattern", () => {
-    expect(triggersFor("Nondescript helper.")).toEqual([]);
-  });
-});
-
 describe("linkPersonalSkill", () => {
   test("throws when the skill is not in the PAL store", () => {
     expect(() => linkPersonalSkill("ghost")).toThrow("No skill found");

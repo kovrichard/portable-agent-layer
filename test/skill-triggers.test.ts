@@ -118,9 +118,9 @@ describe("generateSkillIndex — trigger source", () => {
     expect(triggers).not.toContain("researching");
   });
 
-  test("falls back to derived triggers when metadata declares none", async () => {
+  test("a skill that declares none is triggered by its name alone", async () => {
     expect(
       await triggersFor('name: probe\ndescription: "Use when researching a topic."')
-    ).toContain("researching");
+    ).toEqual(["probe"]);
   });
 });

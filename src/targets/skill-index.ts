@@ -17,36 +17,6 @@ interface SkillIndex {
   skills: Record<string, SkillIndexEntry>;
 }
 
-/** Fallback triggers for a skill that declares none: keywords mined from its description. */
-function extractTriggers(description: string): string[] {
-  // Extract "Use when ..." phrases and key terms
-  const triggers = new Set<string>();
-
-  const useWhen = new RegExp(/Use when\s+(.+?)(?:\.|$)/i).exec(description);
-  if (useWhen) {
-    const words = useWhen[1]
-      .toLowerCase()
-      .split(/[,\s]+/)
-      .filter(
-        (w) =>
-          w.length > 3 &&
-          !["when", "this", "that", "with", "from", "about", "your", "the"].includes(w)
-      );
-
-    for (const w of words) triggers.add(w);
-  }
-
-  // Extract domain terms from full description
-  const terms = description
-    .toLowerCase()
-    .match(
-      /\b(research|analyze|extract|summarize|review|debug|reflect|council|debate|brainstorm|first.principles|security|pdf|youtube|telos|goals|projects|beliefs|challenges|opinion|skill|create)\b/g
-    );
-  if (terms) for (const t of terms) triggers.add(t);
-
-  return [...triggers];
-}
-
 /**
  * Generate skill-index.json from installed skills in ~/.pal/skills/.
  * Called during install after skills are symlinked.
@@ -83,7 +53,7 @@ export function generateSkillIndex(): number {
       index.skills[skillName] = {
         name: skillName,
         description,
-        triggers: declared.length > 0 ? declared : extractTriggers(description),
+        triggers: declared.length > 0 ? declared : [skillName],
       };
       index.totalSkills++;
     } catch {
