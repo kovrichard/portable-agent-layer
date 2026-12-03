@@ -71,6 +71,13 @@ describe("parseSkill", () => {
     expect(parsed.description).toBe("Does a thing.");
   });
 
+  test("reads a literal block description in full, so its length is the real one", () => {
+    const parsed = parseSkill(
+      withFrontmatter("description: |\n  Line one.\n  Line two.")
+    );
+    expect(parsed.description).toBe("Line one.\nLine two.");
+  });
+
   test("strips the surrounding quotes and records that they were there", () => {
     expect(parseSkill(withFrontmatter('description: "quoted"')).descriptionQuoted).toBe(
       true

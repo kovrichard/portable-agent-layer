@@ -1,5 +1,30 @@
 import { describe, expect, test } from "bun:test";
-import { hasFrontmatter, parse, stringify } from "../src/core/frontmatter";
+import {
+  blockScalarField,
+  hasFrontmatter,
+  parse,
+  stringify,
+} from "../src/core/frontmatter";
+
+describe("blockScalarField", () => {
+  test("joins a folded value's lines with spaces", () => {
+    expect(blockScalarField("description: >-\n  a\n  b\nname: x", "description")).toBe(
+      "a b"
+    );
+  });
+
+  test("is null for a plain value, so the caller keeps its own reading", () => {
+    expect(blockScalarField("description: plain", "description")).toBeNull();
+  });
+
+  test("is null for a missing key", () => {
+    expect(blockScalarField("name: x", "description")).toBeNull();
+  });
+
+  test("is null when the frontmatter is not valid YAML", () => {
+    expect(blockScalarField("description: >\n  a\n bad: [", "description")).toBeNull();
+  });
+});
 
 describe("parse", () => {
   test("parses frontmatter with string values", () => {
