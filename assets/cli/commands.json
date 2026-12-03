@@ -1256,7 +1256,7 @@
               "name": "days",
               "type": "string",
               "value": "<n>",
-              "description": "Days of history (default 30)"
+              "description": "Days of history (default 30, at most 30)"
             },
             {
               "name": "window",

@@ -8,10 +8,12 @@ import { reload } from "../src/core/settings";
 import { runCommand } from "../src/tools/lib/command";
 import { totalsLines } from "../src/tools/lib/wrapped/render";
 import { type WrappedTotals, wrappedTotals } from "../src/tools/lib/wrapped/totals";
-import { eventsOfYear } from "../src/tools/lib/wrapped/year";
-import { budapestHome, event } from "./lib/wrapped-events";
+import { yearOf } from "../src/tools/lib/wrapped/year";
+import { budapestHome, event, hoursIn } from "./lib/wrapped-events";
 
 let home: string;
+
+const totalsOf = (events: LoggedEvent[]) => wrappedTotals(events, hoursIn(events));
 
 beforeEach(() => {
   home = budapestHome(import.meta.file);
@@ -40,10 +42,23 @@ describe("the year's events", () => {
     );
     appendEvent("commit", {}, { ts: "2026-12-31T22:30:00.000Z", id: "last-hour" });
 
-    expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
+    expect(yearOf(2026).events.map((e) => e.id)).toEqual([
       "new-year-in-budapest",
       "last-hour",
     ]);
+  });
+
+  test("the year's model calls and turns end at the same local midnight", () => {
+    const call = (ts: string) =>
+      appendEvent("model_call", { model: "m", inputTokens: 1 }, { ts, session: "s" });
+    call("2025-12-31T22:30:00.000Z");
+    call("2025-12-31T23:30:00.000Z");
+    appendEvent("turn", {}, { ts: "2025-12-31T22:59:00.000Z", session: "s" });
+    appendEvent("turn", {}, { ts: "2025-12-31T23:10:00.000Z", session: "s", id: "new" });
+
+    const year = yearOf(2026);
+    expect(year.hours.map((h) => h.hour)).toEqual(["2025-12-31T23"]);
+    expect(year.turns.map((t) => t.id)).toEqual(["new"]);
   });
 
   test("the year's edges hold in the timezones furthest from UTC", () => {
@@ -53,14 +68,14 @@ describe("the year's events", () => {
     appendEvent("commit", {}, { ts: "2026-01-01T12:30:00.000Z", id: "baker-2026" });
 
     inTimezone("Pacific/Kiritimati");
-    expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
+    expect(yearOf(2026).events.map((e) => e.id)).toEqual([
       "baker-2025",
       "baker-2026",
       "kiritimati-2026",
     ]);
 
     inTimezone("Etc/GMT+12");
-    expect(eventsOfYear(2026).map((e) => e.id)).toEqual([
+    expect(yearOf(2026).events.map((e) => e.id)).toEqual([
       "baker-2026",
       "kiritimati-2027",
       "kiritimati-2026",
@@ -70,7 +85,7 @@ describe("the year's events", () => {
 
 describe("totals", () => {
   test("projects and commits are counted, events without a project are not one", () => {
-    const totals = wrappedTotals([
+    const totals = totalsOf([
       event("commit", {}, { project: "a" }),
       event("commit", {}, { project: "b" }),
       event("turn", {}, { project: "a" }),
@@ -82,7 +97,7 @@ describe("totals", () => {
 
   describe("sessions", () => {
     const spawned = { entrypoint: "sdk-cli" };
-    const sessions = (...events: LoggedEvent[]) => wrappedTotals(events).sessions;
+    const sessions = (...events: LoggedEvent[]) => totalsOf(events).sessions;
 
     test("one PAL spawned for its own inference is not the user's, even when it ends", () => {
       expect(
@@ -121,7 +136,7 @@ describe("totals", () => {
   });
 
   test("tokens add every counted field; a call with no counts is reported, not zero", () => {
-    const totals = wrappedTotals([
+    const totals = totalsOf([
       event("model_call", {
         inputTokens: 10,
         outputTokens: 5,
@@ -138,7 +153,7 @@ describe("totals", () => {
   });
 
   test("API-equivalent and paid come from the cost report's pricing", () => {
-    const totals = wrappedTotals([
+    const totals = totalsOf([
       event("model_call", { costUsd: 0.25, billing: "api" }, { runtime: "opencode" }),
       event(
         "model_call",
@@ -151,7 +166,7 @@ describe("totals", () => {
   });
 
   test("paid stays unknown when one agent's billing is", () => {
-    const totals = wrappedTotals([
+    const totals = totalsOf([
       event("model_call", { costUsd: 0.25, billing: "api" }, { runtime: "opencode" }),
       event("model_call", {}, { runtime: "copilot" }),
     ]);

@@ -1,7 +1,12 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { localDay } from "../../../core/wall-clock";
+import {
+  type HookHour,
+  isHookHour,
+  type FootprintRow as SilverRow,
+} from "../../../silver/context-footprint";
 import { injectedSessionsOf } from "../../../silver/context-injections";
 import { contextOverhead } from "../cost/overhead";
-import { dayOf, numberOf, ofType } from "../wrapped/year";
 
 export interface Listed {
   name: string;
@@ -72,37 +77,37 @@ function listingRow({ source, listed, noun }: Listing): FootprintRow[] {
   ];
 }
 
-function hookRunsBesidesSessionStartReminder(events: LoggedEvent[]): LoggedEvent[] {
-  return ofType(events, "hook_run").filter(
-    (e) => e.hook !== "LoadContext" && numberOf(e.outputChars) !== null
-  );
+function hookLabel(hour: HookHour): string {
+  const part = typeof hour.part === "string" ? `:${hour.part}` : "";
+
+  return `${hour.event ?? "unknown event"} hook ${hour.hook}${part}`;
 }
 
-function hookLabel(run: LoggedEvent): string {
-  const part = typeof run.part === "string" ? `:${run.part}` : "";
+const total = (hours: HookHour[], of: (hour: HookHour) => number) =>
+  hours.reduce((sum, hour) => sum + of(hour), 0);
 
-  return `${run.event ?? "unknown event"} hook ${run.hook}${part}`;
-}
-
-function hookRows(runs: LoggedEvent[], sessions: number): FootprintRow[] {
-  const byLabel = Map.groupBy(runs, hookLabel);
+function hookRows(hours: HookHour[], sessions: number): FootprintRow[] {
+  const byLabel = Map.groupBy(hours, hookLabel);
 
   return [...byLabel].flatMap(([source, group]) => {
-    const chars = group.reduce((sum, run) => sum + (numberOf(run.outputChars) ?? 0), 0);
+    const chars = total(group, (h) => h.outputChars);
+    const runs = total(group, (h) => h.runs);
+
     if (chars === 0) return [];
 
     return [
       {
         source,
         charsPerSession: chars / sessions,
-        note: `${round(group.length / sessions)} runs, ${Math.round(chars / group.length)} chars each`,
+        note: `${round(runs / sessions)} runs, ${Math.round(chars / runs)} chars each`,
       },
     ];
   });
 }
 
-export function contextFootprint(events: LoggedEvent[], listings: Listing[]): Footprint {
-  const runs = hookRunsBesidesSessionStartReminder(events);
+export function contextFootprint(silver: SilverRow[], listings: Listing[]): Footprint {
+  const events = silver.filter((row): row is LoggedEvent => !isHookHour(row));
+  const runs = silver.filter(isHookHour);
   const hookSessions = new Set(runs.map((run) => run.session ?? "none")).size;
   const [first] = [...runs].sort((a, b) => a.ts.localeCompare(b.ts));
   const rows = [
@@ -114,6 +119,6 @@ export function contextFootprint(events: LoggedEvent[], listings: Listing[]): Fo
   return {
     rows: rows.sort((a, b) => b.charsPerSession - a.charsPerSession),
     hookSessions,
-    hookSince: first === undefined ? null : dayOf(first),
+    hookSince: first === undefined ? null : localDay(new Date(first.ts)),
   };
 }

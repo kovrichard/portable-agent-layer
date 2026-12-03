@@ -19,7 +19,7 @@ import {
 } from "../context/compaction-near";
 import { compactionNearSince } from "../silver/compaction-near";
 import { compactionsSince } from "../silver/compactions";
-import { modelCallRowsSince } from "../silver/model-call-rows";
+import { modelCallRowsSince, ROW_DAYS } from "../silver/model-call-rows";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 import { windowDays } from "./correction";
 
@@ -106,6 +106,10 @@ function cmdBacktest(values: {
 }): number {
   const margins = parseMargins(values.margin);
   const days = windowDays(values.days);
+  if (days > ROW_DAYS)
+    throw new UsageError(
+      `--days reaches back at most ${ROW_DAYS} days: older model calls are kept only by the hour`
+    );
   const schedule = parseWindowSchedule(values.window);
   const since = new Date(Date.now() - days * DAY_MS);
   const windowAt = windowResolver(
@@ -148,7 +152,7 @@ export const compactionCommand = group({
         days: {
           type: "string",
           value: "<n>",
-          description: "Days of history (default 30)",
+          description: `Days of history (default 30, at most ${ROW_DAYS})`,
         },
         window: {
           type: "string",

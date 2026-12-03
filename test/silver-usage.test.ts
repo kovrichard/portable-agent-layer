@@ -153,6 +153,24 @@ describe("the model-calls silver table", () => {
 
     expect(modelCallHours().map((h) => h.cwd)).toEqual(["/work/pal"]);
   });
+
+  test("keeps PAL's own inference apart, and counts the calls that reported no tokens", () => {
+    const at = {
+      ts: "2026-11-20T10:00:00.000Z",
+      session: "s",
+      runtime: "codex",
+    } as const;
+    appendEvent("model_call", { model: "m", entrypoint: "sdk-cli", inputTokens: 5 }, at);
+    appendEvent("model_call", { model: "m", entrypoint: "cli", cacheRead: 0 }, at);
+    appendEvent("model_call", { model: "m", entrypoint: "cli", thinkingTokens: 3 }, at);
+    appendEvent("model_call", { model: "m" }, at);
+
+    expect(modelCallHours().map((h) => [h.entrypoint, h.calls, h.untokenized])).toEqual([
+      ["sdk-cli", 1, 0],
+      ["cli", 2, 1],
+      [null, 1, 1],
+    ]);
+  });
 });
 
 const hourOf = (over: Partial<ModelCallHour>): ModelCallHour => ({
@@ -166,8 +184,10 @@ const hourOf = (over: Partial<ModelCallHour>): ModelCallHour => ({
   billing: "subscription",
   plan: null,
   extraUsage: false,
+  entrypoint: null,
   tokens: { input: 1_000_000, output: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0 },
   calls: 1,
+  untokenized: 0,
   recordedCost: null,
   ...over,
 });

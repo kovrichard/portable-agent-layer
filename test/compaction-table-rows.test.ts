@@ -887,7 +887,7 @@ describe("compaction backtest table rows", () => {
     });
 
     test("the label line reads zeros for an empty history", async () => {
-      await backtest("--window", "500000", "--days", "3650");
+      await backtest("--window", "500000", "--days", "30");
       expect(printed[printed.length - 1]).toBe(
         "auto compactions: 0 threshold, 0 idle, 0 unexplained"
       );

@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeLocation } from "../src/bronze/bronze";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { contextCommand } from "../src/cli/context";
+import {
+  contextFootprintSince,
+  contextFootprintTable,
+} from "../src/silver/context-footprint";
+import { forgetSilver } from "../src/silver/silver";
 import { runCommand } from "../src/tools/lib/command";
-import { contextFootprint } from "../src/tools/lib/context/footprint";
+import { contextFootprint, type Listing } from "../src/tools/lib/context/footprint";
 import { footprintLines } from "../src/tools/lib/context/render";
 import { budapestHome, event } from "./lib/wrapped-events";
 
@@ -14,6 +19,13 @@ let home: string;
 beforeEach(() => {
   home = budapestHome(import.meta.file);
 });
+
+/** The footprint of these events, as the silver table holds them. */
+const footprintOf = (events: LoggedEvent[], listings: Listing[]) =>
+  contextFootprint(
+    contextFootprintTable.combine([contextFootprintTable.fromMonth(events)]),
+    listings
+  );
 
 const hookRun = (
   session: string | null,
@@ -37,7 +49,7 @@ const injected = (session: string) =>
 
 describe("the context footprint", () => {
   test("averages each hook's output over the sessions measured, largest first", () => {
-    const footprint = contextFootprint(
+    const footprint = footprintOf(
       [
         hookRun("a", "UserPromptOrchestrator", 300),
         hookRun("a", "UserPromptOrchestrator", 100),
@@ -69,7 +81,7 @@ describe("the context footprint", () => {
       hookRun("", "SkillGuard", 20),
     ];
 
-    expect(contextFootprint(runs, []).rows).toEqual([
+    expect(footprintOf(runs, []).rows).toEqual([
       {
         source: "unknown event hook SkillGuard",
         charsPerSession: 20,
@@ -84,7 +96,7 @@ describe("the context footprint", () => {
   });
 
   test("starts the hook window at the earliest measured run, whatever order it was read in", () => {
-    const footprint = contextFootprint(
+    const footprint = footprintOf(
       [
         hookRun("a", "X", 1, undefined, "2026-06-05T10:00:00.000Z"),
         hookRun("a", "X", 1, undefined, "2026-06-03T10:00:00.000Z"),
@@ -97,7 +109,7 @@ describe("the context footprint", () => {
   });
 
   test("skips runs logged before output was counted, silent hooks and LoadContext", () => {
-    const footprint = contextFootprint(
+    const footprint = footprintOf(
       [
         hookRun("old", "Old", undefined),
         hookRun("a", "Silent", 0),
@@ -111,7 +123,7 @@ describe("the context footprint", () => {
   });
 
   test("sizes the session start and each listing, saying where each number comes from", () => {
-    const footprint = contextFootprint(
+    const footprint = footprintOf(
       [injected("s")],
       [
         {
@@ -153,6 +165,36 @@ describe("the context footprint", () => {
       },
     ]);
     expect(footprint.hookSince).toBeNull();
+  });
+});
+
+describe("the context-footprint silver table", () => {
+  const run = (ts: string, outputChars: number, hook = "UserPromptOrchestrator") =>
+    appendEvent(
+      "hook_run",
+      { hook, event: "UserPromptSubmit", outputChars },
+      { ts, session: "s" }
+    );
+
+  test("sums each hook's runs per session and hour, the same however the reads fell", () => {
+    run("2026-06-02T10:00:00.000Z", 100);
+    contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"));
+    run("2026-06-02T10:59:59.000Z", 50);
+    run("2026-06-02T11:00:00.000Z", 7);
+    run("2026-06-02T10:30:00.000Z", 9000, "LoadContext");
+    appendEvent(
+      "hook_run",
+      { hook: "Old" },
+      { ts: "2026-06-02T10:30:00.000Z", session: "s" }
+    );
+
+    const rows = contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"));
+    forgetSilver("context-footprint");
+    expect(contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"))).toEqual(rows);
+    expect(rows.map((r) => [r.ts, "runs" in r && r.runs, r.outputChars])).toEqual([
+      ["2026-06-02T10:00:00.000Z", 2, 150],
+      ["2026-06-02T11:00:00.000Z", 1, 7],
+    ]);
   });
 });
 

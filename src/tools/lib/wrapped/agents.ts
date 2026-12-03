@@ -1,5 +1,5 @@
 import type { LoggedEvent } from "../../../bronze/events";
-import { hoursOf } from "../../../silver/model-calls";
+import type { ModelCallHour } from "../../../silver/model-calls";
 import { type CostTotals, costMonths, costTotals } from "../cost-report";
 import { ofType, type Tally, tally } from "./year";
 
@@ -14,20 +14,23 @@ export interface WrappedAgents {
   costs: RuntimeCost[];
 }
 
-const runtimeOf = (e: LoggedEvent) => e.runtime;
-
-function costOf(runtime: string, calls: LoggedEvent[]): RuntimeCost {
-  const own = calls.filter((c) => c.runtime === runtime);
-
-  return { runtime, calls: own.length, cost: costTotals(costMonths(hoursOf(own))) };
+function costOf(runtime: string, own: ModelCallHour[]): RuntimeCost {
+  return {
+    runtime,
+    calls: own.reduce((sum, hour) => sum + hour.calls, 0),
+    cost: costTotals(costMonths(own)),
+  };
 }
 
 /** Shares are counted on the user's messages: sessions are minutes long on one agent and days long on another. */
-export function wrappedAgents(events: LoggedEvent[]): WrappedAgents {
-  const calls = ofType(events, "model_call");
-
+export function wrappedAgents(
+  events: LoggedEvent[],
+  hours: ModelCallHour[]
+): WrappedAgents {
   return {
-    messages: tally(ofType(events, "turn"), runtimeOf),
-    costs: tally(calls, runtimeOf).map(({ name }) => costOf(name, calls)),
+    messages: tally(ofType(events, "turn"), (e) => e.runtime),
+    costs: [...Map.groupBy(hours, (h) => h.runtime)]
+      .map(([runtime, own]) => costOf(runtime, own))
+      .sort((a, b) => b.calls - a.calls || a.runtime.localeCompare(b.runtime)),
   };
 }

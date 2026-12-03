@@ -9,6 +9,7 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -248,6 +249,27 @@ export function refreshTables(tables: readonly AnyTable[]): void {
     const reading = tables.filter((t) => bronze.month >= firstMonthOf(t.window, now));
     // Bun collects lazily: without this a cold refresh holds every finished month's garbage, twice the live peak.
     if (partsOfMonth(reading, bronze).scanned > COLLECT_AFTER_BYTES) Bun.gc(true);
+  }
+}
+
+/** A stored month the table can no longer read: before its window starts. */
+const outsideWindow = (table: AnyTable, file: string, now: Date) =>
+  file.slice(0, 7) < firstMonthOf(table.window, now);
+
+/** Remove what no table reads: a table no longer registered, and months before a table's window. */
+export function pruneSilver(tables: readonly AnyTable[], now: Date = new Date()): void {
+  if (!existsSync(silverDir())) return;
+  const byName = new Map(tables.map((t) => [t.name, t]));
+
+  for (const name of readdirSync(silverDir())) {
+    const table = byName.get(name);
+    if (!table) {
+      rmSync(tableDir(name), { recursive: true, force: true });
+      continue;
+    }
+
+    for (const file of readdirSync(tableDir(name)))
+      if (outsideWindow(table, file, now)) rmSync(resolve(tableDir(name), file));
   }
 }
 

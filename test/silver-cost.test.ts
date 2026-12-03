@@ -93,6 +93,20 @@ describe("the turn-costs silver table", () => {
 
     expect(turnCalls().map((t) => t.calls.length)).toEqual([1, 0]);
   });
+
+  test("counts the tools each turn ran, into the next month's first day", () => {
+    const tool = (ts: string, session = "s1") =>
+      appendEvent("tool_call", { tool: "Bash" }, { ts, session });
+    turn("2026-09-30T23:59:00.000Z");
+    tool("2026-09-30T23:59:10.000Z");
+    tool("2026-10-01T00:00:10.000Z");
+    tool("2026-10-01T00:00:20.000Z", "s2");
+    turn("2026-10-01T00:05:00.000Z");
+    tool("2026-10-01T00:06:00.000Z");
+    tool("2026-10-02T00:00:00.000Z", "s3");
+
+    expect(turnCalls().map((t) => t.tools)).toEqual([2, 1]);
+  });
 });
 
 describe("the model-calls silver table for cost", () => {

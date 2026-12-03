@@ -11,6 +11,7 @@ import { dirname, resolve } from "node:path";
 import { appendEvent, bronzeMonths, type LoggedEvent } from "../src/bronze/events";
 import {
   forgetSilver,
+  pruneSilver,
   readSilver,
   refreshTables,
   type SilverTable,
@@ -304,6 +305,37 @@ describe("a silver table that merges", () => {
 
     expect(readSilver({ ...merging, version: 2 })).toEqual([1, 2]);
     expect(parsed).toEqual([1, 2]);
+  });
+});
+
+describe("pruning silver", () => {
+  const NOW = new Date("2026-12-15T12:00:00.000Z");
+  const stored = (name: string, month: string) =>
+    resolve(silverDir(), name, `${month}.json`);
+
+  test("drops a table no longer registered, and months before a table's window", () => {
+    turn(1, "2026-10-01T10:00:00.000Z");
+    turn(2, "2026-11-20T10:00:00.000Z");
+    turn(3, "2026-12-01T10:00:00.000Z");
+    readSilver(wordsTable());
+    const recent = { ...wordsTable({ days: 30 }), name: "recent" };
+    readSilver({ ...wordsTable(), name: "recent" });
+    readSilver({ ...wordsTable(), name: "gone" });
+
+    pruneSilver([wordsTable(), recent], NOW);
+
+    expect(existsSync(resolve(silverDir(), "gone"))).toBe(false);
+    expect(
+      ["2026-10", "2026-11", "2026-12"].map((m) => existsSync(stored("words", m)))
+    ).toEqual([true, true, true]);
+    expect(
+      ["2026-10", "2026-11", "2026-12"].map((m) => existsSync(stored("recent", m)))
+    ).toEqual([false, true, true]);
+  });
+
+  test("is a no-op before anything was built", () => {
+    expect(() => pruneSilver([wordsTable()], NOW)).not.toThrow();
+    expect(existsSync(silverDir())).toBe(false);
   });
 });
 

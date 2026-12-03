@@ -1,5 +1,5 @@
-import type { LoggedEvent } from "../../../bronze/events";
 import { wrappedTotals } from "./totals";
+import type { WrappedYear } from "./year";
 
 export interface MachineYear {
   name: string;
@@ -9,17 +9,23 @@ export interface MachineYear {
 
 /** Each machine with sessions or spend, busiest first; commits are left out, as they belong to repos. */
 export function wrappedMachines(
-  events: LoggedEvent[],
+  { events, hours }: Pick<WrappedYear, "events" | "hours">,
   nameOf: (machineId: string) => string
 ): MachineYear[] {
-  const byMachine = Map.groupBy(
-    events.filter((e) => typeof e.machine === "string" && e.type !== "commit"),
-    (e) => e.machine
+  const ofMachines = events.filter(
+    (e) => typeof e.machine === "string" && e.type !== "commit"
   );
+  const machines = new Set([
+    ...ofMachines.map((e) => e.machine),
+    ...hours.map((h) => h.machine),
+  ]);
 
-  return [...byMachine]
-    .map(([machine, own]) => {
-      const totals = wrappedTotals(own);
+  return [...machines]
+    .map((machine) => {
+      const totals = wrappedTotals(
+        ofMachines.filter((e) => e.machine === machine),
+        hours.filter((h) => h.machine === machine)
+      );
 
       return {
         name: nameOf(machine),
@@ -30,7 +36,3 @@ export function wrappedMachines(
     .filter((m) => m.sessions > 0 || m.apiEquivalent > 0)
     .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name));
 }
-
-/** The year on one machine; commits stay, since every machine reads the same repos. */
-export const onlyMachine = (events: LoggedEvent[], machine: string): LoggedEvent[] =>
-  events.filter((e) => e.type === "commit" || e.machine === machine);
