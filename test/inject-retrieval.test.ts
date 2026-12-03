@@ -150,6 +150,21 @@ describe("injectPromptContext handler", () => {
     expect(out).toContain("presentation");
   });
 
+  test("logs the skill hint under the prompt's session", async () => {
+    seedSkillIndex();
+    const { injectPromptContext } = await loadHandlers();
+    await captureStdout(() =>
+      injectPromptContext("a slide deck please", "hinted-session")
+    );
+    const { skillHintsSince } = await import("../src/silver/skill-hints");
+
+    expect(
+      skillHintsSince(null)
+        .filter((h) => h.session === "hinted-session")
+        .map((h) => h.skill)
+    ).toEqual(["presentation"]);
+  });
+
   test("emits empty when the prompt hits no skill trigger", async () => {
     seedSkillIndex();
     const { injectPromptContext } = await loadHandlers();

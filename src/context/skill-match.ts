@@ -11,6 +11,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { appendEvent } from "../bronze/events";
 import { paths } from "../core/paths";
 import { isEnabled } from "../core/settings";
 
@@ -99,8 +100,36 @@ function line(match: SkillMatch): string {
   return `- ${match.name} — ${summarize(match.description)} (matched: ${matched})`;
 }
 
+/** Each hint shown lands in bronze, so silver can tell which ones the agent acted on. */
+function logHints(shown: SkillMatch[], session: string | null): void {
+  for (const match of shown)
+    appendEvent(
+      "skill_hinted",
+      { skill: match.name, triggers: match.matched, score: match.score },
+      { session }
+    );
+}
+
+/** The top matches whose lines fit the byte cap; the overflow tail is dropped. */
+function withinCap(matches: SkillMatch[]): SkillMatch[] {
+  const shown: SkillMatch[] = [];
+  let budget = MAX_SKILL_BYTES;
+
+  for (const match of matches) {
+    const cost = Buffer.byteLength(line(match));
+    if (cost > budget) break;
+    shown.push(match);
+    budget -= cost;
+  }
+
+  return shown;
+}
+
 /** Build the skill-match <system-reminder> for a prompt, or null if nothing matches. */
-export function getSkillReminder(prompt: string): string | null {
+export function getSkillReminder(
+  prompt: string,
+  session: string | null = null
+): string | null {
   if (!isEnabled("skillMatching")) return null;
 
   if (!prompt?.trim()) return null;
@@ -116,25 +145,14 @@ export function getSkillReminder(prompt: string): string | null {
     return null; // fail-open: never block a prompt on a matcher error
   }
 
-  if (matches.length === 0) return null;
-
-  const lines: string[] = [];
-  let budget = MAX_SKILL_BYTES;
-
-  for (const match of matches) {
-    const rendered = line(match);
-    const cost = Buffer.byteLength(rendered);
-    if (cost > budget) break; // byte-cap: drop the overflow tail, keep top matches
-    lines.push(rendered);
-    budget -= cost;
-  }
-
-  if (lines.length === 0) return null;
+  const shown = withinCap(matches);
+  if (shown.length === 0) return null;
+  logHints(shown, session);
 
   return [
     "<system-reminder>",
     "Potential matching skills: these matched trigger words in your prompt. Invoke one with the Skill tool if it fits the request; ignore them if none do.",
-    ...lines,
+    ...shown.map(line),
     "</system-reminder>",
   ].join("\n");
 }

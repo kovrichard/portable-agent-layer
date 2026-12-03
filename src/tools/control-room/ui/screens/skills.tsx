@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { SkillOrigin } from "../../../../context/skill-origin";
+import type { HintStats } from "../../skill-hint-stats";
 import type { SkillRow, SkillsPage, SkillWindow } from "../../skills";
-import { Badge } from "../components/badge";
 import { NativeSelect } from "../components/input";
 import {
   Table,
@@ -12,17 +12,17 @@ import {
   TableRow,
 } from "../components/table";
 import { clock } from "../format";
-import { Empty, Pending, Scroller } from "../frame";
+import { Empty, Pending, Seg } from "../frame";
 import { useLoaded } from "../lib/api";
 import { cn } from "../lib/cn";
 
-export const SKILL_WINDOW_OPTIONS = [
+const SKILL_WINDOW_OPTIONS = [
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
   { value: "all", label: "all time" },
 ] as const satisfies readonly { value: SkillWindow; label: string }[];
 
-export const ORIGIN_FILTERS = [
+const ORIGIN_FILTERS = [
   { value: "all", label: "combined" },
   { value: "pal", label: "PAL" },
   { value: "personal", label: "personal" },
@@ -37,8 +37,13 @@ export const isOriginFilter = (value: string | null): value is OriginFilter =>
 export const isWindowOption = (value: string | null): value is SkillWindow =>
   SKILL_WINDOW_OPTIONS.some((w) => w.value === value);
 
-type SortKey = keyof Pick<
-  SkillRow,
+export interface SkillsView {
+  window: SkillWindow;
+  origin: OriginFilter;
+  machine: string;
+}
+
+type SortKey =
   | "name"
   | "origin"
   | "uses"
@@ -46,20 +51,31 @@ type SortKey = keyof Pick<
   | "bySlash"
   | "sessions"
   | "lastUsed"
+  | "hints"
+  | "precision"
   | "listingChars"
-  | "bodyChars"
->;
+  | "bodyChars";
+
+const sortValue = (row: SkillRow, key: SortKey): string | number | null => {
+  if (key === "hints") return row.hints.hints;
+
+  if (key === "precision") return row.hints.precision;
+
+  return row[key];
+};
 
 const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
-  { key: "name", label: "Skill", numeric: false },
-  { key: "origin", label: "Origin", numeric: false },
-  { key: "uses", label: "Uses", numeric: true },
-  { key: "byTool", label: "Agent loaded", numeric: true },
-  { key: "bySlash", label: "You typed", numeric: true },
-  { key: "sessions", label: "Sessions", numeric: true },
-  { key: "lastUsed", label: "Last used", numeric: true },
-  { key: "listingChars", label: "Listing chars", numeric: true },
-  { key: "bodyChars", label: "SKILL.md chars", numeric: true },
+  { key: "name", label: "skill", numeric: false },
+  { key: "origin", label: "origin", numeric: false },
+  { key: "uses", label: "uses", numeric: true },
+  { key: "byTool", label: "agent", numeric: true },
+  { key: "bySlash", label: "you", numeric: true },
+  { key: "sessions", label: "sessions", numeric: true },
+  { key: "lastUsed", label: "last used", numeric: true },
+  { key: "hints", label: "hints", numeric: true },
+  { key: "precision", label: "taken", numeric: true },
+  { key: "listingChars", label: "listing", numeric: true },
+  { key: "bodyChars", label: "skill.md", numeric: true },
 ];
 
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
@@ -75,8 +91,8 @@ interface Sort {
 
 /** Missing values sort last whichever way the column runs. */
 function compare(a: SkillRow, b: SkillRow, { key, descending }: Sort): number {
-  const x = a[key];
-  const y = b[key];
+  const x = sortValue(a, key);
+  const y = sortValue(b, key);
   if (x === y) return 0;
 
   if (x === null) return 1;
@@ -92,34 +108,172 @@ const direction = (sort: Sort) => (sort.descending ? "descending" : "ascending")
 
 const count = (n: number | null) => (n === null ? "—" : n.toLocaleString());
 
-function Row({ row }: { row: SkillRow }) {
-  const quiet = row.uses === 0;
+const percent = (share: number | null) =>
+  share === null ? "—" : `${Math.round(share * 100)}%`;
+
+const MONO_LABEL = "font-mono text-[12px] uppercase tracking-[0.2em]";
+
+function Stats({ page, rows }: { page: SkillsPage; rows: SkillRow[] }) {
+  const stats = [
+    ["uses", rows.reduce((sum, r) => sum + r.uses, 0).toLocaleString()],
+    ["used", rows.filter((r) => r.uses > 0).length],
+    ["installed", rows.filter((r) => r.installed).length],
+    ["never used", rows.filter((r) => r.installed && r.uses === 0).length],
+    ["hints taken", percent(page.hints.precision)],
+  ] as const;
 
   return (
-    <TableRow className={cn(quiet && "text-neutral-500")}>
-      <TableCell className="font-mono text-[12px]">
-        {row.name}
-        {!row.installed && (
-          <span className="block font-sans text-[11px] text-neutral-600">
-            not installed
+    <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[12px]">
+      {stats.map(([label, value]) => (
+        <div key={label} className="flex items-baseline gap-2">
+          <dt className="order-2 uppercase tracking-[0.18em] text-neutral-500">
+            {label}
+          </dt>
+          <dd className="order-1 m-0 font-semibold tabular-nums text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Intro({ page, rows }: { page: SkillsPage | null; rows: SkillRow[] }) {
+  return (
+    <header className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p className={cn("m-0 flex items-center gap-3 text-neutral-600", MONO_LABEL)}>
+          <span className="gradient-text font-semibold">skills</span>
+          <span aria-hidden="true" className="text-neutral-400">
+            ──
           </span>
-        )}
-      </TableCell>
-      <TableCell>
-        <Badge variant="outline">{ORIGIN_LABELS[row.origin]}</Badge>
-      </TableCell>
-      <TableCell className="font-heading text-right text-[15px] font-semibold tabular-nums">
-        {row.uses}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{row.byTool}</TableCell>
-      <TableCell className="text-right tabular-nums">{row.bySlash}</TableCell>
-      <TableCell className="text-right tabular-nums">{row.sessions}</TableCell>
-      <TableCell className="text-right text-[12px] whitespace-nowrap">
-        {row.lastUsed ? clock(row.lastUsed) : "never"}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{count(row.listingChars)}</TableCell>
-      <TableCell className="text-right tabular-nums">{count(row.bodyChars)}</TableCell>
-    </TableRow>
+          {page?.since ? `since ${page.since.slice(0, 10)}` : "nothing logged yet"}
+        </p>
+        {page && <Stats page={page} rows={rows} />}
+      </div>
+      <h2 className="m-0 text-[clamp(1.5rem,3vw,2.25rem)] leading-tight">
+        Which skills <span className="gradient-text">earn their place?</span>
+      </h2>
+    </header>
+  );
+}
+
+function Toolbar({
+  view,
+  page,
+  onView,
+}: {
+  view: SkillsView;
+  page: SkillsPage | null;
+  onView: (next: Partial<SkillsView>) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Seg
+        label="origin"
+        options={ORIGIN_FILTERS}
+        value={view.origin}
+        onPick={(origin) => onView({ origin })}
+      />
+      <Seg
+        label="window"
+        options={SKILL_WINDOW_OPTIONS}
+        value={view.window}
+        onPick={(window) => onView({ window })}
+      />
+      {page && page.machines.length > 1 && (
+        <NativeSelect
+          aria-label="machine"
+          className="font-mono text-[12px]"
+          value={view.machine}
+          onChange={(e) => onView({ machine: e.target.value })}
+        >
+          <option value="">every machine</option>
+          {page.machines.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+    </div>
+  );
+}
+
+function Triggers({ hints }: { hints: HintStats }) {
+  if (hints.triggers.length === 0)
+    return (
+      <p className="m-0 font-mono text-[12px] text-neutral-500">
+        # no hint for this skill in this window
+      </p>
+    );
+
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-2 p-0 font-mono text-[12px]">
+      {hints.triggers.map((t) => (
+        <li
+          key={t.trigger}
+          className="rounded-full border border-accent-300 px-3 py-1 text-neutral-600"
+        >
+          <span className="text-ink">"{t.trigger}"</span> {t.hints} hinted
+          {t.misfires > 0 && <span className="text-cyan"> · {t.misfires} missed</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Row({
+  row,
+  open,
+  onToggle,
+}: {
+  row: SkillRow;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Fragment>
+      <TableRow
+        className={cn("cursor-pointer", row.uses === 0 && "text-neutral-500")}
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <TableCell className="font-mono text-[12.5px]">
+          {row.name}
+          {!row.installed && (
+            <span className="block font-sans text-[11px] text-neutral-500">
+              not installed
+            </span>
+          )}
+        </TableCell>
+        <TableCell className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-600">
+          {ORIGIN_LABELS[row.origin]}
+        </TableCell>
+        <TableCell className="font-heading text-right text-[16px] font-semibold tabular-nums">
+          {row.uses}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">{row.byTool}</TableCell>
+        <TableCell className="text-right tabular-nums">{row.bySlash}</TableCell>
+        <TableCell className="text-right tabular-nums">{row.sessions}</TableCell>
+        <TableCell className="text-right font-mono text-[12px] whitespace-nowrap">
+          {row.lastUsed ? clock(row.lastUsed) : "never"}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">{row.hints.hints}</TableCell>
+        <TableCell className="text-right tabular-nums">
+          {percent(row.hints.precision)}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">
+          {count(row.listingChars)}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">{count(row.bodyChars)}</TableCell>
+      </TableRow>
+      {open && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={COLUMNS.length} className="animate-fade-in px-5 py-3">
+            <Triggers hints={row.hints} />
+          </TableCell>
+        </TableRow>
+      )}
+    </Fragment>
   );
 }
 
@@ -130,7 +284,10 @@ function Header({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }
         {COLUMNS.map((column) => (
           <TableHead
             key={column.key}
-            className={cn("cursor-pointer select-none", column.numeric && "text-right")}
+            className={cn(
+              "cursor-pointer bg-surface select-none hover:text-ink",
+              column.numeric && "text-right"
+            )}
             aria-sort={sort.key === column.key ? direction(sort) : undefined}
             onClick={() => onSort(column.key)}
           >
@@ -143,108 +300,74 @@ function Header({ sort, onSort }: { sort: Sort; onSort: (key: SortKey) => void }
   );
 }
 
-function Summary({ page, rows }: { page: SkillsPage; rows: SkillRow[] }) {
-  const used = rows.filter((r) => r.uses > 0).length;
-  const installed = rows.filter((r) => r.installed).length;
-  const neverUsed = rows.filter((r) => r.installed && r.uses === 0).length;
-  const cells = [
-    { n: rows.reduce((sum, r) => sum + r.uses, 0), label: "uses" },
-    { n: used, label: "skills used" },
-    { n: installed, label: "installed" },
-    { n: neverUsed, label: "installed, never used" },
-  ];
-
-  return (
-    <div className="mb-4">
-      <div className="grid grid-cols-2 gap-px border border-divider bg-divider sm:grid-cols-4">
-        {cells.map((cell) => (
-          <div key={cell.label} className="bg-bg px-3 py-2.5">
-            <div className="font-heading text-[26px] leading-none font-semibold tabular-nums">
-              {cell.n}
-            </div>
-            <div className="eyebrow">{cell.label}</div>
-          </div>
-        ))}
-      </div>
-      <p className="mt-2 text-[12px] text-neutral-700">
-        {page.since
-          ? `uses logged since ${clock(page.since)}`
-          : "no skill use logged in this window"}{" "}
-        · hint precision per trigger arrives once hints are logged
-      </p>
-    </div>
-  );
-}
-
-function MachinePick({
-  page,
-  onMachine,
-}: {
-  page: SkillsPage;
-  onMachine: (machine: string) => void;
-}) {
-  if (page.machines.length < 2) return null;
-
-  return (
-    <NativeSelect
-      aria-label="machine"
-      value={page.machine ?? ""}
-      onChange={(e) => onMachine(e.target.value)}
-    >
-      <option value="">every machine</option>
-      {page.machines.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-}
-
-export function Skills({
-  window,
-  origin,
-  machine,
-  onMachine,
-}: {
-  window: SkillWindow;
-  origin: OriginFilter;
-  machine: string;
-  onMachine: (machine: string) => void;
-}) {
-  const query = new URLSearchParams({ window, ...(machine ? { machine } : {}) });
-  const page = useLoaded<SkillsPage>(`/api/skills?${query}`);
+function SkillTable({ rows }: { rows: SkillRow[] }) {
   const [sort, setSort] = useState<Sort>({ key: "uses", descending: true });
-
-  if (page.state !== "ready") return <Pending value={page} />;
-  const rows = page.data.rows
-    .filter((r) => origin === "all" || r.origin === origin)
-    .sort((a, b) => compare(a, b, sort));
+  const [open, setOpen] = useState<string | null>(null);
+  const sorted = [...rows].sort((a, b) => compare(a, b, sort));
   const onSort = (key: SortKey) =>
     setSort((now) => ({ key, descending: now.key === key ? !now.descending : true }));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-3 flex justify-end">
-        <MachinePick page={page.data} onMachine={onMachine} />
-      </div>
-      <Summary page={page.data} rows={rows} />
-      <div className="blueprint flex min-h-0 flex-1 flex-col bg-bg">
-        {rows.length === 0 ? (
-          <Empty>No skill is installed or used here.</Empty>
-        ) : (
-          <Scroller>
-            <Table className="min-w-[880px] text-[13px]">
-              <Header sort={sort} onSort={onSort} />
-              <TableBody>
-                {rows.map((row) => (
-                  <Row key={row.name} row={row} />
-                ))}
-              </TableBody>
-            </Table>
-          </Scroller>
+    <figure className="glow-border m-0 flex min-w-0 flex-col rounded-xl bg-surface">
+      <figcaption
+        className={cn(
+          "flex items-center gap-3 border-b border-accent-300 px-5 py-3 sm:px-7",
+          MONO_LABEL
         )}
-      </div>
+      >
+        <span aria-hidden="true" className="size-2 rounded-full bg-cyan" />
+        <span className="gradient-text font-semibold">skills</span>
+        <span className="truncate normal-case tracking-normal text-neutral-500">
+          {rows.length} shown · open a row for its triggers
+        </span>
+      </figcaption>
+      {rows.length === 0 ? (
+        <div className="px-5 py-4 sm:px-7">
+          <Empty>No skill is installed or used here.</Empty>
+        </div>
+      ) : (
+        <div className="overflow-x-auto px-2 pb-2">
+          <Table className="min-w-[960px] text-[13px]">
+            <Header sort={sort} onSort={onSort} />
+            <TableBody>
+              {sorted.map((row) => (
+                <Row
+                  key={row.name}
+                  row={row}
+                  open={open === row.name}
+                  onToggle={() => setOpen(open === row.name ? null : row.name)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </figure>
+  );
+}
+
+export function Skills({
+  view,
+  onView,
+}: {
+  view: SkillsView;
+  onView: (next: Partial<SkillsView>) => void;
+}) {
+  const query = new URLSearchParams({
+    window: view.window,
+    ...(view.machine ? { machine: view.machine } : {}),
+  });
+  const loaded = useLoaded<SkillsPage>(`/api/skills?${query}`);
+  const page = loaded.state === "ready" ? loaded.data : null;
+  const rows = (page?.rows ?? []).filter(
+    (r) => view.origin === "all" || r.origin === view.origin
+  );
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 pt-2 pb-6">
+      <Intro page={page} rows={rows} />
+      <Toolbar view={view} page={page} onView={onView} />
+      {page ? <SkillTable rows={rows} /> : <Pending value={loaded} />}
     </div>
   );
 }

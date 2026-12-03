@@ -60,6 +60,7 @@ export const EVENT_FIELDS = {
   actor_adopted: ["from", "to"],
   upstream_report: ["action", "report", "leaks", "via"],
   doctor_run: ["failing", "warnings"],
+  skill_hinted: ["skill", "triggers", "score"],
   pal_bug_signal: ["trigger", "surface", "verdict"],
   compaction: ["trigger", "withInstructions", "contextTokens"],
   context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],

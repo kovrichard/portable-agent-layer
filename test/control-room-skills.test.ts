@@ -130,6 +130,7 @@ describe("the Skills page", () => {
         lastUsed: "2026-11-20T10:00:00.000Z",
         listingChars: "Project context.".length,
         bodyChars: "# projects\n".length,
+        hints: { hints: 0, used: 0, misfired: 0, precision: null, triggers: [] },
       },
       expect.objectContaining({ name: "plugin:x", origin: "other", installed: false }),
       expect.objectContaining({

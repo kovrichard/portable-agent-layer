@@ -1,7 +1,7 @@
 /**
  * The Skills tab: every installed skill and every skill the agent used, how
- * often and how lately, and what each costs in context. Hint precision joins
- * this page once hints land in bronze (#85a1).
+ * often and how lately, what each costs in context, and how often the prompt
+ * matcher's hints for it were taken.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -14,7 +14,9 @@ import {
 } from "../../context/skill-origin";
 import { palHome } from "../../core/paths";
 import { machineNameAt, machineNameHistory } from "../../silver/machines";
+import { type SkillHint, skillHintsSince } from "../../silver/skill-hints";
 import { type SkillUse, skillUsesSince } from "../../silver/skill-uses";
+import { type HintStats, hintStats } from "./skill-hint-stats";
 
 const DAY_MS = 86_400_000;
 
@@ -34,6 +36,7 @@ export interface SkillRow {
   listingChars: number | null;
   /** What loading the skill costs: its SKILL.md. */
   bodyChars: number | null;
+  hints: HintStats;
 }
 
 interface SkillMachine {
@@ -47,6 +50,8 @@ export interface SkillsPage {
   machines: SkillMachine[];
   /** The first use the window holds, so "never used" says since when. */
   since: string | null;
+  /** All hints of the window together. */
+  hints: HintStats;
   rows: SkillRow[];
 }
 
@@ -63,9 +68,14 @@ function skillUses(uses: SkillUse[], installed: ReadonlySet<string>): SkillUse[]
   return uses.filter((u) => installed.has(u.skill) || loaded.has(u.skill));
 }
 
+interface Seen {
+  uses: SkillUse[];
+  hints: SkillHint[];
+}
+
 function rowOf(
   name: string,
-  own: SkillUse[],
+  { uses: own, hints }: Seen,
   index: SkillIndex | null,
   originOf: (name: string) => SkillOrigin
 ): SkillRow {
@@ -86,8 +96,12 @@ function rowOf(
         .at(-1) ?? null,
     listingChars: listed ? listed.description.length : null,
     bodyChars: listed ? bodyChars(name) : null,
+    hints: hintStats(hints),
   };
 }
+
+const onMachine = <T extends { machine: string }>(rows: T[], machine: string | null) =>
+  machine ? rows.filter((row) => row.machine === machine) : rows;
 
 function machinesIn(uses: SkillUse[], now: Date): SkillMachine[] {
   const names = machineNameHistory();
@@ -117,19 +131,25 @@ export function skillsPage(
   const installed = new Set(Object.keys(index?.skills ?? {}));
   const shipped = shippedSkillNames();
   const originOf = (name: string) => skillOriginOf(name, installed, shipped);
-  const everywhere = skillUses(skillUsesSince(sinceOf(window, now)), installed);
-  const uses = machine ? everywhere.filter((u) => u.machine === machine) : everywhere;
-  const byName = Map.groupBy(uses, (u) => u.skill);
-  const names = new Set([...installed, ...byName.keys()]);
+  const since = sinceOf(window, now);
+  const everywhere = skillUses(skillUsesSince(since), installed);
+  const uses = onMachine(everywhere, machine);
+  const hints = onMachine(skillHintsSince(since, now), machine);
+  const usesOf = Map.groupBy(uses, (u) => u.skill);
+  const hintsOf = Map.groupBy(hints, (h) => h.skill);
+  const names = new Set([...installed, ...usesOf.keys(), ...hintsOf.keys()]);
+  const seen = (name: string): Seen => ({
+    uses: usesOf.get(name) ?? [],
+    hints: hintsOf.get(name) ?? [],
+  });
 
   return {
     window,
     machine,
     machines: machinesIn(everywhere, now),
     since: uses.map((u) => u.ts).sort()[0] ?? null,
-    rows: [...names]
-      .map((name) => rowOf(name, byName.get(name) ?? [], index, originOf))
-      .sort(byUse),
+    hints: hintStats(hints),
+    rows: [...names].map((name) => rowOf(name, seen(name), index, originOf)).sort(byUse),
   };
 }
 
