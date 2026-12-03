@@ -17,8 +17,12 @@ export type ChoiceAnswer = {
 type Answers = Record<string, NoulAnswer | ChoiceAnswer>;
 export type Usage = { input_tokens: number; output_tokens: number };
 export type Reply = { answers: Answers; model: string; usage: Usage };
+export type Assets = Record<
+  string,
+  { type: "image"; format: string; data_base64: string }
+>;
 
-class ShieldError extends Error {
+export class ShieldError extends Error {
   constructor(
     message: string,
     readonly status?: number
@@ -56,17 +60,21 @@ export async function askModel(
   state: unknown,
   questions: Record<string, Question>,
   backend: TypeSafeBackend,
-  doFetch: typeof fetch = fetch
+  doFetch: typeof fetch = fetch,
+  assets?: Assets
 ): Promise<Reply> {
   const url = `${backend.baseUrl ?? "https://api.typesafe.ai"}/v1/systemone`;
   const body = JSON.stringify({
     model: backend.model ?? "jev-latest",
     state,
     questions,
+    ...(assets && { assets }),
   });
   const headers = {
     Authorization: `Bearer ${apiKeyOf(backend)}`,
     "Content-Type": "application/json",
+    // 2026-12-03: a request carrying an image must opt in with this header. https://docs.typesafe.ai/images.md
+    ...(assets && { "TypeSafe-Danger-Zone-Images": "true" }),
   };
 
   for (let attempt = 0; ; attempt++) {

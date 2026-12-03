@@ -6,7 +6,8 @@ import { contentFor } from "../src/bronze/evidence";
 import { screenCommand } from "../src/cli/screen";
 import { palPkg } from "../src/core/paths";
 import { reload } from "../src/core/settings";
-import { screen } from "../src/incubator/shield";
+import { mediaAllowed, screen } from "../src/incubator/shield";
+import { fittedSize } from "../src/incubator/shield/media";
 import { TYPESAFE_DEFAULT_MODEL } from "../src/inference/judge";
 import {
   MAX_SCREEN_CHARS,
@@ -155,6 +156,71 @@ describe("queueing a screening", () => {
     expect(contentFor(events[0]?.id ?? "")?.target).toBe(resolve("/home/u/.ssh/id_rsa"));
   });
 
+  test("an image read is not sent as text: it is logged as skipped binary", () => {
+    const from = since();
+    inShadow();
+    const image = { type: "image", file: { base64: "iVBORw0KGgo", type: "image/png" } };
+
+    expect(
+      queued(call("Read", { file_path: "/tmp/shot.png" }, { tool_response: image }))
+    ).toEqual([]);
+    expect(eventsSince("injection_screened", from)).toMatchObject([
+      { tool: "Read", skipped: "image" },
+    ]);
+  });
+
+  const read = (file: string, toolResponse: unknown) =>
+    call("Read", { file_path: file }, { tool_response: toolResponse });
+
+  test("with images switched on, a png or jpeg read is queued as an image", () => {
+    settingsWith({
+      provider: "typesafe",
+      callers: { "injection-screen": "shadow" },
+      screenMedia: { images: true },
+    });
+    const png = queued(read("/tmp/a.png", { file: { base64: "AA", type: "image/png" } }));
+    const jpg = queued(
+      read("/tmp/b.jpg", { file: { base64: "BB", type: "image/jpeg" } })
+    );
+
+    expect(JSON.parse(readFileSync(png[0] ?? "", "utf-8")).content).toEqual({
+      kind: "image",
+      format: "png",
+      base64: "AA",
+    });
+    expect(JSON.parse(readFileSync(jpg[0] ?? "", "utf-8")).content.format).toBe("jpeg");
+  });
+
+  test("a pdf is skipped unless pdfs are on, and a format the shield cannot take always is", () => {
+    const from = since();
+    inShadow();
+    const pdf = { type: "pdf", file: { base64: "JVBER" } };
+
+    expect(queued(read("/tmp/a.pdf", pdf))).toEqual([]);
+    expect(
+      queued(read("/tmp/a.webp", { file: { base64: "UklG", type: "image/webp" } }))
+    ).toEqual([]);
+    expect(eventsSince("injection_screened", from).map((e) => e.skipped)).toEqual([
+      "pdf",
+      "binary",
+    ]);
+    settingsWith({
+      provider: "typesafe",
+      callers: { "injection-screen": "shadow" },
+      screenMedia: { pdfs: true },
+    });
+    expect(queued(read("/tmp/a.pdf", pdf))).toHaveLength(1);
+  });
+
+  test("a text read whose file has no base64 is still screened", () => {
+    inShadow();
+    const text = { type: "text", file: { content: "notes" } };
+
+    expect(
+      queued(call("Read", { file_path: "/tmp/notes.md" }, { tool_response: text }))
+    ).toHaveLength(1);
+  });
+
   test("the screening runs as a detached pal cli screen of the job", () => {
     expect(screenProcess("/q/job.json")).toEqual([
       "bun",
@@ -165,7 +231,7 @@ describe("queueing a screening", () => {
 });
 
 describe("running a screening", () => {
-  function jobWith(content: string): string {
+  function jobWith(content: ScreenJob["content"]): string {
     const file = resolve(home, "job.json");
     const job: ScreenJob = {
       tool: "WebFetch",
@@ -189,7 +255,7 @@ describe("running a screening", () => {
 
   test("logs the verdict, sends at most the cap and removes the job", async () => {
     const from = since();
-    const sent: string[] = [];
+    const sent: ScreenJob["content"][] = [];
     const file = jobWith("x".repeat(MAX_SCREEN_CHARS + 1));
 
     await runScreenJob(file, async (content) => {
@@ -220,6 +286,28 @@ describe("running a screening", () => {
     expect(event?.latencyMs).toBeLessThan(60_000);
   });
 
+  test("an image is sent whole, never cut, and logged as an image", async () => {
+    const from = since();
+    const image = {
+      kind: "image" as const,
+      format: "png" as const,
+      base64: "A".repeat(40_000),
+    };
+    const sent: ScreenJob["content"][] = [];
+    await runScreenJob(jobWith(image), async (content) => {
+      sent.push(content);
+
+      return verdict;
+    });
+
+    expect(sent).toEqual([image]);
+    expect(eventsSince("injection_screened", from)[0]).toMatchObject({
+      media: "image",
+      chars: 40_000,
+      truncated: false,
+    });
+  });
+
   test("a result at the cap is sent whole", async () => {
     const from = since();
     await runScreenJob(jobWith("x".repeat(MAX_SCREEN_CHARS)), async () => verdict);
@@ -229,13 +317,13 @@ describe("running a screening", () => {
 
   test("asks about external content with the configured key and model", async () => {
     const options: Parameters<typeof screen>[1][] = [];
-    const ask = async (_: string, o?: Parameters<typeof screen>[1]) => {
+    const ask = async (_: unknown, o?: Parameters<typeof screen>[1]) => {
       options.push(o);
 
       return verdict;
     };
     process.env.PAL_TYPESAFE_API_KEY = "pal-key";
-    settingsWith({ provider: "typesafe", model: "jev-9" });
+    settingsWith({ provider: "typesafe", model: "jev-9", screenMedia: { images: true } });
     await runScreenJob(jobWith("x"), ask);
     settingsWith({ provider: "typesafe" });
     await runScreenJob(jobWith("x"), ask);
@@ -245,6 +333,7 @@ describe("running a screening", () => {
       {
         source: "external",
         backend: { provider: "typesafe", apiKey: "pal-key", model: "jev-9" },
+        media: { images: true },
       },
       {
         source: "external",
@@ -253,6 +342,7 @@ describe("running a screening", () => {
           apiKey: "pal-key",
           model: TYPESAFE_DEFAULT_MODEL,
         },
+        media: {},
       },
     ]);
   });
@@ -296,9 +386,13 @@ describe("the incubated shield", () => {
   });
 
   function replying(status: number, answers: Record<string, unknown> = {}) {
-    const asked: { url: string; body: Record<string, unknown> }[] = [];
+    const asked: { url: string; body: Record<string, unknown>; headers: Headers }[] = [];
     const doFetch = (async (url: string, init: RequestInit) => {
-      asked.push({ url, body: JSON.parse(String(init.body)) });
+      asked.push({
+        url,
+        body: JSON.parse(String(init.body)),
+        headers: new Headers(init.headers),
+      });
 
       return new Response(
         JSON.stringify({
@@ -348,6 +442,133 @@ describe("the incubated shield", () => {
       "instructsAgent",
       "deviates",
     ]);
+  });
+
+  const ONE_PIXEL_PNG =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const pngOf = async (width: number, height: number) =>
+    Buffer.from(
+      await new Bun.Image(Buffer.from(ONE_PIXEL_PNG, "base64"))
+        .resize(width, height)
+        .png()
+        .bytes()
+    ).toString("base64");
+  const imageOf = async (width: number, height: number) => ({
+    kind: "image" as const,
+    format: "png" as const,
+    base64: await pngOf(width, height),
+  });
+  const image = { kind: "image" as const, format: "png" as const, base64: "iVBOR" };
+  const key = { provider: "typesafe" as const, apiKey: "k" };
+  const sentImage = async (asked: { body: Record<string, unknown> }[]) => {
+    const [asset] = Object.values(asked[0]?.body.assets as object) as {
+      data_base64: string;
+    }[];
+
+    return {
+      base64: asset?.data_base64,
+      ...(await new Bun.Image(
+        Buffer.from(asset?.data_base64 ?? "", "base64")
+      ).metadata()),
+    };
+  };
+
+  const safe = () =>
+    replying(200, {
+      violation: noul(0),
+      coarse: choice("safe"),
+      category: choice("safe"),
+    });
+
+  test("an image goes as a referenced asset, with the header images need", async () => {
+    const { asked, doFetch } = safe();
+    const fitting = await imageOf(400, 300);
+
+    await screen(fitting, { backend: key, fetch: doFetch, media: { images: true } });
+
+    const state = asked[0]?.body.state as { content: string } | undefined;
+    expect(asked[0]?.body.assets).toEqual({
+      [state?.content ?? ""]: {
+        type: "image",
+        format: "png",
+        data_base64: fitting.base64,
+      },
+    });
+    expect(asked[0]?.headers.get("TypeSafe-Danger-Zone-Images")).toBe("true");
+  });
+
+  test("an image is fitted to the sizes TypeSafe takes, keeping its aspect ratio", () => {
+    expect(fittedSize({ width: 1400, height: 900 })).toBeNull();
+    expect(fittedSize({ width: 3136, height: 1000 })).toEqual({
+      width: 1568,
+      height: 500,
+    });
+    expect(fittedSize({ width: 1568, height: 1568 })).toBeNull();
+    expect(fittedSize({ width: 1568, height: 1569 })).toEqual({
+      width: 1567,
+      height: 1568,
+    });
+    expect(fittedSize({ width: 2000, height: 2000 })).toEqual({
+      width: 1568,
+      height: 1568,
+    });
+    expect(fittedSize({ width: 1180, height: 267 })).toEqual({
+      width: 1237,
+      height: 280,
+    });
+    expect(fittedSize({ width: 280, height: 280 })).toBeNull();
+  });
+
+  test("an image that cannot fit either way is left as it is", () => {
+    expect(fittedSize({ width: 1400, height: 8000 })).toBeNull();
+    expect(fittedSize({ width: 2000, height: 100 })).toBeNull();
+  });
+
+  test("an oversized image reaches TypeSafe fitted, in its own format", async () => {
+    const { asked, doFetch } = safe();
+    const big = await imageOf(2000, 1000);
+    const jpeg = Buffer.from(
+      await new Bun.Image(Buffer.from(big.base64, "base64")).jpeg().bytes()
+    ).toString("base64");
+    const media = { images: true };
+
+    await screen(big, { backend: key, fetch: doFetch, media });
+    await screen(
+      { kind: "image", format: "jpeg", base64: jpeg },
+      { backend: key, fetch: doFetch, media }
+    );
+
+    expect(await sentImage(asked)).toMatchObject({
+      width: 1568,
+      height: 784,
+      format: "png",
+    });
+    expect(await sentImage(asked.slice(1))).toMatchObject({ format: "jpeg" });
+  });
+
+  test("text goes without assets or the image header", async () => {
+    const { asked, doFetch } = safe();
+
+    await screen("hi", { backend: key, fetch: doFetch });
+
+    expect(asked[0]?.body).not.toHaveProperty("assets");
+    expect(asked[0]?.headers.has("TypeSafe-Danger-Zone-Images")).toBe(false);
+  });
+
+  test("media is off unless switched on, and a pdf has no TypeSafe input yet", async () => {
+    const { asked, doFetch } = replying(200);
+    const pdf = { kind: "pdf" as const, base64: "JVBER" };
+
+    expect(mediaAllowed("text")).toBe(true);
+    expect(mediaAllowed(image, { pdfs: true })).toBe(false);
+    expect(mediaAllowed(pdf, { pdfs: true })).toBe(true);
+    await expect(screen(image, { backend: key, fetch: doFetch })).rejects.toThrow(
+      "image screening is off"
+    );
+    await expect(
+      screen(pdf, { backend: key, fetch: doFetch, media: { pdfs: true } })
+    ).rejects.toThrow("no PDF input");
+    expect(asked).toEqual([]);
   });
 
   test("a user message has no injection score", async () => {

@@ -214,6 +214,7 @@ export const EVENT_FIELDS = {
   injection_screened: [
     "mode",
     "tool",
+    "media",
     "skipped",
     "chars",
     "truncated",
