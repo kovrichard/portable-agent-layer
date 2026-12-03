@@ -86,8 +86,13 @@ arch:
       allow: ["src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
       message: "src/progress/ sits above src/opinions/ — it imports only src/progress/ and the folders below it (opinions, usage, knowledge, inference, silver, bronze, core), never another src/ folder."
 
+    # 2026-12-03: owner's incubator rule: a future package grows in src/incubator/<name>/ and must lift out as is
+    - from: ["src/incubator/shield/**"]
+      allow: ["src/incubator/shield/**"]
+      message: "src/incubator/shield/ is a future package — it imports only itself and npm packages, never the rest of src/, so it can be published as is."
+
     - from: ["src/safety/**"]
-      allow: ["src/safety/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
+      allow: ["src/safety/**", "src/incubator/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
       message: "src/safety/ sits above src/progress/ — it imports only src/safety/ and the folders below it (progress, opinions, usage, knowledge, inference, silver, bronze, core), never another src/ folder."
 
     - from: ["src/context/**"]

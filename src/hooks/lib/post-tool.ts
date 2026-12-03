@@ -20,6 +20,7 @@ import {
 } from "../../bronze/ledger-hook";
 import { logDebug } from "../../core/log";
 import { attachProgressFromToolCall } from "../../progress/progress-tree-tool";
+import { queueInjectionScreen } from "../../safety/injection-screen";
 import { recordSlurpCheck } from "../../safety/slurp-check";
 import { logToolCall } from "../../usage/tool-events";
 
@@ -53,6 +54,7 @@ function recordInLedger(payload: Payload): void {
 function logToolCallEvents(payload: Payload): void {
   logToolCall(payload);
   recordSlurpCheck(payload);
+  queueInjectionScreen(payload);
 }
 
 const HANDLERS: Record<string, (payload: Payload) => void> = {
