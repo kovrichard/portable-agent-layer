@@ -203,6 +203,7 @@ export const platform = {
 // Engine/asset paths (in PAL_PKG / repo root)
 export const assets = {
   skills: () => pkg("assets", "skills"),
+  plugins: () => pkg("assets", "plugins"),
   agents: () => pkg("assets", "agents"),
   hooks: () => pkg("src", "hooks"),
   telosTemplates: () => pkg("assets", "templates", "telos"),

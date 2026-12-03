@@ -259,6 +259,23 @@ describe("what each route answers", () => {
     expect((await fetch(`${base}/api/summary?days=0`)).status).toBe(400);
     expect((await fetch(`${base}/api/summary?days=half`)).status).toBe(400);
   });
+
+  test("/api/skills reads all time on every machine unless asked", async () => {
+    const base = await listen();
+    expect(await getJson(`${base}/api/skills`)).toEqual(
+      expect.objectContaining({ window: "all", machine: null })
+    );
+    expect(await getJson(`${base}/api/skills?window=30&machine=m1`)).toEqual(
+      expect.objectContaining({ window: "30", machine: "m1" })
+    );
+  });
+
+  test("/api/skills refuses a window it does not offer", async () => {
+    const base = await listen();
+    const res = await fetch(`${base}/api/skills?window=7`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "window must be one of 30, 90, all" });
+  });
 });
 
 describe("one project", () => {

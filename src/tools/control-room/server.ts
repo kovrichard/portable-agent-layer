@@ -21,6 +21,7 @@ import { matrix } from "./matrix";
 import { type PrefUpdate, readPrefs, validatePrefs, writePrefs } from "./prefs";
 import { decideFromPage, type PageDecision, relationship } from "./relationship";
 import { DEFAULT_PORT, LOOPBACK } from "./server-config";
+import { isSkillWindow, SKILL_WINDOWS, skillsPage } from "./skills";
 import { MAX_SNOOZE_DAYS, setSnooze } from "./snooze";
 import { indexHtml, staticAsset } from "./static";
 import { inProgressWork, openWork } from "./work";
@@ -47,6 +48,7 @@ const PAGE_ROUTES = [
   "/log",
   "/relationship",
   "/calibrate",
+  "/skills",
   "/settings",
 ];
 
@@ -134,6 +136,15 @@ function summaryFor(spec: string | null): Response {
   }
 
   return json(summary(days));
+}
+
+function skillsFor(params: URLSearchParams): Response {
+  const window = params.get("window") ?? "all";
+  if (!isSkillWindow(window)) {
+    return json({ error: `window must be one of ${SKILL_WINDOWS.join(", ")}` }, 400);
+  }
+
+  return json(skillsPage(window, params.get("machine") || null));
 }
 
 function withFilter(url: URL, view: (filter: LedgerFilter) => unknown): Response {
@@ -386,6 +397,7 @@ const READS: Record<string, (url: URL) => Response | Promise<Response>> = {
   "/api/attention": () => json(attention()),
   "/api/relationship": () => json(relationship()),
   "/api/calibrate": calibrateRead,
+  "/api/skills": (url) => skillsFor(url.searchParams),
 };
 
 function readApi(url: URL, status: () => Response | Promise<Response>) {

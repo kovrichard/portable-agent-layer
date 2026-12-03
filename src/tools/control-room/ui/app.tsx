@@ -10,6 +10,7 @@ import {
   useSearchParams,
 } from "react-router";
 import type { ServerStatus } from "../server";
+import type { SkillWindow } from "../skills";
 import { AttentionBell } from "./attention-bell";
 import { Screen, Scroller, Seg } from "./frame";
 import { useLoaded } from "./lib/api";
@@ -25,6 +26,14 @@ import {
 } from "./screens/projects";
 import { Relationship } from "./screens/relationship";
 import { Settings } from "./screens/settings";
+import {
+  isOriginFilter,
+  isWindowOption,
+  ORIGIN_FILTERS,
+  type OriginFilter,
+  SKILL_WINDOW_OPTIONS,
+  Skills,
+} from "./screens/skills";
 import { isLayout, LAYOUTS, type Layout, Today } from "./screens/today";
 
 const LAYOUT_KEY = "pal.control-room.layout";
@@ -158,6 +167,48 @@ function CalibrateRoute() {
   );
 }
 
+function SkillsRoute() {
+  const [params, setParams] = useSearchParams();
+  const askedWindow = params.get("window");
+  const askedOrigin = params.get("origin");
+  const window: SkillWindow = isWindowOption(askedWindow) ? askedWindow : "all";
+  const origin: OriginFilter = isOriginFilter(askedOrigin) ? askedOrigin : "all";
+  const machine = params.get("machine") ?? "";
+  const update = (next: Record<string, string>) => {
+    const merged = { window, origin, machine, ...next };
+    setParams(Object.fromEntries(Object.entries(merged).filter(([, v]) => v)));
+  };
+
+  return (
+    <Screen
+      title="Skills"
+      aside={
+        <div className="flex flex-wrap gap-2">
+          <Seg
+            label="origin"
+            options={ORIGIN_FILTERS}
+            value={origin}
+            onPick={(next) => update({ origin: next })}
+          />
+          <Seg
+            label="window"
+            options={SKILL_WINDOW_OPTIONS}
+            value={window}
+            onPick={(next) => update({ window: next })}
+          />
+        </div>
+      }
+    >
+      <Skills
+        window={window}
+        origin={origin}
+        machine={machine}
+        onMachine={(next) => update({ machine: next })}
+      />
+    </Screen>
+  );
+}
+
 function SettingsRoute() {
   return (
     <Screen title="Settings">
@@ -174,6 +225,7 @@ const TABS = [
   { to: "/log", label: "Action log", end: false },
   { to: "/relationship", label: "Relationship", end: false },
   { to: "/calibrate", label: "Calibrate", end: false },
+  { to: "/skills", label: "Skills", end: false },
   { to: "/settings", label: "Settings", end: false },
 ] as const;
 
@@ -231,6 +283,7 @@ function App() {
             <Route path="/log" element={<LogRoute />} />
             <Route path="/relationship" element={<RelationshipRoute />} />
             <Route path="/calibrate" element={<CalibrateRoute />} />
+            <Route path="/skills" element={<SkillsRoute />} />
             <Route path="/settings" element={<SettingsRoute />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
