@@ -6,11 +6,11 @@ import { readSilver, type SilverTable } from "./silver";
 interface EventsOfType {
   name: string;
   summary: string;
-  type: EventType;
+  type: EventType | readonly EventType[];
   kept: readonly string[];
 }
 
-/** One event type's events, each with only the fields its readers use; an id seen twice is one event. */
+/** One or a few event types' events, each with only the fields its readers use; an id seen twice is one event. */
 export function eventsOfTypeTable({
   name,
   summary,
@@ -26,7 +26,7 @@ export function eventsOfTypeTable({
     summary,
     version: 1,
     window: "all",
-    types: [type],
+    types: typeof type === "string" ? [type] : type,
     fromMonth: slimmed,
     combine: (parts) => firstPerId(parts.flat()),
     merge: (earlier, later) => firstPerId([...earlier, ...later]),
