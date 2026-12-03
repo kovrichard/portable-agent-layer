@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { EventType } from "../src/bronze/event-fields";
 import { appendEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
+import { bugSignalsTable } from "../src/silver/bug-signals";
 import { contextInjectionsTable } from "../src/silver/context-injections";
+import { doctorRunsTable } from "../src/silver/doctor-runs";
 import { machineNamesTable } from "../src/silver/machines";
 import { palInferenceTable } from "../src/silver/pal-inference";
+import { sessionStartsTable } from "../src/silver/session-starts";
 import { forgetSilver, readSilver, type SilverTable } from "../src/silver/silver";
 import { workDoneTable } from "../src/silver/work-done";
 import { freshTestDir } from "./lib/test-home";
@@ -35,6 +38,21 @@ const CASES: Case[] = [
     table: palInferenceTable as SilverTable<unknown, unknown>,
     type: "inference_call",
     fields: (n) => ({ tier: "small", inputTokens: n }),
+  },
+  {
+    table: doctorRunsTable as SilverTable<unknown, unknown>,
+    type: "doctor_run",
+    fields: (n) => ({ failing: [`c${n}`], warnings: [] }),
+  },
+  {
+    table: bugSignalsTable as SilverTable<unknown, unknown>,
+    type: "pal_bug_signal",
+    fields: (n) => ({ trigger: "message", surface: `s${n}`, verdict: n % 2 === 0 }),
+  },
+  {
+    table: sessionStartsTable as SilverTable<unknown, unknown>,
+    type: "session_start",
+    fields: () => ({}),
   },
   {
     table: contextInjectionsTable as SilverTable<unknown, unknown>,

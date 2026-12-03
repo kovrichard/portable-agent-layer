@@ -285,12 +285,15 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
+        "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "compactions — When each session's context was compacted (all of bronze)",
         "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
+        "doctor-runs — Every doctor run, with the checks that failed or warned (all of bronze)",
         "machine-names — Every name each synced machine has had, oldest first (all of bronze)",
         "model-calls — Every agent's model calls per hour, machine, model, folder, session and billing, duplicates removed (all of bronze)",
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
         "project-activity — The user's own turns, commits and model calls that landed in a project (all of bronze)",
+        "session-starts — When each session started (all of bronze)",
         "turn-costs — Every user message with the model calls its session made until the next one (all of bronze)",
         "turns — Every message the user sent, measured, without its text (all of bronze)",
         "work-done — Every commit and every commitment kept (all of bronze)",
@@ -315,12 +318,15 @@ describe("pal cli silver", () => {
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
+        "bug-signals",
         "compactions",
         "context-injections",
+        "doctor-runs",
         "machine-names",
         "model-calls",
         "pal-inference",
         "project-activity",
+        "session-starts",
         "turn-costs",
         "turns",
         "work-done",

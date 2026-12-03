@@ -1,9 +1,12 @@
+import { bugSignalsTable } from "./bug-signals";
 import { compactionsTable } from "./compactions";
 import { contextInjectionsTable } from "./context-injections";
+import { doctorRunsTable } from "./doctor-runs";
 import { machineNamesTable } from "./machines";
 import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
 import { projectActivityTable } from "./project-activity";
+import { sessionStartsTable } from "./session-starts";
 import { refreshTables, type SilverTable } from "./silver";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
@@ -11,12 +14,15 @@ import { workDoneTable } from "./work-done";
 import { wrappedEventsTable } from "./wrapped-events";
 
 export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
+  bugSignalsTable as SilverTable<unknown, unknown>,
   compactionsTable as SilverTable<unknown, unknown>,
   contextInjectionsTable as SilverTable<unknown, unknown>,
+  doctorRunsTable as SilverTable<unknown, unknown>,
   machineNamesTable as SilverTable<unknown, unknown>,
   modelCallsTable as SilverTable<unknown, unknown>,
   palInferenceTable as SilverTable<unknown, unknown>,
   projectActivityTable as SilverTable<unknown, unknown>,
+  sessionStartsTable as SilverTable<unknown, unknown>,
   turnCostsTable as SilverTable<unknown, unknown>,
   turnsTable as SilverTable<unknown, unknown>,
   workDoneTable as SilverTable<unknown, unknown>,

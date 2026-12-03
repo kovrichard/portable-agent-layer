@@ -3,7 +3,8 @@
  * shadow signal that PAL may be broken. Nothing acts on the signal yet.
  */
 
-import { appendEvent, eventsSince, logQuietly } from "../bronze/events";
+import { appendEvent, logQuietly } from "../bronze/events";
+import { doctorRunsSince } from "../silver/doctor-runs";
 
 const STREAK = 3;
 const STREAK_SPAN_MS = 12 * 60 * 60 * 1000;
@@ -42,7 +43,7 @@ export function persistentFailures(runs: DoctorRun[]): string[] {
 }
 
 function recentRuns(now: Date): DoctorRun[] {
-  return eventsSince("doctor_run", new Date(now.getTime() - LOOKBACK_MS)).map((e) => ({
+  return doctorRunsSince(new Date(now.getTime() - LOOKBACK_MS)).map((e) => ({
     ts: e.ts,
     failing: Array.isArray(e.failing) ? (e.failing as string[]) : [],
   }));

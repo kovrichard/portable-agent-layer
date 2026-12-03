@@ -8,12 +8,12 @@ import { resolve } from "node:path";
 import {
   appendEvent,
   contentDir,
-  eventsSince,
   type LoggedEvent,
   logQuietly,
   parseLines,
 } from "../bronze/events";
 import { exclusions } from "../bronze/evidence";
+import { bugSignalsSince } from "../silver/bug-signals";
 import type { PalBugVerdict } from "./pal-bug";
 
 export interface Signal {
@@ -60,7 +60,7 @@ function messagesOf(events: LoggedEvent[]): Map<string, string> {
 }
 
 export function listSignals(since: Date): Signal[] {
-  const events = eventsSince("pal_bug_signal", since);
+  const events = bugSignalsSince(since);
   const messages = messagesOf(events);
 
   return events.map((event) => ({
