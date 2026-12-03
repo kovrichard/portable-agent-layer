@@ -17,7 +17,7 @@ import { projectChangesTable } from "./project-changes";
 import { replyModesTable } from "./reply-modes";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
-import { refreshTables, type SilverTable } from "./silver";
+import { pruneSilver, refreshTables, type SilverTable } from "./silver";
 import { skillHintsTable } from "./skill-hints";
 import { skillUsesTable } from "./skill-uses";
 import { syncsTable } from "./syncs";
@@ -58,7 +58,8 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
 export const silverTableNamed = (name: string) =>
   SILVER_TABLES.find((table) => table.name === name);
 
-/** Bring every table up to date with bronze, so the next read only reads its files. */
+/** Bring every table up to date with bronze, so the next read only reads its files, and drop what none reads. */
 export function refreshSilver(): void {
+  pruneSilver(SILVER_TABLES);
   refreshTables(SILVER_TABLES);
 }

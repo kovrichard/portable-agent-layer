@@ -242,9 +242,15 @@ describe("pal cli compaction backtest", () => {
   });
 
   test("an empty history reports zeros without error", async () => {
-    const { code } = await backtest("--window", "500000", "--days", "3650", "--json");
+    const { code } = await backtest("--window", "500000", "--days", "30", "--json");
     expect(code).toBe(0);
     expect(json().rows[0]).toMatchObject({ warned: 0, missed: 0, falseAlarms: 0 });
+  });
+
+  test("reaches back no further than single model calls are kept", async () => {
+    const { code, text } = await backtest("--window", "500000", "--days", "31");
+    expect(code).toBe(1);
+    expect(text).toContain("--days reaches back at most 30 days");
   });
 
   test("a margin outside (0, 1) is a usage error with exit 1", async () => {

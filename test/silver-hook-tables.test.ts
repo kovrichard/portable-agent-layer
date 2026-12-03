@@ -31,6 +31,38 @@ describe("the project-activity silver table", () => {
     channel: "discord",
   } as const;
 
+  test("keeps a minute's first and last model call in a project, however they arrived", () => {
+    const call = (time: string) =>
+      appendEvent(
+        "model_call",
+        {},
+        { ts: `2026-11-02T10:00:${time}.000Z`, ...inProject }
+      );
+    call("30");
+    userActivity();
+    call("10");
+    call("50");
+    call("40");
+    appendEvent("model_call", {}, { ts: "2026-11-02T10:01:05.000Z", ...inProject });
+    appendEvent(
+      "model_call",
+      {},
+      { ts: "2026-11-02T10:00:20.000Z", ...inProject, project: "other" }
+    );
+
+    const kept = userActivity();
+    forgetSilver("project-activity");
+    expect(userActivity()).toEqual(kept);
+    expect(kept.map((e) => [e.project, e.ts])).toEqual([
+      ["pal", "2026-11-02T10:00:10.000Z"],
+      ["pal", "2026-11-02T10:00:50.000Z"],
+      ["pal", "2026-11-02T10:01:05.000Z"],
+      ["pal", "2026-11-02T10:01:05.000Z"],
+      ["other", "2026-11-02T10:00:20.000Z"],
+      ["other", "2026-11-02T10:00:20.000Z"],
+    ]);
+  });
+
   test("keeps the user's own turns, commits and model calls in a project, slimmed", () => {
     appendEvent("turn", { words: 3 }, { ts: at, id: "turn", ...inProject });
     appendEvent("commit", {}, { ts: at, id: "commit", ...inProject });
@@ -47,16 +79,24 @@ describe("the project-activity silver table", () => {
     appendEvent("turn", { words: 3 }, { ts: at, id: "nowhere", session: "s" });
     appendEvent("reply", {}, { ts: at, id: "reply", ...inProject });
 
-    expect(userActivity() as object[]).toEqual(
-      ["turn", "commit", "call"].map((id) => ({
+    const minute = (edge: string) => ({
+      id: `calls|pal|2026-11-02T10:00|${edge}`,
+      ts: at,
+      type: "model_call",
+      project: "pal",
+    });
+    expect(userActivity() as object[]).toEqual([
+      ...["turn", "commit"].map((id) => ({
         id,
         ts: at,
-        type: id === "call" ? "model_call" : id,
+        type: id,
         project: "pal",
         runtime: "codex",
         channel: "discord",
-      }))
-    );
+      })),
+      minute("first"),
+      minute("last"),
+    ]);
   });
 
   test("holds an event logged twice once, however the reads fell", () => {
@@ -115,22 +155,6 @@ describe("the wrapped-events silver table", () => {
 
   const ENVELOPE = ["id", "ts", "type", "session", "project", "runtime", "machine"];
   const readFields: Record<string, { kept: Record<string, unknown>; dropped: string }> = {
-    model_call: {
-      kept: {
-        inputTokens: 1,
-        outputTokens: 2,
-        cacheWrite5m: 3,
-        cacheWrite1h: 4,
-        cacheRead: 5,
-        entrypoint: "cli",
-        model: "m",
-        billing: "subscription",
-        plan: "max",
-        extraUsage: false,
-        costUsd: 0.5,
-      },
-      dropped: "durationMs",
-    },
     turn: {
       kept: { reply: { words: 1 }, skimmed: true, corrected: true },
       dropped: "words",
@@ -154,14 +178,68 @@ describe("the wrapped-events silver table", () => {
         }
       );
       const [row] = wrappedEvents(since);
-      const envelope = type === "model_call" ? [...ENVELOPE, "cwd"] : ENVELOPE;
       const channel = type === "turn" ? ["channel"] : [];
 
       expect(Object.keys(row ?? {}).sort()).toEqual(
-        [...envelope, ...channel, ...Object.keys(kept)].sort()
+        [...ENVELOPE, ...channel, ...Object.keys(kept)].sort()
       );
     });
   }
+
+  test("stands a model call for its quarter hour, apart for PAL's own inference", () => {
+    const call = (time: string, entrypoint: string) =>
+      appendEvent(
+        "model_call",
+        { entrypoint, inputTokens: 9, model: "m" },
+        { ts: at(time), ...inSession("s", "pal") }
+      );
+    call("10:00:05", "cli");
+    call("10:14:00", "cli");
+    call("10:03:00", "sdk-cli");
+    call("10:15:00", "cli");
+
+    const rows = wrappedEvents(since);
+    expect(rows.map((e) => [e.type, e.entrypoint, e.ts])).toEqual([
+      ["model_call", "cli", at("10:00:00")],
+      ["model_call", "sdk-cli", at("10:00:00")],
+      ["model_call", "cli", at("10:15:00")],
+    ]);
+    expect(Object.keys(rows[0] ?? {}).sort()).toEqual(
+      ["entrypoint", "id", "machine", "project", "session", "ts", "type"].sort()
+    );
+  });
+
+  test("stands a tool call that loaded no skill for its quarter hour, apart from other events", () => {
+    appendEvent(
+      "tool_call",
+      { tool: "Bash" },
+      { ts: at("10:00:05"), ...inSession("s", "pal") }
+    );
+    appendEvent(
+      "tool_call",
+      { tool: "Read" },
+      { ts: at("10:10:00"), ...inSession("s", "pal") }
+    );
+    appendEvent("hook_run", {}, { ts: at("10:01:00"), ...inSession("s", "pal") });
+
+    expect(wrappedEvents(since).map((e) => [e.type, e.ts])).toEqual([
+      ["tool_call", at("10:00:00")],
+      ["hook_run", at("10:00:00")],
+    ]);
+  });
+
+  test("keeps model calls, tool calls and the rest apart in one quarter hour", () => {
+    const where = { ts: at("10:00:05"), ...inSession("s", "pal") };
+    appendEvent("hook_run", {}, where);
+    appendEvent("model_call", { entrypoint: "cli" }, where);
+    appendEvent("tool_call", { tool: "Bash", skill: null }, where);
+    appendEvent("skill_hinted", { skill: "s", triggers: [], score: 1 }, where);
+    appendEvent("rating", {}, where);
+
+    const rows = wrappedEvents(since);
+    expect(rows.map((e) => e.type)).toEqual(["hook_run", "model_call", "tool_call"]);
+    expect(rows.every((e) => e.id.startsWith("presence|"))).toBe(true);
+  });
 
   test("stands one row per session, project and quarter hour for every other event", () => {
     appendEvent("hook_run", {}, { ts: at("10:00:05"), ...inSession("s", "pal") });

@@ -1,13 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { LoggedEvent } from "../bronze/events";
 import {
   type SkillOrigin,
   shippedSkillNames,
   skillOriginOf,
 } from "../context/skill-origin";
 import { assets, palHome, paths } from "../core/paths";
-import { contextFootprintSince } from "../silver/context-footprint";
+import { contextFootprintSince, type FootprintRow } from "../silver/context-footprint";
 import { knownMachines, type MachineName, machineNameAt } from "../silver/machines";
 import { leaf } from "../tools/lib/command";
 import {
@@ -82,10 +81,10 @@ function subagentListings(): Listing[] {
   ];
 }
 
-const totalChars = (events: LoggedEvent[]) =>
-  contextFootprint(events, []).rows.reduce((sum, row) => sum + row.charsPerSession, 0);
+const totalChars = (rows: FootprintRow[]) =>
+  contextFootprint(rows, []).rows.reduce((sum, row) => sum + row.charsPerSession, 0);
 
-function perMachine(events: LoggedEvent[], machines: MachineName[]): MachineFootprint[] {
+function perMachine(events: FootprintRow[], machines: MachineName[]): MachineFootprint[] {
   const now = new Date().toISOString();
 
   return [...Map.groupBy(events, (e) => e.machine)].map(([machine, own]) => ({

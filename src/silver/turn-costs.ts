@@ -2,19 +2,25 @@ import type { LoggedEvent } from "../bronze/events";
 import { hoursOf, type PricedCalls, uniqueCalls } from "./model-calls";
 import { readSilver, type SilverTable } from "./silver";
 
-/** One user message and every model call its session made until the next one. */
+/** One user message, every model call its session made until the next one, and how many tools it ran. */
 export interface TurnCalls {
   id: string;
   ts: string;
   project: string | null;
   machine: string;
   calls: PricedCalls[];
+  tools: number;
+}
+
+/** What a session did this month before its first turn here: it belongs to its last turn before. */
+interface Leading {
+  calls: PricedCalls[];
+  tools: number;
 }
 
 interface MonthTurns {
   turns: (TurnCalls & { session: string })[];
-  /** Calls a session made this month before its first turn here: they belong to its last turn before. */
-  leading: Record<string, PricedCalls[]>;
+  leading: Record<string, Leading>;
 }
 
 const priced = (calls: LoggedEvent[]): PricedCalls[] =>
@@ -27,13 +33,21 @@ const priced = (calls: LoggedEvent[]): PricedCalls[] =>
     recordedCost,
   }));
 
-/** No turn runs for a day, so only a call on a month's first day can finish the month before's last turn. */
-const mayFinishLastMonthsTurn = (call: LoggedEvent) => call.ts.slice(8, 10) === "01";
+const toolsIn = (events: LoggedEvent[]) =>
+  events.filter((e) => e.type === "tool_call").length;
+
+const spanOf = (inside: LoggedEvent[]): Leading => ({
+  calls: priced(inside.filter((e) => e.type === "model_call")),
+  tools: toolsIn(inside),
+});
+
+/** No turn runs for a day, so only an event on a month's first day can finish the month before's last turn. */
+const mayFinishLastMonthsTurn = (event: LoggedEvent) => event.ts.slice(8, 10) === "01";
 
 function turnsOfMonth(events: LoggedEvent[]): MonthTurns {
   const calls = new Set(uniqueCalls(events.filter((e) => e.type === "model_call")));
   const inTimeOrder = events
-    .filter((e) => e.type === "turn" || calls.has(e))
+    .filter((e) => e.type !== "model_call" || calls.has(e))
     .sort((a, b) => a.ts.localeCompare(b.ts));
   const turns: { turn: LoggedEvent; session: string; inside: LoggedEvent[] }[] = [];
   const open = new Map<string, LoggedEvent[]>();
@@ -59,9 +73,9 @@ function turnsOfMonth(events: LoggedEvent[]): MonthTurns {
       project: turn.project,
       machine: turn.machine,
       session,
-      calls: priced(inside),
+      ...spanOf(inside),
     })),
-    leading: Object.fromEntries([...leading].map(([s, own]) => [s, priced(own)])),
+    leading: Object.fromEntries([...leading].map(([s, own]) => [s, spanOf(own)])),
   };
 }
 
@@ -70,8 +84,12 @@ function joinMonths(parts: MonthTurns[]): TurnCalls[] {
   const lastOf = new Map<string, TurnCalls>();
 
   for (const part of parts) {
-    for (const [session, calls] of Object.entries(part.leading))
-      lastOf.get(session)?.calls.push(...calls);
+    for (const [session, { calls, tools }] of Object.entries(part.leading)) {
+      const last = lastOf.get(session);
+      if (!last) continue;
+      last.calls.push(...calls);
+      last.tools += tools;
+    }
 
     for (const { session, ...turn } of part.turns) {
       const own = { ...turn, calls: [...turn.calls] };
@@ -85,10 +103,11 @@ function joinMonths(parts: MonthTurns[]): TurnCalls[] {
 
 export const turnCostsTable: SilverTable<MonthTurns, TurnCalls[]> = {
   name: "turn-costs",
-  summary: "Every user message with the model calls its session made until the next one",
-  version: 2,
+  summary:
+    "Every user message with the model calls its session made and the tools it ran until the next one",
+  version: 3,
   window: "all",
-  types: ["turn", "model_call"],
+  types: ["turn", "model_call", "tool_call"],
   fromMonth: turnsOfMonth,
   combine: joinMonths,
 };

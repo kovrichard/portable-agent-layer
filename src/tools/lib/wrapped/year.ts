@@ -1,7 +1,10 @@
 import type { EventType } from "../../../bronze/event-fields";
 import type { LoggedEvent } from "../../../bronze/events";
 import { localDay } from "../../../core/wall-clock";
+import { type ModelCallHour, modelCallHours } from "../../../silver/model-calls";
+import { type TurnCalls, turnCalls } from "../../../silver/turn-costs";
 import { wrappedEvents } from "../../../silver/wrapped-events";
+import { hourStart } from "../silver-usage";
 
 export function dayOf(event: LoggedEvent): string {
   return localDay(new Date(event.ts));
@@ -42,18 +45,40 @@ export function numberOf(value: unknown): number | null {
 
 const WIDEST_UTC_OFFSET_MS = 14 * 3_600_000;
 
-function inYearInEveryTimezone(year: number): (e: LoggedEvent) => boolean {
+function inYearInEveryTimezone(year: number): (ts: string) => boolean {
   const from = new Date(Date.UTC(year, 0, 1) + WIDEST_UTC_OFFSET_MS).toISOString();
   const to = new Date(Date.UTC(year + 1, 0, 1) - WIDEST_UTC_OFFSET_MS).toISOString();
 
-  return (e) => e.ts >= from && e.ts < to;
+  return (ts) => ts >= from && ts < to;
 }
 
-export function eventsOfYear(year: number): LoggedEvent[] {
-  const dayBeforeInUtc = new Date(Date.UTC(year - 1, 11, 31));
+/** A moment in the year in UTC's widest offsets, or on a local day of it. */
+function inYear(year: number): (ts: string) => boolean {
   const surelyInYear = inYearInEveryTimezone(year);
 
-  return wrappedEvents(dayBeforeInUtc).filter(
-    (e) => surelyInYear(e) || dayOf(e).startsWith(`${year}-`)
-  );
+  return (ts) => surelyInYear(ts) || localDay(new Date(ts)).startsWith(`${year}-`);
 }
+
+/** The year's events, its model calls by the hour and its turns, each from its own silver table. */
+export interface WrappedYear {
+  events: LoggedEvent[];
+  hours: ModelCallHour[];
+  turns: TurnCalls[];
+}
+
+export function yearOf(year: number): WrappedYear {
+  const isIn = inYear(year);
+
+  return {
+    events: wrappedEvents(new Date(Date.UTC(year - 1, 11, 31))).filter((e) => isIn(e.ts)),
+    hours: modelCallHours().filter((h) => isIn(hourStart(h.hour))),
+    turns: turnCalls().filter((t) => isIn(t.ts)),
+  };
+}
+
+/** The year on one machine; commits stay, since every machine reads the same repos. */
+export const onlyMachine = (year: WrappedYear, machine: string): WrappedYear => ({
+  events: year.events.filter((e) => e.type === "commit" || e.machine === machine),
+  hours: year.hours.filter((h) => h.machine === machine),
+  turns: year.turns.filter((t) => t.machine === machine),
+});

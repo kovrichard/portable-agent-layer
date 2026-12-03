@@ -1,19 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import type { LoggedEvent } from "../src/bronze/events";
 import { wrappedAgents } from "../src/tools/lib/wrapped/agents";
 import { agentsLines } from "../src/tools/lib/wrapped/render";
-import { event } from "./lib/wrapped-events";
+import { event, hoursIn } from "./lib/wrapped-events";
 
 const turnOn = (runtime: string) => event("turn", {}, { runtime });
 const callOn = (runtime: string, fields: Record<string, unknown> = {}) =>
   event("model_call", fields, { runtime });
+const agentsOf = (events: LoggedEvent[]) => wrappedAgents(events, hoursIn(events));
 
 describe("agents", () => {
   test("nothing logged shows no agent", () => {
-    expect(wrappedAgents([])).toEqual({ messages: [], costs: [] });
+    expect(agentsOf([])).toEqual({ messages: [], costs: [] });
+  });
+
+  test("agents with as many calls are listed by name", () => {
+    expect(
+      agentsOf([callOn("zed"), callOn("aider")]).costs.map((c) => c.runtime)
+    ).toEqual(["aider", "zed"]);
   });
 
   test("shares are the user's messages per agent, most used first", () => {
-    const agents = wrappedAgents([
+    const agents = agentsOf([
       turnOn("cursor"),
       turnOn("claude"),
       turnOn("codex"),
@@ -29,7 +37,7 @@ describe("agents", () => {
   });
 
   test("each agent's cost is priced and paid on its own calls only", () => {
-    const agents = wrappedAgents([
+    const agents = agentsOf([
       callOn("copilot"),
       callOn("opencode", { costUsd: 1.5, billing: "api" }),
       turnOn("opencode"),

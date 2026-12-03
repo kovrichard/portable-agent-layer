@@ -4,7 +4,7 @@ import { knownMachines, machineNameAt } from "../silver/machines";
 import { leaf, UsageError } from "../tools/lib/command";
 import { wrappedAgents } from "../tools/lib/wrapped/agents";
 import { wrappedHabits } from "../tools/lib/wrapped/habits";
-import { onlyMachine, wrappedMachines } from "../tools/lib/wrapped/machines";
+import { wrappedMachines } from "../tools/lib/wrapped/machines";
 import { wrappedPal } from "../tools/lib/wrapped/pal";
 import { wrappedRecords } from "../tools/lib/wrapped/records";
 import {
@@ -16,7 +16,7 @@ import {
   totalsLines,
 } from "../tools/lib/wrapped/render";
 import { wrappedTotals } from "../tools/lib/wrapped/totals";
-import { eventsOfYear } from "../tools/lib/wrapped/year";
+import { onlyMachine, yearOf } from "../tools/lib/wrapped/year";
 import { MACHINE_OPTION, machineOption } from "./machine-option";
 import { createStyle, type Style } from "./ui/style";
 import { richWrappedLines, type Wrapped } from "./wrapped-render";
@@ -48,8 +48,8 @@ export function wrappedLines(style: Style, year: number, machineName?: string): 
   const machines = knownMachines();
   const machine = machineOption(machineName, machines);
   const label = machine && machineNameAt(machines, machine, new Date().toISOString());
-  const all = eventsOfYear(year);
-  const events = machine ? onlyMachine(all, machine) : all;
+  const all = yearOf(year);
+  const { events, hours, turns } = machine ? onlyMachine(all, machine) : all;
 
   if (events.length === 0)
     return [`\n  ${titleOf(year, label)}`, `\n  No events logged in ${year}\n`];
@@ -58,10 +58,10 @@ export function wrappedLines(style: Style, year: number, machineName?: string): 
     year,
     machine: label,
     machines: machine ? [] : wrappedMachines(all, nameOf),
-    totals: wrappedTotals(events),
-    records: wrappedRecords(events),
+    totals: wrappedTotals(events, hours),
+    records: wrappedRecords(events, turns),
     habits: wrappedHabits(events),
-    agents: wrappedAgents(events),
+    agents: wrappedAgents(events, hours),
     pal: wrappedPal(events, readSkillIndex(), shippedSkillNames()),
   };
 

@@ -1,6 +1,8 @@
 import type { LoggedEvent } from "../../../bronze/events";
+import { localDay } from "../../../core/wall-clock";
 import { isUserActivity } from "../../../silver/project-activity";
-import { apiPriceOf } from "../cost-report";
+import type { TurnCalls } from "../../../silver/turn-costs";
+import { turnCost } from "../cost/leaderboards";
 import { dayOf, daysBetween, numberOf, ofType } from "./year";
 
 export interface Best {
@@ -76,65 +78,36 @@ function longestAgentRun(events: LoggedEvent[]): Best | null {
   );
 }
 
-interface TurnSpan {
-  turn: LoggedEvent;
-  inside: LoggedEvent[];
-}
+const whereAndWhen = (turn: TurnCalls) => {
+  const day = localDay(new Date(turn.ts));
 
-/** Each user turn and what happened in its session until the next one. */
-function turnSpans(events: LoggedEvent[]): TurnSpan[] {
-  const open = new Map<string, TurnSpan>();
-  const spans: TurnSpan[] = [];
-  const inTimeOrder = [...events].sort((a, b) => a.ts.localeCompare(b.ts));
-
-  for (const e of inTimeOrder) {
-    if (e.session === null) continue;
-
-    if (e.type === "turn") {
-      const span = { turn: e, inside: [] };
-      open.set(e.session, span);
-      spans.push(span);
-    } else open.get(e.session)?.inside.push(e);
-  }
-
-  return spans;
-}
-
-const whereAndWhen = (turn: LoggedEvent) =>
-  turn.project === null ? dayOf(turn) : `${dayOf(turn)}, ${turn.project}`;
+  return turn.project === null ? day : `${day}, ${turn.project}`;
+};
 
 /** A turn with any call PAL cannot price is left out rather than undercounted. */
-function turnCost({ inside }: TurnSpan): number | null {
-  const prices = ofType(inside, "model_call").map(apiPriceOf);
-  if (prices.length === 0 || prices.includes(null)) return null;
-
-  return prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
-}
-
-function mostExpensiveTurn(spans: TurnSpan[]): Best | null {
+function mostExpensiveTurn(turns: TurnCalls[]): Best | null {
   return best(
-    spans.flatMap((span) => {
-      const cost = turnCost(span);
+    turns.flatMap((turn) => {
+      const cost = turnCost(turn);
 
-      return cost === null ? [] : [{ value: cost, label: whereAndWhen(span.turn) }];
+      return cost === null ? [] : [{ value: cost, label: whereAndWhen(turn) }];
     })
   );
 }
 
-function biggestToolBurst(spans: TurnSpan[]): Best | null {
+function biggestToolBurst(turns: TurnCalls[]): Best | null {
   return best(
-    spans
-      .map((span) => ({
-        value: ofType(span.inside, "tool_call").length,
-        label: whereAndWhen(span.turn),
-      }))
-      .filter((b) => b.value > 0)
+    turns
+      .filter((turn) => turn.tools > 0)
+      .map((turn) => ({ value: turn.tools, label: whereAndWhen(turn) }))
   );
 }
 
-export function wrappedRecords(events: LoggedEvent[]): WrappedRecords {
+export function wrappedRecords(
+  events: LoggedEvent[],
+  spans: TurnCalls[]
+): WrappedRecords {
   const registered = ofType(events, "project").filter((e) => e.change === "registered");
-  const spans = turnSpans(events);
 
   return {
     projectsRegisteredInADay: best(countBy(registered, dayOf)),

@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import type { EventType } from "../../src/bronze/event-fields";
 import type { LoggedEvent } from "../../src/bronze/events";
 import { reload } from "../../src/core/settings";
+import { hoursOf } from "../../src/silver/model-calls";
+import { turnCostsTable } from "../../src/silver/turn-costs";
 import { freshTestDir } from "./test-home";
 
 export function budapestHome(testFile: string): string {
@@ -44,3 +46,11 @@ export function event(
     ...fields,
   };
 }
+
+/** The events' turns with what each one did, as the turn-costs silver table holds them. */
+export const turnsIn = (events: LoggedEvent[]) =>
+  turnCostsTable.combine([turnCostsTable.fromMonth(events)]);
+
+/** The events' model calls by the hour, as the model-calls silver table holds them. */
+export const hoursIn = (events: LoggedEvent[]) =>
+  hoursOf(events.filter((e) => e.type === "model_call"));

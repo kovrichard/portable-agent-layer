@@ -1,7 +1,7 @@
 import type { LoggedEvent } from "../../../bronze/events";
-import { hoursOf } from "../../../silver/model-calls";
+import type { ModelCallHour } from "../../../silver/model-calls";
 import { type CostTotals, costMonths, costTotals } from "../cost-report";
-import { numberOf, ofType } from "./year";
+import { ofType } from "./year";
 
 export interface WrappedTotals {
   projects: number;
@@ -10,20 +10,6 @@ export interface WrappedTotals {
   tokens: number;
   callsWithoutTokens: number;
   cost: CostTotals;
-}
-
-const TOKEN_FIELDS = [
-  "inputTokens",
-  "outputTokens",
-  "cacheWrite5m",
-  "cacheWrite1h",
-  "cacheRead",
-] as const;
-
-function tokensOf(call: LoggedEvent): number | null {
-  const known = TOKEN_FIELDS.map((f) => numberOf(call[f])).filter((n) => n !== null);
-
-  return known.length === 0 ? null : known.reduce((sum, n) => sum + n, 0);
 }
 
 function distinct(values: (string | null)[]): number {
@@ -45,16 +31,26 @@ function sessionsOfTheUser(events: LoggedEvent[]): number {
   return distinct(events.map((e) => e.session).filter((s) => !spawned.has(s)));
 }
 
-export function wrappedTotals(events: LoggedEvent[]): WrappedTotals {
-  const calls = ofType(events, "model_call");
-  const tokens = calls.map(tokensOf);
+const tokensOf = ({ tokens }: ModelCallHour) =>
+  tokens.input +
+  tokens.output +
+  tokens.cacheWrite5m +
+  tokens.cacheWrite1h +
+  tokens.cacheRead;
 
+const sum = (hours: ModelCallHour[], of: (hour: ModelCallHour) => number) =>
+  hours.reduce((total, hour) => total + of(hour), 0);
+
+export function wrappedTotals(
+  events: LoggedEvent[],
+  hours: ModelCallHour[]
+): WrappedTotals {
   return {
     projects: distinct(events.map((e) => e.project)),
     sessions: sessionsOfTheUser(events),
     commits: ofType(events, "commit").length,
-    tokens: tokens.reduce<number>((sum, n) => sum + (n ?? 0), 0),
-    callsWithoutTokens: tokens.filter((n) => n === null).length,
-    cost: costTotals(costMonths(hoursOf(calls))),
+    tokens: sum(hours, tokensOf),
+    callsWithoutTokens: sum(hours, (h) => h.untokenized),
+    cost: costTotals(costMonths(hours)),
   };
 }
