@@ -95,12 +95,31 @@ const spawnScreen = (jobFile: string) => spawn(...screenProcess(jobFile)).unref(
 
 export const screenQueueDir = () => resolve(paths.cache(), "screen-queue");
 
-function logSkipped(target: ScreenTarget, session: string | null): void {
+type SkipReason = "sensitive" | "binary";
+
+function logSkipped(
+  target: ScreenTarget,
+  session: string | null,
+  skipped: SkipReason
+): void {
   appendEvent(
     "injection_screened",
-    { mode: "shadow", tool: target.tool, skipped: "sensitive" },
+    { mode: "shadow", tool: target.tool, skipped },
     { session, content: { target: target.target } }
   );
+}
+
+/** An image or PDF read comes back as base64; the shield's text path would only see noise. */
+function isBinary(result: unknown): boolean {
+  const file = (result as { file?: { base64?: unknown } } | null)?.file;
+
+  return typeof file?.base64 === "string";
+}
+
+function skipReason(target: ScreenTarget, result: unknown): SkipReason | null {
+  if (target.sensitive) return "sensitive";
+
+  return isBinary(result) ? "binary" : null;
 }
 
 function queueJob(job: ScreenJob, start: (jobFile: string) => void): void {
@@ -122,7 +141,8 @@ export function queueInjectionScreen(
     if (!target || result === undefined) return;
     const session = hookSessionId(payload) ?? null;
 
-    if (target.sensitive) return logSkipped(target, session);
+    const skipped = skipReason(target, result);
+    if (skipped) return logSkipped(target, session, skipped);
     const { tool, target: reached } = target;
     queueJob({ tool, target: reached, session, content: textOf(result) }, start);
   });

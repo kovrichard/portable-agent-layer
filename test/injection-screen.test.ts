@@ -155,6 +155,28 @@ describe("queueing a screening", () => {
     expect(contentFor(events[0]?.id ?? "")?.target).toBe(resolve("/home/u/.ssh/id_rsa"));
   });
 
+  test("an image read is not sent as text: it is logged as skipped binary", () => {
+    const from = since();
+    inShadow();
+    const image = { type: "image", file: { base64: "iVBORw0KGgo", type: "image/png" } };
+
+    expect(
+      queued(call("Read", { file_path: "/tmp/shot.png" }, { tool_response: image }))
+    ).toEqual([]);
+    expect(eventsSince("injection_screened", from)).toMatchObject([
+      { tool: "Read", skipped: "binary" },
+    ]);
+  });
+
+  test("a text read whose file has no base64 is still screened", () => {
+    inShadow();
+    const text = { type: "text", file: { content: "notes" } };
+
+    expect(
+      queued(call("Read", { file_path: "/tmp/notes.md" }, { tool_response: text }))
+    ).toHaveLength(1);
+  });
+
   test("the screening runs as a detached pal cli screen of the job", () => {
     expect(screenProcess("/q/job.json")).toEqual([
       "bun",
