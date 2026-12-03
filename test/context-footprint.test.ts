@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
 import { appendEvent } from "../src/bronze/events";
 import { contextCommand } from "../src/cli/context";
 import { runCommand } from "../src/tools/lib/command";
@@ -253,6 +254,32 @@ describe("pal cli context", () => {
     const plain = "plain".length + "Plain one".length + 4;
     const bare = "bare".length + 4;
     expect(personalSubagentChars(await printed())).toBe(quoted + plain + bare);
+  });
+
+  test("--machine reads one machine; without it, a split names each machine", async () => {
+    const ts = new Date(Date.now() - 86_400_000).toISOString();
+    const injectedOn = (chars: number) => ({
+      instructionsChars: chars,
+      semiStaticChars: 0,
+      dynamicChars: 0,
+    });
+    appendEvent("context_injected", injectedOn(100), { ts, session: "here" });
+    const desk = [
+      event("machine_named", { machineId: "m-desk", label: "desk", os: "linux" }, { ts }),
+      event("context_injected", injectedOn(700), { ts, session: "there" }),
+    ].map((e) => `${JSON.stringify({ ...e, machine: "m-desk" })}\n`);
+    appendFileSync(
+      resolve(storeLocation("events"), `${ts.slice(0, 7)}.jsonl`),
+      desk.join("")
+    );
+
+    const all = await printed();
+    expect(all).toContain("Per machine: session start and hook output");
+    expect(all).toMatch(/ {9}700 +175 {2}desk\n/);
+
+    const one = await printed(["--machine", "desk"]);
+    expect(one).toContain("         700       175  Instructions file");
+    expect(one).not.toContain("Per machine");
   });
 
   test("reads the last 30 days unless told otherwise", async () => {

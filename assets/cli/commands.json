@@ -288,6 +288,12 @@
           "type": "string",
           "value": "<n>",
           "description": "How many days back to read (default 30)"
+        },
+        {
+          "name": "machine",
+          "type": "string",
+          "value": "<name>",
+          "description": "Only what this synced machine did (see pal cli machine list)"
         }
       ]
     },
