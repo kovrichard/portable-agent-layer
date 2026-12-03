@@ -285,6 +285,7 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
+        "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
         "compactions — When each session's context was compacted (all of bronze)",
@@ -323,6 +324,7 @@ describe("pal cli silver", () => {
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
+        "algorithm-runs",
         "bug-signals",
         "calibration-labels",
         "compactions",

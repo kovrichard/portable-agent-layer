@@ -1,3 +1,4 @@
+import { algorithmRunsTable } from "./algorithm-runs";
 import { bugSignalsTable } from "./bug-signals";
 import { calibrationLabelsTable } from "./calibration-labels";
 import { compactionsTable } from "./compactions";
@@ -19,6 +20,7 @@ import { workDoneTable } from "./work-done";
 import { wrappedEventsTable } from "./wrapped-events";
 
 export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
+  algorithmRunsTable as SilverTable<unknown, unknown>,
   bugSignalsTable as SilverTable<unknown, unknown>,
   calibrationLabelsTable as SilverTable<unknown, unknown>,
   compactionsTable as SilverTable<unknown, unknown>,

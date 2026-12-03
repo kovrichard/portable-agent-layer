@@ -33,6 +33,7 @@ describe("files no PAL reads any more", () => {
     "memory/state/signal-cache.json",
     "memory/state/pending-failure.d1e3.json",
     "memory/signals/token-usage.jsonl",
+    "cache/algorithm-runs.json",
   ])("removes %s", (path) => {
     write(at(path), "{}");
 

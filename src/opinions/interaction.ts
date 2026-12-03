@@ -13,13 +13,14 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { currentChannel } from "../bronze/channel";
-import { appendEvent, eventsSince, type LoggedEvent, logQuietly } from "../bronze/events";
+import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
 import { hearsPromptContext } from "../core/agent";
 import { paths } from "../core/paths";
 import { isSystemText, stripInjectedTags } from "../core/prompt-text";
 import { isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
-import { measuredTurns } from "../silver/turns";
+import { eventsFrom } from "../silver/events-of-type";
+import { measuredTurns, turnsTable } from "../silver/turns";
 import { backAfterNotificationSec } from "../usage/waiting-on-user";
 import { asksForLess, followedHint, ignoredHintReminder } from "./interaction-hint-check";
 import {
@@ -241,8 +242,8 @@ function withStreamed(legacy: TurnEvent[], streamed: LoggedEvent[]): TurnEvent[]
 }
 
 export function turnsSince(since: Date): TurnEvent[] {
-  return withStreamed(legacyTurnsSince(since), eventsSince("turn", since)).sort((a, b) =>
-    a.ts.localeCompare(b.ts)
+  return withStreamed(legacyTurnsSince(since), eventsFrom(turnsTable, since)).sort(
+    (a, b) => a.ts.localeCompare(b.ts)
   );
 }
 
