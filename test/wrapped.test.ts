@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
 import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { wrappedCommand } from "../src/cli/wrapped";
 import { reload } from "../src/core/settings";
@@ -234,6 +235,51 @@ describe("pal cli wrapped", () => {
   test("without --year it is this year", async () => {
     const { text } = await wrapped();
     expect(text).toContain(`PAL Wrapped ${new Date().getFullYear()}`);
+  });
+
+  describe("on two machines", () => {
+    const ts = "2025-05-03T10:00:00.000Z";
+
+    beforeEach(() => {
+      appendEvent("turn", { words: 3 }, { ts, session: "here-1" });
+      appendEvent("commit", {}, { ts, id: "c1" });
+      const desk = [
+        event(
+          "machine_named",
+          { machineId: "m-desk", label: "desk", os: "linux" },
+          { ts }
+        ),
+        event("turn", { words: 3 }, { ts, session: "desk-1" }),
+        event("turn", { words: 3 }, { ts, session: "desk-2" }),
+      ].map((e) => `${JSON.stringify({ ...e, machine: "m-desk" })}\n`);
+      const idle = `${JSON.stringify({ ...event("repo_state", {}, { ts }), machine: "unknown" })}\n`;
+      appendFileSync(
+        resolve(storeLocation("events"), "2025-05.jsonl"),
+        desk.join("") + idle
+      );
+    });
+
+    test("--machine tells one machine's year, every commit still counted", async () => {
+      const { code, text } = await wrapped("--year", "2025", "--machine", "desk");
+      expect(code).toBe(0);
+      expect(text).toContain("PAL Wrapped 2025 · desk");
+      expect(text).toMatch(/sessions +2\n/);
+      expect(text).toMatch(/commits +1\n/);
+      expect(text).not.toContain("Machines");
+    });
+
+    test("without it, a section splits the sessions by machine", async () => {
+      const { text } = await wrapped("--year", "2025");
+      expect(text).toMatch(/sessions +3\n/);
+      expect(text).toMatch(/Machines\n\n {4}desk +2 sessions/);
+      expect(text).not.toMatch(/Machines[\s\S]*0 sessions/);
+    });
+
+    test("a machine silver does not know is refused, naming the known ones", async () => {
+      const { code, errors } = await wrapped("--machine", "nope");
+      expect(code).not.toBe(0);
+      expect(errors).toContain("no machine is named nope (known: desk");
+    });
   });
 
   test.each(["26", "2026x", "x2026"])(

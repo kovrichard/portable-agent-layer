@@ -1,19 +1,23 @@
 import { readSkillIndex } from "../context/skill-match";
 import { shippedSkillNames } from "../context/skill-origin";
+import { knownMachines, machineNameAt } from "../silver/machines";
 import { leaf, UsageError } from "../tools/lib/command";
 import { wrappedAgents } from "../tools/lib/wrapped/agents";
 import { wrappedHabits } from "../tools/lib/wrapped/habits";
+import { onlyMachine, wrappedMachines } from "../tools/lib/wrapped/machines";
 import { wrappedPal } from "../tools/lib/wrapped/pal";
 import { wrappedRecords } from "../tools/lib/wrapped/records";
 import {
   agentsLines,
   habitsLines,
+  machinesLines,
   palLines,
   recordsLines,
   totalsLines,
 } from "../tools/lib/wrapped/render";
 import { wrappedTotals } from "../tools/lib/wrapped/totals";
 import { eventsOfYear } from "../tools/lib/wrapped/year";
+import { MACHINE_OPTION, machineOption } from "./machine-option";
 import { createStyle, type Style } from "./ui/style";
 import { richWrappedLines, type Wrapped } from "./wrapped-render";
 
@@ -25,24 +29,35 @@ function yearFrom(value: string | undefined): number {
   return Number(value);
 }
 
+const titleOf = (year: number, machine?: string) =>
+  machine ? `PAL Wrapped ${year} · ${machine}` : `PAL Wrapped ${year}`;
+
 function plainLines(w: Wrapped): string[] {
   return [
-    `\n  PAL Wrapped ${w.year}`,
+    `\n  ${titleOf(w.year, w.machine)}`,
     ...totalsLines(w.totals),
     ...recordsLines(w.records),
     ...habitsLines(w.habits),
     ...agentsLines(w.agents),
+    ...machinesLines(w.machines),
     ...palLines(w.pal),
   ];
 }
 
-export function wrappedLines(style: Style, year: number): string[] {
-  const events = eventsOfYear(year);
+export function wrappedLines(style: Style, year: number, machineName?: string): string[] {
+  const machines = knownMachines();
+  const machine = machineOption(machineName, machines);
+  const label = machine && machineNameAt(machines, machine, new Date().toISOString());
+  const all = eventsOfYear(year);
+  const events = machine ? onlyMachine(all, machine) : all;
 
   if (events.length === 0)
-    return [`\n  PAL Wrapped ${year}`, `\n  No events logged in ${year}\n`];
+    return [`\n  ${titleOf(year, label)}`, `\n  No events logged in ${year}\n`];
+  const nameOf = (id: string) => machineNameAt(machines, id, new Date().toISOString());
   const wrapped: Wrapped = {
     year,
+    machine: label,
+    machines: machine ? [] : wrappedMachines(all, nameOf),
     totals: wrappedTotals(events),
     records: wrappedRecords(events),
     habits: wrappedHabits(events),
@@ -61,9 +76,10 @@ export const wrappedCommand = leaf({
       value: "<yyyy>",
       description: "Which year (default: this one)",
     },
+    machine: MACHINE_OPTION,
   },
   run: ({ values }) => {
-    for (const line of wrappedLines(createStyle(), yearFrom(values.year)))
+    for (const line of wrappedLines(createStyle(), yearFrom(values.year), values.machine))
       console.log(line);
   },
 });

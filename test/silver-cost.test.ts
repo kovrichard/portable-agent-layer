@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
+import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
 import { injectedSessions } from "../src/silver/context-injections";
 import { modelCallHours } from "../src/silver/model-calls";
@@ -140,9 +141,11 @@ describe("the context-injections silver table", () => {
     injected("2026-09-30T10:00:00.000Z", "s1", 1);
     injected("2026-10-02T10:00:00.000Z", null, 5, "lonely");
 
+    const machine = loadMachine().id;
     expect(injectedSessions()).toEqual([
       {
         session: "s1",
+        machine,
         since: "2026-09-30T10:00:00.000Z",
         instructionsChars: 11,
         semiStaticChars: 22,
@@ -150,6 +153,7 @@ describe("the context-injections silver table", () => {
       },
       {
         session: "lonely",
+        machine,
         since: "2026-10-02T10:00:00.000Z",
         instructionsChars: 5,
         semiStaticChars: 10,

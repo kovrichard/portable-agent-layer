@@ -20,6 +20,23 @@ function hookNote(footprint: Footprint): string {
   return `  Hook output measured over ${count(footprint.hookSessions)} sessions since ${footprint.hookSince}.`;
 }
 
+export interface MachineFootprint {
+  name: string;
+  charsPerSession: number;
+}
+
+/** Session start and hooks per machine; listings are sized today, so they are the same everywhere. */
+export function machineFootprintLines(machines: MachineFootprint[]): string[] {
+  if (machines.length < 2) return [];
+
+  return [
+    "\n  Per machine: session start and hook output\n",
+    ...machines
+      .toSorted((a, b) => b.charsPerSession - a.charsPerSession)
+      .map((m) => `  ${numbers(m.charsPerSession)}  ${m.name}`),
+  ];
+}
+
 export function footprintLines(footprint: Footprint, days: number): string[] {
   const total = footprint.rows.reduce((sum, row) => sum + row.charsPerSession, 0);
 
