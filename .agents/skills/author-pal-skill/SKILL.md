@@ -62,7 +62,7 @@ Two short lists. The "do not" list disambiguates this skill from neighbours
 that would otherwise also match the user's request.
 ```
 
-Description field — follow Anthropic's skill-authoring guidance: state **both what the skill does and when to use it**, in third person, packed with the trigger terms a model would match on. Keep the SKILL.md body under 500 lines; push long reference material into sibling files linked one level deep from SKILL.md.
+Description field — follow Anthropic's skill-authoring guidance: state **both what the skill does and when to use it**, in third person, in at most 160 characters: every session resends it on every turn. Keywords belong in `metadata.triggers`, not the description. Keep the SKILL.md body under 500 lines; push long reference material into sibling files linked one level deep from SKILL.md.
 
 ## Workflow when invoked with `<name> <description>`
 

@@ -304,6 +304,7 @@ describe("lintSkill structural failures", () => {
 
 const MAX_NAME = 64;
 const MAX_DESCRIPTION = 1024;
+const DESCRIPTION_BUDGET = 160;
 const MAX_BODY_LINES = 500;
 
 /** A skill whose folder matches its frontmatter name, so name.folder passes. */
@@ -333,11 +334,16 @@ describe("lintSkill limits are inclusive at the boundary", () => {
     );
   });
 
-  test("a description of exactly the maximum length passes", () => {
-    const d = "a".repeat(MAX_DESCRIPTION);
-    expect(levelOf(lintOf(`name: s\ndescription: "${d}"`), "description.length")).toBe(
-      "pass"
-    );
+  test("a description within the budget passes, and one past it warns up to the maximum", () => {
+    const levelAt = (length: number) =>
+      levelOf(
+        lintOf(`name: s\ndescription: "${"a".repeat(length)}"`),
+        "description.length"
+      );
+
+    expect(levelAt(DESCRIPTION_BUDGET)).toBe("pass");
+    expect(levelAt(DESCRIPTION_BUDGET + 1)).toBe("warn");
+    expect(levelAt(MAX_DESCRIPTION)).toBe("warn");
   });
 
   test("one character over the description maximum is an error", () => {

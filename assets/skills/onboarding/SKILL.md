@@ -1,7 +1,7 @@
 ---
 name: onboarding
 license: MIT
-description: "Interview the user to fill in the personal context PAL has none of: their TELOS topics, one per pass, and their timezone. Use when the user wants to set up or flesh out that context: onboard me, fill in my telos, interview me about my goals, PAL doesn't know anything about me, help me write my mission, what should PAL know about me."
+description: "Interviews the user to fill in their TELOS topics and timezone. Use when the user wants to set up their personal context, or PAL knows nothing about them."
 argument-hint: "[topic to start with]"
 metadata:
   source: portable-agent-layer

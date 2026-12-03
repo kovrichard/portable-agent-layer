@@ -1,7 +1,7 @@
 ---
 name: unattended
 license: MIT
-description: "Runs an approved list of tasks while the user is away — asleep, in a meeting, out for the afternoon — with nobody there to answer, then leaves a report for their return. Proposes finishable tasks and fallbacks, gets approval and a return time, starts the run with pal cli unattended, logs every decision, and finalises the report at the deadline. Use when the user says they are leaving and wants work to continue unattended, overnight, while they sleep, or until they are back."
+description: "Runs an approved task list while the user is away, then leaves a report. Use when the user is leaving or going to sleep and wants work to continue."
 argument-hint: "[return time] [tasks or goal]"
 metadata:
   source: portable-agent-layer

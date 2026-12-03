@@ -1,7 +1,7 @@
 ---
 name: scout
 license: MIT
-description: "Hands every judgment-free search to the small-model scout subagent and acts on its report, keeping the reads out of the main session. Use when finding a file or folder by name, finding text inside files, finding where something is defined, called, configured or used, or listing every occurrence of a thing, anywhere on the machine: the repo, other repos, the home folder or a cloud drive. Not for reviews, decisions, root causes, recommendations or web research."
+description: "Hands a judgment-free search to the small-model scout subagent. Use when finding files, text, or where something is defined or used, anywhere on the machine."
 argument-hint: <what to find>
 metadata:
   source: portable-agent-layer

@@ -1,7 +1,7 @@
 ---
 name: analyze-youtube
 license: MIT
-description: "Analyze YouTube videos using Gemini's native video understanding — summarize, extract insights, answer questions. Use when analyzing, summarizing, or extracting information from a YouTube video."
+description: "Summarizes a YouTube video and answers questions about it with Gemini's video understanding. Use when given a YouTube link or asked about a video."
 argument-hint: <YouTube URL>
 metadata:
   source: portable-agent-layer

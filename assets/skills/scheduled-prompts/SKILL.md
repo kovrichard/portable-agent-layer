@@ -1,7 +1,7 @@
 ---
 name: scheduled-prompts
 license: MIT
-description: "Sets up a recurring prompt that PAL delivers at a time of day from now on — a suggestion, a reminder or a standing rule that applies after 20:00, every weekday at 9, or every evening. Extracts the window, weekdays, scope and repeat from the request, rewrites the text as an instruction to the assistant, reads it back for approval, then runs pal cli schedule add. Use when the user wants something to happen or be suggested at a time of day on an ongoing basis, or wants to list or remove such schedules."
+description: "Sets up a prompt PAL delivers at a time of day from now on. Use when something should happen at a time on an ongoing basis, or to list or remove one."
 argument-hint: "<time or window> <what to prompt>"
 metadata:
   source: portable-agent-layer

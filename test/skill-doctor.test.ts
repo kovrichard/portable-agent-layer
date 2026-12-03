@@ -150,7 +150,7 @@ describe("lintSkill", () => {
         .length;
 
     expect(descriptionFindings(fixture(GOOD))).toEqual([
-      { level: "pass", check: "description.length", message: `${length}/1024 chars` },
+      { level: "pass", check: "description.length", message: `${length}/160 chars` },
       {
         level: "pass",
         check: "description.quoted",
@@ -166,15 +166,17 @@ describe("lintSkill", () => {
     ]);
   });
 
-  test("a description of exactly 1024 chars is within the limit", () => {
+  test("a description of exactly 1024 chars is no error, only over the 160-char budget", () => {
     const exact = `Use when ${"a".repeat(1015)}`;
     const dir = fixture(GOOD.replace(/description: .*/, `description: "${exact}"`));
 
-    expect(descriptionFindings(dir)[0]).toEqual({
-      level: "pass",
+    expect(descriptionFindings(dir)[0]).toMatchObject({
+      level: "warn",
       check: "description.length",
-      message: "1024/1024 chars",
     });
+    expect(descriptionFindings(dir)[0]?.message).toStartWith(
+      "1024 chars is over the 160-char budget"
+    );
   });
 
   test("a bad description says what is wrong with it", () => {

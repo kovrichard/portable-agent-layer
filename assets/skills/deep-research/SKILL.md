@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: "Multi-agent parallel research — quick/standard/extensive modes with specialized researcher agents for depth, breadth, and verification. Use when researching a topic, finding information, or investigating something thoroughly. Not for health, medical or other scientific-evidence questions; those go to scientific-research."
+description: "Researches a topic with parallel researcher agents in quick, standard or extensive mode. Use when investigating a topic in depth; not for health or science."
 argument-hint: <topic or question>
 metadata:
   source: portable-agent-layer

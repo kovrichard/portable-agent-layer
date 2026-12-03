@@ -1,7 +1,7 @@
 ---
 name: report-upstream
 license: MIT
-description: "Drafts an anonymous bug report about a defect in PAL itself (a PAL hook, pal cli command, skill, migration, doctor check or installed doc), shows it to the user and files it in the upstream PAL repository only on the user's explicit yes. Use when the user says \"report this\", \"report it upstream\", \"file a PAL bug\", \"send this to the PAL repo\" or \"open an issue for PAL\", or when the reflect skill concluded the gap is a code fix in PAL. Not for bugs in the user's own project, the agent or third-party tools."
+description: "Drafts an anonymous report of a bug in PAL itself and files it upstream only on the user's yes. Use when the user says \"report this\" or \"file a PAL bug\"."
 argument-hint: <what went wrong in PAL>
 metadata:
   source: portable-agent-layer
