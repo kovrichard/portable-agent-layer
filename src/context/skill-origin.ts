@@ -12,13 +12,25 @@ export const SKILL_ORIGIN_LABELS: Record<SkillOrigin, string> = {
   other: "other",
 };
 
-export function shippedSkillNames(): Set<string> {
-  const dir = assets.skills();
-  if (!existsSync(dir)) return new Set();
+function skillsIn(dir: string): string[] {
+  if (!existsSync(dir)) return [];
 
-  return new Set(
-    readdirSync(dir).filter((name) => existsSync(resolve(dir, name, "SKILL.md")))
+  return readdirSync(dir).filter((name) => existsSync(resolve(dir, name, "SKILL.md")));
+}
+
+/** An agent names a plugin's skill `plugin:skill`. */
+function shippedPluginSkills(): string[] {
+  const dir = assets.plugins();
+  if (!existsSync(dir)) return [];
+
+  return readdirSync(dir).flatMap((plugin) =>
+    skillsIn(resolve(dir, plugin, "skills")).map((skill) => `${plugin}:${skill}`)
   );
+}
+
+/** PAL's own skills, and the skills of the plugins it ships. */
+export function shippedSkillNames(): Set<string> {
+  return new Set([...skillsIn(assets.skills()), ...shippedPluginSkills()]);
 }
 
 /** Installed skills are the ones in ~/.pal/skills; anything else came from a plugin or the agent. */
