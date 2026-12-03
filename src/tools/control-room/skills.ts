@@ -60,9 +60,7 @@ function bodyChars(name: string): number | null {
 function skillUses(uses: SkillUse[], installed: ReadonlySet<string>): SkillUse[] {
   const loaded = new Set(uses.filter((u) => u.via === "tool").map((u) => u.skill));
 
-  return uses.filter(
-    (u) => u.via === "tool" || installed.has(u.skill) || loaded.has(u.skill)
-  );
+  return uses.filter((u) => installed.has(u.skill) || loaded.has(u.skill));
 }
 
 function rowOf(
@@ -107,7 +105,7 @@ const sinceOf = (window: SkillWindow, now: Date) =>
 /** Most used first, then most lately used; skills never used close the list by name. */
 const byUse = (a: SkillRow, b: SkillRow) =>
   b.uses - a.uses ||
-  (b.lastUsed ?? "").localeCompare(a.lastUsed ?? "") ||
+  String(b.lastUsed).localeCompare(String(a.lastUsed)) ||
   a.name.localeCompare(b.name);
 
 export function skillsPage(

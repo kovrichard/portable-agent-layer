@@ -131,7 +131,13 @@ describe("how the page itself is served", () => {
   test("a deep link into the page is served the page, not a 404", async () => {
     const base = await listen();
 
-    for (const path of ["/", "/projects", "/projects/portable-agent-layer", "/log"]) {
+    for (const path of [
+      "/",
+      "/projects",
+      "/projects/portable-agent-layer",
+      "/log",
+      "/skills",
+    ]) {
       const res = await fetch(`${base}${path}`);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("text/html");

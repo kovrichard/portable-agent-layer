@@ -92,6 +92,17 @@ describe("the skill-uses silver table", () => {
     expect(skillUsesSince(new Date("2026-11-10T00:00:00.000Z")).map((u) => u.ts)).toEqual(
       ["2026-11-20T10:00:00.000Z"]
     );
+    expect(skillUsesSince(new Date("2026-11-20T10:00:00.000Z"))).toHaveLength(1);
+  });
+
+  test("a skill or command that is not a name is no use", () => {
+    logged(
+      loaded("", "2026-11-02T10:00:00.000Z"),
+      loaded(7 as unknown as string, "2026-11-02T11:00:00.000Z"),
+      typed(true as unknown as string, "2026-11-02T12:00:00.000Z")
+    );
+
+    expect(skillUsesSince(null)).toEqual([]);
   });
 });
 
@@ -183,5 +194,64 @@ describe("the Skills page", () => {
     const page = skillsPage("all", "laptop-id", NOW);
     expect(page.rows[0]?.uses).toBe(1);
     expect(page.machines.map((m) => m.name)).toEqual(["desk", "laptop"]);
+  });
+
+  test("machines are named in order, and a use with no machine names none", () => {
+    logged(
+      loaded("projects", "2026-11-20T10:00:00.000Z", { machine: "zed-id" }),
+      loaded("projects", "2026-11-20T11:00:00.000Z", { machine: "" }),
+      loaded("projects", "2026-11-20T12:00:00.000Z", { machine: "abe-id" }),
+      loaded("projects", "2026-11-20T13:00:00.000Z", { machine: "abe-id" })
+    );
+
+    expect(skillsPage("all", null, NOW).machines.map((m) => m.id)).toEqual([
+      "abe-id",
+      "zed-id",
+    ]);
+    expect(skillsPage("all", "abe-id", NOW).rows[0]?.uses).toBe(2);
+    expect(skillsPage("all", "zed-id", NOW).rows[0]?.uses).toBe(1);
+  });
+
+  test("a use outside any session counts as a use but not a session", () => {
+    logged(
+      loaded("projects", "2026-11-20T10:00:00.000Z", { session: null }),
+      loaded("projects", "2026-11-20T11:00:00.000Z")
+    );
+
+    expect(skillsPage("all", null, NOW).rows[0]).toEqual(
+      expect.objectContaining({ uses: 2, sessions: 1 })
+    );
+  });
+
+  test("skills never used close the list by name", () => {
+    installed({ zeta: "Z.", alpha: "A.", mid: "M." });
+    logged(loaded("mid", "2026-11-20T10:00:00.000Z"));
+
+    expect(skillsPage("all", null, NOW).rows.map((r) => r.name)).toEqual([
+      "mid",
+      "alpha",
+      "zeta",
+    ]);
+  });
+
+  test("a SKILL.md's size is counted in characters, not bytes", () => {
+    installed({ cafe: "Coffee." });
+    writeFileSync(resolve(HOME, "skills", "cafe", "SKILL.md"), "é€\n");
+
+    expect(skillsPage("all", null, NOW).rows[0]?.bodyChars).toBe(3);
+  });
+
+  test("skills used as often rank by their last use, latest first", () => {
+    logged(
+      loaded("early", "2026-11-02T10:00:00.000Z"),
+      loaded("late", "2026-11-20T10:00:00.000Z"),
+      loaded("middle", "2026-11-10T10:00:00.000Z")
+    );
+
+    expect(skillsPage("all", null, NOW).rows.map((r) => r.name)).toEqual([
+      "late",
+      "middle",
+      "early",
+    ]);
   });
 });
