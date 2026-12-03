@@ -19,7 +19,7 @@ import {
 } from "../context/compaction-near";
 import { compactionNearSince } from "../silver/compaction-near";
 import { compactionsSince } from "../silver/compactions";
-import { contextCallsSince } from "../silver/context-calls";
+import { modelCallRowsSince } from "../silver/model-call-rows";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 import { windowDays } from "./correction";
 
@@ -114,7 +114,7 @@ function cmdBacktest(values: {
     (model) => currentCompactionWindow(model, process.cwd())?.tokens ?? null
   );
   const result = backtestCompaction(
-    contextCallsSince(since),
+    modelCallRowsSince(since),
     compactionsFrom(since),
     margins,
     windowAt

@@ -5,9 +5,11 @@
  */
 
 import type { EventType } from "../../bronze/event-fields";
-import { allEventsSince, type LoggedEvent, loggedEventIds } from "../../bronze/events";
+import { type LoggedEvent, loggedEventIds } from "../../bronze/events";
 import { collectInChildProcess } from "../../hooks/lib/collect-trigger";
 import { scopeOf } from "../../progress/progress-tree";
+import { modelCallRowsSince } from "../../silver/model-call-rows";
+import { runActivitySince } from "../../silver/run-activity";
 import { backfillGit } from "./backfill/git";
 import { apiPriceOf } from "./cost-report";
 
@@ -167,7 +169,8 @@ export function gatherRunStats(
   repo: string
 ): RunStats & { complete: boolean } {
   const complete = catchUpEventLog(repo, window.startedAt);
-  const events = allEventsSince(new Date(window.startedAt));
+  const since = new Date(window.startedAt);
+  const events = [...runActivitySince(since), ...modelCallRowsSince(since)];
 
   return { ...runStats(events, window, memoized(scopeOf)), complete };
 }

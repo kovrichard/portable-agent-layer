@@ -3,16 +3,19 @@ import { bugSignalsTable } from "./bug-signals";
 import { calibrationLabelsTable } from "./calibration-labels";
 import { compactionNearTable } from "./compaction-near";
 import { compactionsTable } from "./compactions";
-import { contextCallsTable } from "./context-calls";
+import { contextFootprintTable } from "./context-footprint";
 import { contextInjectionsTable } from "./context-injections";
 import { doctorRunsTable } from "./doctor-runs";
 import { heartbeatsTable } from "./heartbeats";
 import { judgeCallsTable } from "./judge-calls";
 import { machineNamesTable } from "./machines";
+import { modelCallRowsTable } from "./model-call-rows";
 import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
 import { projectActivityTable } from "./project-activity";
 import { projectChangesTable } from "./project-changes";
+import { replyModesTable } from "./reply-modes";
+import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
 import { refreshTables, type SilverTable } from "./silver";
 import { syncsTable } from "./syncs";
@@ -27,16 +30,19 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   calibrationLabelsTable as SilverTable<unknown, unknown>,
   compactionNearTable as SilverTable<unknown, unknown>,
   compactionsTable as SilverTable<unknown, unknown>,
-  contextCallsTable as SilverTable<unknown, unknown>,
+  contextFootprintTable as SilverTable<unknown, unknown>,
   contextInjectionsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
   judgeCallsTable as SilverTable<unknown, unknown>,
   machineNamesTable as SilverTable<unknown, unknown>,
+  modelCallRowsTable as SilverTable<unknown, unknown>,
   modelCallsTable as SilverTable<unknown, unknown>,
   palInferenceTable as SilverTable<unknown, unknown>,
   projectActivityTable as SilverTable<unknown, unknown>,
   projectChangesTable as SilverTable<unknown, unknown>,
+  replyModesTable as SilverTable<unknown, unknown>,
+  runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,
   turnCostsTable as SilverTable<unknown, unknown>,

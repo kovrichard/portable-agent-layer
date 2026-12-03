@@ -39,6 +39,23 @@ describe("a table of one event type", () => {
     expect(ids).toEqual(["edge", "late"]);
   });
 
+  test("a table of several types holds each of them, and no other", () => {
+    const both = eventsOfTypeTable({
+      name: "test-runs-and-signals",
+      summary: "doctor runs and bug signals for a test",
+      type: ["doctor_run", "pal_bug_signal"],
+      kept: [],
+    });
+    run("a", "2026-11-02T10:00:00.000Z");
+    appendEvent("pal_bug_signal", { trigger: "t", surface: "", verdict: null });
+    appendEvent("sync", { pushed: 1 });
+
+    expect(eventsFrom(both, new Date(0)).map((e) => e.type)).toEqual([
+      "doctor_run",
+      "pal_bug_signal",
+    ]);
+  });
+
   test("an event logged twice, in different months, is one event", () => {
     run("a", "2026-11-02T10:00:00.000Z");
     run("a", "2026-12-02T10:00:00.000Z");

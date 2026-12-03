@@ -6,16 +6,19 @@ import { readSilver, type SilverTable } from "./silver";
 interface EventsOfType {
   name: string;
   summary: string;
-  type: EventType;
+  type: EventType | readonly EventType[];
   kept: readonly string[];
+  /** Raised whenever `kept` changes, so every stored month is built again. */
+  version?: number;
 }
 
-/** One event type's events, each with only the fields its readers use; an id seen twice is one event. */
+/** One or a few event types' events, each with only the fields its readers use; an id seen twice is one event. */
 export function eventsOfTypeTable({
   name,
   summary,
   type,
   kept,
+  version = 1,
 }: EventsOfType): SilverTable<LoggedEvent[], LoggedEvent[]> {
   const fields = new Set(["id", "ts", "type", ...kept]);
   const slimmed = (events: LoggedEvent[]) =>
@@ -24,9 +27,9 @@ export function eventsOfTypeTable({
   return {
     name,
     summary,
-    version: 1,
+    version,
     window: "all",
-    types: [type],
+    types: typeof type === "string" ? [type] : type,
     fromMonth: slimmed,
     combine: (parts) => firstPerId(parts.flat()),
     merge: (earlier, later) => firstPerId([...earlier, ...later]),

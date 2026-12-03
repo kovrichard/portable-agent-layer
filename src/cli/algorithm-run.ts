@@ -2,7 +2,6 @@
  * The algorithm-run command: the shadow numbers for ALGORITHM runs, read from the event log.
  */
 
-import { allEventsSince } from "../bronze/events";
 import type { CheckReport } from "../progress/algorithm-run-check-report";
 import {
   type AlgorithmRunReport,
@@ -10,6 +9,8 @@ import {
   type ReportedEvent,
 } from "../progress/algorithm-run-report";
 import { readEvents } from "../progress/progress-tree";
+import { algorithmRunsSince } from "../silver/algorithm-runs";
+import { replyModesSince } from "../silver/reply-modes";
 import { group, leaf, UsageError } from "../tools/lib/command";
 
 function parseSince(raw: string | undefined): Date {
@@ -28,18 +29,16 @@ function nodeTitles(): Map<string, string> {
 }
 
 export function reportSince(since: Date): AlgorithmRunReport {
-  const events = allEventsSince(since);
   const replyModes = new Map(
-    events
-      .filter((e) => e.type === "reply")
-      .map((e) => [e.turn as string, (e.mode as string | null) ?? null])
+    replyModesSince(since).map((e) => [
+      e.turn as string,
+      (e.mode as string | null) ?? null,
+    ])
   );
   const titles = nodeTitles();
 
   return algorithmRunReport({
-    events: events.filter(
-      (e) => e.type === "algorithm_run"
-    ) as unknown as ReportedEvent[],
+    events: algorithmRunsSince(since) as unknown as ReportedEvent[],
     replyModes,
     nodeTitle: (node) => titles.get(node) ?? null,
   });
