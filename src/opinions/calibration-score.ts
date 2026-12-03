@@ -5,7 +5,8 @@
  * weighted back to how often the pipeline flags a turn.
  */
 
-import { eventsSince, type LoggedEvent } from "../bronze/events";
+import type { LoggedEvent } from "../bronze/events";
+import { judgeCalls } from "../silver/judge-calls";
 import {
   type Answer,
   calibrationLabels,
@@ -162,9 +163,7 @@ export function scoreDeck(
   now: Date = new Date()
 ): CalibrationScore {
   const items = deckItems(now).filter((item) => splitOf(item.key) === split);
-  const calls = eventsSince("judge_call", new Date(0)).filter(
-    (event) => event.caller === deck
-  );
+  const calls = judgeCalls().filter((event) => event.caller === deck);
 
   return scoreCases(
     deck,

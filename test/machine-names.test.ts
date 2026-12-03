@@ -12,6 +12,7 @@ import { eventsCommand } from "../src/cli/events";
 import { identityCommand } from "../src/cli/identity";
 import { silverCommand, windowLabel } from "../src/cli/silver";
 import { silverDir } from "../src/silver/silver";
+import { silverTableNamed } from "../src/silver/tables";
 
 const eventsDir = () => storeLocation("events");
 
@@ -285,12 +286,23 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
-        "compactions — When each session's context was compacted (all of bronze)",
+        "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
+        "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
+        "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
+        "compaction-near — Every time the shadow rule judged a compaction close, with the window it used (all of bronze)",
+        "compactions — When each session's context was compacted, what triggered it and how full it was (all of bronze)",
+        "context-calls — Every model call with its session, model and how full its context was (all of bronze)",
         "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
+        "doctor-runs — Every doctor run, with the checks that failed or warned (all of bronze)",
+        "heartbeats — Every telemetry heartbeat, sent or skipped, with what it carried (all of bronze)",
+        "judge-calls — Every System One judgment, with the session that asked for it (all of bronze)",
         "machine-names — Every name each synced machine has had, oldest first (all of bronze)",
         "model-calls — Every agent's model calls per hour, machine, model, folder, session and billing, duplicates removed (all of bronze)",
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
         "project-activity — The user's own turns, commits and model calls that landed in a project (all of bronze)",
+        "project-changes — Every project bound, unbound or changed, and on which machine (all of bronze)",
+        "session-starts — When each session started (all of bronze)",
+        "syncs — When each sync that changed anything ran (all of bronze)",
         "turn-costs — Every user message with the model calls its session made until the next one (all of bronze)",
         "turns — Every message the user sent, measured, without its text (all of bronze)",
         "work-done — Every commit and every commitment kept (all of bronze)",
@@ -315,12 +327,23 @@ describe("pal cli silver", () => {
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
+        "algorithm-runs",
+        "bug-signals",
+        "calibration-labels",
+        "compaction-near",
         "compactions",
+        "context-calls",
         "context-injections",
+        "doctor-runs",
+        "heartbeats",
+        "judge-calls",
         "machine-names",
         "model-calls",
         "pal-inference",
         "project-activity",
+        "project-changes",
+        "session-starts",
+        "syncs",
         "turn-costs",
         "turns",
         "work-done",
@@ -340,7 +363,12 @@ describe("pal cli silver", () => {
     mkdirSync(dirname(kept), { recursive: true });
     writeFileSync(
       kept,
-      JSON.stringify({ version: 1, size: bronze.size, mtimeMs: bronze.mtimeMs, part })
+      JSON.stringify({
+        version: silverTableNamed(table)?.version,
+        size: bronze.size,
+        mtimeMs: bronze.mtimeMs,
+        part,
+      })
     );
   }
 

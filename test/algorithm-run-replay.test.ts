@@ -3,7 +3,6 @@ import type { RunChecks } from "../src/progress/algorithm-run-checks";
 import type { AlgorithmTurnFacts } from "../src/progress/algorithm-run-facts";
 import {
   cachedState,
-  emptyRunState,
   type RunEvent,
   replayRuns,
   type StopTurn,
@@ -133,11 +132,13 @@ describe("replaying runs", () => {
   });
 
   test("a reflection waits for its turn's stop, which settles it", () => {
-    const waiting = replayRuns([reflected("n1", "t1", 0)]);
-    expect(waiting.pending).toEqual({ t1: { turn: "t1", node: "n1", at: T(0) } });
-    expect(replayRuns([started("r1", "n1", "t1", 1)], waiting).pending).toEqual({});
+    const waiting = reflected("n1", "t1", 0);
+    expect(replayRuns([waiting]).pending).toEqual({
+      t1: { turn: "t1", node: "n1", at: T(0) },
+    });
+    expect(replayRuns([waiting, started("r1", "n1", "t1", 1)]).pending).toEqual({});
     expect(
-      replayRuns([closed("finished", "r1", "n1", "t1", 1)], waiting).pending
+      replayRuns([waiting, closed("finished", "r1", "n1", "t1", 1)]).pending
     ).toEqual({});
   });
 
@@ -148,14 +149,6 @@ describe("replaying runs", () => {
   test("events without a run change nothing", () => {
     const replay = replayRuns([{ ...started("r1", "n1", "t1", 0), run: null }]);
     expect(replay).toEqual({ open: {}, pending: {}, runs: {} });
-  });
-
-  test("continues from a cached state without changing it", () => {
-    const cached = replayRuns([started("r1", "n1", "t1", 0)]);
-    const before = structuredClone({ open: cached.open, pending: cached.pending });
-    const next = replayRuns([closed("finished", "r1", "n1", "t2", 3)], cached);
-    expect(next.open).toEqual({});
-    expect({ open: cached.open, pending: cached.pending }).toEqual(before);
   });
 });
 
@@ -171,10 +164,6 @@ describe("what the cache keeps", () => {
     expect(kept.open).toEqual(state.open);
     expect(Object.keys(kept.pending)).toEqual(["edge", "new"]);
     expect(Object.keys(kept)).toEqual(["open", "pending"]);
-  });
-
-  test("an empty state", () => {
-    expect(emptyRunState()).toEqual({ open: {}, pending: {} });
   });
 });
 

@@ -341,6 +341,7 @@ function deadFiles(): string[] {
     ...DEAD_STATE_FILES.map((name) => resolve(paths.formerState(), name)),
     ...pendingFailureFiles(),
     resolve(palHome(), OLD_TOKEN_USAGE),
+    resolve(paths.cache(), "algorithm-runs.json"),
     ...(threadsMovedToTree() ? [oldThreads()] : []),
   ].filter((path) => existsSync(path));
 }
@@ -351,7 +352,7 @@ const deadFolders = () =>
 const deadStateFiles: Leftover = {
   id: "dead-state-files",
   description:
-    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, and the empty content folder",
+    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, the ALGORITHM run cache silver replaced, and the empty content folder",
   find: () => [...deadFiles(), ...deadFolders()],
   remove() {
     for (const path of deadFiles()) unlinkSync(path);

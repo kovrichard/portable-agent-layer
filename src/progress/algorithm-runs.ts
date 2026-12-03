@@ -3,13 +3,11 @@
  * a reflection records itself, and nothing is warned, injected or blocked.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { appendEvent, eventsSince, logQuietly } from "../bronze/events";
+import { appendEvent, logQuietly } from "../bronze/events";
 import { extractContent, type Message } from "../bronze/transcript";
-import { paths } from "../core/paths";
 import { sessionDir } from "../core/session-dir";
 import { lastTurnIdOf } from "../opinions/interaction";
+import { algorithmRunsSince } from "../silver/algorithm-runs";
 import { type RunChecks, runChecks } from "./algorithm-run-checks";
 import {
   type AlgorithmTurnFacts,
@@ -30,45 +28,15 @@ import { activePath, readTree, scopeOf } from "./progress-tree";
 
 export type TurnSource = "transcript" | "final-reply";
 
-const REBUILD_DAYS = 30;
+const REPLAY_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function algorithmRunsCacheFile(): string {
-  return resolve(paths.cache(), "algorithm-runs.json");
-}
-
-function readCache(): RunState | null {
-  try {
-    const cached = JSON.parse(String(readFileSync(algorithmRunsCacheFile())));
-
-    return cached?.open && cached.pending ? cached : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(state: RunState, now: Date): void {
-  const file = algorithmRunsCacheFile();
-  const partial = `${file}.${process.pid}.tmp`;
-  writeFileSync(partial, `${JSON.stringify(cachedState(state, now))}\n`);
-  renameSync(partial, file);
-}
-
-function rebuiltRunState(now: Date): RunState {
-  const since = new Date(now.getTime() - REBUILD_DAYS * DAY_MS);
-  const events = eventsSince("algorithm_run", since) as unknown as RunEvent[];
+/** The runs open and the reflections pending, replayed from the last 30 days of run events. */
+export function loadRunState(now: Date = new Date()): RunState {
+  const since = new Date(now.getTime() - REPLAY_DAYS * DAY_MS);
+  const events = algorithmRunsSince(since) as unknown as RunEvent[];
 
   return cachedState(replayRuns(events), now);
-}
-
-/** The cached state, rebuilt from the event log and written back when the file is missing. */
-export function loadRunState(now: Date = new Date()): RunState {
-  const cached = readCache();
-  if (cached) return cached;
-  const rebuilt = rebuiltRunState(now);
-  writeCache(rebuilt, now);
-
-  return rebuilt;
 }
 
 function activeNodeOf(session: string): string | null {
@@ -77,28 +45,11 @@ function activeNodeOf(session: string): string | null {
   return activePath(tree).at(-1)?.id ?? null;
 }
 
-function appendRunEvents(
-  planned: PlannedEvent[],
-  session: string,
-  now: Date
-): RunEvent[] {
+function recordRunEvents(planned: PlannedEvent[], session: string, now: Date): void {
   const ts = now.toISOString();
 
-  return planned.flatMap(({ id, fields }) => {
-    const appended = appendEvent("algorithm_run", fields, { id, ts, session });
-
-    return appended ? [{ ...fields, id: appended, ts } as RunEvent] : [];
-  });
-}
-
-function recordRunEvents(
-  planned: PlannedEvent[],
-  state: RunState,
-  session: string,
-  now: Date
-): void {
-  const appended = appendRunEvents(planned, session, now);
-  writeCache(replayRuns(appended, state), now);
+  for (const { id, fields } of planned)
+    appendEvent("algorithm_run", fields, { id, ts, session });
 }
 
 /** The assistant texts after the turn's prompt, in order. */
@@ -151,7 +102,7 @@ export function recordAlgorithmTurn(
     newRun: crypto.randomUUID(),
     source,
   });
-  recordRunEvents(planned, state, session, now);
+  recordRunEvents(planned, session, now);
 }
 
 export function recordAlgorithmTurnQuietly(
@@ -176,7 +127,7 @@ export function recordAlgorithmReflection(
   const reflected: PlannedEvent = {
     fields: { change: "reflected", node: activeNodeOf(session), turn, mode: "shadow" },
   };
-  recordRunEvents([reflected], loadRunState(now), session, now);
+  recordRunEvents([reflected], session, now);
 }
 
 export function recordAlgorithmReflectionQuietly(): void {

@@ -7,13 +7,13 @@ import { appendEvent } from "../src/bronze/events";
 import { paths } from "../src/core/paths";
 import { stopTurn } from "../src/hooks/lib/stop";
 import {
-  algorithmRunsCacheFile,
   loadRunState,
   recordAlgorithmReflection,
   recordAlgorithmTurn,
   recordAlgorithmTurnQuietly,
   turnTexts,
 } from "../src/progress/algorithm-runs";
+import { forgetSilver, silverDir } from "../src/silver/silver";
 import { run as reflect } from "../src/tools/agent/algorithm-reflect";
 import {
   algorithmReply,
@@ -30,7 +30,6 @@ import {
   transcriptLines,
   userPrompt,
 } from "./lib/algorithm-run-fixture";
-import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
 const REFLECT_ARGS = ["--task", "t", "--q1", "a", "--q2", "b", "--q3", "c"];
@@ -42,7 +41,13 @@ function sandbox(): RunSandbox {
 }
 
 function cache(): Record<string, unknown> {
-  return JSON.parse(readFileSync(algorithmRunsCacheFile(), "utf-8"));
+  return loadRunState() as unknown as Record<string, unknown>;
+}
+
+/** A file where the table's folder belongs, so reading the run state fails. */
+function breakRunState(): void {
+  mkdirSync(silverDir(), { recursive: true });
+  writeFileSync(resolve(silverDir(), "algorithm-runs"), "");
 }
 
 function setShellSession(session: string | undefined): void {
@@ -222,7 +227,6 @@ describe("recording a turn at stop", () => {
     });
     await inSandbox(box, () => {
       expect(runEvents()).toEqual([]);
-      expect(existsSync(algorithmRunsCacheFile())).toBe(false);
     });
   });
 
@@ -236,12 +240,12 @@ describe("recording a turn at stop", () => {
     });
   });
 
-  test("a failing write is logged and swallowed, and the hook goes on", async () => {
+  test("a failing read is logged and swallowed, and the hook goes on", async () => {
     const box = sandbox();
     await inSandbox(box, () => {
       enterNode(box, "n1", "s1");
       prompt("s1", AT(0));
-      mkdirSync(algorithmRunsCacheFile(), { recursive: true });
+      breakRunState();
       const texts = [algorithmReply(["OBSERVE"])];
       expect(() => recordAlgorithmTurn("s1", texts, "transcript", AT(1))).toThrow();
       expect(() => recordAlgorithmTurnQuietly("s1", texts, "transcript")).not.toThrow();
@@ -400,13 +404,13 @@ describe("reflections", () => {
     });
   });
 
-  test("a cache deleted between the reflection and the stop still finishes the run", async () => {
+  test("silver deleted between the reflection and the stop still finishes the run", async () => {
     const box = sandbox();
     await inSandbox(box, async () => {
       enterNode(box, "n1", "s1");
       prompt("s1", new Date());
       await reflectIn("s1");
-      removeOnceReleased(algorithmRunsCacheFile());
+      forgetSilver("algorithm-runs");
       recordAlgorithmTurn("s1", [algorithmReply(["OBSERVE"])], "transcript");
       expect(changes()).toEqual(["reflected", "turn", "finished"]);
     });
@@ -433,8 +437,8 @@ describe("reflections", () => {
   });
 });
 
-describe("the cache", () => {
-  test("a deleted file is rebuilt to the same content from the events", async () => {
+describe("the run state", () => {
+  test("deleted silver reads the same state, replayed from bronze", async () => {
     const box = sandbox();
     await inSandbox(box, async () => {
       const now = new Date();
@@ -444,27 +448,13 @@ describe("the cache", () => {
       recordAlgorithmTurn("s1", [algorithmReply(["OBSERVE", "PLAN"])], "transcript", now);
       prompt("s2", now);
       await reflectIn("s2");
-      const written = readFileSync(algorithmRunsCacheFile(), "utf-8");
-      expect(Object.keys(JSON.parse(written).open)).toEqual(["n1"]);
-      removeOnceReleased(algorithmRunsCacheFile());
-      expect(loadRunState(now)).toEqual(JSON.parse(written));
-      expect(readFileSync(algorithmRunsCacheFile(), "utf-8")).toBe(written);
+      const before = loadRunState(now);
+      expect(Object.keys(before.open)).toEqual(["n1"]);
+      expect(Object.keys(before.pending)).not.toEqual([]);
+      forgetSilver("algorithm-runs");
+      expect(loadRunState(now)).toEqual(before);
     });
   });
-});
-
-describe("reading the cache", () => {
-  const OPEN = {
-    run: "rx",
-    node: "nx",
-    startedAt: "2026-11-15T10:00:00.000Z",
-    phases: [],
-  };
-
-  function writeCacheFile(content: string): void {
-    mkdirSync(paths.cache(), { recursive: true });
-    writeFileSync(algorithmRunsCacheFile(), content);
-  }
 
   function seedOpenRun(node: string, daysAgo: number, now: Date): void {
     const ts = new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
@@ -475,31 +465,7 @@ describe("reading the cache", () => {
     );
   }
 
-  test("a valid cache is used as it is", async () => {
-    await inSandbox(sandbox(), () => {
-      writeCacheFile(JSON.stringify({ open: { nx: OPEN }, pending: {} }));
-      expect(loadRunState()).toEqual({ open: { nx: OPEN }, pending: {} });
-    });
-  });
-
-  test("a cache that is not JSON or lacks a part is rebuilt from the events", async () => {
-    await inSandbox(sandbox(), () => {
-      const now = new Date();
-      seedOpenRun("n1", 0, now);
-
-      for (const content of [
-        "not json",
-        "null",
-        JSON.stringify({ open: { nx: OPEN } }),
-        JSON.stringify({ pending: {} }),
-      ]) {
-        writeCacheFile(content);
-        expect(Object.keys(loadRunState(now).open)).toEqual(["n1"]);
-      }
-    });
-  });
-
-  test("the rebuild replays the last 30 days", async () => {
+  test("replays the last 30 days", async () => {
     await inSandbox(sandbox(), () => {
       const now = new Date();
       seedOpenRun("recent", 29, now);
@@ -508,22 +474,21 @@ describe("reading the cache", () => {
     });
   });
 
-  test("a turn in another mode with no logged turn reads and writes no cache", async () => {
+  test("a turn in another mode with no logged turn does not read the run state", async () => {
     const box = sandbox();
     await inSandbox(box, () => {
-      recordAlgorithmTurn("s1", ["plain"], "transcript");
-      expect(existsSync(algorithmRunsCacheFile())).toBe(false);
+      breakRunState();
+      expect(() => recordAlgorithmTurn("s1", ["plain"], "transcript")).not.toThrow();
+      expect(runEvents()).toEqual([]);
     });
   });
 
-  test("a turn in another mode that was not reflected leaves the cache untouched", async () => {
+  test("a turn in another mode that was not reflected logs nothing", async () => {
     const box = sandbox();
     await inSandbox(box, () => {
       prompt("s1", AT(0));
-      const stale = { old: { turn: "old", node: "n1", at: "2026-01-01T00:00:00.000Z" } };
-      writeCacheFile(JSON.stringify({ open: {}, pending: stale }));
       recordAlgorithmTurn("s1", ["plain"], "transcript", AT(1));
-      expect(cache()).toEqual({ open: {}, pending: stale });
+      expect(runEvents()).toEqual([]);
     });
   });
 });
@@ -538,20 +503,20 @@ describe("failures are logged under the event type", () => {
     await inSandbox(box, () => {
       enterNode(box, "n1", "s1");
       prompt("s1", AT(0));
-      mkdirSync(algorithmRunsCacheFile(), { recursive: true });
+      breakRunState();
       recordAlgorithmTurnQuietly("s1", [algorithmReply(["OBSERVE"])], "transcript");
       expect(debugLog()).toContain("ERROR events:algorithm_run:");
     });
   });
 
-  test("at a reflection, which is still written", async () => {
+  test("a reflection does not read the run state, so it is still logged", async () => {
     const box = sandbox();
     await inSandbox(box, async () => {
       prompt("s1", AT(0));
-      mkdirSync(algorithmRunsCacheFile(), { recursive: true });
+      breakRunState();
       expect(await reflectIn("s1")).toBe(0);
       expect(reflectionLines()).toBe(1);
-      expect(debugLog()).toContain("ERROR events:algorithm_run:");
+      expect(changes()).toEqual(["reflected"]);
     });
   });
 });

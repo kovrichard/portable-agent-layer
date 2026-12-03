@@ -12,10 +12,13 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { appendEvent, eventsSince, type LoggedEvent, logQuietly } from "../bronze/events";
+import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
 import { type HookTurnPayload, hookSessionId } from "../core/hook-payload";
 import { palPkg } from "../core/paths";
 import { compactionsSince } from "../silver/compactions";
+import { eventsFrom } from "../silver/events-of-type";
+import { sessionStartsSince } from "../silver/session-starts";
+import { turnsTable } from "../silver/turns";
 
 const SESSION_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
@@ -151,8 +154,8 @@ function sessionEvents(session: string, now: Date) {
   const ofSession = (e: LoggedEvent) => e.session === session;
 
   return {
-    start: eventsSince("session_start", since).find(ofSession),
-    turns: eventsSince("turn", since).filter(ofSession).length,
+    start: sessionStartsSince(since).find(ofSession),
+    turns: eventsFrom(turnsTable, since).filter(ofSession).length,
   };
 }
 

@@ -6,15 +6,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import {
-  appendEvent,
-  eventsSince,
-  type LoggedEvent,
-  logQuietly,
-} from "../../bronze/events";
+import { appendEvent, type LoggedEvent, logQuietly } from "../../bronze/events";
 import { logDebug, logError } from "../../core/log";
 import { palHome, palPkg } from "../../core/paths";
 import { telemetryEnabled } from "../../core/settings";
+import { heartbeatsSince } from "../../silver/heartbeats";
 import { getInstalledVersion, updateChannel } from "../handlers/update-check";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -160,7 +156,7 @@ export async function sendHeartbeat(
 }
 
 export function recentHeartbeats(days = 30): LoggedEvent[] {
-  return eventsSince("pal_heartbeat", new Date(Date.now() - days * DAY_MS));
+  return heartbeatsSince(new Date(Date.now() - days * DAY_MS));
 }
 
 function sendCommand(): string[] {

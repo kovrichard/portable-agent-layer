@@ -6,18 +6,25 @@ export interface Compaction {
   id: string;
   ts: string;
   session: string | null;
+  runtime: string;
+  trigger: unknown;
+  contextTokens: unknown;
 }
 
-const compactionOf = ({ id, ts, session }: LoggedEvent): Compaction => ({
+const compactionOf = ({
   id,
   ts,
   session,
-});
+  runtime,
+  trigger,
+  contextTokens,
+}: LoggedEvent): Compaction => ({ id, ts, session, runtime, trigger, contextTokens });
 
 export const compactionsTable: SilverTable<Compaction[], Compaction[]> = {
   name: "compactions",
-  summary: "When each session's context was compacted",
-  version: 1,
+  summary:
+    "When each session's context was compacted, what triggered it and how full it was",
+  version: 2,
   window: "all",
   types: ["compaction"],
   fromMonth: (events) => firstPerId(events.map(compactionOf)),

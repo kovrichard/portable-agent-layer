@@ -5,7 +5,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { appendEvent, eventsSince } from "../bronze/events";
+import { appendEvent } from "../bronze/events";
+import { calibrationLabelEvents } from "../silver/calibration-labels";
+import { measuredTurns } from "../silver/turns";
 import { type RequestedTurn, readTurns, turnKey, withRequests } from "./adaptation-turns";
 
 export const DECKS = ["correction-check"] as const;
@@ -72,7 +74,7 @@ const toSecond = (session: string, ts: string) => `${session} ${ts.slice(0, 19)}
 /** Turns the user sent while the reply was still being written; their reply end is cut off. */
 function interruptedTurns(): Set<string> {
   return new Set(
-    eventsSince("turn", new Date(0))
+    measuredTurns()
       .filter((event) => event.interrupted === true && typeof event.session === "string")
       .map((event) => toSecond(event.session as string, event.ts))
   );
@@ -111,7 +113,7 @@ function drawOrder(items: DeckItem[]): DeckItem[] {
 export function calibrationLabels(deck: Deck): Map<string, Answer> {
   const labels = new Map<string, Answer>();
 
-  for (const event of eventsSince("calibration_label", new Date(0))) {
+  for (const event of calibrationLabelEvents()) {
     if (event.deck !== deck || typeof event.item !== "string") continue;
 
     if (event.answer === "undone") labels.delete(event.item);
