@@ -45,6 +45,18 @@ export function modelMix(hours: ModelCallHour[]): Share[] {
   );
 }
 
+export function machineMix(
+  hours: ModelCallHour[],
+  nameOf: (machineId: string) => string
+): Share[] {
+  return shares(
+    hours,
+    (hour) => nameOf(hour.machine),
+    costOfHour,
+    (hour) => hour.calls
+  );
+}
+
 /** Already inside the model calls PAL spawned; never add it to a total. */
 export function palSpend(events: LoggedEvent[]): Share[] {
   return shares(

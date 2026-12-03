@@ -269,7 +269,15 @@
     },
     {
       "name": "cost",
-      "summary": "What each month was paid against its API-equivalent cost, per agent"
+      "summary": "What each month was paid against its API-equivalent cost, per agent",
+      "options": [
+        {
+          "name": "machine",
+          "type": "string",
+          "value": "<name>",
+          "description": "Only what this synced machine did (see pal cli machine list)"
+        }
+      ]
     },
     {
       "name": "context",
