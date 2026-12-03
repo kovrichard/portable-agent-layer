@@ -227,9 +227,9 @@ describe("the context-footprint silver table", () => {
       hookRun("s", "A", 1, "x"),
     ]);
 
-    expect(rows.map((r) => [r.part, "runs" in r && r.runs])).toEqual([
-      ["x", 2],
-      ["y", 1],
+    expect(rows.map((r) => [r.type, r.part, "runs" in r && r.runs])).toEqual([
+      ["hook_run", "x", 2],
+      ["hook_run", "y", 1],
     ]);
   });
 });

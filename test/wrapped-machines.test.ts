@@ -48,6 +48,14 @@ describe("machines", () => {
   });
 });
 
+test("a machine known only from its model calls by the hour is still listed", () => {
+  const hours = hoursIn([call("m-a", "a1", 2)]);
+
+  expect(wrappedMachines({ events: [], hours }, (id) => id)).toEqual([
+    { name: "m-a", sessions: 0, apiEquivalent: 2 },
+  ]);
+});
+
 describe("one machine's year", () => {
   test("keeps that machine's events, hours and turns, and every commit", () => {
     const year = onlyMachine(

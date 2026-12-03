@@ -233,7 +233,7 @@ describe("the wrapped-events silver table", () => {
     appendEvent("hook_run", {}, where);
     appendEvent("model_call", { entrypoint: "cli" }, where);
     appendEvent("tool_call", { tool: "Bash", skill: null }, where);
-    appendEvent("model_call", { entrypoint: "cli", skill: "s" }, where);
+    appendEvent("skill_hinted", { skill: "s", triggers: [], score: 1 }, where);
     appendEvent("rating", {}, where);
 
     const rows = wrappedEvents(since);

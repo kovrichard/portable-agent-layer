@@ -340,7 +340,9 @@ describe("pruning silver", () => {
   });
 
   test("a refresh drops a table no longer registered", () => {
+    turn(1, "2026-10-01T10:00:00.000Z");
     readSilver({ ...wordsTable(), name: "gone" });
+    expect(existsSync(resolve(silverDir(), "gone"))).toBe(true);
 
     refreshSilver();
 
