@@ -78,7 +78,7 @@ describe("session context", () => {
     const text = renderCompactedContext(tree());
     expect(text).toContain("## Progress tree — pal");
     expect(text).toContain("Active: Merge conflict [b] — stopped at: rebase halfway");
-    expect(text).toContain("- Pick a wording [w]: Pratt chooses");
+    expect(text).toContain("Waiting on the user:\n- Pick a wording [w]: Pratt chooses");
     expect(text).toContain("pal cli progress");
     expect(text).not.toContain("Workflow test");
     expect(text).not.toContain("installer");

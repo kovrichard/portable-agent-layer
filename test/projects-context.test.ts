@@ -114,6 +114,16 @@ describe("after a compaction", () => {
     );
   });
 
+  test("a paused project here is shown, a complete one is not", () => {
+    const paused = folder("held", ".git");
+    const finished = folder("shipped", ".git");
+    register("held", ago(HOUR), { path: paused, status: "paused" });
+    register("shipped", ago(HOUR), { path: finished, status: "complete" });
+
+    expect(loadCurrentProjectContext(paused)).toContain("**held** (paused, ");
+    expect(loadCurrentProjectContext(finished)).toBe("");
+  });
+
   test("outside every project nothing is shown", () => {
     register("other", ago(HOUR));
 
