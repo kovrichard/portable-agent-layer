@@ -71,13 +71,13 @@ describe("which results are screened", () => {
   test("a file read outside the workspace, never one inside it", () => {
     expect(screenTargetOf(call("Read", { file_path: "/home/u/notes.md" }))).toEqual({
       tool: "Read",
-      target: "/home/u/notes.md",
+      target: resolve("/home/u/notes.md"),
       sensitive: false,
     });
     expect(screenTargetOf(call("Read", { file_path: "src/a.ts" }))).toBeNull();
     expect(screenTargetOf(call("Read", { file_path: CWD }))).toBeNull();
     expect(screenTargetOf(call("Read", { file_path: "/work/repo2/c.ts" }))?.target).toBe(
-      "/work/repo2/c.ts"
+      resolve("/work/repo2/c.ts")
     );
     expect(screenTargetOf(call("Read", {}))).toBeNull();
     expect(screenTargetOf(call("Write", { file_path: "/home/u/x.md" }))).toBeNull();
@@ -152,7 +152,7 @@ describe("queueing a screening", () => {
     expect(events).toMatchObject([
       { session: "s1", mode: "shadow", tool: "Read", skipped: "sensitive" },
     ]);
-    expect(contentFor(events[0]?.id ?? "")?.target).toBe("/home/u/.ssh/id_rsa");
+    expect(contentFor(events[0]?.id ?? "")?.target).toBe(resolve("/home/u/.ssh/id_rsa"));
   });
 
   test("the screening runs as a detached pal cli screen of the job", () => {
