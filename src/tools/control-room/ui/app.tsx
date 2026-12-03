@@ -29,10 +29,9 @@ import { Settings } from "./screens/settings";
 import {
   isOriginFilter,
   isWindowOption,
-  ORIGIN_FILTERS,
   type OriginFilter,
-  SKILL_WINDOW_OPTIONS,
   Skills,
+  type SkillsView,
 } from "./screens/skills";
 import { isLayout, LAYOUTS, type Layout, Today } from "./screens/today";
 
@@ -173,39 +172,16 @@ function SkillsRoute() {
   const askedOrigin = params.get("origin");
   const window: SkillWindow = isWindowOption(askedWindow) ? askedWindow : "all";
   const origin: OriginFilter = isOriginFilter(askedOrigin) ? askedOrigin : "all";
-  const machine = params.get("machine") ?? "";
-  const update = (next: Record<string, string>) => {
-    const merged = { window, origin, machine, ...next };
+  const view: SkillsView = { window, origin, machine: params.get("machine") ?? "" };
+  const update = (next: Partial<SkillsView>) => {
+    const merged = { ...view, ...next };
     setParams(Object.fromEntries(Object.entries(merged).filter(([, v]) => v)));
   };
 
   return (
-    <Screen
-      title="Skills"
-      aside={
-        <div className="flex flex-wrap gap-2">
-          <Seg
-            label="origin"
-            options={ORIGIN_FILTERS}
-            value={origin}
-            onPick={(next) => update({ origin: next })}
-          />
-          <Seg
-            label="window"
-            options={SKILL_WINDOW_OPTIONS}
-            value={window}
-            onPick={(next) => update({ window: next })}
-          />
-        </div>
-      }
-    >
-      <Skills
-        window={window}
-        origin={origin}
-        machine={machine}
-        onMachine={(next) => update({ machine: next })}
-      />
-    </Screen>
+    <Scroller className={MARK_ROOM}>
+      <Skills view={view} onView={update} />
+    </Scroller>
   );
 }
 

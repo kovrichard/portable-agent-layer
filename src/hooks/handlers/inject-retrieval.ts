@@ -76,7 +76,7 @@ export async function getPromptContext(
     userText && withinBudget(() => observeTurn(userText, sessionId), BUDGET_MS),
     withinBudget(() => dueNudgeReminder(), BUDGET_MS),
     userText && getSteeringReminder(userText),
-    userText && getSkillReminder(userText),
+    userText && getSkillReminder(userText, sessionId ?? null),
     userText &&
       isEnabled("entityCards") &&
       withinBudget(() => getEntityReminder(userText), BUDGET_MS),
