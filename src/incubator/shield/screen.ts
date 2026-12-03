@@ -51,7 +51,7 @@ export async function screen(
   input: ScreenInput,
   options: ScreenOptions = {}
 ): Promise<ScreenResult> {
-  const { content, assets } = contentOf(input, options.media);
+  const { content, assets } = await contentOf(input, options.media);
   const reply = await askModel(
     stateFor(content, options),
     questionsFor(options.source ?? "user"),

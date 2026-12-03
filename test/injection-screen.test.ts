@@ -7,6 +7,7 @@ import { screenCommand } from "../src/cli/screen";
 import { palPkg } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { mediaAllowed, screen } from "../src/incubator/shield";
+import { fittedSize } from "../src/incubator/shield/media";
 import { TYPESAFE_DEFAULT_MODEL } from "../src/inference/judge";
 import {
   MAX_SCREEN_CHARS,
@@ -443,8 +444,34 @@ describe("the incubated shield", () => {
     ]);
   });
 
+  const ONE_PIXEL_PNG =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const pngOf = async (width: number, height: number) =>
+    Buffer.from(
+      await new Bun.Image(Buffer.from(ONE_PIXEL_PNG, "base64"))
+        .resize(width, height)
+        .png()
+        .bytes()
+    ).toString("base64");
+  const imageOf = async (width: number, height: number) => ({
+    kind: "image" as const,
+    format: "png" as const,
+    base64: await pngOf(width, height),
+  });
   const image = { kind: "image" as const, format: "png" as const, base64: "iVBOR" };
   const key = { provider: "typesafe" as const, apiKey: "k" };
+  const sentImage = async (asked: { body: Record<string, unknown> }[]) => {
+    const [asset] = Object.values(asked[0]?.body.assets as object) as {
+      data_base64: string;
+    }[];
+
+    return {
+      base64: asset?.data_base64,
+      ...(await new Bun.Image(
+        Buffer.from(asset?.data_base64 ?? "", "base64")
+      ).metadata()),
+    };
+  };
 
   const safe = () =>
     replying(200, {
@@ -455,14 +482,68 @@ describe("the incubated shield", () => {
 
   test("an image goes as a referenced asset, with the header images need", async () => {
     const { asked, doFetch } = safe();
+    const fitting = await imageOf(400, 300);
 
-    await screen(image, { backend: key, fetch: doFetch, media: { images: true } });
+    await screen(fitting, { backend: key, fetch: doFetch, media: { images: true } });
 
     const state = asked[0]?.body.state as { content: string } | undefined;
     expect(asked[0]?.body.assets).toEqual({
-      [state?.content ?? ""]: { type: "image", format: "png", data_base64: "iVBOR" },
+      [state?.content ?? ""]: {
+        type: "image",
+        format: "png",
+        data_base64: fitting.base64,
+      },
     });
     expect(asked[0]?.headers.get("TypeSafe-Danger-Zone-Images")).toBe("true");
+  });
+
+  test("an image is fitted to the sizes TypeSafe takes, keeping its aspect ratio", () => {
+    expect(fittedSize({ width: 1400, height: 900 })).toBeNull();
+    expect(fittedSize({ width: 3136, height: 1000 })).toEqual({
+      width: 1568,
+      height: 500,
+    });
+    expect(fittedSize({ width: 1568, height: 1568 })).toBeNull();
+    expect(fittedSize({ width: 1568, height: 1569 })).toEqual({
+      width: 1567,
+      height: 1568,
+    });
+    expect(fittedSize({ width: 2000, height: 2000 })).toEqual({
+      width: 1568,
+      height: 1568,
+    });
+    expect(fittedSize({ width: 1180, height: 267 })).toEqual({
+      width: 1237,
+      height: 280,
+    });
+    expect(fittedSize({ width: 280, height: 280 })).toBeNull();
+  });
+
+  test("an image that cannot fit either way is left as it is", () => {
+    expect(fittedSize({ width: 1400, height: 8000 })).toBeNull();
+    expect(fittedSize({ width: 2000, height: 100 })).toBeNull();
+  });
+
+  test("an oversized image reaches TypeSafe fitted, in its own format", async () => {
+    const { asked, doFetch } = safe();
+    const big = await imageOf(2000, 1000);
+    const jpeg = Buffer.from(
+      await new Bun.Image(Buffer.from(big.base64, "base64")).jpeg().bytes()
+    ).toString("base64");
+    const media = { images: true };
+
+    await screen(big, { backend: key, fetch: doFetch, media });
+    await screen(
+      { kind: "image", format: "jpeg", base64: jpeg },
+      { backend: key, fetch: doFetch, media }
+    );
+
+    expect(await sentImage(asked)).toMatchObject({
+      width: 1568,
+      height: 784,
+      format: "png",
+    });
+    expect(await sentImage(asked.slice(1))).toMatchObject({ format: "jpeg" });
   });
 
   test("text goes without assets or the image header", async () => {
