@@ -9,8 +9,14 @@ import { toPath } from "../core/paths";
 import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
 import { opinionsContext } from "../opinions/adaptation-rules";
-import { loadProgressTreeContext } from "../progress/progress-tree-context";
-import { loadActiveProjectsContext } from "../progress/projects-context";
+import {
+  loadCompactedProgressContext,
+  loadProgressTreeContext,
+} from "../progress/progress-tree-context";
+import {
+  loadActiveProjectsContext,
+  loadCurrentProjectContext,
+} from "../progress/projects-context";
 import { lastSessionTitle } from "../progress/work-tracking";
 import { readHealthNotice } from "../usage/health-cache";
 import { dueNudgeSections } from "./daily-nudge";
@@ -46,6 +52,30 @@ function healthNoticeSection(): string {
     : "";
 }
 
+function wrapReminder(parts: string[]): string {
+  if (parts.length === 0) return "";
+  const time = `**Current time:** ${new Date().toISOString().slice(0, 19).replace("T", " ")} UTC`;
+
+  return ["<system-reminder>", time, ...parts, "</system-reminder>"].join("\n");
+}
+
+/**
+ * After a compaction the summary already carries the conversation, so only where
+ * the work stands comes back: the active node and the project this session is in.
+ */
+function compactedReminder(opts: { sessionId?: string }): string {
+  const project = settings.isEnabled("projects")
+    ? loadCurrentProjectContext(sessionDir())
+    : "";
+  const parts = [
+    healthNoticeSection(),
+    loadCompactedProgressContext(sessionDir(), opts.sessionId),
+    project,
+  ];
+
+  return wrapReminder(parts.filter(Boolean));
+}
+
 /**
  * Agent targets — determines which context sections are skipped due to native loading.
  * Codex has no native include for them, so its reminder carries them.
@@ -66,8 +96,9 @@ export type AgentTarget = Extract<
  * steering) that load natively via @imports in CLAUDE.md.
  */
 export function buildSystemReminder(
-  opts: { agent?: AgentTarget; sessionId?: string } = {}
+  opts: { agent?: AgentTarget; sessionId?: string; lean?: boolean } = {}
 ): string {
+  if (opts.lean) return compactedReminder(opts);
   // Semi-static sections loaded natively via @imports (Claude Code) or
   // instructions[] (opencode). Skip them from hook output for those agents.
   const skipSemiStatic =
@@ -101,10 +132,5 @@ export function buildSystemReminder(
 
   if (steering) parts.push(steering);
 
-  if (parts.length === 0) return "";
-
-  const now = new Date();
-  const time = `**Current time:** ${now.toISOString().slice(0, 19).replace("T", " ")} UTC`;
-
-  return ["<system-reminder>", time, ...parts, "</system-reminder>"].join("\n");
+  return wrapReminder(parts);
 }

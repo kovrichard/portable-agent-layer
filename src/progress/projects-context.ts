@@ -152,6 +152,16 @@ function activeProjectLines(
   return lines;
 }
 
+/** Only the project this session works in, with its facts and next steps; empty outside one. */
+export function loadCurrentProjectContext(cwd: string = process.cwd()): string {
+  const visible = readAllProjects().filter(
+    (p) => p.status === "active" || p.status === "paused"
+  );
+  const resolved = resolveProjectFromCwd(cwd, visible);
+
+  return resolved ? ["## Project", "", ...resolvedProjectLines(resolved)].join("\n") : "";
+}
+
 export function loadActiveProjectsContext(
   cwd: string = process.cwd(),
   lastSessionTitle: (project: string) => string | undefined = () => undefined

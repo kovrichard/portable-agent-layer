@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { appendEvent, readTree } from "../src/progress/progress-tree";
 import {
+  renderCompactedContext,
   renderNodeDetail,
   renderPromptLine,
   renderSessionContext,
@@ -62,6 +63,30 @@ describe("session context", () => {
     );
     expect(text).toContain("- installer (due 2026-10-25) — on Merge conflict");
     expect(text).toContain("pal cli progress");
+  });
+
+  test("after a compaction keeps where the work stands and drops the lists to pick other work from", () => {
+    open("a", "Workflow test");
+    appendEvent("pal", "a", "stopped", { text: "restore WIP wording" }, file, at());
+    appendEvent("pal", "a", "park", { stoppedAt: "restore WIP wording" }, file, at());
+    open("w", "Pick a wording", null);
+    appendEvent("pal", "w", "wait", { on: "Pratt chooses" }, file, at());
+    open("b", "Merge conflict", null);
+    appendEvent("pal", "b", "stopped", { text: "rebase halfway" }, file, at());
+    appendEvent("pal", "b", "follow-up", { text: "installer" }, file, at());
+
+    const text = renderCompactedContext(tree());
+    expect(text).toContain("## Progress tree — pal");
+    expect(text).toContain("Active: Merge conflict [b] — stopped at: rebase halfway");
+    expect(text).toContain("- Pick a wording [w]: Pratt chooses");
+    expect(text).toContain("pal cli progress");
+    expect(text).not.toContain("Workflow test");
+    expect(text).not.toContain("installer");
+    expect(renderSessionContext(tree())).toContain("Workflow test");
+  });
+
+  test("after a compaction with no work, nothing is injected", () => {
+    expect(renderCompactedContext(tree())).toBe("");
   });
 
   test("says when nothing is active", () => {

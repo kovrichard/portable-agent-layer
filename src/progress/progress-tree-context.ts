@@ -9,11 +9,23 @@ import { progressSession } from "./progress-session";
 import { readTree, scopeOf } from "./progress-tree";
 import { attachFactoryPrs } from "./progress-tree-factory";
 import { type GhRunner, ghPrView, settleAttachedPrs } from "./progress-tree-prs";
-import { renderPromptLine, renderSessionContext } from "./progress-tree-render";
+import {
+  renderCompactedContext,
+  renderPromptLine,
+  renderSessionContext,
+} from "./progress-tree-render";
 import { ticketsThatLookDone } from "./ticket-close-proposals";
 
 function sessionTree(cwd: string, hookSession: string | undefined) {
   return readTree(scopeOf(cwd), undefined, progressSession(hookSession));
+}
+
+/** Where the work stands, for a session the agent just compacted: no lists to pick other work from. */
+export function loadCompactedProgressContext(
+  cwd: string = sessionDir(),
+  hookSession?: string
+): string {
+  return renderCompactedContext(sessionTree(cwd, hookSession));
 }
 
 export function loadProgressTreeContext(
