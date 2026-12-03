@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { allEventsSince } from "../bronze/events";
 import {
   type SkillOrigin,
   shippedSkillNames,
   skillOriginOf,
 } from "../context/skill-origin";
 import { assets, palHome, paths } from "../core/paths";
+import { contextFootprintSince } from "../silver/context-footprint";
 import { leaf } from "../tools/lib/command";
 import {
   contextFootprint,
@@ -76,7 +76,7 @@ function subagentListings(): Listing[] {
 }
 
 function printContext(days: number): undefined {
-  const events = allEventsSince(new Date(Date.now() - days * DAY_MS));
+  const events = contextFootprintSince(new Date(Date.now() - days * DAY_MS));
   const footprint = contextFootprint(events, [...skillListings(), ...subagentListings()]);
 
   for (const line of footprintLines(footprint, days)) console.log(line);

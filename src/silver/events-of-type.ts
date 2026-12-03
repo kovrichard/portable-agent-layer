@@ -8,6 +8,8 @@ interface EventsOfType {
   summary: string;
   type: EventType | readonly EventType[];
   kept: readonly string[];
+  /** Raised whenever `kept` changes, so every stored month is built again. */
+  version?: number;
 }
 
 /** One or a few event types' events, each with only the fields its readers use; an id seen twice is one event. */
@@ -16,6 +18,7 @@ export function eventsOfTypeTable({
   summary,
   type,
   kept,
+  version = 1,
 }: EventsOfType): SilverTable<LoggedEvent[], LoggedEvent[]> {
   const fields = new Set(["id", "ts", "type", ...kept]);
   const slimmed = (events: LoggedEvent[]) =>
@@ -24,7 +27,7 @@ export function eventsOfTypeTable({
   return {
     name,
     summary,
-    version: 1,
+    version,
     window: "all",
     types: typeof type === "string" ? [type] : type,
     fromMonth: slimmed,

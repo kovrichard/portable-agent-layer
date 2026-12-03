@@ -3,6 +3,7 @@ import { bugSignalsTable } from "./bug-signals";
 import { calibrationLabelsTable } from "./calibration-labels";
 import { compactionNearTable } from "./compaction-near";
 import { compactionsTable } from "./compactions";
+import { contextFootprintTable } from "./context-footprint";
 import { contextInjectionsTable } from "./context-injections";
 import { doctorRunsTable } from "./doctor-runs";
 import { heartbeatsTable } from "./heartbeats";
@@ -13,6 +14,7 @@ import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
 import { projectActivityTable } from "./project-activity";
 import { projectChangesTable } from "./project-changes";
+import { replyModesTable } from "./reply-modes";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
 import { refreshTables, type SilverTable } from "./silver";
@@ -28,6 +30,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   calibrationLabelsTable as SilverTable<unknown, unknown>,
   compactionNearTable as SilverTable<unknown, unknown>,
   compactionsTable as SilverTable<unknown, unknown>,
+  contextFootprintTable as SilverTable<unknown, unknown>,
   contextInjectionsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
@@ -38,6 +41,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   palInferenceTable as SilverTable<unknown, unknown>,
   projectActivityTable as SilverTable<unknown, unknown>,
   projectChangesTable as SilverTable<unknown, unknown>,
+  replyModesTable as SilverTable<unknown, unknown>,
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,

@@ -6,7 +6,8 @@ export const algorithmRunsTable = eventsOfTypeTable({
   name: "algorithm-runs",
   summary: "Every ALGORITHM run change, its node, turn and verdict",
   type: "algorithm_run",
-  kept: ["session", ...EVENT_FIELDS.algorithm_run],
+  kept: ["session", "project", "runtime", ...EVENT_FIELDS.algorithm_run],
+  version: 2,
 });
 
 export const algorithmRunsSince = (since: Date): LoggedEvent[] =>

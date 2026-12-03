@@ -199,15 +199,14 @@ arch:
       message: "Raw symlinkSync — a directory symlink needs Developer Mode on Windows. Create links in src/targets/symlink.ts, where ensureSymlink() picks a junction on Windows."
 
     # 2026-12-02: owner's medallion rule: anything that reads and displays reads silver, never bronze.
-    # Backfills read bronze only to skip what it already holds. The rest is a ratchet: shrink it, never add.
+    # Backfills read bronze only to skip what it already holds.
+    # 2026-12-03: the ratchet is empty; every other reader reads silver.
     - pattern: 're:\b(allEventsSince|eventsSince|eventsInMonth|eventsOfMonth)\('
       in:
         - "src/**"
         - "!src/bronze/**"
         - "!src/silver/**"
         - "!src/tools/lib/backfill/**"
-        - "!src/cli/algorithm-run.ts"
-        - "!src/cli/context.ts"
       message: "Bronze events read outside bronze — whatever reads to show or decide reads a silver table (src/silver/); add one there if none fits."
 
   singleton:
