@@ -1,8 +1,10 @@
 import { SKILL_ORIGIN_LABELS, type SkillOrigin } from "../context/skill-origin";
 import { labelOfRuntime } from "../core/agent-registry";
 import { count, counted } from "../tools/lib/report-rows";
+import { fmtCost } from "../tools/lib/token-report";
 import type { WrappedAgents } from "../tools/lib/wrapped/agents";
 import type { WrappedHabits } from "../tools/lib/wrapped/habits";
+import type { MachineYear } from "../tools/lib/wrapped/machines";
 import type { SkillGroup, WrappedPal } from "../tools/lib/wrapped/pal";
 import type { Best, WrappedRecords } from "../tools/lib/wrapped/records";
 import { recordEntries } from "../tools/lib/wrapped/render";
@@ -15,6 +17,9 @@ import { wrapWords } from "./ui/wrap";
 
 export interface Wrapped {
   year: number;
+  /** The one machine this year is about, or undefined for every machine. */
+  machine?: string;
+  machines: MachineYear[];
   totals: WrappedTotals;
   records: WrappedRecords;
   habits: WrappedHabits;
@@ -75,7 +80,9 @@ function heading(style: Style, title: string, subtitle = ""): string[] {
 
 function titleLines(style: Style, w: Wrapped): string[] {
   const rule = style.term.unicode ? "━" : "=";
-  const title = `PAL Wrapped ${w.year}`;
+  const title = w.machine
+    ? `PAL Wrapped ${w.year} · ${w.machine}`
+    : `PAL Wrapped ${w.year}`;
   const tagline = `${count(w.totals.sessions)} sessions across ${count(w.totals.projects)} projects`;
 
   return [
@@ -216,6 +223,20 @@ function agentsSection(style: Style, agents: WrappedAgents): string[] {
   ];
 }
 
+function machinesSection(style: Style, machines: MachineYear[]): string[] {
+  if (machines.length < 2) return [];
+  const max = machines[0]?.sessions ?? 0;
+  const width = Math.max(...machines.map((m) => m.name.length));
+
+  return [
+    ...heading(style, "Your machines", "sessions and API-equivalent cost"),
+    ...machines.map(
+      (m) =>
+        `    ${style.soft(m.name.padEnd(width))}  ${hbar(style, m.sessions, max, BAR_WIDTH)}  ${style.bold(count(m.sessions).padStart(6))}  ${style.dim(fmtCost(m.apiEquivalent))}`
+    ),
+  ];
+}
+
 function originTag(style: Style, origin: SkillOrigin): string {
   return style.paint(ORIGIN_COLORS[origin], SKILL_ORIGIN_LABELS[origin].padEnd(9));
 }
@@ -330,6 +351,7 @@ export function richWrappedLines(style: Style, w: Wrapped): string[] {
     ...rhythmSection(style, w.habits),
     ...recordsSection(style, w.records),
     ...agentsSection(style, w.agents),
+    ...machinesSection(style, w.machines),
     ...skillsSection(style, w.pal),
     ...closingCard(style, w),
   ];
