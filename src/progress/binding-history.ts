@@ -4,11 +4,12 @@
  * its own events, and any write that bypassed them shows up as drift.
  */
 
-import { eventsSince, type LoggedEvent } from "../bronze/events";
+import type { LoggedEvent } from "../bronze/events";
 import { contentById } from "../bronze/evidence";
 import { loadMachine } from "../core/machine";
 import { palHome } from "../core/paths";
 import { type Bindings, readBindings } from "../core/project-bindings";
+import { projectChanges } from "../silver/project-changes";
 import {
   type BindingChange,
   bindingChanges,
@@ -19,7 +20,7 @@ import {
 function bindingEventsOfThisMachine(home: string): LoggedEvent[] {
   const machine = loadMachine(home).id;
 
-  return eventsSince("project", new Date(0)).filter(
+  return projectChanges().filter(
     (e) =>
       e.machine === machine &&
       typeof e.project === "string" &&

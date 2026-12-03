@@ -4,8 +4,8 @@
  */
 
 import { writeFileSync } from "node:fs";
-import { eventsSince } from "../bronze/events";
 import { palHome, toPath } from "../core/paths";
+import { syncsSince } from "../silver/syncs";
 import {
   AccountError,
   joinAccount,
@@ -197,7 +197,7 @@ function statusLeaf(deps: SyncDeps): Leaf {
     run: () => {
       const account = readAccount(deps.home());
       if (!account) return console.log(NOT_SET_UP);
-      const last = eventsSince("sync", new Date(Date.now() - 30 * 86_400_000)).at(-1);
+      const last = syncsSince(new Date(Date.now() - 30 * 86_400_000)).at(-1);
       console.log(`Store: ${storeLabel(account.store)}`);
       console.log(`Last sync that changed anything: ${last?.ts ?? "none in 30 days"}`);
       console.log(`In quarantine: ${quarantineCount(deps.home())} file(s)`);
