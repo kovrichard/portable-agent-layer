@@ -53,10 +53,6 @@ export interface Replay extends RunState {
 
 const PENDING_KEPT_MS = 24 * 60 * 60 * 1000;
 
-export function emptyRunState(): RunState {
-  return { open: {}, pending: {} };
-}
-
 function union(a: readonly string[], b: readonly string[] = []): string[] {
   return [...new Set([...a, ...b])];
 }
@@ -113,22 +109,15 @@ function apply(replay: Replay, event: RunEvent): void {
   settleTurn(replay, event.turn);
 }
 
-export function replayRuns(
-  events: readonly RunEvent[],
-  from: RunState = emptyRunState()
-): Replay {
-  const replay: Replay = {
-    open: { ...from.open },
-    pending: { ...from.pending },
-    runs: {},
-  };
+export function replayRuns(events: readonly RunEvent[]): Replay {
+  const replay: Replay = { open: {}, pending: {}, runs: {} };
 
   for (const event of events) apply(replay, event);
 
   return replay;
 }
 
-/** What the cache keeps: open runs, and reflections younger than a day still waiting for their stop. */
+/** What the run state keeps: open runs, and reflections younger than a day still waiting for their stop. */
 export function cachedState(state: RunState, now: Date): RunState {
   const keptFrom = new Date(now.getTime() - PENDING_KEPT_MS).toISOString();
   const pending = Object.entries(state.pending).filter(([, p]) => p.at >= keptFrom);
