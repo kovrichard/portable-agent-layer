@@ -655,6 +655,12 @@
       "args": "[file]"
     },
     {
+      "name": "screen",
+      "summary": "Screen one queued tool result for prompt injection and log the verdict (spawned by the post-tool hook)",
+      "details": "Shadow mode: the verdict lands in bronze as injection_screened and nothing warns or blocks. Runs only for results the hook queued, which it does when systemOne.callers[\"injection-screen\"] is \"shadow\" in ~/.pal/settings.json. The result is sent to the System One provider; its key is PAL_TYPESAFE_API_KEY, else TYPESAFE_API_KEY.",
+      "args": "<job-file>"
+    },
+    {
       "name": "actor",
       "summary": "Show or rename this actor — who caused a record",
       "details": "The actor travels with an export, so a shared memory can tell two people apart.",

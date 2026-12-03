@@ -38,6 +38,7 @@ import { reportCommand } from "./report";
 import { ruleCommand } from "./rule";
 import { minimumCommand, timeboxCommand, unattendedCommand } from "./run-mode";
 import { scheduleCommand } from "./schedule";
+import { screenCommand } from "./screen";
 import { serverCommand } from "./server";
 import { settingsCommand } from "./settings-command";
 import { silverCommand } from "./silver";
@@ -242,6 +243,13 @@ const preferenceCommands = {
   settings: settingsCommand,
 };
 
+/** Commands that ask a model for PAL or for programs outside it. */
+const modelCallCommands = {
+  infer: inferCommand,
+  judge: judgeCommand,
+  screen: screenCommand,
+};
+
 export function cliTree(admin: AdminHandlers): Group {
   return group({
     summary: "Admin commands for the Portable Agent Layer",
@@ -259,8 +267,7 @@ export function cliTree(admin: AdminHandlers): Group {
       events: eventsCommand,
       silver: silverCommand,
       evidence: evidenceCommand,
-      infer: inferCommand,
-      judge: judgeCommand,
+      ...modelCallCommands,
       actor: identityCommand("actor"),
       machine: identityCommand("machine"),
       ...preferenceCommands,
