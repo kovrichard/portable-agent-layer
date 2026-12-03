@@ -12,6 +12,7 @@ import { eventsCommand } from "../src/cli/events";
 import { identityCommand } from "../src/cli/identity";
 import { silverCommand, windowLabel } from "../src/cli/silver";
 import { silverDir } from "../src/silver/silver";
+import { silverTableNamed } from "../src/silver/tables";
 
 const eventsDir = () => storeLocation("events");
 
@@ -288,7 +289,9 @@ describe("pal cli silver", () => {
         "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
-        "compactions — When each session's context was compacted (all of bronze)",
+        "compaction-near — Every time the shadow rule judged a compaction close, with the window it used (all of bronze)",
+        "compactions — When each session's context was compacted, what triggered it and how full it was (all of bronze)",
+        "context-calls — Every model call with its session, model and how full its context was (all of bronze)",
         "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
         "doctor-runs — Every doctor run, with the checks that failed or warned (all of bronze)",
         "heartbeats — Every telemetry heartbeat, sent or skipped, with what it carried (all of bronze)",
@@ -327,7 +330,9 @@ describe("pal cli silver", () => {
         "algorithm-runs",
         "bug-signals",
         "calibration-labels",
+        "compaction-near",
         "compactions",
+        "context-calls",
         "context-injections",
         "doctor-runs",
         "heartbeats",
@@ -358,7 +363,12 @@ describe("pal cli silver", () => {
     mkdirSync(dirname(kept), { recursive: true });
     writeFileSync(
       kept,
-      JSON.stringify({ version: 1, size: bronze.size, mtimeMs: bronze.mtimeMs, part })
+      JSON.stringify({
+        version: silverTableNamed(table)?.version,
+        size: bronze.size,
+        mtimeMs: bronze.mtimeMs,
+        part,
+      })
     );
   }
 

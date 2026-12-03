@@ -5,7 +5,7 @@
  *   backtest [--margin <f>[,...]] [--days N] [--window <tokens>[@<until>]]... [--json]
  */
 
-import { eventsSince } from "../bronze/events";
+import type { LoggedEvent } from "../bronze/events";
 import {
   type BacktestLabels,
   type BacktestRow,
@@ -17,10 +17,20 @@ import {
   COMPACTION_MARGIN_FRACTION,
   currentCompactionWindow,
 } from "../context/compaction-near";
+import { compactionNearSince } from "../silver/compaction-near";
+import { compactionsSince } from "../silver/compactions";
+import { contextCallsSince } from "../silver/context-calls";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 import { windowDays } from "./correction";
 
 const DAY_MS = 86_400_000;
+
+/** The compactions at or after `since`, shaped as the events the backtest reads. */
+function compactionsFrom(since: Date): LoggedEvent[] {
+  const from = since.toISOString();
+
+  return compactionsSince(since).filter((c) => c.ts >= from) as unknown as LoggedEvent[];
+}
 
 function parseMargins(raw: string | undefined): number[] {
   if (raw === undefined) return [COMPACTION_MARGIN_FRACTION];
@@ -99,13 +109,13 @@ function cmdBacktest(values: {
   const schedule = parseWindowSchedule(values.window);
   const since = new Date(Date.now() - days * DAY_MS);
   const windowAt = windowResolver(
-    eventsSince("compaction_near", since),
+    compactionNearSince(since),
     schedule,
     (model) => currentCompactionWindow(model, process.cwd())?.tokens ?? null
   );
   const result = backtestCompaction(
-    eventsSince("model_call", since),
-    eventsSince("compaction", since),
+    contextCallsSince(since),
+    compactionsFrom(since),
     margins,
     windowAt
   );

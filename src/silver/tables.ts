@@ -1,7 +1,9 @@
 import { algorithmRunsTable } from "./algorithm-runs";
 import { bugSignalsTable } from "./bug-signals";
 import { calibrationLabelsTable } from "./calibration-labels";
+import { compactionNearTable } from "./compaction-near";
 import { compactionsTable } from "./compactions";
+import { contextCallsTable } from "./context-calls";
 import { contextInjectionsTable } from "./context-injections";
 import { doctorRunsTable } from "./doctor-runs";
 import { heartbeatsTable } from "./heartbeats";
@@ -23,7 +25,9 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   algorithmRunsTable as SilverTable<unknown, unknown>,
   bugSignalsTable as SilverTable<unknown, unknown>,
   calibrationLabelsTable as SilverTable<unknown, unknown>,
+  compactionNearTable as SilverTable<unknown, unknown>,
   compactionsTable as SilverTable<unknown, unknown>,
+  contextCallsTable as SilverTable<unknown, unknown>,
   contextInjectionsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,

@@ -236,7 +236,11 @@ describe("the turns silver table", () => {
 
 describe("the compactions silver table", () => {
   const compacted = (ts: string, session: string | null, id?: string) =>
-    appendEvent("compaction", { trigger: "auto" }, { ts, session, id });
+    appendEvent(
+      "compaction",
+      { trigger: "auto", contextTokens: 150_000, withInstructions: false },
+      { ts, session, id, runtime: "claude" }
+    );
 
   test("holds when each session was compacted, once per event, across reads", () => {
     compacted("2026-11-02T10:00:00.000Z", "s", "c1");
@@ -244,9 +248,10 @@ describe("the compactions silver table", () => {
     compacted("2026-11-02T10:00:00.000Z", "s", "c1");
     compacted("2026-11-03T10:00:00.000Z", null, "c2");
 
+    const kept = { runtime: "claude", trigger: "auto", contextTokens: 150_000 };
     expect(compactionsSince(new Date("2026-11-01T00:00:00Z"))).toEqual([
-      { id: "c1", ts: "2026-11-02T10:00:00.000Z", session: "s" },
-      { id: "c2", ts: "2026-11-03T10:00:00.000Z", session: null },
+      { id: "c1", ts: "2026-11-02T10:00:00.000Z", session: "s", ...kept },
+      { id: "c2", ts: "2026-11-03T10:00:00.000Z", session: null, ...kept },
     ]);
   });
 
