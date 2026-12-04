@@ -230,6 +230,9 @@ export const EVENT_FIELDS = {
   ],
   secret_guarded: ["mode", "tool", "wouldAct", "rule"],
   hook_bypass_guarded: ["mode", "tool", "wouldAct", "rule"],
+  honeytoken_planted: ["kind"],
+  honeytoken_removed: ["kind", "kept"],
+  honeytoken_touched: ["mode", "tool", "kind", "how"],
   compaction_near: [
     "mode",
     "trigger",
