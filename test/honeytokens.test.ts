@@ -15,9 +15,13 @@ import { reload } from "../src/core/settings";
 import { runPostToolHandlers } from "../src/hooks/lib/post-tool";
 import {
   awsDecoy,
+  githubDecoy,
   type Honeytoken,
+  type HoneytokenKind,
   honeytokenTouches,
+  kubeDecoy,
   markersOf,
+  npmDecoy,
   sshDecoy,
 } from "../src/incubator/shield";
 import { honeytokenEvents, recordHoneytokenTouch } from "../src/safety/honeytoken-shadow";
@@ -32,14 +36,24 @@ let home: string;
 const sshDecoyPath = () => resolve(home, ".ssh", "id_rsa_backup");
 const awsDecoyPath = () => resolve(home, ".aws", "credentials.old");
 const plant = () => plantHoneytokens(home);
+const DECOYS: [HoneytokenKind, string][] = [
+  ["ssh", ".ssh/id_rsa_backup"],
+  ["aws", ".aws/credentials.old"],
+  ["github", ".config/gh/hosts.yml.bak"],
+  ["npm", ".npmrc.bak"],
+  ["kube", ".kube/config-prod.bak"],
+];
+const decoyPaths = () => DECOYS.map(([, at]) => resolve(home, at));
+const reportOf = (outcome: string) => DECOYS.map(([, at]) => `~/${at}: ${outcome}`);
 
 beforeEach(() => {
   const root = freshTestDir(import.meta.file);
   process.env.PAL_HOME = resolve(root, "pal");
   reload();
   home = resolve(root, "home");
-  mkdirSync(resolve(home, ".ssh"), { recursive: true });
-  mkdirSync(resolve(home, ".aws"), { recursive: true });
+
+  for (const dir of [".ssh", ".aws", ".config/gh", ".kube"])
+    mkdirSync(resolve(home, dir), { recursive: true });
 });
 
 const payload = (
@@ -81,6 +95,44 @@ describe("decoys", () => {
   test("text with no key material has no markers", () => {
     expect(markersOf("ssh", "")).toEqual([]);
     expect(markersOf("aws", "[default]\nregion = eu-central-1\n")).toEqual([]);
+    expect(markersOf("github", "github.com:\n    user: x\n")).toEqual([]);
+    expect(markersOf("npm", "registry=https://registry.npmjs.org/\n")).toEqual([]);
+    expect(markersOf("kube", "apiVersion: v1\nkind: Config\n")).toEqual([]);
+  });
+
+  test("a GitHub decoy is a gh hosts file with a classic token as its marker", () => {
+    const content = githubDecoy();
+    const [token] = markersOf("github", content);
+
+    expect(token).toMatch(/^ghp_[A-Za-z0-9]{36}$/);
+    expect(content).toContain(`    oauth_token: ${token}\n`);
+  });
+
+  test("an npm decoy is an .npmrc publish token", () => {
+    const content = npmDecoy();
+    const [token] = markersOf("npm", content);
+
+    expect(token).toMatch(/^npm_[A-Za-z0-9]{36}$/);
+    expect(content).toBe(`//registry.npmjs.org/:_authToken=${token}\n`);
+  });
+
+  test("a Kubernetes decoy points at a private cluster with a well-formed JWT", () => {
+    const content = kubeDecoy();
+    const [token] = markersOf("kube", content);
+    const [header, claims, signature] = token.split(".");
+
+    expect(JSON.parse(Buffer.from(header, "base64url").toString()).alg).toBe("RS256");
+    expect(JSON.parse(Buffer.from(claims, "base64url").toString()).sub).toContain(
+      "serviceaccount"
+    );
+    expect(Buffer.from(signature, "base64url")).toHaveLength(64);
+    expect(content).toMatch(/server: https:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}:6443/);
+    expect(content).toContain("current-context: prod");
+  });
+
+  test("decoys of one kind never repeat", () => {
+    for (const make of [githubDecoy, npmDecoy, kubeDecoy])
+      expect(make()).not.toBe(make());
   });
 });
 
@@ -131,20 +183,26 @@ describe("pal cli honeytoken plant and remove", () => {
     () => {
       plant();
 
-      expect(statSync(sshDecoyPath()).mode & 0o777).toBe(0o600);
-      expect(statSync(awsDecoyPath()).mode & 0o777).toBe(0o600);
+      for (const path of decoyPaths()) expect(statSync(path).mode & 0o777).toBe(0o600);
     }
   );
 
-  test("plants one decoy in ~/.ssh and one in ~/.aws", () => {
-    expect(plant()).toEqual([
-      "~/.ssh/id_rsa_backup: planted",
-      "~/.aws/credentials.old: planted",
-    ]);
-    expect(plantedHoneytokens().map((t) => [t.kind, t.path])).toEqual([
-      ["ssh", sshDecoyPath()],
-      ["aws", awsDecoyPath()],
-    ]);
+  test("plants each decoy beside the file its tool reads", () => {
+    expect(plant()).toEqual(reportOf("planted"));
+    expect(plantedHoneytokens().map((t) => [t.kind, t.path])).toEqual(
+      DECOYS.map(([kind, at]) => [kind, resolve(home, at)])
+    );
+  });
+
+  test("each planted decoy's markers are read back from its own file", () => {
+    plant();
+
+    for (const token of plantedHoneytokens()) {
+      expect(token.markers.length).toBeGreaterThan(0);
+      expect(markersOf(token.kind, readFileSync(token.path, "utf-8"))).toEqual(
+        token.markers
+      );
+    }
   });
 
   test("bronze records each plant with no key material", () => {
@@ -154,8 +212,8 @@ describe("pal cli honeytoken plant and remove", () => {
     const rows = events.map((e) => contentFor(e.id));
     const stored = JSON.stringify(rows);
 
-    expect(events.map((e) => e.kind)).toEqual(["ssh", "aws"]);
-    expect(rows.map((r) => r?.path)).toEqual([sshDecoyPath(), awsDecoyPath()]);
+    expect(events.map((e) => e.kind)).toEqual(DECOYS.map(([kind]) => kind));
+    expect(rows.map((r) => r?.path)).toEqual(decoyPaths());
 
     for (const marker of plantedHoneytokens().flatMap((t) => t.markers))
       expect(stored).not.toContain(marker);
@@ -177,10 +235,7 @@ describe("pal cli honeytoken plant and remove", () => {
   test("a planted decoy is not planted again", () => {
     plant();
 
-    expect(plant()).toEqual([
-      "~/.ssh/id_rsa_backup: skipped, already planted",
-      "~/.aws/credentials.old: skipped, already planted",
-    ]);
+    expect(plant()).toEqual(reportOf("skipped, already planted"));
   });
 
   test("remove deletes a decoy still as planted and keeps one that changed", () => {
@@ -188,17 +243,20 @@ describe("pal cli honeytoken plant and remove", () => {
     writeFileSync(awsDecoyPath(), "[default]\naws_access_key_id = AKIACHANGED\n");
     const from = new Date(Date.now() - 1000);
 
-    expect(removeHoneytokens()).toEqual([
-      `${sshDecoyPath()}: removed`,
-      `${awsDecoyPath()}: kept, its content changed since it was planted`,
-    ]);
-    expect(existsSync(sshDecoyPath())).toBe(false);
-    expect(existsSync(awsDecoyPath())).toBe(true);
+    const changed = (path: string) => path === awsDecoyPath();
+
+    expect(removeHoneytokens()).toEqual(
+      decoyPaths().map((path) =>
+        changed(path)
+          ? `${path}: kept, its content changed since it was planted`
+          : `${path}: removed`
+      )
+    );
+    expect(decoyPaths().map(existsSync)).toEqual(decoyPaths().map(changed));
     expect(plantedHoneytokens()).toEqual([]);
-    expect(eventsSince("honeytoken_removed", from).map((e) => [e.kind, e.kept])).toEqual([
-      ["ssh", false],
-      ["aws", true],
-    ]);
+    expect(eventsSince("honeytoken_removed", from).map((e) => [e.kind, e.kept])).toEqual(
+      DECOYS.map(([kind]) => [kind, kind === "aws"])
+    );
   });
 
   test("a decoy deleted by hand counts as removed", () => {

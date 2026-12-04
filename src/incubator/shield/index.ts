@@ -1,9 +1,12 @@
 export {
   awsDecoy,
+  githubDecoy,
   type Honeytoken,
   type HoneytokenKind,
   honeytokenTouches,
+  kubeDecoy,
   markersOf,
+  npmDecoy,
   sshDecoy,
 } from "./honeytokens";
 export { guardHookBypass } from "./hook-bypass-guard";

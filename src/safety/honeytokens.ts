@@ -12,9 +12,12 @@ import { appendEvent } from "../bronze/events";
 import { paths } from "../core/paths";
 import {
   awsDecoy,
+  githubDecoy,
   type Honeytoken,
   type HoneytokenKind,
+  kubeDecoy,
   markersOf,
+  npmDecoy,
   sshDecoy,
 } from "../incubator/shield";
 
@@ -22,6 +25,10 @@ import {
 const PLACES: { kind: HoneytokenKind; at: string; make: () => string }[] = [
   { kind: "ssh", at: ".ssh/id_rsa_backup", make: sshDecoy },
   { kind: "aws", at: ".aws/credentials.old", make: awsDecoy },
+  // 2026-12-04: Rico: build the other decoys; each sits beside the real file its tool reads, under a name no tool opens
+  { kind: "github", at: ".config/gh/hosts.yml.bak", make: githubDecoy },
+  { kind: "npm", at: ".npmrc.bak", make: npmDecoy },
+  { kind: "kube", at: ".kube/config-prod.bak", make: kubeDecoy },
 ];
 
 const registryFile = () => resolve(paths.state(), "honeytokens.json");
