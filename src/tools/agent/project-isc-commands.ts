@@ -23,7 +23,7 @@ import {
 import { saveTicketsAndSync } from "../lib/save-tickets";
 import { fail, iscIdArg, joined, nonBlank, ok, requireProject } from "./project-io";
 
-// 2026-12-04: Rico's rule: a ticket title names it in listings, so it stays short enough to scan.
+// 2026-12-04: the maintainer's rule: a ticket title names it in listings, so it stays short enough to scan.
 const MAX_TITLE_WORDS = 8;
 
 function ticketTitle(raw: unknown): string {

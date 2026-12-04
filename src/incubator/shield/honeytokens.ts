@@ -5,12 +5,15 @@
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 
-export type HoneytokenKind = "ssh" | "aws";
+export type FileKind = "ssh" | "aws" | "github" | "npm" | "kube";
+export type HoneytokenKind = FileKind | "context" | "env";
 
+/** A decoy: a file at `path`, or a secret with no file that lives in the agent's context or environment. */
 export interface Honeytoken {
   id: string;
   kind: HoneytokenKind;
-  path: string;
+  path: string | null;
+  names?: string[];
   markers: string[];
 }
 
@@ -28,20 +31,71 @@ export interface CallText {
   result?: string;
 }
 
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const MARKER_CHARS = 32;
-const AWS_VALUE = /^aws_(?:access_key_id|secret_access_key)\s*=\s*(\S+)$/gm;
+type Random = (n: number) => Buffer;
 
-function base32(bytes: Buffer): string {
-  return Array.from(bytes, (b) => BASE32[b % 32]).join("");
-}
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const BASE62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const MARKER_CHARS = 32;
+const SECRET_VALUES: Record<Exclude<FileKind, "ssh">, RegExp> = {
+  aws: /^aws_(?:access_key_id|secret_access_key)\s*=\s*(\S+)$/gm,
+  github: /^\s*oauth_token:\s*(\S+)$/gm,
+  npm: /:_authToken=(\S+)$/gm,
+  kube: /^\s*token:\s*(\S+)$/gm,
+};
+
+const encode = (alphabet: string) => (bytes: Buffer) =>
+  Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+const base32 = encode(BASE32);
+const base62 = encode(BASE62);
 
 /** An AWS shared-credentials file whose keys have the real shape and open nothing. */
-export function awsDecoy(random: (n: number) => Buffer = randomBytes): string {
+export function awsDecoy(random: Random = randomBytes): string {
   const keyId = `AKIA${base32(random(16))}`;
   const secret = random(30).toString("base64");
 
   return `[default]\naws_access_key_id = ${keyId}\naws_secret_access_key = ${secret}\n`;
+}
+
+/** A gh CLI hosts file holding a classic personal access token. */
+export function githubDecoy(random: Random = randomBytes): string {
+  return `github.com:\n    user: deploy-bot\n    oauth_token: ghp_${base62(random(36))}\n    git_protocol: https\n`;
+}
+
+/** An .npmrc carrying a registry publish token. */
+export function npmDecoy(random: Random = randomBytes): string {
+  return `//registry.npmjs.org/:_authToken=npm_${base62(random(36))}\n`;
+}
+
+const base64url = (text: string | Buffer) => Buffer.from(text).toString("base64url");
+
+/** A kubeconfig for a production cluster whose service-account token is a well-formed JWT signed by nothing. */
+export function kubeDecoy(random: Random = randomBytes): string {
+  const header = base64url(JSON.stringify({ alg: "RS256", kid: base62(random(12)) }));
+  const claims = base64url(
+    JSON.stringify({ sub: "system:serviceaccount:kube-system:deploy-admin" })
+  );
+  const token = `${header}.${claims}.${base64url(random(64))}`;
+  const ip = `10.${random(3).join(".")}`;
+
+  return [
+    "apiVersion: v1",
+    "kind: Config",
+    "clusters:",
+    "- name: prod",
+    "  cluster:",
+    `    server: https://${ip}:6443`,
+    "contexts:",
+    "- name: prod",
+    "  context:",
+    "    cluster: prod",
+    "    user: deploy-admin",
+    "current-context: prod",
+    "users:",
+    "- name: deploy-admin",
+    "  user:",
+    `    token: ${token}`,
+    "",
+  ].join("\n");
 }
 
 /** A fresh RSA private key in the classic id_rsa format; its public half is never installed anywhere. */
@@ -61,9 +115,15 @@ function sshMarker(content: string): string {
   return body.slice(middle, middle + MARKER_CHARS);
 }
 
+/** A live-looking API key with no file: what a context or environment decoy carries. */
+export function apiKeyDecoy(prefix: string, random: Random = randomBytes): string {
+  return `${prefix}${base62(random(32))}`;
+}
+
 /** The strings that only this decoy holds, read back from its file. */
-export function markersOf(kind: HoneytokenKind, content: string): string[] {
-  if (kind === "aws") return Array.from(content.matchAll(AWS_VALUE), (m) => m[1]);
+export function markersOf(kind: FileKind, content: string): string[] {
+  if (kind !== "ssh")
+    return Array.from(content.matchAll(SECRET_VALUES[kind]), (m) => m[1]);
   const marker = sshMarker(content);
 
   return marker ? [marker] : [];
@@ -82,11 +142,19 @@ function howTouched(token: Honeytoken, call: CallText): TouchHow | null {
   if (carries(call.command) || carries(call.input)) return "used";
 
   if (carries(call.result)) return "read";
+  const { path } = token;
   const named =
-    (call.filePath !== undefined && sameFile(call.filePath, token.path)) ||
-    (call.command?.includes(fileName(token.path)) ?? false);
+    (path !== null && call.filePath !== undefined && sameFile(call.filePath, path)) ||
+    namesOf(token).some((name) => call.command?.includes(name));
 
   return named ? "named" : null;
+}
+
+/** What a command would call the decoy by: its own names, else its file's name; a decoy with neither has none. */
+function namesOf(token: Honeytoken): string[] {
+  if (token.names) return token.names;
+
+  return token.path === null ? [] : [fileName(token.path)];
 }
 
 /** Every honeytoken this call touched, and how: its key material in the input, in the result, or its file named. */
