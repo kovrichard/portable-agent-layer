@@ -11,7 +11,7 @@ const ACTOR = "memory/actor.json";
 const actorJson = (id: string, label: string) =>
   `${JSON.stringify({ id, label, createdAt: "2026-11-01T00:00:00.000Z" }, null, 2)}\n`;
 const MINE = actorJson("bbbb2222-0000-0000-0000-000000000000", "laptop me");
-const THEIRS = actorJson("aaaa1111-0000-0000-0000-000000000000", "Rico");
+const THEIRS = actorJson("aaaa1111-0000-0000-0000-000000000000", "Ada");
 
 let HOME: string;
 let QUARANTINE: string;
@@ -57,7 +57,7 @@ describe("import meeting another install's actor", () => {
       aliasOf: "aaaa1111-0000-0000-0000-000000000000",
     });
     expect(actorDisplayName("bbbb2222-0000-0000-0000-000000000000", registry)).toBe(
-      "Rico"
+      "Ada"
     );
   });
 
@@ -84,16 +84,16 @@ describe("import meeting another install's actor", () => {
 describe("an alias in the registry", () => {
   test("does not make its person's label look shared", () => {
     const registry = [
-      { id: "aaaa1111-0000-0000-0000-000000000000", label: "Rico" },
+      { id: "aaaa1111-0000-0000-0000-000000000000", label: "Ada" },
       {
         id: "bbbb2222-0000-0000-0000-000000000000",
-        label: "Rico",
+        label: "Ada",
         aliasOf: "aaaa1111-0000-0000-0000-000000000000",
       },
     ];
 
     expect(actorDisplayName("aaaa1111-0000-0000-0000-000000000000", registry)).toBe(
-      "Rico"
+      "Ada"
     );
   });
 });
