@@ -294,10 +294,23 @@ describe("hint precision", () => {
       misfired: 2,
       precision: 1 / 3,
       triggers: [
-        { trigger: "deck", hints: 2, misfires: 2 },
-        { trigger: "slides", hints: 3, misfires: 1 },
+        { trigger: "deck", hints: 2, used: 0, misfired: 2, precision: 0 },
+        { trigger: "slides", hints: 3, used: 1, misfired: 1, precision: 1 / 2 },
       ],
     });
+  });
+
+  test("a hint two triggers matched counts as hinted and followed for each", () => {
+    expect(hintStats([hint("used", ["slides", "deck"])]).triggers).toEqual([
+      { trigger: "deck", hints: 1, used: 1, misfired: 0, precision: 1 },
+      { trigger: "slides", hints: 1, used: 1, misfired: 0, precision: 1 },
+    ]);
+  });
+
+  test("a trigger whose hints are all open has no precision yet", () => {
+    expect(hintStats([hint("open", ["slides"])]).triggers).toEqual([
+      { trigger: "slides", hints: 1, used: 0, misfired: 0, precision: null },
+    ]);
   });
 
   test("ties on misfires rank the trigger hinted most, then by name", () => {
@@ -333,6 +346,9 @@ describe("hints on the Skills page", () => {
       expect.objectContaining({ hints: 3, used: 1, misfired: 2 })
     );
     expect(page.rows.find((r) => r.name === "deck")?.hints.precision).toBe(1 / 3);
+    expect(page.rows.find((r) => r.name === "deck")?.hints.triggers).toEqual([
+      { trigger: "deck", hints: 3, used: 1, misfired: 2, precision: 1 / 3 },
+    ]);
     expect(skillsPage("all", "laptop", NOW).hints.hints).toBe(1);
   });
 });

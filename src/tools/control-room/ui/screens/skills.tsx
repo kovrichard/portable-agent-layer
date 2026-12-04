@@ -107,7 +107,7 @@ const COLUMNS: Column[] = [
     label: "hints followed",
     numeric: true,
     meaning:
-      "Share of decided hints where the skill then ran before the next prompt. — until one is decided.",
+      "Share of decided hints where the skill then ran before the next prompt. — until one is decided. Open a row for it per trigger; a hint two triggers matched counts for each.",
   },
   {
     key: "listingChars",
@@ -266,8 +266,10 @@ function Triggers({ hints }: { hints: HintStats }) {
           key={t.trigger}
           className="rounded-full border border-accent-300 px-3 py-1 text-neutral-600"
         >
-          <span className="text-ink">"{t.trigger}"</span> {t.hints} hinted
-          {t.misfires > 0 && <span className="text-cyan"> · {t.misfires} missed</span>}
+          <span className="text-ink">"{t.trigger}"</span> {t.hints} hinted · {t.used}{" "}
+          followed
+          {t.misfired > 0 && <span className="text-cyan"> · {t.misfired} missed</span>} ·{" "}
+          {percent(t.precision)}
         </li>
       ))}
     </ul>
