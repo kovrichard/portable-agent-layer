@@ -8,6 +8,7 @@ import { type Isc, parseIscs } from "./isc-line";
 import type { ScopeTree, WorkNode } from "./progress-tree";
 import { prNumber } from "./progress-tree-pr-number";
 import { readProject } from "./projects";
+import { ticketName } from "./ticket-names";
 
 export interface TicketsOfProject {
   criteria?: string;
@@ -20,15 +21,9 @@ export interface CloseProposal {
   because: string;
 }
 
-const TITLE_LENGTH = 80;
-
 interface Pointer {
   ref: string;
   because: string;
-}
-
-function shortTitle(text: string): string {
-  return text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH - 1)}…` : text;
 }
 
 /** The tickets a node says it worked on: the one it was opened for, and each one attached. */
@@ -99,7 +94,7 @@ export function proposeTicketCloses(
     for (const { ref, because } of pointersOf(node)) {
       const isc = resolve(ref);
       if (isc && !proposals.has(isc.id))
-        proposals.set(isc.id, { ticket: isc.id, title: shortTitle(isc.text), because });
+        proposals.set(isc.id, { ticket: isc.id, title: ticketName(isc), because });
     }
 
   return [...proposals.values()];

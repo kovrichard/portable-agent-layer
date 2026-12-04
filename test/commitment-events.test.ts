@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { reload } from "../src/core/settings";
+import { appendEvent } from "../src/progress/progress-tree";
 import { run } from "../src/tools/agent/project";
 import { setSnooze } from "../src/tools/control-room/snooze";
 import { setIscStatus } from "../src/tools/control-room/writes";
@@ -46,8 +47,9 @@ beforeEach(async () => {
   process.env.PAL_HOME = home;
   reload();
   await cli("create", "goals", "--path", resolve(home, "goals"));
-  await cli("add-isc", "goals", "ship it");
-  await cli("add-isc", "goals", "not anymore");
+  appendEvent("goals", "n1", "open", { title: "Goals work", parent: null });
+  await cli("add-isc", "goals", "--title", "Ship", "ship it");
+  await cli("add-isc", "goals", "--title", "Drop", "not anymore");
 });
 
 const openedIds = () =>

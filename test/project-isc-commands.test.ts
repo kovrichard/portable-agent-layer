@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import * as syncTrigger from "../src/hooks/lib/sync-trigger";
-import { appendEvent } from "../src/progress/progress-tree";
+import { appendEvent, readTree } from "../src/progress/progress-tree";
 import { readProject } from "../src/progress/projects";
 import { setIscStatus } from "../src/tools/control-room/writes";
 import {
@@ -57,11 +57,22 @@ function drawingK7m2() {
   );
 }
 
+function openNode(id = "n1", title = "Current work"): void {
+  appendEvent("demo", id, "open", { title, parent: null });
+}
+
+const attachedTickets = (node: string) =>
+  readTree("demo")
+    .nodes.get(node)
+    ?.artifacts.filter((a) => a.kind === "isc")
+    .map((a) => a.ref);
+
 describe("add-isc", () => {
   test("opens a new ISC under a random id and tells the agent to announce it", async () => {
     seed();
+    openNode();
     const random = drawingK7m2();
-    const run = await projectCli("add-isc", "demo", "ship", "it");
+    const run = await projectCli("add-isc", "demo", "--title", "Ship it", "ship", "it");
     random.mockRestore();
 
     expect(run.stdout).toBe(
@@ -69,15 +80,16 @@ describe("add-isc", () => {
         {
           added: true,
           id: "k7m2",
-          title: "ship it",
-          announce: "🎟️ ISC #k7m2 — ship it",
+          title: "Ship it",
+          progressNode: "Current work [n1]",
+          announce: "🎟️ ISC #k7m2 — Ship it",
           reminder: REMINDER,
         },
         null,
         2
       )
     );
-    expect(stored().criteria).toBe("- [ ] ISC-k7m2: ship it");
+    expect(stored().criteria).toBe("- [ ] ISC-k7m2: **Ship it** ship it");
     expectTouched();
     expect(commitmentEvents(home())).toEqual([
       { iscProject: "demo", isc: "k7m2", outcome: "opened", surface: "cli" },
@@ -86,34 +98,127 @@ describe("add-isc", () => {
 
   test("appends after the existing lines, next to the old numbered ones", async () => {
     seed("- [ ] ISC-1: first\n\n", "### Archived 2026-01-01\n- [x] ISC-5: old");
+    openNode();
     const random = drawingK7m2();
-    const out = await projectCliJson("add-isc", "demo", "  next one  ");
+    const out = await projectCliJson(
+      "add-isc",
+      "demo",
+      "--title",
+      " Next ",
+      "  next one  "
+    );
     random.mockRestore();
 
-    expect(out).toMatchObject({ id: "k7m2", title: "next one" });
-    expect(stored().criteria).toBe("- [ ] ISC-1: first\n- [ ] ISC-k7m2: next one");
+    expect(out).toMatchObject({ id: "k7m2", title: "Next" });
+    expect(stored().criteria).toBe(
+      "- [ ] ISC-1: first\n- [ ] ISC-k7m2: **Next** next one"
+    );
   });
 
-  test("stores a multi-line title on one line", async () => {
+  test("stores a multi-line text on one line", async () => {
     seed();
+    openNode();
     const random = drawingK7m2();
-    await projectCliJson("add-isc", "demo", "first\nsecond");
+    await projectCliJson("add-isc", "demo", "--title", "Two lines", "first\nsecond");
     random.mockRestore();
 
-    expect(stored().criteria).toBe(String.raw`- [ ] ISC-k7m2: first\nsecond`);
+    expect(stored().criteria).toBe(
+      String.raw`- [ ] ISC-k7m2: **Two lines** first\nsecond`
+    );
   });
 
-  test("a blank title is a usage error and writes nothing", async () => {
+  test("a blank text is a usage error and writes nothing", async () => {
     seed("- [ ] ISC-1: first");
-    const run = await projectCli("add-isc", "demo", "   ");
+    openNode();
+    const run = await projectCli("add-isc", "demo", "--title", "Blank", "   ");
 
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain("error: <title...> is empty");
+    expect(run.stderr).toContain("error: <text...> is empty");
+    expectUntouched("- [ ] ISC-1: first");
+  });
+
+  test.each([
+    [[], "add-isc needs --title: a name of at most 8 words"],
+    [["--title", "  "], "add-isc needs --title: a name of at most 8 words"],
+    [
+      ["--title", "one two three four five six seven eight nine"],
+      "--title has 9 words; a ticket title is at most 8",
+    ],
+  ])("title %p is refused and writes nothing", async (title, message) => {
+    seed("- [ ] ISC-1: first");
+    openNode();
+    const run = await projectCli("add-isc", "demo", ...title, "the text");
+
+    expect(run).toMatchObject({ code: 1, stderr: `${message}\n` });
+    expectUntouched("- [ ] ISC-1: first");
+    expect(attachedTickets("n1")).toEqual([]);
+  });
+
+  test("a title of eight words is accepted", async () => {
+    seed();
+    openNode();
+    const title = "one two three four five six seven eight";
+
+    expect(await projectCliJson("add-isc", "demo", "--title", title, "x")).toMatchObject({
+      title,
+    });
+  });
+
+  test("attaches the ticket to the active node by default", async () => {
+    seed();
+    openNode("n1", "Older");
+    openNode("n2", "Newer");
+    const { id } = await projectCliJson("add-isc", "demo", "--title", "T", "x");
+
+    expect(attachedTickets("n2")).toEqual([String(id)]);
+    expect(attachedTickets("n1")).toEqual([]);
+  });
+
+  test("--attach-to attaches it to the node it names, by id prefix", async () => {
+    seed();
+    openNode("abc123", "Named");
+    openNode("n2", "Active");
+    const out = await projectCliJson(
+      "add-isc",
+      "demo",
+      "--title",
+      "T",
+      "--attach-to",
+      "abc",
+      "x"
+    );
+
+    expect(out.progressNode).toBe("Named [abc123]");
+    expect(attachedTickets("abc123")).toEqual([String(out.id)]);
+    expect(attachedTickets("n2")).toEqual([]);
+  });
+
+  test.each([
+    [["--attach-to", " "], "--attach-to needs a progress node id"],
+    [["--attach-to", "nope"], `No single progress node matches "nope" in demo`],
+  ])("%p is refused and writes nothing", async (flag, message) => {
+    seed("- [ ] ISC-1: first");
+    openNode();
+    const run = await projectCli("add-isc", "demo", "--title", "T", ...flag, "x");
+
+    expect(run).toMatchObject({ code: 1, stderr: `${message}\n` });
+    expectUntouched("- [ ] ISC-1: first");
+  });
+
+  test("with no active node and no --attach-to it is refused", async () => {
+    seed("- [ ] ISC-1: first");
+    const run = await projectCli("add-isc", "demo", "--title", "T", "x");
+
+    expect(run).toMatchObject({
+      code: 1,
+      stderr:
+        "No active progress node in demo; pass --attach-to <node>, or open or enter one first\n",
+    });
     expectUntouched("- [ ] ISC-1: first");
   });
 
   test("an unknown project exits 1 with a pointer to list", async () => {
-    const run = await projectCli("add-isc", "nope", "x");
+    const run = await projectCli("add-isc", "nope", "--title", "T", "x");
 
     expect(run).toEqual({
       code: 1,
@@ -263,6 +368,7 @@ describe("show-isc", () => {
     );
 
     expect(await projectCliJson("show-isc", "demo", `ISC-${id}`)).toEqual({
+      progressNode: "none",
       name: "demo",
       id,
       status,
@@ -281,6 +387,16 @@ describe("show-isc", () => {
     expect((await projectCliJson("show-isc", "demo", "k7m2")).nodes).toEqual([
       { node: "n1", title: "First go", status: "done" },
     ]);
+  });
+
+  test("starts with the node the ticket was filed on, and shows its title", async () => {
+    seed();
+    openNode("n1", "Filed here");
+    const { id } = await projectCliJson("add-isc", "demo", "--title", "Short name", "x");
+    const shown = await projectCliJson("show-isc", "demo", String(id));
+
+    expect(Object.entries(shown)[0]).toEqual(["progressNode", "Filed here [n1]"]);
+    expect(shown).toMatchObject({ title: "Short name", text: "x" });
   });
 
   test("a missing ISC exits 1", async () => {
@@ -376,6 +492,16 @@ describe("edit-isc", () => {
     expectTouched();
   });
 
+  test("keeps the ticket's title", async () => {
+    seed("- [ ] ISC-ab12: **Named** old words");
+
+    expect(await projectCliJson("edit-isc", "demo", "ab12", "new")).toMatchObject({
+      previous: "old words",
+      text: "new",
+    });
+    expect(stored().criteria).toBe("- [ ] ISC-ab12: **Named** new");
+  });
+
   test("keeps the box of an archived ISC and leaves Criteria alone", async () => {
     seed(
       "- [ ] ISC-2: open",
@@ -466,12 +592,13 @@ describe("a ticket change starts a sync", () => {
   }
 
   test.each([
-    [["add-isc", "demo", "new one"]],
+    [["add-isc", "demo", "--title", "New", "new one"]],
     [["edit-isc", "demo", "1", "reworded"]],
     [["complete-isc", "demo", "1"]],
     [["retire-isc", "demo", "1"]],
   ])("%p starts one", async (args) => {
     seed("- [ ] ISC-1: open");
+    openNode();
     const sync = syncStarts();
 
     await projectCliJson(...args);
@@ -522,7 +649,7 @@ describe("help", () => {
     const { stdout } = await projectCli("--help");
 
     for (const [usage, summary] of [
-      ["add-isc <name> <title...>", "Append a new open ISC to Criteria"],
+      ["add-isc <name> <text...>", "Append a new open ISC to Criteria"],
       ["complete-isc <name> <id>", "Mark ISC-N as done"],
       ["reopen-isc <name> <id>", "Reopen ISC-N (mark not done)"],
       ["list-isc <name>", "List open ISCs (default), or the closed or retired ones"],

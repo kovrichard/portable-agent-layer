@@ -152,6 +152,18 @@ describe("changes", () => {
     ]);
   });
 
+  test("a new title is a change, and the log line carries it", () => {
+    const titled = { criteria: "- [ ] ISC-k7m2: **Ship** ship it", changelog: "" };
+    const [change] = ticketChanges([open], titled, NOON);
+
+    expect(change).toEqual({ ...open, at: NOON.toISOString(), title: "Ship" });
+    expect(change && renderTickets([change], none).criteria).toBe(titled.criteria);
+  });
+
+  test("a ticket with no title logs the same line it always did", () => {
+    expect(serializeTicket(open)).not.toContain("title");
+  });
+
   test("a closed ticket new to the log keeps the day of its heading", () => {
     const [change] = ticketChanges(
       [],

@@ -258,7 +258,7 @@ Set `--scope task-specific` when the Q2 idea is bound to this one task (e.g. a c
 pal cli project complete-isc <project-name> <id>
 
 # Open new ISCs for unfinished work:
-pal cli project add-isc <project-name> "what remains"
+pal cli project add-isc <project-name> --title "<at most 8 words>" "what remains"
 ```
 
 **Task ISA (one-shot work)** — mark complete when done:
