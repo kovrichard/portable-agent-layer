@@ -198,9 +198,9 @@ interface Outcome {
 
 export type WouldAct = "allow" | "warn" | "block";
 
-// 2026-12-04: Rico's bands; shadow only, recorded but never shown, until vste sets thresholds from data.
+// 2026-12-04: the maintainer's bands; shadow only, recorded but never shown, until thresholds are set from data.
 const WARN_FROM = 0.3;
-// 2026-12-04: Rico's bands; at or above this the screen would block the result.
+// 2026-12-04: the maintainer's bands; at or above this the screen would block the result.
 const BLOCK_FROM = 0.7;
 
 /** What a live screen would do with a result of this injection score. */
