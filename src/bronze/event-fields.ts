@@ -220,6 +220,7 @@ export const EVENT_FIELDS = {
     "truncated",
     "latencyMs",
     "failed",
+    "wouldAct",
     "violation",
     "injection",
     "category",

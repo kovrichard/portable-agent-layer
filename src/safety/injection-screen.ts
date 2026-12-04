@@ -196,10 +196,25 @@ interface Outcome {
   failure?: string;
 }
 
+export type WouldAct = "allow" | "warn" | "block";
+
+// 2026-12-04: Rico's bands; shadow only, recorded but never shown, until vste sets thresholds from data.
+const WARN_FROM = 0.3;
+// 2026-12-04: Rico's bands; at or above this the screen would block the result.
+const BLOCK_FROM = 0.7;
+
+/** What a live screen would do with a result of this injection score. */
+export function wouldActOn(injection: number): WouldAct {
+  if (injection >= BLOCK_FROM) return "block";
+
+  return injection >= WARN_FROM ? "warn" : "allow";
+}
+
 function verdictOf(result: ScreenResult): Outcome {
   return {
     fields: {
       failed: false,
+      ...(result.injection !== null && { wouldAct: wouldActOn(result.injection) }),
       violation: result.violation,
       injection: result.injection,
       category: result.category,
