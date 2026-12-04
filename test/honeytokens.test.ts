@@ -20,11 +20,10 @@ import {
   markersOf,
   sshDecoy,
 } from "../src/incubator/shield";
+import { honeytokenEvents, recordHoneytokenTouch } from "../src/safety/honeytoken-shadow";
 import {
-  honeytokenEvents,
   plantedHoneytokens,
   plantHoneytokens,
-  recordHoneytokenTouch,
   removeHoneytokens,
 } from "../src/safety/honeytokens";
 import { freshTestDir } from "./lib/test-home";

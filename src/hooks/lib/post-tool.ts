@@ -20,7 +20,7 @@ import {
 } from "../../bronze/ledger-hook";
 import { logDebug } from "../../core/log";
 import { attachProgressFromToolCall } from "../../progress/progress-tree-tool";
-import { recordHoneytokenTouch } from "../../safety/honeytokens";
+import { recordHoneytokenTouch } from "../../safety/honeytoken-shadow";
 import { recordHookBypassGuard } from "../../safety/hook-bypass-shadow";
 import { queueInjectionScreen } from "../../safety/injection-screen";
 import { recordSecretGuard } from "../../safety/secret-guard-shadow";
