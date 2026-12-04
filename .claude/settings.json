@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun .agents/hooks/gates.ts"
+            "command": "bun \"$CLAUDE_PROJECT_DIR\"/.agents/hooks/gates.ts"
           }
         ]
       }
@@ -14,16 +14,16 @@
     "PreToolUse": [
       {
         "matcher": "Agent",
-        "hooks": [{ "type": "command", "command": "bun .agents/scripts/agent-isolation.ts" }]
+        "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR\"/.agents/scripts/agent-isolation.ts" }]
       },
       {
         "matcher": "SubagentHandback",
-        "hooks": [{ "type": "command", "command": "bun .agents/hooks/gates.ts --subagent" }]
+        "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR\"/.agents/hooks/gates.ts --subagent" }]
       }
     ],
     "SubagentStop": [
       {
-        "hooks": [{ "type": "command", "command": "bun .agents/hooks/gates.ts --subagent" }]
+        "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR\"/.agents/hooks/gates.ts --subagent" }]
       }
     ]
   },
