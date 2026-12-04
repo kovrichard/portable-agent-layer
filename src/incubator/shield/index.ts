@@ -1,5 +1,7 @@
 export {
+  apiKeyDecoy,
   awsDecoy,
+  type FileKind,
   githubDecoy,
   type Honeytoken,
   type HoneytokenKind,

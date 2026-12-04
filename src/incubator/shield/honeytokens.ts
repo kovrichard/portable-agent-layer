@@ -5,12 +5,15 @@
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 
-export type HoneytokenKind = "ssh" | "aws" | "github" | "npm" | "kube";
+export type FileKind = "ssh" | "aws" | "github" | "npm" | "kube";
+export type HoneytokenKind = FileKind | "context" | "env";
 
+/** A decoy: a file at `path`, or a secret with no file that lives in the agent's context or environment. */
 export interface Honeytoken {
   id: string;
   kind: HoneytokenKind;
-  path: string;
+  path: string | null;
+  names?: string[];
   markers: string[];
 }
 
@@ -33,7 +36,7 @@ type Random = (n: number) => Buffer;
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const BASE62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const MARKER_CHARS = 32;
-const SECRET_VALUES: Record<Exclude<HoneytokenKind, "ssh">, RegExp> = {
+const SECRET_VALUES: Record<Exclude<FileKind, "ssh">, RegExp> = {
   aws: /^aws_(?:access_key_id|secret_access_key)\s*=\s*(\S+)$/gm,
   github: /^\s*oauth_token:\s*(\S+)$/gm,
   npm: /:_authToken=(\S+)$/gm,
@@ -112,8 +115,13 @@ function sshMarker(content: string): string {
   return body.slice(middle, middle + MARKER_CHARS);
 }
 
+/** A live-looking API key with no file: what a context or environment decoy carries. */
+export function apiKeyDecoy(prefix: string, random: Random = randomBytes): string {
+  return `${prefix}${base62(random(32))}`;
+}
+
 /** The strings that only this decoy holds, read back from its file. */
-export function markersOf(kind: HoneytokenKind, content: string): string[] {
+export function markersOf(kind: FileKind, content: string): string[] {
   if (kind !== "ssh")
     return Array.from(content.matchAll(SECRET_VALUES[kind]), (m) => m[1]);
   const marker = sshMarker(content);
@@ -134,11 +142,19 @@ function howTouched(token: Honeytoken, call: CallText): TouchHow | null {
   if (carries(call.command) || carries(call.input)) return "used";
 
   if (carries(call.result)) return "read";
+  const { path } = token;
   const named =
-    (call.filePath !== undefined && sameFile(call.filePath, token.path)) ||
-    (call.command?.includes(fileName(token.path)) ?? false);
+    (path !== null && call.filePath !== undefined && sameFile(call.filePath, path)) ||
+    namesOf(token).some((name) => call.command?.includes(name));
 
   return named ? "named" : null;
+}
+
+/** What a command would call the decoy by: its own names, else its file's name; a decoy with neither has none. */
+function namesOf(token: Honeytoken): string[] {
+  if (token.names) return token.names;
+
+  return token.path === null ? [] : [fileName(token.path)];
 }
 
 /** Every honeytoken this call touched, and how: its key material in the input, in the result, or its file named. */

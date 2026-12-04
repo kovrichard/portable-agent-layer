@@ -20,6 +20,7 @@ import {
 import { lastSessionTitle } from "../progress/work-tracking";
 import { readHealthNotice } from "../usage/health-cache";
 import { dueNudgeSections } from "./daily-nudge";
+import { honeytokenNote } from "./honeytoken-note";
 import { loadSteeringRules } from "./semi-static";
 
 /** Load and concatenate loadAtStartup files */
@@ -131,6 +132,9 @@ export function buildSystemReminder(
   if (activeProjects) parts.push(activeProjects);
 
   if (steering) parts.push(steering);
+  const decoy = honeytokenNote();
+
+  if (decoy) parts.push(decoy);
 
   return wrapReminder(parts);
 }
