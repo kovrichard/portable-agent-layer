@@ -1093,6 +1093,25 @@
       ]
     },
     {
+      "name": "honeytoken",
+      "summary": "Decoy credentials whose every touch by an agent is logged, in shadow",
+      "commands": [
+        {
+          "name": "plant",
+          "summary": "Write a decoy SSH key and AWS credentials file beside the real ones",
+          "details": "Writes ~/.ssh/id_rsa_backup and ~/.aws/credentials.old. An existing file is never overwritten, and a missing folder is not created. The keys open nothing."
+        },
+        {
+          "name": "list",
+          "summary": "Show the planted decoys"
+        },
+        {
+          "name": "remove",
+          "summary": "Delete every decoy still as planted; a changed one is kept"
+        }
+      ]
+    },
+    {
       "name": "rule",
       "summary": "Review the rules PAL drafted from your corrections",
       "details": "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
