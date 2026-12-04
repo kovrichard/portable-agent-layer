@@ -1,3 +1,11 @@
+export {
+  awsDecoy,
+  type Honeytoken,
+  type HoneytokenKind,
+  honeytokenTouches,
+  markersOf,
+  sshDecoy,
+} from "./honeytokens";
 export { guardHookBypass } from "./hook-bypass-guard";
 export {
   type ImageFormat,

@@ -25,6 +25,7 @@ import { costCommand } from "./cost";
 import { envCommand } from "./env";
 import { eventsCommand } from "./events";
 import { evidenceCommand } from "./evidence";
+import { honeytokenCommand } from "./honeytoken";
 import { identityCommand } from "./identity";
 import { inferCommand } from "./infer";
 import { judgeCommand } from "./judge";
@@ -273,6 +274,7 @@ export function cliTree(admin: AdminHandlers): Group {
       ...preferenceCommands,
       knowledge: knowledgeCommand,
       ledger: ledgerCommand,
+      honeytoken: honeytokenCommand,
       rule: ruleCommand,
       calibrate: calibrateCommand,
       correction: correctionCommand,
