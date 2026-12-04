@@ -228,6 +228,7 @@ export const EVENT_FIELDS = {
     "inputTokens",
   ],
   secret_guarded: ["mode", "tool", "wouldAct", "rule"],
+  hook_bypass_guarded: ["mode", "tool", "wouldAct", "rule"],
   compaction_near: [
     "mode",
     "trigger",

@@ -6,6 +6,15 @@
 
 import { homedir } from "node:os";
 import { isCredentialSettings, isSecretPath } from "./secret-paths";
+import {
+  commandOf,
+  heredocProgram,
+  programOf,
+  segmentsOf,
+  unquoted,
+  withoutHeredocBodies,
+  wordsOf,
+} from "./shell-words";
 
 type GuardAction = "allow" | "deny";
 
@@ -46,7 +55,6 @@ const READING_TOOLS = new Set([
 ]);
 
 const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[/\\]|$)/;
-const WRAPPERS = new Set(["sudo", "env", "nice", "time", "command", "nohup", "rtk"]);
 const SOURCING = new Set([".", "source"]);
 const USE_PROGRAMS = new Set(["ssh-add", "ssh-keygen"]);
 /** `-i` is an identity file only to these; to grep and sed it is something else. */
@@ -83,7 +91,6 @@ const METADATA = new Set([
 const GIT_METADATA = new Set(["check-ignore", "ls-files", "status", "rm"]);
 const CODE_RUNNER =
   /^(?:(?:ba|z|da)?sh|python[\d.]*|node|bun|deno|perl|ruby|php|pwsh|powershell)$/;
-const HEREDOC = /([^\n]*)<<-?\s*(['"]?)(\w+)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3(?=\n|$)/g;
 /** `X=$(…)` keeps a value in a variable; `source <(…)` loads it into the shell. */
 const CAPTURE_OPENER = /\b[A-Za-z_]\w*="?\$\(|(?:^|[\s;&|])(?:source|\.)\s+<\(/;
 /** Flags whose value is a file the program writes, such as a key openssl generates. */
@@ -112,46 +119,7 @@ function secretIn(token: string): string | null {
   return candidates.some((c) => c && guarded(expandHome(c))) ? bare : null;
 }
 
-/** Split on ; && || | & newlines and parentheses that sit outside quotes. */
-function segmentsOf(command: string): string[] {
-  const segments: string[] = [];
-  let current = "";
-  let quote: string | null = null;
-
-  for (const ch of command) {
-    if (quote) quote = ch === quote ? null : quote;
-    else if (ch === "'" || ch === '"') quote = ch;
-    else if (/[;&|\n()]/.test(ch)) {
-      segments.push(current);
-      current = "";
-      continue;
-    }
-
-    current += ch;
-  }
-
-  return [...segments, current].map((s) => s.trim()).filter(Boolean);
-}
-
-function wordsOf(segment: string): string[] {
-  return segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
-}
-
-const unquoted = (word: string) => word.replace(/^(["'])([\s\S]*)\1$/, "$2");
 const isProse = (word: string) => /^["']/.test(word) && /\s/.test(word);
-
-/** The program and its arguments as written, past assignments and wrappers. */
-function commandOf(words: string[]): string[] {
-  let start = 0;
-
-  while (
-    start < words.length &&
-    (/^[A-Za-z_]\w*=/.test(words[start]) || WRAPPERS.has(words[start]))
-  )
-    start++;
-
-  return words.slice(start);
-}
 
 interface Touch {
   secret: string;
@@ -213,14 +181,6 @@ function touchesIn(program: string, args: string[], inlineCode: boolean): Touch[
   );
 }
 
-function programOf(command: string[]): string {
-  return (
-    unquoted(command[0] ?? "")
-      .split(/[/\\]/)
-      .at(-1) ?? ""
-  );
-}
-
 function allowedRule(
   program: string,
   args: string[],
@@ -264,17 +224,11 @@ function segmentVerdict(segment: string): GuardVerdict | null {
 
 /** Heredoc bodies are prose, unless the line that opens one runs code. */
 function withoutHeredocs(command: string, out: GuardVerdict[]): string {
-  return command.replace(
-    HEREDOC,
-    (_whole, opener: string, _q, _tag, rest: string, body: string) => {
-      const program = programOf(commandOf(wordsOf(segmentsOf(opener).at(-1) ?? "")));
-      const secret = literalsIn(body).map(secretIn).find(Boolean);
-      if (secret && CODE_RUNNER.test(program))
-        out.push({ action: "deny", rule: "inline-code", secret });
-
-      return `${opener}${rest}`;
-    }
-  );
+  return withoutHeredocBodies(command, (opener, body) => {
+    const secret = literalsIn(body).map(secretIn).find(Boolean);
+    if (secret && CODE_RUNNER.test(heredocProgram(opener)))
+      out.push({ action: "deny", rule: "inline-code", secret });
+  });
 }
 
 /** Where the `$(…)` that opens at `start` closes, quotes and nesting kept apart. */

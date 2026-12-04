@@ -20,6 +20,7 @@ import {
 } from "../../bronze/ledger-hook";
 import { logDebug } from "../../core/log";
 import { attachProgressFromToolCall } from "../../progress/progress-tree-tool";
+import { recordHookBypassGuard } from "../../safety/hook-bypass-shadow";
 import { queueInjectionScreen } from "../../safety/injection-screen";
 import { recordSecretGuard } from "../../safety/secret-guard-shadow";
 import { recordSlurpCheck } from "../../safety/slurp-check";
@@ -57,6 +58,7 @@ function logToolCallEvents(payload: Payload): void {
   recordSlurpCheck(payload);
   queueInjectionScreen(payload);
   recordSecretGuard(payload);
+  recordHookBypassGuard(payload);
 }
 
 const HANDLERS: Record<string, (payload: Payload) => void> = {
