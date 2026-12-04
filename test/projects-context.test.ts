@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { type ProjectProgress, writeProject } from "../src/progress/projects";
-import { loadActiveProjectsContext } from "../src/progress/projects-context";
+import {
+  loadActiveProjectsContext,
+  loadCurrentProjectContext,
+} from "../src/progress/projects-context";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { outsideRepoHome } from "./lib/test-home";
@@ -93,6 +96,38 @@ describe("projects other than the one here", () => {
     expect(contextAtNow(folder("browse"))).toBe(
       [HEADER, "- **bogus** (?)", "- **blank** (?)"].join("\n")
     );
+  });
+});
+
+describe("after a compaction", () => {
+  test("only the project here is shown, never the others", () => {
+    const cwd = folder("mine", ".git");
+    register("mine", ago(HOUR), { path: cwd, next: ["ship it"] });
+    register("other", ago(2 * HOUR));
+    register("quiet", ago(30 * DAY));
+    setSystemTime(NOW);
+    const text = loadCurrentProjectContext(cwd);
+    setSystemTime();
+
+    expect(text).toBe(
+      ["## Project", "", "- **mine** (today) → here", "  Next: ship it"].join("\n")
+    );
+  });
+
+  test("a paused project here is shown, a complete one is not", () => {
+    const paused = folder("held", ".git");
+    const finished = folder("shipped", ".git");
+    register("held", ago(HOUR), { path: paused, status: "paused" });
+    register("shipped", ago(HOUR), { path: finished, status: "complete" });
+
+    expect(loadCurrentProjectContext(paused)).toContain("**held** (paused, ");
+    expect(loadCurrentProjectContext(finished)).toBe("");
+  });
+
+  test("outside every project nothing is shown", () => {
+    register("other", ago(HOUR));
+
+    expect(loadCurrentProjectContext(folder("loose", ".git"))).toBe("");
   });
 });
 

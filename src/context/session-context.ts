@@ -31,7 +31,7 @@ export function isSubagentSession(env: NodeJS.ProcessEnv): boolean {
   return env.CLAUDE_PROJECT_DIR?.includes("/.claude/Agents/") ?? false;
 }
 
-export type SessionStartContext = "full" | "none";
+export type SessionStartContext = "full" | "lean" | "none";
 
 /**
  * Claude Code and Codex replay the context injected at startup when a session
@@ -56,7 +56,7 @@ export function contextForSource(
 ): SessionStartContext {
   if (source === "resume" && RESUME_KEEPS_CONTEXT.has(agent)) return "none";
 
-  return "full";
+  return source === "compact" ? "lean" : "full";
 }
 
 /**

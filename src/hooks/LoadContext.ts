@@ -66,6 +66,7 @@ try {
   const reminder = buildSystemReminder({
     agent: reminderTarget(active),
     sessionId: hookSessionId(input),
+    lean: wanted === "lean",
   });
   if (!reminder) process.exit(0);
   logContextSnapshot(reminder);

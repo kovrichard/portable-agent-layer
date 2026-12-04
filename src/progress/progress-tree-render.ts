@@ -256,6 +256,22 @@ export function renderSessionContext(
   return clip(lines.join("\n"), SESSION_BUDGET);
 }
 
+/** After a compaction the summary carries the conversation; only where the work stands is re-sent. */
+export function renderCompactedContext(tree: ScopeTree): string {
+  if (tree.nodes.size === 0) return "";
+  const lines = [
+    `## Progress tree — ${tree.scope}`,
+    ...activeSection(tree),
+    ...listSection(
+      "Waiting on the user:",
+      nodesWithStatus(tree, "waiting").map((n) => `${label(n)}: ${n.waitingOn}`)
+    ),
+    RECORD_HINT,
+  ];
+
+  return clip(lines.join("\n"), SESSION_BUDGET);
+}
+
 const NEW_TOPIC_HINT =
   'New topic: if this is separate work, park the active node with its stopped-at (pal cli progress park --stopped "…") and open one for this (pal cli progress open "…").';
 
