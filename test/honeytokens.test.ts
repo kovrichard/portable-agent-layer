@@ -127,12 +127,21 @@ describe("what touching a honeytoken means", () => {
 });
 
 describe("pal cli honeytoken plant and remove", () => {
-  test("plants one decoy in ~/.ssh and one in ~/.aws, readable by the owner only", () => {
+  test.skipIf(process.platform === "win32")(
+    "a decoy is readable by its owner only, like a real key",
+    () => {
+      plant();
+
+      expect(statSync(sshDecoyPath()).mode & 0o777).toBe(0o600);
+      expect(statSync(awsDecoyPath()).mode & 0o777).toBe(0o600);
+    }
+  );
+
+  test("plants one decoy in ~/.ssh and one in ~/.aws", () => {
     expect(plant()).toEqual([
       "~/.ssh/id_rsa_backup: planted",
       "~/.aws/credentials.old: planted",
     ]);
-    expect(statSync(sshDecoyPath()).mode & 0o777).toBe(0o600);
     expect(plantedHoneytokens().map((t) => [t.kind, t.path])).toEqual([
       ["ssh", sshDecoyPath()],
       ["aws", awsDecoyPath()],
@@ -143,10 +152,11 @@ describe("pal cli honeytoken plant and remove", () => {
     const from = new Date(Date.now() - 1000);
     plant();
     const events = eventsSince("honeytoken_planted", from);
-    const stored = JSON.stringify(events.map((e) => contentFor(e.id)));
+    const rows = events.map((e) => contentFor(e.id));
+    const stored = JSON.stringify(rows);
 
     expect(events.map((e) => e.kind)).toEqual(["ssh", "aws"]);
-    expect(stored).toContain(awsDecoyPath());
+    expect(rows.map((r) => r?.path)).toEqual([sshDecoyPath(), awsDecoyPath()]);
 
     for (const marker of plantedHoneytokens().flatMap((t) => t.markers))
       expect(stored).not.toContain(marker);
