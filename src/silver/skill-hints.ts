@@ -30,7 +30,7 @@ interface Prompt {
   command: unknown;
 }
 
-interface Evidence {
+export interface Evidence {
   promptsBySession: Map<unknown, Prompt[]>;
   /** Every use; a slash command sits on a prompt, so only a Skill tool load can fall between two. */
   loads: SkillUse[];
@@ -54,20 +54,33 @@ function promptsBySession(turns: LoggedEvent[]): Map<unknown, Prompt[]> {
   );
 }
 
+interface Hinted {
+  ts: string;
+  session: unknown;
+  skill?: unknown;
+}
+
+/** The ts of the first prompt after `ts` in the session, or undefined when none came yet. */
+export const nextPromptTs = (
+  session: unknown,
+  ts: string,
+  { promptsBySession }: Evidence
+): string | undefined => promptsBySession.get(session)?.find((p) => p.ts > ts)?.ts;
+
 /** Used when the hint's own prompt ran the skill or the agent loaded it before the next prompt. */
-function verdictOf(
-  hint: LoggedEvent,
-  { promptsBySession, loads, now }: Evidence
-): HintVerdict {
-  const prompts = promptsBySession.get(hint.session);
-  const own = prompts?.filter((p) => p.ts <= hint.ts).at(-1);
-  const next = prompts?.find((p) => p.ts > hint.ts);
+export function verdictOf(hint: Hinted, evidence: Evidence): HintVerdict {
+  const { promptsBySession, loads, now } = evidence;
+  const own = promptsBySession
+    .get(hint.session)
+    ?.filter((p) => p.ts <= hint.ts)
+    .at(-1);
+  const next = nextPromptTs(hint.session, hint.ts, evidence);
   const loaded = loads.some(
     (u) =>
       u.session === hint.session &&
       u.skill === hint.skill &&
       u.ts > hint.ts &&
-      (next === undefined || u.ts < next.ts)
+      (next === undefined || u.ts < next)
   );
 
   if (own?.command === hint.skill || loaded) return "used";
@@ -77,15 +90,18 @@ function verdictOf(
   return next !== undefined || settled ? "misfired" : "open";
 }
 
+/** The prompts and skill loads from `from` on that decide whether a hint was followed. */
+export const hintEvidence = (from: Date, now: Date): Evidence => ({
+  promptsBySession: promptsBySession(measuredTurns(from)),
+  loads: skillUsesSince(from),
+  now,
+});
+
 /** Every hint shown at or after `since` (all of them when null), each with its verdict as of `now`. */
 export function skillHintsSince(since: Date | null, now: Date = new Date()): SkillHint[] {
   const from = since ?? new Date(0);
   const hints = eventsFrom(skillHintsTable, from);
-  const evidence: Evidence = {
-    promptsBySession: promptsBySession(measuredTurns(from)),
-    loads: skillUsesSince(from),
-    now,
-  };
+  const evidence = hintEvidence(from, now);
 
   return hints
     .filter(

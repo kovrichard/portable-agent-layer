@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import * as log from "../src/core/log";
 import { generateSkillIndex } from "../src/targets/skill-index";
 import { linkPersonalSkill } from "../src/targets/skills";
 import { removeOnceReleased } from "./lib/remove-once-released";
@@ -102,6 +103,23 @@ describe("generateSkillIndex", () => {
     const { skills } = readIndexAfterGenerate();
     expect(skills.declared.triggers).toEqual(["slide deck"]);
     expect(skills["lead-profile"].triggers).toEqual(["lead-profile"]);
+  });
+
+  test("indexes a regex trigger that compiles and leaves out, and logs, one that does not", () => {
+    const logged = spyOn(log, "logError").mockImplementation(() => {});
+    writeSkill(
+      "ship",
+      "name: ship\nmetadata:\n  triggers:\n    - ship\n    - /\\bprod\\b/i\n    - /(prod)+/"
+    );
+
+    expect(readIndexAfterGenerate().skills.ship.triggers).toEqual([
+      "ship",
+      "/\\bprod\\b/i",
+    ]);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toBe("skill-index:regex");
+    expect(String(logged.mock.calls[0]?.[1])).toContain("ship /(prod)+/");
+    logged.mockRestore();
   });
 
   test("counts every valid skill", () => {

@@ -61,6 +61,7 @@ export const EVENT_FIELDS = {
   upstream_report: ["action", "report", "leaks", "via"],
   doctor_run: ["failing", "warnings"],
   skill_hinted: ["skill", "triggers", "score"],
+  skill_regex_shadowed: ["skill"],
   pal_bug_signal: ["trigger", "surface", "verdict"],
   compaction: ["trigger", "withInstructions", "contextTokens"],
   context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],

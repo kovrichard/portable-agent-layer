@@ -62,6 +62,21 @@ The `description` should state **both what the skill does and when to invoke it*
 
 The first two triggers are fixed: the skill's own name, then its de-hyphenated form — `"create-pdf"` then `"create pdf"` — because a user types it both ways. A single-word name has only the one form, so it needs just itself. The doctor warns when they are missing or out of order.
 
+A trigger written `/pattern/flags` is a regular expression instead of a phrase, for when a phrase is too loose: a word boundary, or two words that must both appear. It is tested against the raw prompt, so case and punctuation count unless you add the `i` flag.
+
+```yaml
+metadata:
+  triggers:
+    - deploy
+    - /\bdeploy\b.*\bprod(uction)?\b/i
+```
+
+- Write it as a block item (`- /…/`), unquoted or in single quotes; double quotes turn `\b` into a backspace, and the inline `[a, b]` form splits on commas.
+- Flags: any of `i`, `m`, `s`, `u`. The pattern is at most 200 characters, and only the prompt's first 2000 characters are tested.
+- A group may not repeat with `*`, `+` or `{n,m}` (`(ab)+`): that can hang the prompt hook. Repeat single characters or classes instead.
+- A trigger that breaks these rules or does not compile is skipped and logged; the skill's other triggers keep working, and the doctor warns.
+- Regex triggers run in shadow: a hit is logged, but no hint is shown until a backtest proves it helps. `pal cli skill backtest` replays your past prompts through every regex trigger, and `--trigger <skill>=/pattern/flags` tries one before you add it.
+
 ## Hand-checks the doctor can't judge
 
 - **Trigger clarity** — could a model decide *not* to invoke this from the description alone? If so, tighten it.

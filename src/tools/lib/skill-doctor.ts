@@ -12,6 +12,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { compileRegexTrigger, isRegexTrigger } from "../../context/skill-regex";
 import { palHome, toPath } from "../../core/paths";
 import {
   findAbsolutePaths,
@@ -231,6 +232,12 @@ function checkTriggers({ name, triggers }: ParsedSkill, add: AddFinding): void {
     );
   } else {
     add("pass", "metadata.triggers", `${triggers.length} triggers declared`);
+  }
+
+  for (const trigger of triggers.filter(isRegexTrigger)) {
+    const compiled = compileRegexTrigger(trigger);
+    if ("error" in compiled)
+      add("warn", "metadata.triggers.regex", `${trigger} is skipped: ${compiled.error}`);
   }
 
   if (name && triggers.length > 0) {

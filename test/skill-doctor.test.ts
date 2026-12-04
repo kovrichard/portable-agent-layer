@@ -260,6 +260,23 @@ describe("lintSkill", () => {
     expect(levelOf(fixture(wrongFirst), "metadata.triggers.lead")).toBe("warn");
   });
 
+  test("a regex trigger that would be skipped warns with the reason", () => {
+    const withRegex = (trigger: string) =>
+      GOOD.replace(
+        '    - "summarize a thing"\n',
+        `    - "summarize a thing"\n    - ${trigger}\n`
+      );
+    const finding = lintSkill(fixture(withRegex("/(a)+/"))).findings.find(
+      (f) => f.check === "metadata.triggers.regex"
+    );
+
+    expect(finding?.level).toBe("warn");
+    expect(finding?.message).toContain("/(a)+/ is skipped: a group repeated");
+    expect(levelOf(fixture(withRegex("/\\bthing\\b/i")), "metadata.triggers.regex")).toBe(
+      undefined
+    );
+  });
+
   test("a missing de-hyphenated second trigger warns", () => {
     const wrongSecond = GOOD.replace('    - "good skill"\n', "");
 

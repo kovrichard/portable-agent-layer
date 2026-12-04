@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { compileRegexTrigger, isRegexTrigger } from "../context/skill-regex";
 import { declaredTriggers } from "../context/skill-triggers";
 import { blockScalarField } from "../core/frontmatter";
+import { logError } from "../core/log";
 import { paths } from "../core/paths";
 import { writeJson } from "./json-file";
 import { palSkillsDir } from "./skills";
@@ -16,6 +18,16 @@ interface SkillIndex {
   generated: string;
   totalSkills: number;
   skills: Record<string, SkillIndexEntry>;
+}
+
+/** A regex trigger that does not compile is left out of the index and logged. */
+function compilesOrPhrase(skill: string, trigger: string): boolean {
+  if (!isRegexTrigger(trigger)) return true;
+  const compiled = compileRegexTrigger(trigger);
+  if ("error" in compiled)
+    logError("skill-index:regex", `${skill} ${trigger}: ${compiled.error}`);
+
+  return "regex" in compiled;
 }
 
 /**
@@ -50,7 +62,7 @@ export function generateSkillIndex(): number {
       const description =
         blockScalarField(fm, "description") ?? descMatch?.[1]?.trim() ?? "";
 
-      const declared = declaredTriggers(fm);
+      const declared = declaredTriggers(fm).filter((t) => compilesOrPhrase(skillName, t));
 
       index.skills[skillName] = {
         name: skillName,

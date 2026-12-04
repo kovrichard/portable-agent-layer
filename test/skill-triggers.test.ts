@@ -40,6 +40,14 @@ describe("declaredTriggers", () => {
     ).toEqual(["slides"]);
   });
 
+  test("keeps a regex trigger as written, unquoted, case and spacing intact", () => {
+    expect(
+      declaredTriggers(
+        "metadata:\n  triggers:\n    - /\\bDeploy\\b  \\S+/i\n    - '/\\bProd\\b/'\n    - Make  Deck"
+      )
+    ).toEqual(["/\\bDeploy\\b  \\S+/i", "/\\bProd\\b/", "make deck"]);
+  });
+
   test("ignores a triggers key outside the metadata map", () => {
     expect(declaredTriggers('name: probe\ntriggers:\n  - "make a deck"')).toEqual([]);
   });

@@ -1863,6 +1863,31 @@
           ]
         },
         {
+          "name": "backtest",
+          "summary": "Replay past prompts through every regex skill trigger and score its hints",
+          "details": "Regex triggers run in shadow: they never show a hint until a backtest says they help. Each row counts the prompts a trigger would have fired on, and how many of those the agent then followed with that skill (used), did not (misfired) or has not settled yet (open). It reads the prompt text kept on this machine.",
+          "options": [
+            {
+              "name": "trigger",
+              "type": "string",
+              "value": "<skill>=/pattern/flags",
+              "multiple": true,
+              "description": "A candidate regex trigger to score as well; repeatable"
+            },
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<n>",
+              "description": "Days of history (default all)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
           "name": "author-model",
           "summary": "Print the flagship model that authors skills for the active agent"
         }
