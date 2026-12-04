@@ -5,6 +5,8 @@ import { readSkillIndex, type SkillIndex } from "../context/skill-match";
 import { isRegexTrigger } from "../context/skill-regex";
 import {
   backtestRegexTriggers,
+  MIN_SETTLED,
+  MIN_USED_SHARE,
   type RegexTriggerRow,
 } from "../context/skill-regex-backtest";
 import { hintEvidence, skillHintsSince } from "../silver/skill-hints";
@@ -46,7 +48,13 @@ function sinceDays(days: string | undefined): Date {
 export function formatRow(row: RegexTriggerRow): string {
   if (row.error) return `${row.skill} ${row.trigger}: skipped, ${row.error}`;
 
-  return `${row.skill} ${row.trigger}: ${row.fires} would fire, ${row.used} used, ${row.misfired} misfired, ${row.open} open, ${row.alsoHinted} already hinted by a phrase (phrase hints: ${row.phraseHintsUsed}/${row.phraseHints} used)`;
+  return `${row.skill} ${row.trigger}: ${row.fires} would fire, ${row.used} used, ${row.misfired} misfired, ${row.open} open, ${row.alsoHinted} already hinted by a phrase (phrase hints: ${row.phraseHintsUsed}/${row.phraseHints} used); ${verdictOf(row)}`;
+}
+
+function verdictOf(row: RegexTriggerRow): string {
+  if (row.passes) return "passes the bar";
+
+  return `below the bar (${MIN_SETTLED}+ settled hints, ${MIN_USED_SHARE * 100}%+ used)`;
 }
 
 function backtest(values: { trigger?: string[]; days?: string; json?: boolean }): number {
@@ -70,8 +78,7 @@ function backtest(values: { trigger?: string[]; days?: string; json?: boolean })
 
 export const skillBacktestCommand = leaf({
   summary: "Replay past prompts through every regex skill trigger and score its hints",
-  details:
-    "Regex triggers run in shadow: they never show a hint until a backtest says they help. Each row counts the prompts a trigger would have fired on, and how many of those the agent then followed with that skill (used), did not (misfired) or has not settled yet (open). It reads the prompt text kept on this machine.",
+  details: `Regex triggers run in shadow: they never show a hint until a backtest says they help. A trigger passes with at least ${MIN_SETTLED} settled hints, ${MIN_USED_SHARE * 100}% or more of them used. Each row counts the prompts a trigger would have fired on, and how many of those the agent then followed with that skill (used), did not (misfired) or has not settled yet (open). It reads the prompt text kept on this machine.`,
   options: {
     trigger: {
       type: "string",
