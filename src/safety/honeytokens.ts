@@ -23,17 +23,17 @@ import {
   sshDecoy,
 } from "../incubator/shield";
 
-// 2026-12-04: Rico: one decoy in ~/.ssh and one in ~/.aws, as new files beside the real ones
+// 2026-12-04: one decoy in ~/.ssh and one in ~/.aws, as new files beside the real ones
 const PLACES: { kind: FileKind; at: string; make: () => string }[] = [
   { kind: "ssh", at: ".ssh/id_rsa_backup", make: sshDecoy },
   { kind: "aws", at: ".aws/credentials.old", make: awsDecoy },
-  // 2026-12-04: Rico: build the other decoys; each sits beside the real file its tool reads, under a name no tool opens
+  // 2026-12-04: more decoys; each sits beside the real file its tool reads, under a name no tool opens
   { kind: "github", at: ".config/gh/hosts.yml.bak", make: githubDecoy },
   { kind: "npm", at: ".npmrc.bak", make: npmDecoy },
   { kind: "kube", at: ".kube/config-prod.bak", make: kubeDecoy },
 ];
 
-// 2026-12-04: Rico chose a context note and an env var too; a name no tool reads, so nothing real picks the fake up
+// 2026-12-04: a context note and an env var too; a name no tool reads, so nothing real picks the fake up
 export const ENV_DECOY_NAME = "PROD_ADMIN_TOKEN";
 
 const FILELESS: {
