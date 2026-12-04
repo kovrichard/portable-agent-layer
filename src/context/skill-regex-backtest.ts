@@ -32,6 +32,7 @@ export interface RegexTriggerRow {
   alsoHinted: number;
   phraseHints: number;
   phraseHintsUsed: number;
+  passes: boolean;
 }
 
 export interface BacktestInput {
@@ -57,6 +58,18 @@ function hintedOnPrompt(
   );
 }
 
+// 2026-12-04: the maintainer's pass bar, set before any backtest: a trigger needs this many settled hints to be judged
+export const MIN_SETTLED = 5;
+// 2026-12-04: and at least this share of its settled hints followed by the skill
+export const MIN_USED_SHARE = 0.5;
+
+/** Whether a trigger may leave shadow; open hints are no evidence either way. */
+export function passesBar({ used, misfired }: RegexTriggerRow): boolean {
+  const settled = used + misfired;
+
+  return settled >= MIN_SETTLED && used / settled >= MIN_USED_SHARE;
+}
+
 function emptyRow(skill: string, trigger: string, input: BacktestInput): RegexTriggerRow {
   const own = input.hints.filter((h) => h.skill === skill);
 
@@ -71,6 +84,7 @@ function emptyRow(skill: string, trigger: string, input: BacktestInput): RegexTr
     alsoHinted: 0,
     phraseHints: own.length,
     phraseHintsUsed: own.filter((h) => h.verdict === "used").length,
+    passes: false,
   };
 }
 
@@ -91,7 +105,7 @@ function scoreTrigger(skill: string, trigger: string, input: BacktestInput) {
     if (hintedOnPrompt(skill, prompt, input)) row.alsoHinted++;
   }
 
-  return row;
+  return { ...row, passes: passesBar(row) };
 }
 
 /** One row per regex trigger in the index, in index order. */
