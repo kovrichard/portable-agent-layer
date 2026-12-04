@@ -10,7 +10,7 @@ import { hookSessionId } from "../core/hook-payload";
 import { guardSecrets } from "../incubator/shield";
 import { stringIn } from "../usage/call-traits";
 
-const COMMAND_KEYS = ["command", "commandLine", "CommandLine", "script"];
+export const COMMAND_KEYS = ["command", "commandLine", "CommandLine", "script"];
 
 interface GuardEvent {
   fields: Record<string, unknown>;

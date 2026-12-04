@@ -1,3 +1,4 @@
+export { guardHookBypass } from "./hook-bypass-guard";
 export {
   type ImageFormat,
   type Media,
