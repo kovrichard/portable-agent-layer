@@ -166,7 +166,7 @@ describe("import into a NON-EMPTY home", () => {
 
 describe("actor identity on import", () => {
   test("an install with its own actor adopts the source's and keeps its old id as an alias", () => {
-    write(SRC, "memory/actor.json", '{"id":"actor-src","label":"Rico"}');
+    write(SRC, "memory/actor.json", '{"id":"actor-src","label":"Ada"}');
     write(DST, "memory/actor.json", '{"id":"actor-dst","label":"laptop"}');
     expect(cli(SRC, ["export", WORK]).status).toBe(0);
     const r = cli(DST, ["import", WORK]);

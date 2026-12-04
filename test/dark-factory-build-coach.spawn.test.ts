@@ -96,7 +96,7 @@ describe("questions go to the PO and the role continues", () => {
     expect(runBuild().exitCode).toBe(3);
     writeFileSync(
       join(ctx.factory, "tasks", TASK, "spec.md"),
-      `${specText()}- Rico: use postgres\n`
+      `${specText()}- Ada: use postgres\n`
     );
     setScenario({});
     const run = runBuild();
@@ -119,7 +119,7 @@ describe("questions go to the PO and the role continues", () => {
     writeFileSync(join(ctx.factory, "tasks", TASK, "plan.md"), "plan\n");
     writeFileSync(
       join(ctx.factory, "tasks", TASK, "spec.md"),
-      `${specText()}- Rico: use postgres\n`
+      `${specText()}- Ada: use postgres\n`
     );
     setScenario({});
     const callsBeforeRerun = calls().length;

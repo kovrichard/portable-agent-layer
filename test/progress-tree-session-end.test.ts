@@ -39,10 +39,10 @@ describe("the session's summary lands on its node as stopped-at", () => {
 
   test("what the session waits on joins the next step, and the node stays active", () => {
     openNode();
-    stopAt({ waitingOn: "Rico picks the base branch." });
+    stopAt({ waitingOn: "Ada picks the base branch." });
     expect(onlyNode()).toMatchObject({
       status: "active",
-      stoppedAt: "Next: Run the gates. · Waiting on you: Rico picks the base branch.",
+      stoppedAt: "Next: Run the gates. · Waiting on you: Ada picks the base branch.",
     });
   });
 

@@ -73,7 +73,7 @@ describe("the config frozen by prepare", () => {
     writeFileSync(join(ctx.repo, ".dark-factory.json"), JSON.stringify(TWO_CHECKS));
     writeFileSync(
       join(ctx.factory, "tasks", TASK, "spec.md"),
-      `${specText()}- Rico: use postgres\n`
+      `${specText()}- Ada: use postgres\n`
     );
     setScenario({
       roles: { "code-writer": [{ write: { "extra.txt": "x" }, commit: true }] },
