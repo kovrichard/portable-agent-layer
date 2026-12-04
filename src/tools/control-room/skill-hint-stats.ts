@@ -1,18 +1,32 @@
 import type { SkillHint } from "../../silver/skill-hints";
 
-interface TriggerStats {
-  trigger: string;
-  hints: number;
-  misfires: number;
-}
-
-export interface HintStats {
+interface Tally {
   hints: number;
   used: number;
   misfired: number;
   /** Used out of the hints already decided; null until one is. */
   precision: number | null;
+}
+
+interface TriggerStats extends Tally {
+  trigger: string;
+}
+
+export interface HintStats extends Tally {
   triggers: TriggerStats[];
+}
+
+function tally(hints: SkillHint[]): Tally {
+  const used = hints.filter((h) => h.verdict === "used").length;
+  const misfired = hints.filter((h) => h.verdict === "misfired").length;
+  const decided = used + misfired;
+
+  return {
+    hints: hints.length,
+    used,
+    misfired,
+    precision: decided === 0 ? null : used / decided,
+  };
 }
 
 /** A hint counts toward every trigger that matched it. */
@@ -23,27 +37,13 @@ function triggerStats(hints: SkillHint[]): TriggerStats[] {
   );
 
   return [...byTrigger]
-    .map(([trigger, own]) => ({
-      trigger,
-      hints: own.length,
-      misfires: own.filter((t) => t.hint.verdict === "misfired").length,
-    }))
+    .map(([trigger, own]) => ({ trigger, ...tally(own.map((t) => t.hint)) }))
     .sort(
       (a, b) =>
-        b.misfires - a.misfires || b.hints - a.hints || a.trigger.localeCompare(b.trigger)
+        b.misfired - a.misfired || b.hints - a.hints || a.trigger.localeCompare(b.trigger)
     );
 }
 
 export function hintStats(hints: SkillHint[]): HintStats {
-  const used = hints.filter((h) => h.verdict === "used").length;
-  const misfired = hints.filter((h) => h.verdict === "misfired").length;
-  const decided = used + misfired;
-
-  return {
-    hints: hints.length,
-    used,
-    misfired,
-    precision: decided === 0 ? null : used / decided,
-    triggers: triggerStats(hints),
-  };
+  return { ...tally(hints), triggers: triggerStats(hints) };
 }
