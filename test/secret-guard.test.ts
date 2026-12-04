@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { eventsSince } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
+import * as log from "../src/core/log";
 import { reload } from "../src/core/settings";
+import { runPostToolHandlers } from "../src/hooks/lib/post-tool";
+import * as shield from "../src/incubator/shield";
 import { guardSecrets, isSecretPath } from "../src/incubator/shield";
-import { recordSecretGuard } from "../src/safety/secret-guard-shadow";
+import { recordSecretGuard, secretGuardEvents } from "../src/safety/secret-guard-shadow";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -148,5 +151,43 @@ describe("the shadow log", () => {
     });
     expect(JSON.stringify(events[0])).not.toContain(".env");
     expect(contentFor(events[0]?.id ?? "")).toMatchObject({ secret: ".env" });
+  });
+
+  test("a file tool is judged by its path", () => {
+    expect(secretGuardEvents(payload("Read", { file_path: "app/.env" }))).toEqual([
+      {
+        fields: { mode: "shadow", tool: "Read", wouldAct: "deny", rule: "file-read" },
+        session: "s1",
+        secret: "app/.env",
+      },
+    ]);
+  });
+
+  test("a payload with no tool call, or one touching no credential, logs nothing", () => {
+    expect(secretGuardEvents({ hook_event_name: "PostToolUse" })).toEqual([]);
+    expect(secretGuardEvents(payload("Bash", { command: "ls src" }))).toEqual([]);
+  });
+
+  test("every tool call the post-tool hook sees goes through the guard", () => {
+    const from = new Date(Date.now() - 1000);
+    runPostToolHandlers(payload("Bash", { command: "cat ~/.aws/credentials" }), [
+      "--only=events",
+    ]);
+
+    expect(eventsSince("secret_guarded", from)).toHaveLength(1);
+  });
+
+  test("a guard that throws is logged under its own name, not raised into the hook", () => {
+    const guard = spyOn(shield, "guardSecrets").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    const logged = spyOn(log, "logError").mockImplementation(() => {});
+
+    expect(() =>
+      recordSecretGuard(payload("Bash", { command: "cat .env" }))
+    ).not.toThrow();
+    expect(logged.mock.calls[0]?.[0]).toBe("events:secret_guarded");
+    guard.mockRestore();
+    logged.mockRestore();
   });
 });

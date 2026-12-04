@@ -20,7 +20,7 @@ function userPatterns(): string[] {
 }
 
 function matchesUserPattern(path: string): boolean {
-  const name = path.split(/[/\\]/).filter(Boolean).at(-1) ?? "";
+  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 
   return userPatterns().some((pattern) => {
     const glob = new Bun.Glob(pattern);

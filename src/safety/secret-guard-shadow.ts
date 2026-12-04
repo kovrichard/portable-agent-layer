@@ -12,25 +12,42 @@ import { stringIn } from "../usage/call-traits";
 
 const COMMAND_KEYS = ["command", "commandLine", "CommandLine", "script"];
 
-export function recordSecretGuard(payload: Record<string, unknown>): void {
-  logQuietly("secret_guarded", () => {
-    const call = normalizeToolUse(payload);
-    if (!call) return;
-    const verdict = guardSecrets({
+interface GuardEvent {
+  fields: Record<string, unknown>;
+  session: string | null;
+  secret: string;
+}
+
+/** What the call would log: nothing when it touches no credential file. */
+export function secretGuardEvents(payload: Record<string, unknown>): GuardEvent[] {
+  const call = normalizeToolUse(payload);
+  const verdict =
+    call &&
+    guardSecrets({
       tool: call.toolName,
       command: stringIn(call.toolInput, COMMAND_KEYS) ?? undefined,
       filePath: stringIn(call.toolInput, FILE_TARGET_KEYS) ?? undefined,
     });
-    if (!verdict) return;
-    appendEvent(
-      "secret_guarded",
-      {
-        mode: "shadow",
-        tool: call.toolName,
-        wouldAct: verdict.action,
-        rule: verdict.rule,
-      },
-      { session: hookSessionId(payload) ?? null, content: { secret: verdict.secret } }
-    );
+
+  return verdict
+    ? [
+        {
+          fields: {
+            mode: "shadow",
+            tool: call.toolName,
+            wouldAct: verdict.action,
+            rule: verdict.rule,
+          },
+          session: hookSessionId(payload) ?? null,
+          secret: verdict.secret,
+        },
+      ]
+    : [];
+}
+
+export function recordSecretGuard(payload: Record<string, unknown>): void {
+  logQuietly("secret_guarded", () => {
+    for (const { fields, session, secret } of secretGuardEvents(payload))
+      appendEvent("secret_guarded", fields, { session, content: { secret } });
   });
 }
