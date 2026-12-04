@@ -58,7 +58,7 @@ function hintedOnPrompt(
   );
 }
 
-// 2026-12-04: Rico's pass bar, set before any backtest: a trigger needs this many settled hints to be judged
+// 2026-12-04: the maintainer's pass bar, set before any backtest: a trigger needs this many settled hints to be judged
 export const MIN_SETTLED = 5;
 // 2026-12-04: and at least this share of its settled hints followed by the skill
 export const MIN_USED_SHARE = 0.5;
