@@ -12,6 +12,7 @@ import {
 } from "../src/context/skill-match";
 import {
   backtestRegexTriggers,
+  passesBar,
   type RegexTriggerRow,
 } from "../src/context/skill-regex-backtest";
 import { reload } from "../src/core/settings";
@@ -153,7 +154,26 @@ describe("backtestRegexTriggers", () => {
       alsoHinted: 1,
       phraseHints: 2,
       phraseHintsUsed: 1,
+      passes: false,
     });
+  });
+
+  test("a trigger passes once enough of its settled hints were used", () => {
+    const fridays = Array.from({ length: 5 }, (_, i) =>
+      prompt(`10:0${i}:00`, "deck friday")
+    );
+    const used = evidence(
+      fridays.map((p) => ({ ts: p.ts.slice(11, 19) })),
+      fridays.map((p) => ({ ts: `${p.ts.slice(11, 17)}30`, skill: "deck" }))
+    );
+    const [row] = backtestRegexTriggers({
+      prompts: fridays,
+      index: deckIndex(DECK_REGEX),
+      hints: [],
+      evidence: used,
+    });
+
+    expect([row.used, row.passes]).toEqual([5, true]);
   });
 
   test("a hint after the next prompt does not count as already hinted", () => {
@@ -236,8 +256,8 @@ describe("pal cli skill backtest", () => {
 
     expect(code).toBe(0);
     expect(out).toEqual([
-      `deck ${DECK_REGEX}: 1 would fire, 0 used, 1 misfired, 0 open, 0 already hinted by a phrase (phrase hints: 0/0 used)`,
-      "ship /\\bprod\\b/: 1 would fire, 0 used, 0 misfired, 1 open, 0 already hinted by a phrase (phrase hints: 0/0 used)",
+      `deck ${DECK_REGEX}: 1 would fire, 0 used, 1 misfired, 0 open, 0 already hinted by a phrase (phrase hints: 0/0 used); below the bar (5+ settled hints, 50%+ used)`,
+      "ship /\\bprod\\b/: 1 would fire, 0 used, 0 misfired, 1 open, 0 already hinted by a phrase (phrase hints: 0/0 used); below the bar (5+ settled hints, 50%+ used)",
     ]);
   });
 
@@ -292,5 +312,24 @@ describe("candidates and rows", () => {
     } as RegexTriggerRow;
 
     expect(formatRow(row)).toBe("deck /(a)+/: skipped, too slow");
+  });
+
+  test("the bar needs five settled hints, half of them used; open ones count for nothing", () => {
+    const row = (used: number, misfired: number, open = 0) =>
+      ({ used, misfired, open }) as RegexTriggerRow;
+
+    expect(passesBar(row(3, 2))).toBe(true);
+    expect(passesBar(row(2, 2, 9))).toBe(false);
+    expect(passesBar(row(2, 3))).toBe(false);
+    expect(passesBar(row(0, 0))).toBe(false);
+  });
+
+  test("a row says whether it passes the bar", () => {
+    const row = { skill: "d", trigger: "/a/", error: null } as RegexTriggerRow;
+
+    expect(formatRow({ ...row, passes: true })).toEndWith("; passes the bar");
+    expect(formatRow({ ...row, passes: false })).toEndWith(
+      "; below the bar (5+ settled hints, 50%+ used)"
+    );
   });
 });

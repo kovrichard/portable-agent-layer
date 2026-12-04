@@ -77,6 +77,8 @@ export default {
     "src/sync/**/*.ts",
     "src/report/**/*.ts",
     "src/safety/**/*.ts",
+    // 2026-12-04: the shield's guards decide what an agent may run; they lived outside the ring until now
+    "src/incubator/**/*.ts",
     "src/context/**/*.ts",
     "src/hooks/lib/**/*.ts",
     "src/hooks/handlers/*.ts",
