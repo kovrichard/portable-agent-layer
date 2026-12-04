@@ -10,6 +10,7 @@ import {
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
+import { appendEvent, findNode, readTree } from "../src/progress/progress-tree";
 import { readProject } from "../src/progress/projects";
 import { run } from "../src/tools/agent/project";
 import { removeOnceReleased } from "./lib/remove-once-released";
@@ -73,8 +74,27 @@ function section(slug: string, heading: "Goal" | "Criteria" | "Changelog"): stri
   }
 }
 
-async function addIsc(slug: string, title: string): Promise<string> {
-  return JSON.parse((await runCli(["add-isc", slug, title])).stdout).id;
+const NODE = "n1";
+
+/** Every ticket needs a progress node to belong to; each test project gets one. */
+function openNode(slug: string): void {
+  const saved = process.env.PAL_HOME;
+  process.env.PAL_HOME = TEST_HOME;
+
+  try {
+    if (!findNode(readTree(slug), NODE))
+      appendEvent(slug, NODE, "open", { title: "Test work", parent: null });
+  } finally {
+    if (saved === undefined) delete process.env.PAL_HOME;
+    else process.env.PAL_HOME = saved;
+  }
+}
+
+async function addIsc(slug: string, text: string): Promise<string> {
+  openNode(slug);
+  const args = ["add-isc", slug, "--title", "Test", "--attach-to", NODE, text];
+
+  return JSON.parse((await runCli(args)).stdout).id;
 }
 
 describe("project CLI", () => {
@@ -91,7 +111,7 @@ describe("project CLI", () => {
     await runCli(["create", "helpless", "--path", "/tmp/helpless-fake"]);
     const r = await runCli(["add-isc", "helpless", "never filed", "--help"]);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain("Usage: pal cli project add-isc <name> <title...>");
+    expect(r.stdout).toContain("Usage: pal cli project add-isc <name> <text...>");
     expect(section("helpless", "Criteria")).not.toContain("never filed");
   });
 
@@ -457,7 +477,7 @@ describe("project CLI", () => {
 
     expect(id).toMatch(/^[0-9a-z]{4}$/);
     expect(id).not.toMatch(/^\d+$/);
-    expect(section("newid", "Criteria")).toBe(`- [ ] ISC-${id}: ship it`);
+    expect(section("newid", "Criteria")).toBe(`- [ ] ISC-${id}: **Test** ship it`);
   });
 
   test("complete-isc moves the line out of Criteria into the Changelog", async () => {
@@ -470,7 +490,7 @@ describe("project CLI", () => {
     expect(section("arch", "Criteria")).not.toContain(`ISC-${id}`);
     const changelog = section("arch", "Changelog");
     expect(changelog).toContain("### Archived");
-    expect(changelog).toContain(`[x] ISC-${id}: ship it`);
+    expect(changelog).toContain(`[x] ISC-${id}: **Test** ship it`);
   });
 
   test("reopen-isc pulls an archived ISC back into the open set", async () => {
@@ -480,7 +500,7 @@ describe("project CLI", () => {
     const back = JSON.parse((await runCli(["reopen-isc", "reopen", id])).stdout);
     expect(back.checked).toBe(false);
 
-    expect(section("reopen", "Criteria")).toContain(`[ ] ISC-${id}: the thing`);
+    expect(section("reopen", "Criteria")).toContain(`[ ] ISC-${id}: **Test** the thing`);
     expect(section("reopen", "Changelog")).not.toContain(`ISC-${id}`);
     // Reopening the only archived ISC must not leave a dangling empty date heading.
     expect(section("reopen", "Changelog")).not.toContain("### Archived");
@@ -501,7 +521,7 @@ describe("project CLI", () => {
 
     const changelog = section("heads", "Changelog");
     expect(changelog).toContain("### Archived");
-    expect(changelog).toContain(`[x] ISC-${beta}: beta`);
+    expect(changelog).toContain(`[x] ISC-${beta}: **Test** beta`);
     expect(changelog).not.toContain(`ISC-${alpha}`);
     // Exactly one heading, not a duplicate or orphan.
     expect(changelog.match(/### Archived/g)).toHaveLength(1);
@@ -533,19 +553,15 @@ describe("project CLI", () => {
     expect(project.criteria).toBeUndefined();
     expect(project.changelog).toBeUndefined();
     // Open ISCs surface as {id, title}; closed ones only as a count.
-    expect(project.open_iscs).toEqual([{ id: open, title: "first open thing" }]);
+    expect(project.open_iscs).toEqual([{ id: open, title: "Test" }]);
     expect(project.isc_summary).toEqual({ open: 1, done: 1, retired: 0 });
   });
 
-  test("resume truncates a long ISC line to a glanceable title", async () => {
+  test("resume names a ticket by its title, not its text", async () => {
     await runCli(["create", "trunc", "--path", "/tmp/trunc-fake"]);
-    await runCli([
-      "add-isc",
-      "trunc",
-      "short lead; then a long tail dropped from the title",
-    ]);
+    await addIsc("trunc", "short lead; then a long tail");
     const project = JSON.parse((await runCli(["resume", "trunc"])).stdout).project;
-    expect(project.open_iscs[0].title).toBe("short lead");
+    expect(project.open_iscs[0].title).toBe("Test");
   });
 
   test("show-isc returns the full text of an open ISC", async () => {
@@ -555,11 +571,13 @@ describe("project CLI", () => {
     const r = await runCli(["show-isc", "show", id]);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual({
+      progressNode: "Test work [n1]",
       name: "show",
       id,
+      title: "Test",
       status: "open",
       text: full,
-      nodes: [],
+      nodes: [{ node: "n1", title: "Test work", status: "active" }],
     });
   });
 
@@ -599,7 +617,7 @@ describe("project CLI", () => {
       text: "sharp wording with a done-condition",
     });
     expect(section("edit", "Criteria")).toContain(
-      `- [ ] ISC-${id}: sharp wording with a done-condition`
+      `- [ ] ISC-${id}: **Test** sharp wording with a done-condition`
     );
     expect(section("edit", "Criteria")).not.toContain("vague wording");
   });
@@ -637,7 +655,7 @@ describe("project CLI", () => {
       .split("\n")
       .filter((l) => l.trim().length > 0);
     expect(iscLines).toEqual([
-      `- [ ] ISC-${id}: First paragraph.\\n\\nSecond paragraph.\\n\\nThird paragraph.`,
+      `- [ ] ISC-${id}: **Test** First paragraph.\\n\\nSecond paragraph.\\n\\nThird paragraph.`,
     ]);
   });
 
@@ -668,7 +686,7 @@ describe("project CLI", () => {
     const got = JSON.parse((await runCli(["edit-isc", "editc", id, "after"])).stdout);
 
     expect(got.status).toBe("done");
-    expect(section("editc", "Changelog")).toContain(`- [x] ISC-${id}: after`);
+    expect(section("editc", "Changelog")).toContain(`- [x] ISC-${id}: **Test** after`);
     expect(section("editc", "Criteria")).not.toContain(`ISC-${id}`);
   });
 
@@ -680,8 +698,8 @@ describe("project CLI", () => {
     await runCli(["edit-isc", "editsib", first, "rewritten"]);
 
     const criteria = section("editsib", "Criteria");
-    expect(criteria).toContain(`- [ ] ISC-${first}: rewritten`);
-    expect(criteria).toContain(`- [ ] ISC-${second}: second`);
+    expect(criteria).toContain(`- [ ] ISC-${first}: **Test** rewritten`);
+    expect(criteria).toContain(`- [ ] ISC-${second}: **Test** second`);
   });
 
   test("edit-isc fails on an unknown id", async () => {
@@ -710,7 +728,7 @@ describe("project CLI", () => {
     expect(r.code).toBe(0);
     const changelog = section("ret", "Changelog");
     expect(changelog).toContain("### Retired");
-    expect(changelog).toContain(`- [~] ISC-${id}: no longer valid`);
+    expect(changelog).toContain(`- [~] ISC-${id}: **Test** no longer valid`);
     expect(changelog).not.toContain("### Archived");
     expect(section("ret", "Criteria")).not.toContain(`ISC-${id}`);
   });
@@ -788,7 +806,7 @@ describe("project CLI", () => {
     await runCli(["reopen-isc", "retreopen", id]);
 
     expect(section("retreopen", "Criteria")).toContain(
-      `- [ ] ISC-${id}: back from the dead`
+      `- [ ] ISC-${id}: **Test** back from the dead`
     );
     expect(section("retreopen", "Changelog")).not.toContain(`ISC-${id}`);
   });
@@ -801,7 +819,7 @@ describe("project CLI", () => {
     const got = JSON.parse((await runCli(["edit-isc", "retedit", id, "after"])).stdout);
 
     expect(got.status).toBe("retired");
-    expect(section("retedit", "Changelog")).toContain(`- [~] ISC-${id}: after`);
+    expect(section("retedit", "Changelog")).toContain(`- [~] ISC-${id}: **Test** after`);
   });
 
   test("retire-isc fails on an unknown id", async () => {
@@ -818,7 +836,7 @@ describe("project CLI", () => {
 
     const changelog = section("retdone", "Changelog");
     expect(changelog).toContain("### Archived");
-    expect(changelog).toContain(`- [x] ISC-${id}: genuinely finished`);
+    expect(changelog).toContain(`- [x] ISC-${id}: **Test** genuinely finished`);
     expect(changelog).not.toContain("[~]");
   });
 

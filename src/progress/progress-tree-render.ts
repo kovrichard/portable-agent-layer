@@ -13,7 +13,7 @@ import {
 } from "./progress-tree";
 import { prNumber } from "./progress-tree-pr-number";
 import { mergedButOpen, recentlyFinished } from "./progress-tree-tidy";
-import type { CloseProposal } from "./ticket-close-proposals";
+import { type CloseProposal, ticketsOfNode } from "./ticket-close-proposals";
 
 const SESSION_BUDGET = 2_000;
 const LISTED_TICKETS = 5;
@@ -51,7 +51,16 @@ function due(followUp: { due?: string }): string {
   return followUp.due ? ` (due ${followUp.due.slice(0, 10)})` : "";
 }
 
-export function renderNodeDetail(tree: ScopeTree, node: WorkNode): string {
+/** Each ticket a node worked on, as `ISC-id name`; the name is left out when the project does not hold it. */
+function nodeTicketRows(node: WorkNode, tickets: Map<string, string>): string[] {
+  return ticketsOfNode(node).map((id) => `ISC-${id}${suffix(" ", tickets.get(id))}`);
+}
+
+export function renderNodeDetail(
+  tree: ScopeTree,
+  node: WorkNode,
+  tickets: Map<string, string> = new Map()
+): string {
   const path = [
     tree.scope,
     ...activePath({ ...tree, active: node.id }).map((n) => n.title),
@@ -66,8 +75,6 @@ export function renderNodeDetail(tree: ScopeTree, node: WorkNode): string {
 
   if (node.summary) lines.push(`Summary: ${node.summary}`);
 
-  if (node.links.isc !== undefined) lines.push(`ISC: ${node.links.isc}`);
-
   if (node.links.commitment) lines.push(`Commitment: ${node.links.commitment}`);
   const section = (title: string, rows: string[]) => {
     if (rows.length) lines.push(`${title}:`, ...rows.map((r) => `  - ${r}`));
@@ -78,9 +85,12 @@ export function renderNodeDetail(tree: ScopeTree, node: WorkNode): string {
       (d) => `${d.ts.slice(0, 10)} ${d.text}${suffix(" (why: ", d.why, ")")}`
     )
   );
+  section("Tickets", nodeTicketRows(node, tickets));
   section(
     "Artifacts",
-    node.artifacts.map((a) => `${a.kind} ${a.ref}${suffix(" — ", a.label)}`)
+    node.artifacts
+      .filter((a) => a.kind !== "isc")
+      .map((a) => `${a.kind} ${a.ref}${suffix(" — ", a.label)}`)
   );
   section(
     "Follow-ups",
@@ -120,7 +130,8 @@ function idleSinceById(tree: ScopeTree, now: Date): Map<string, string> {
 export function renderTreeList(
   tree: ScopeTree,
   includeDone: boolean,
-  now: Date = new Date()
+  now: Date = new Date(),
+  tickets: Map<string, string> = new Map()
 ): string {
   const idle = idleSinceById(tree, now);
   const merged = new Set(mergedButOpen(tree).map(({ node }) => node.id));
@@ -135,7 +146,8 @@ export function renderTreeList(
     const since = idle.get(node.id);
     const stop = node.status === "done" ? "" : stoppedClause(node);
     lines.push(
-      `${"  ".repeat(depth)}${markOf(node)} ${label(node)}${since ? idleClause(since) : ""}${stop}`
+      `${"  ".repeat(depth)}${markOf(node)} ${label(node)}${since ? idleClause(since) : ""}${stop}`,
+      ...nodeTicketRows(node, tickets).map((row) => `${"  ".repeat(depth + 1)}${row}`)
     );
 
     for (const child of childrenOf(tree, node.id)) walk(child, depth + 1);

@@ -27,6 +27,8 @@ export interface TicketState {
   at?: string;
   ticket: string;
   status: IscStatus;
+  /** Absent on tickets filed before titles. */
+  title?: string;
   text: string;
   /** When it last opened or closed: its place in Criteria, its archive date. */
   since?: string;
@@ -40,9 +42,9 @@ export interface TicketSections {
 }
 
 export function serializeTicket(state: TicketState): string {
-  const { at, ticket, status, text, since, was } = state;
+  const { at, ticket, status, title, text, since, was } = state;
 
-  return JSON.stringify({ at, ticket, status, text, since, was });
+  return JSON.stringify({ at, ticket, status, title, text, since, was });
 }
 
 function parseTicketLine(line: string): TicketState | null {
@@ -162,6 +164,7 @@ function importedStates(owner: TicketOwner, stored: TicketSections): TicketState
     return {
       ticket: numbered ? importedTicketId(owner.name, isc.id, isc.text) : isc.id,
       status: isc.status,
+      title: isc.title,
       text: isc.text,
       since: isc.status === "open" ? undefined : closedOn,
       was: numbered ? isc.id : undefined,
@@ -183,7 +186,12 @@ function byPlace(a: TicketState, b: TicketState): number {
 }
 
 const lineOf = (state: TicketState) =>
-  iscLine({ id: state.ticket, text: state.text, status: state.status });
+  iscLine({
+    id: state.ticket,
+    title: state.title,
+    text: state.text,
+    status: state.status,
+  });
 
 function archiveBlocks(closed: TicketState[]): string {
   const blocks = new Map<string, string[]>();
@@ -250,6 +258,14 @@ function sinceFor(
   return isc.status === "open" ? at : (archivedOn ?? at);
 }
 
+function unchanged(before: TicketState | undefined, isc: Isc): boolean {
+  return (
+    before?.status === isc.status &&
+    before.title === isc.title &&
+    before.text === isc.text
+  );
+}
+
 /**
  * The states to append so the log reads as the given sections. A ticket the
  * sections leave out is left as it is: tickets close or retire, never vanish.
@@ -268,13 +284,14 @@ export function ticketChanges(
     if (seen.has(isc.id)) continue;
     seen.add(isc.id);
     const before = held.get(isc.id);
-    if (before?.status === isc.status && before.text === isc.text) continue;
+    if (unchanged(before, isc)) continue;
     const at = stampAfter(before?.at, now);
     const since = sinceFor(before, isc, at, archivedOn.get(isc.id));
     changes.push({
       at,
       ticket: isc.id,
       status: isc.status,
+      title: isc.title,
       text: isc.text,
       since,
       was: before?.was,

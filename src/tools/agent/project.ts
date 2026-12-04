@@ -167,7 +167,7 @@ function cmdResume(name: string): undefined {
   ok({
     project: {
       ...project,
-      open_iscs: openIscs.map((i) => ({ id: i.id, title: iscTitle(i.text) })),
+      open_iscs: openIscs.map((i) => ({ id: i.id, title: i.title ?? iscTitle(i.text) })),
       isc_summary: { open: openIscs.length, done, retired },
     },
     ...(unlocatable

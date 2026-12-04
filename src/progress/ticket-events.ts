@@ -32,10 +32,10 @@ function parsedLine(line: string): Record<string, unknown> | null {
 export function recordTicketLine(project: string, line: string): void {
   const parsed = parsedLine(line);
   if (!parsed) return;
-  const { text, ...fields } = parsed;
+  const { text, title, ...fields } = parsed;
   appendEvent(
     "ticket",
     { iscProject: project, ...fields },
-    { id: ticketEventId(project, line), content: { text } }
+    { id: ticketEventId(project, line), content: { text, ...(title ? { title } : {}) } }
   );
 }

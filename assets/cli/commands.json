@@ -2146,7 +2146,20 @@
         {
           "name": "add-isc",
           "summary": "Append a new open ISC to Criteria",
-          "args": "<name> <title...>"
+          "args": "<name> <text...>",
+          "options": [
+            {
+              "name": "title",
+              "type": "string",
+              "description": "Required: the ticket's name, at most 8 words"
+            },
+            {
+              "name": "attach-to",
+              "type": "string",
+              "value": "<node>",
+              "description": "The progress node it belongs to (default: the active node)"
+            }
+          ]
         },
         {
           "name": "complete-isc",
