@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeLocation } from "../src/bronze/bronze";
 import { v21TicketsIntoBronze } from "../src/cli/migrations/v21-tickets-into-bronze";
+import { appendEvent } from "../src/progress/progress-tree";
 import { readProject } from "../src/progress/projects";
 import { recordTicketLine, ticketEventId } from "../src/progress/ticket-events";
 import {
@@ -40,7 +41,8 @@ function bronzeLines(store: "events" | "event-text"): Record<string, unknown>[] 
 
 async function workedOnTickets(): Promise<void> {
   seedProject(home(), { criteria: "- [ ] ISC-ab12: first" });
-  await projectCliJson("add-isc", "demo", "second");
+  appendEvent("demo", "n1", "open", { title: "Ticket work", parent: null });
+  await projectCliJson("add-isc", "demo", "--title", "Second", "second");
   await projectCliJson("edit-isc", "demo", "ab12", "first, reworded");
   await projectCliJson("complete-isc", "demo", "ab12");
 }

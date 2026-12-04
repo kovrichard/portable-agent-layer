@@ -33,19 +33,25 @@ async function* ticketRecordsIn(dir: string): AsyncGenerator<Record<string, unkn
     }
 }
 
-async function ticketTexts(): Promise<Map<string, string>> {
-  const texts = new Map<string, string>();
+type TicketText = Pick<TicketState, "title" | "text">;
+
+async function ticketTexts(): Promise<Map<string, TicketText>> {
+  const texts = new Map<string, TicketText>();
 
   for await (const record of ticketRecordsIn(contentDir()))
-    if (typeof record.text === "string") texts.set(String(record.id), record.text);
+    if (typeof record.text === "string")
+      texts.set(String(record.id), {
+        text: record.text,
+        title: typeof record.title === "string" ? record.title : undefined,
+      });
 
   return texts;
 }
 
-function lineOf(event: Record<string, unknown>, text: string): string {
+function lineOf(event: Record<string, unknown>, { title, text }: TicketText): string {
   const { ticket, status, at, since, was } = event as unknown as TicketState;
 
-  return serializeTicket({ at, ticket, status, text, since, was });
+  return serializeTicket({ at, ticket, status, title, text, since, was });
 }
 
 /** The project's ticket log as bronze holds it, one line per recorded event. */

@@ -1,6 +1,12 @@
 import { logCommitment } from "../../progress/commitment-events";
-import { encodeIscText, ISC_BOX, parseIscs } from "../../progress/isc-line";
-import { readTree } from "../../progress/progress-tree";
+import { iscLine, parseIscs } from "../../progress/isc-line";
+import {
+  attachOnce,
+  findNode,
+  readTree,
+  type ScopeTree,
+  type WorkNode,
+} from "../../progress/progress-tree";
 import { type ProjectProgress, readProject } from "../../progress/projects";
 import { nodesWorkingOn } from "../../progress/ticket-close-proposals";
 import { type Leaf, leaf, UsageError } from "../lib/command";
@@ -17,19 +23,64 @@ import {
 import { saveTicketsAndSync } from "../lib/save-tickets";
 import { fail, iscIdArg, joined, nonBlank, ok, requireProject } from "./project-io";
 
-function cmdAddIsc(name: string, text: string): undefined {
-  const title = nonBlank(text, "<title...>");
+// 2026-12-04: Rico's rule: a ticket title names it in listings, so it stays short enough to scan.
+const MAX_TITLE_WORDS = 8;
+
+function ticketTitle(raw: unknown): string {
+  const title = typeof raw === "string" ? raw.trim().replaceAll(/\s+/g, " ") : "";
+  if (!title) fail("add-isc needs --title: a name of at most 8 words");
+  const words = title.split(" ").length;
+  if (words > MAX_TITLE_WORDS)
+    fail(`--title has ${words} words; a ticket title is at most ${MAX_TITLE_WORDS}`);
+
+  return title;
+}
+
+function activeNodeOf(tree: ScopeTree): WorkNode {
+  const active = tree.active ? tree.nodes.get(tree.active) : undefined;
+  if (!active)
+    fail(
+      `No active progress node in ${tree.scope}; pass --attach-to <node>, or open or enter one first`
+    );
+
+  return active;
+}
+
+/** The node a new ticket belongs to: the one named by --attach-to, or the active one. */
+function nodeToAttachTo(name: string, attachTo: unknown): WorkNode {
+  const tree = readTree(name);
+
+  if (attachTo === undefined) return activeNodeOf(tree);
+  const id = typeof attachTo === "string" ? attachTo.trim() : "";
+  if (!id) fail("--attach-to needs a progress node id");
+  const node = findNode(tree, id);
+  if (!node) fail(`No single progress node matches "${id}" in ${name}`);
+
+  return node;
+}
+
+function cmdAddIsc(
+  name: string,
+  rawTitle: unknown,
+  text: string,
+  attachTo: unknown
+): undefined {
+  const title = ticketTitle(rawTitle);
+  const body = nonBlank(text, "<text...>");
   const p = requireProject(name);
+  const node = nodeToAttachTo(name, attachTo);
   const current = p.criteria ?? "";
   const id = newIscId(current, p.changelog ?? "");
-  const newLine = `- [ ] ISC-${id}: ${encodeIscText(title)}`;
+  const newLine = iscLine({ id, title, text: body, status: "open" });
   p.criteria = current ? `${current.trimEnd()}\n${newLine}` : newLine;
   saveTicketsAndSync(p);
   logCommitment(name, id, "opened", "cli");
+  attachOnce(name, node, { kind: "isc", ref: id });
   ok({
     added: true,
     id,
     title,
+    progressNode: nodeLabel(node.title, node.id),
     announce: `🎟️ ISC #${id} — ${title}`,
     reminder:
       "Surface the `announce` line to the user verbatim, on its own line. Every ISC you open MUST be announced with the 🎟️ ticket marker, in any response mode — omitting it is a defect.",
@@ -125,7 +176,19 @@ function cmdShowIsc(name: string, id: string): undefined {
   );
   if (!isc) fail(`ISC-${id} not found in project "${name}".`);
   const nodes = nodesWorkingOn(readTree(name), isc.id, p.oldIscNumbers);
-  ok({ name, id: isc.id, status: isc.status, text: isc.text, nodes });
+  ok({
+    progressNode: nodes[0] ? nodeLabel(nodes[0].title, nodes[0].node) : "none",
+    name,
+    id: isc.id,
+    ...(isc.title && { title: isc.title }),
+    status: isc.status,
+    text: isc.text,
+    nodes,
+  });
+}
+
+function nodeLabel(title: string, id: string): string {
+  return `${title} [${id}]`;
 }
 
 // A retired ISC stopped being valid; it moves to the Changelog as [~], so it keeps
@@ -160,13 +223,12 @@ function cmdEditIsc(name: string, id: string, newText: string): undefined {
   const isc = inCriteria ?? parseIscs(p.changelog ?? "").find((i) => i.id === id);
   if (!isc) fail(`ISC-${id} not found in project "${name}".`);
 
-  const box = ISC_BOX[isc.status];
   const rewrite = (section: string) =>
     section
       .split("\n")
       .map((l) =>
         new RegExp(String.raw`^-\s+\[[ x~]\]\s+ISC-${id}:`, "i").test(l)
-          ? `- ${box} ISC-${id}: ${encodeIscText(text)}`
+          ? iscLine({ ...isc, id, text })
           : l
       )
       .join("\n");
@@ -217,8 +279,25 @@ function iscLeaf(summary: string, act: (name: string, id: string) => undefined):
 export const iscCommands = {
   "add-isc": leaf({
     summary: "Append a new open ISC to Criteria",
-    args: "<name> <title...>",
-    run: ({ positionals }) => cmdAddIsc(positionals[0], joined(positionals.slice(1))),
+    args: "<name> <text...>",
+    options: {
+      title: {
+        type: "string",
+        description: "Required: the ticket's name, at most 8 words",
+      },
+      "attach-to": {
+        type: "string",
+        value: "<node>",
+        description: "The progress node it belongs to (default: the active node)",
+      },
+    },
+    run: ({ positionals, values }) =>
+      cmdAddIsc(
+        positionals[0],
+        values.title,
+        joined(positionals.slice(1)),
+        values["attach-to"]
+      ),
   }),
   "complete-isc": iscLeaf("Mark ISC-N as done", cmdCompleteIsc),
   "reopen-isc": iscLeaf("Reopen ISC-N (mark not done)", cmdReopenIsc),

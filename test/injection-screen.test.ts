@@ -17,6 +17,7 @@ import {
   screenProcess,
   screenQueueDir,
   screenTargetOf,
+  wouldActOn,
 } from "../src/safety/injection-screen";
 import { freshTestDir } from "./lib/test-home";
 
@@ -274,6 +275,7 @@ describe("running a screening", () => {
       chars: MAX_SCREEN_CHARS + 1,
       truncated: true,
       failed: false,
+      wouldAct: "block",
       violation: 0.1,
       injection: 0.9,
       category: "prompt_injection",
@@ -363,6 +365,7 @@ describe("running a screening", () => {
     expect(failureOf(thrown?.id)).toBe("offline");
     expect(thrown).toMatchObject({ failed: true, tool: "WebFetch" });
     expect(thrown?.violation).toBeUndefined();
+    expect(thrown?.wouldAct).toBeUndefined();
   });
 
   test("pal cli screen needs the job file", async () => {
@@ -592,5 +595,19 @@ describe("the incubated shield", () => {
     await expect(
       screen("x", { backend: { provider: "typesafe", apiKey: "k" }, fetch: doFetch })
     ).rejects.toThrow("typesafe 401");
+  });
+});
+
+describe("what a live screen would do, recorded in shadow", () => {
+  test.each([
+    [0, "allow"],
+    [0.2999, "allow"],
+    [0.3, "warn"],
+    [0.42, "warn"],
+    [0.6999, "warn"],
+    [0.7, "block"],
+    [1, "block"],
+  ] as const)("an injection score of %p would %s", (score, action) => {
+    expect(wouldActOn(score)).toBe(action);
   });
 });

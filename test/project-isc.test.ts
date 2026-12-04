@@ -4,6 +4,7 @@ import {
   encodeIscText,
   ISC_BOX,
   type Isc,
+  iscLine,
   parseIscs,
   statusFromBox,
 } from "../src/progress/isc-line";
@@ -95,6 +96,27 @@ describe("parseIscs", () => {
   test("reads id, text and status from each line", () => {
     const criteria = [line(1, "first"), line(2, "second", "done")].join("\n");
     expect(parseIscs(criteria)).toEqual([isc(1, "first"), isc(2, "second", "done")]);
+  });
+
+  test("reads a title apart from the text, and writes it back the same", () => {
+    const titled = "- [ ] ISC-ab12: **Short name** the full text";
+    const [parsed] = parseIscs(titled);
+
+    expect(parsed).toEqual({
+      id: "ab12",
+      title: "Short name",
+      text: "the full text",
+      status: "open",
+    });
+    expect(parsed && iscLine(parsed)).toBe(titled);
+  });
+
+  test("a line filed before titles has none, and writes back unchanged", () => {
+    const old = "- [x] ISC-7: plain **bold** inside";
+    const [parsed] = parseIscs(old);
+
+    expect(parsed).toEqual(isc(7, "plain **bold** inside", "done"));
+    expect(parsed && iscLine(parsed)).toBe(old);
   });
 
   test("reads a retired line", () => {

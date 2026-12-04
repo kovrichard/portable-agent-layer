@@ -27,8 +27,18 @@ export const allDigits = (id: string) => /^\d+$/.test(id);
 export interface Isc {
   /** Four random characters for a new ISC; older ones keep their number. */
   id: string;
+  /** Required on new tickets (at most 8 words); tickets filed before titles have none. */
+  title?: string;
   text: string;
   status: IscStatus;
+}
+
+const TITLED = /^\*\*(.+?)\*\*\s*([\s\S]*)$/;
+
+function titleAndText(stored: string): Pick<Isc, "title" | "text"> {
+  const m = TITLED.exec(stored);
+
+  return m ? { title: m[1], text: m[2] } : { text: stored };
 }
 
 /**
@@ -65,7 +75,7 @@ export function parseIscs(criteria: string): Isc[] {
     if (m)
       out.push({
         id: m[2].toLowerCase(),
-        text: decodeIscText(m[3].trim()),
+        ...titleAndText(decodeIscText(m[3].trim())),
         status: statusFromBox(m[1]),
       });
   }
@@ -74,5 +84,7 @@ export function parseIscs(criteria: string): Isc[] {
 }
 
 export function iscLine(isc: Isc): string {
-  return `- ${ISC_BOX[isc.status]} ISC-${isc.id}: ${encodeIscText(isc.text)}`;
+  const stored = isc.title ? `**${isc.title}** ${isc.text}` : isc.text;
+
+  return `- ${ISC_BOX[isc.status]} ISC-${isc.id}: ${encodeIscText(stored)}`;
 }

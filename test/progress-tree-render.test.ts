@@ -264,3 +264,35 @@ describe("CLI views", () => {
     expect(detail).toContain("pr #119 — draft");
   });
 });
+
+describe("the tickets a node worked on", () => {
+  const names = new Map([["ab12", "Ticket title and node link"]]);
+
+  function nodeWithTickets() {
+    open("a", "Build it");
+    appendEvent("pal", "a", "attach", { kind: "isc", ref: "ab12" }, file, at());
+    appendEvent("pal", "a", "attach", { kind: "isc", ref: "zz99" }, file, at());
+  }
+
+  test("are listed under the node by id and title", () => {
+    nodeWithTickets();
+    const list = renderTreeList(tree(), false, new Date(clock), names).split("\n");
+    const at = list.findIndex((l) => l.includes("Build it [a]"));
+
+    expect(list.slice(at + 1, at + 3)).toEqual([
+      "    ISC-ab12 Ticket title and node link",
+      "    ISC-zz99",
+    ]);
+  });
+
+  test("are a section of the node's detail, not repeated among its artifacts", () => {
+    nodeWithTickets();
+    const t = tree();
+    const detail = renderNodeDetail(t, t.nodes.get("a") ?? (undefined as never), names);
+
+    expect(detail).toContain(
+      "Tickets:\n  - ISC-ab12 Ticket title and node link\n  - ISC-zz99"
+    );
+    expect(detail).not.toContain("Artifacts:");
+  });
+});

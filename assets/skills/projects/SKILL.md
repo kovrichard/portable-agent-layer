@@ -48,9 +48,9 @@ Output is JSON.
 | `update-section <name> <section> "content"` | Set an ISA body section (problem, goal, criteria, vision, constraints, out_of_scope, context, decisions, changelog) |
 | `criteria <name>` | Print the Criteria section (verifiable success conditions) |
 | `set-path <name> <new-path>` | Update the registered path |
-| `add-isc <name> "title"` | Append a new open ISC to Criteria |
+| `add-isc <name> --title "<at most 8 words>" [--attach-to <node>] "text"` | Append a new open ISC to Criteria and link it to the active progress node, or the one `--attach-to` names; the title is required |
 | `list-isc <name> [--all \| --closed \| --retired]` | List open ISCs (default), or the archived/retired sets |
-| `show-isc <name> <id>` | Print one ISC's full text and the progress nodes that worked on it |
+| `show-isc <name> <id>` | Print one ISC: the progress node it belongs to first, then its title, full text and every node that worked on it |
 | `edit-isc <name> <id> "new text"` | Rewrite an ISC's wording, keeping its id and state |
 | `complete-isc \| reopen-isc <name> <id>` | Archive a finished ISC, or pull one back into the open set |
 | `retire-isc <name> <id> [--by <id>]` | Close an ISC that stopped being valid, not as done |
@@ -116,7 +116,7 @@ When SessionStart context flags the current cwd as unregistered (e.g. `💡 cwd 
 
 When the user describes next steps, blockers, or decisions during normal work, invoke the relevant subcommand to keep state current — that's the dynamism this system is built for. Don't invoke for fleeting comments, hypotheticals, or things the user is just thinking through. Wait for a clear declarative ("let's add X", "Z is blocking us"), not a question or musing.
 
-When work starts on an open ISC, link it to the active progress node with `pal cli progress attach isc <id>`. When that node is finished, the session context offers the ticket for closing; keep ISC ids out of commits and PRs, which other people read.
+A new ISC is linked to the active progress node when it is filed. When work starts on an existing open ISC, link it to the active node with `pal cli progress attach isc <id>`. When that node is finished, the session context offers the ticket for closing; keep ISC ids out of commits and PRs, which other people read.
 
 ## Examples
 

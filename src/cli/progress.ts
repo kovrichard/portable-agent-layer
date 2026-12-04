@@ -28,6 +28,7 @@ import {
   type WorktreeCleanup,
 } from "../progress/progress-tree-worktrees";
 import { ticketsThatLookDone } from "../progress/ticket-close-proposals";
+import { ticketNames } from "../progress/ticket-names";
 import { iscIdArg } from "../tools/agent/project-io";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
 
@@ -223,7 +224,9 @@ function cmdShow(values: { scope?: string; node?: string; json?: boolean }): num
 
     const node = targetNode(tree, values.node);
     console.log(
-      values.json ? JSON.stringify(node, null, 2) : renderNodeDetail(tree, node)
+      values.json
+        ? JSON.stringify(node, null, 2)
+        : renderNodeDetail(tree, node, ticketNames(tree.scope))
     );
   });
 }
@@ -237,7 +240,9 @@ function cmdList(values: { scope?: string; all?: boolean; json?: boolean }): num
     return 0;
   }
 
-  console.log(renderTreeList(tree, values.all === true));
+  console.log(
+    renderTreeList(tree, values.all === true, new Date(), ticketNames(tree.scope))
+  );
 
   return 0;
 }
