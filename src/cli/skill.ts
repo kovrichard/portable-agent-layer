@@ -20,6 +20,7 @@ import {
   lintSkill,
   resolveSkillDir,
 } from "../tools/lib/skill-doctor";
+import { skillBacktestCommand } from "./skill-backtest";
 
 /** Entry names under ~/.pal/skills/, sorted; dangling links included. */
 function skillEntries(dir: string): string[] {
@@ -187,6 +188,7 @@ export const skillCommand = group({
       },
       run: ({ positionals, values }) => doctor(positionals[0], values.all === true),
     }),
+    backtest: skillBacktestCommand,
     "author-model": leaf({
       summary: "Print the flagship model that authors skills for the active agent",
       run: printAuthorModel,

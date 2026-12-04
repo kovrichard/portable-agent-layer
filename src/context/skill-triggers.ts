@@ -9,6 +9,8 @@
  * skill declares none).
  */
 
+import { isRegexTrigger } from "./skill-regex";
+
 /** Indented lines belonging to the frontmatter `metadata:` map, or [] when absent. */
 function metadataBlock(frontmatter: string): string[] {
   const lines = frontmatter.split("\n");
@@ -27,14 +29,15 @@ function metadataBlock(frontmatter: string): string[] {
   return block;
 }
 
-/** Normalize one authored trigger: unquote, collapse whitespace, lowercase. */
+/** Normalize one authored trigger: unquote, then a phrase collapses whitespace and lowercases; a regex stays as written. */
 function normalizeTrigger(raw: string): string {
-  return raw
+  const unquoted = raw
     .trim()
     .replace(/^["']|["']$/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+    .trim();
+  if (isRegexTrigger(unquoted)) return unquoted;
+
+  return unquoted.replace(/\s+/g, " ").toLowerCase();
 }
 
 /** Split a YAML flow sequence — `["a", "b"]` or `[a, b]` — into its items. */

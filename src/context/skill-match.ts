@@ -6,14 +6,16 @@
  * copies them into skill-index.json. Here the prompt and every trigger are
  * normalized the same way (lowercase, punctuation to spaces, space-padded), so a
  * plain substring test is already a whole-word test and multi-word phrases work
- * without a regex. Pure + fail-open, like the steering classifier it rides with.
+ * without a regex. A `/pattern/flags` trigger is a regex instead, and runs in
+ * shadow (skill-regex.ts). Pure + fail-open, like the steering classifier it rides with.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { appendEvent } from "../bronze/events";
+import { appendEvent, logQuietly } from "../bronze/events";
 import { paths } from "../core/paths";
 import { isEnabled } from "../core/settings";
+import { isRegexTrigger, type RegexHit, regexTriggerHits } from "./skill-regex";
 
 interface SkillIndexEntry {
   name: string;
@@ -72,7 +74,7 @@ export function matchSkills(prompt: string, index: SkillIndex): SkillMatch[] {
     let score = 0;
     const matched: string[] = [];
 
-    for (const trigger of entry.triggers ?? []) {
+    for (const trigger of (entry.triggers ?? []).filter((t) => !isRegexTrigger(t))) {
       const needle = normalize(trigger);
       if (needle.trim() === "" || !haystack.includes(needle)) continue;
       score += weightOf(needle);
@@ -110,6 +112,16 @@ function logHints(shown: SkillMatch[], session: string | null): void {
     );
 }
 
+/** Shadow mode: each skill a regex trigger would hint lands in bronze, and nothing is shown. */
+function logRegexShadow(hits: RegexHit[], session: string | null): void {
+  for (const [skill, own] of Map.groupBy(hits, (hit) => hit.skill))
+    appendEvent(
+      "skill_regex_shadowed",
+      { skill },
+      { session, content: { triggers: own.map((hit) => hit.trigger) } }
+    );
+}
+
 /** The top matches whose lines fit the byte cap; the overflow tail is dropped. */
 function withinCap(matches: SkillMatch[]): SkillMatch[] {
   const shown: SkillMatch[] = [];
@@ -136,6 +148,10 @@ export function getSkillReminder(
 
   const index = readSkillIndex();
   if (!index) return null;
+
+  logQuietly("skill_regex_shadowed", () =>
+    logRegexShadow(regexTriggerHits(prompt, index), session)
+  );
 
   let matches: SkillMatch[];
 
