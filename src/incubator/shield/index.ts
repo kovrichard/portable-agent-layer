@@ -5,3 +5,5 @@ export {
   type ScreenInput,
 } from "./media";
 export { type ScreenResult, screen } from "./screen";
+export { guardSecrets } from "./secret-guard";
+export { isSecretPath } from "./secret-paths";

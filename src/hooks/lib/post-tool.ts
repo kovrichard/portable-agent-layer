@@ -21,6 +21,7 @@ import {
 import { logDebug } from "../../core/log";
 import { attachProgressFromToolCall } from "../../progress/progress-tree-tool";
 import { queueInjectionScreen } from "../../safety/injection-screen";
+import { recordSecretGuard } from "../../safety/secret-guard-shadow";
 import { recordSlurpCheck } from "../../safety/slurp-check";
 import { logToolCall } from "../../usage/tool-events";
 
@@ -55,6 +56,7 @@ function logToolCallEvents(payload: Payload): void {
   logToolCall(payload);
   recordSlurpCheck(payload);
   queueInjectionScreen(payload);
+  recordSecretGuard(payload);
 }
 
 const HANDLERS: Record<string, (payload: Payload) => void> = {

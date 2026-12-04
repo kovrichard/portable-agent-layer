@@ -55,8 +55,9 @@ arch:
       allow: ["src/core/**"]
       message: "src/core/ is the bottom layer — it imports only other src/core/ modules and packages, never another src/ folder."
 
+    # 2026-12-04: the shield is a package in waiting; bronze takes its credential list from its entry, as from a package
     - from: ["src/bronze/**"]
-      allow: ["src/bronze/**", "src/core/**"]
+      allow: ["src/bronze/**", "src/core/**", "src/incubator/shield"]
       message: "src/bronze/ holds the append-only stores — it imports only src/bronze/ and src/core/ modules and packages, never another src/ folder."
 
     # 2026-12-02: owner approved the medallion; silver is built from bronze alone
