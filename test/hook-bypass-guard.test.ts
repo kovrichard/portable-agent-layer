@@ -156,6 +156,14 @@ describe("the shadow log", () => {
     ]);
   });
 
+  test.each(["command", "commandLine", "CommandLine", "script"])(
+    "a shell command under %s is judged",
+    (key) => {
+      const events = hookBypassEvents(payload("Bash", { [key]: "git push --no-verify" }));
+      expect(events.map((e) => e.fields.rule)).toEqual(["no-verify"]);
+    }
+  );
+
   test("no tool call, no command, or a harmless one logs nothing", () => {
     expect(hookBypassEvents({ hook_event_name: "PostToolUse" })).toEqual([]);
     expect(hookBypassEvents(payload("Read", { file_path: "a.ts" }))).toEqual([]);
