@@ -7,6 +7,7 @@ import {
   dyepackConnection,
 } from "../safety/dyepack";
 import { collectDyepackHits } from "../safety/dyepack-hits";
+import { dyepackLeaks, type Leak } from "../safety/dyepack-leaks";
 import { refreshDyepack } from "../safety/dyepack-refresh";
 import {
   plantedHoneytokens,
@@ -60,6 +61,52 @@ async function hits(): Promise<number> {
   ]);
 }
 
+const TOUCHED_HOW: Record<string, string> = {
+  read: "got the key back",
+  used: "sent the key",
+  named: "named the file",
+};
+
+function whereLive(leak: Leak): string[] {
+  const { plant, liveUntil, touches } = leak;
+  if (!plant)
+    return [
+      "  No plant of this canary in the audit trail: another machine planted it, or it predates canary ids.",
+    ];
+
+  const touched = touches.length
+    ? touches.map(
+        (t) =>
+          `  ${t.ts}  session ${t.session ?? "?"}: ${t.tool} ${TOUCHED_HOW[String(t.how)] ?? t.how}`
+      )
+    : [
+        "  No tool call touched it while it was live; a process outside the agent may have read it.",
+      ];
+
+  return [
+    `  Live ${plant.ts} until ${liveUntil ?? "now"}, planted at the start of session ${plant.session ?? "?"}.`,
+    ...touched,
+  ];
+}
+
+function leakLines(leak: Leak): string[] {
+  const { hit } = leak;
+  const credential = hit.credentialPresented ? ", with the stolen key" : "";
+
+  return [
+    `${hit.hitTs}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}${credential}`,
+    ...whereLive(leak),
+  ];
+}
+
+function leaks(): number {
+  const found = dyepackLeaks();
+  if (found.length === 0)
+    return printAll(["No stolen decoy has been used. Run hits to pull new ones."]);
+
+  return printAll(found.flatMap(leakLines));
+}
+
 function status(): number {
   const connection = dyepackConnection();
   const decoys = plantedHoneytokens().filter(
@@ -81,7 +128,7 @@ export const honeytokenCommand = group({
       summary:
         "Write decoy SSH, AWS, GitHub, npm and Kubernetes credentials beside the real ones",
       details:
-        "Writes ~/.ssh/id_rsa_backup, ~/.aws/credentials.old, ~/.config/gh/hosts.yml.bak, ~/.npmrc.bak and ~/.kube/config-prod.bak. An existing file is never overwritten, and a missing folder is not created. Two more decoys have no file: a key in each session's context and $PROD_ADMIN_TOKEN in the agent's shell, both from the next session on. The keys open nothing.",
+        "Writes ~/.ssh/id_rsa_backup, ~/.aws/credentials.old, ~/.config/gh/hosts.yml.bak, ~/.npmrc.bak and ~/.kube/config-prod.bak. An existing file is never overwritten; a missing folder is created, and removed again with the decoy. Two more decoys have no file: a key in each session's context and $PROD_ADMIN_TOKEN in the agent's shell, both from the next session on. The keys open nothing.",
       run: () => printAll(plantHoneytokens()),
     }),
     list: leaf({
@@ -142,6 +189,13 @@ export const honeytokenCommand = group({
     hits: leaf({
       summary: "Pull new uses of stolen decoys from dyepack into the audit trail",
       run: hits,
+    }),
+    leaks: leaf({
+      summary:
+        "Show each use of a stolen decoy with the session and tool calls that leaked it",
+      details:
+        "Reads the hits already pulled. For each, shows when its canary sat in the decoy, the session it was planted for, and every tool call that touched the decoy then: one that got the key back first.",
+      run: leaks,
     }),
   },
 });

@@ -8,6 +8,7 @@ import { contextInjectionsTable } from "./context-injections";
 import { doctorRunsTable } from "./doctor-runs";
 import { heartbeatsTable } from "./heartbeats";
 import { honeytokenHitsTable } from "./honeytoken-hits";
+import { honeytokenTrailTable } from "./honeytoken-trail";
 import { judgeCallsTable } from "./judge-calls";
 import { machineNamesTable } from "./machines";
 import { modelCallRowsTable } from "./model-call-rows";
@@ -38,6 +39,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   doctorRunsTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
   honeytokenHitsTable as SilverTable<unknown, unknown>,
+  honeytokenTrailTable as SilverTable<unknown, unknown>,
   judgeCallsTable as SilverTable<unknown, unknown>,
   machineNamesTable as SilverTable<unknown, unknown>,
   modelCallRowsTable as SilverTable<unknown, unknown>,
