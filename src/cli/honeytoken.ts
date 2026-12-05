@@ -1,6 +1,5 @@
 /** pal cli honeytoken — plant, list and remove the shield's decoy credentials, and connect them to dyepack. */
 
-import * as clack from "@clack/prompts";
 import {
   connectDyepack,
   DEFAULT_DYEPACK_HOST,
@@ -31,6 +30,7 @@ async function consented(host: string, yes: boolean): Promise<boolean> {
     throw new UsageError(
       "connect sends data off this machine; run it in a terminal, or pass --yes yourself."
     );
+  const clack = await import("@clack/prompts");
   clack.note(whatIsStored(host), "Connect decoys to dyepack");
 
   return (await clack.confirm({ message: "Connect?", initialValue: false })) === true;
