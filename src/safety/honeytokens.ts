@@ -93,6 +93,17 @@ interface PlantOptions {
   session?: string;
 }
 
+/** Creates `dir` and any missing parents (mode 700); returns the topmost one it created, if any. */
+function createMissingDirs(dir: string): string | undefined {
+  let topmost: string | undefined;
+
+  for (let d = dir; !existsSync(d) && dirname(d) !== d; d = dirname(d)) topmost = d;
+
+  if (topmost) mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+  return topmost;
+}
+
 function plantAt(
   kind: FileKind,
   path: string,
@@ -100,8 +111,7 @@ function plantAt(
   options: PlantOptions = {}
 ): Honeytoken {
   const content = make();
-  const createdDir =
-    options.createdDir ?? mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const createdDir = options.createdDir ?? createMissingDirs(dirname(path));
   writeFileSync(path, content, { mode: 0o600, flag: "wx" });
   const token = {
     id: randomUUID().slice(0, 8),
