@@ -100,18 +100,26 @@ describe("connecting to dyepack", () => {
     );
   });
 
-  test("keeps the client token in a private state file, never in bronze", async () => {
+  test("keeps the client token in PAL's state, never in bronze", async () => {
     await connect();
-    const file = resolve(process.env.PAL_HOME as string, "state", "dyepack.json");
 
     expect(dyepackConnection()).toEqual({
       host: HOST,
       tenantId: "tenant0000000001",
       clientToken: CLIENT_TOKEN,
     });
-    expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.stringify(allEventsSince(new Date(0)))).not.toContain(CLIENT_TOKEN);
   });
+
+  test.skipIf(process.platform === "win32")(
+    "writes the state file readable by its owner only",
+    async () => {
+      await connect();
+      const file = resolve(process.env.PAL_HOME as string, "state", "dyepack.json");
+
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
+  );
 
   test("records the connection and each plant's canary id in bronze", async () => {
     await connect();
