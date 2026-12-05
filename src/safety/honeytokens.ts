@@ -81,7 +81,12 @@ function whyNotPlant(path: string, planted: Honeytoken[]): string | null {
   return existsSync(path) ? "a file is already there" : null;
 }
 
-function plantAt(kind: FileKind, path: string, make: () => string): Honeytoken {
+function plantAt(
+  kind: FileKind,
+  path: string,
+  make: () => string,
+  canaryId?: string
+): Honeytoken {
   const content = make();
   writeFileSync(path, content, { mode: 0o600, flag: "wx" });
   const token = {
@@ -90,7 +95,11 @@ function plantAt(kind: FileKind, path: string, make: () => string): Honeytoken {
     path,
     markers: markersOf(kind, content),
   };
-  appendEvent("honeytoken_planted", { kind }, { content: { token: token.id, path } });
+  appendEvent(
+    "honeytoken_planted",
+    { kind, canaryId },
+    { content: { token: token.id, path } }
+  );
 
   return token;
 }
@@ -152,6 +161,71 @@ function untouched(token: Honeytoken): boolean {
 
   return now.join("\n") === token.markers.join("\n");
 }
+
+export interface DecoyContent {
+  make: () => string;
+  canaryId?: string;
+}
+
+function removeUntouched(token: Honeytoken): boolean {
+  if (!untouched(token)) return false;
+
+  if (token.path) rmSync(token.path, { force: true });
+  appendEvent(
+    "honeytoken_removed",
+    { kind: token.kind, kept: false },
+    { content: { token: token.id, path: token.path } }
+  );
+
+  return true;
+}
+
+function replaceOne(
+  kind: FileKind,
+  content: DecoyContent,
+  planted: Honeytoken[],
+  home: string
+): { planted: Honeytoken[]; line: string } {
+  const at = PLACES.find((p) => p.kind === kind)?.at ?? kind;
+  const path = resolve(home, at);
+  const current = planted.find((t) => t.path === path);
+
+  if (current && !removeUntouched(current))
+    return { planted, line: `~/${at}: kept, its content changed since it was planted` };
+
+  const rest = planted.filter((t) => t !== current);
+  const skip = whyNotPlant(path, rest);
+  if (skip) return { planted: rest, line: `~/${at}: skipped, ${skip}` };
+
+  return {
+    planted: [...rest, plantAt(kind, path, content.make, content.canaryId)],
+    line: `~/${at}: planted`,
+  };
+}
+
+/** Swaps each named decoy for new content, but only one still as planted; a changed one is kept for you to look at. */
+export function replaceDecoys(
+  contents: Partial<Record<FileKind, DecoyContent>>,
+  home: string = homedir()
+): string[] {
+  let planted = plantedHoneytokens();
+  const report: string[] = [];
+
+  for (const [kind, content] of Object.entries(contents) as [FileKind, DecoyContent][]) {
+    const outcome = replaceOne(kind, content, planted, home);
+    planted = outcome.planted;
+    report.push(outcome.line);
+  }
+
+  saveRegistry(planted);
+
+  return report;
+}
+
+/** The plain decoy of a kind, the one planted when nothing calls home. */
+export const plainDecoy = (kind: FileKind): DecoyContent => ({
+  make: PLACES.find((p) => p.kind === kind)?.make ?? (() => ""),
+});
 
 /** Deletes each decoy still as planted; one that changed is kept for you to look at. */
 export function removeHoneytokens(): string[] {

@@ -1,17 +1,62 @@
-/** pal cli honeytoken — plant, list and remove the shield's decoy credentials. */
+/** pal cli honeytoken — plant, list and remove the shield's decoy credentials, and connect them to dyepack. */
 
+import {
+  connectDyepack,
+  DEFAULT_DYEPACK_HOST,
+  disconnectDyepack,
+  dyepackConnection,
+} from "../safety/dyepack";
 import {
   plantedHoneytokens,
   plantHoneytokens,
   removeHoneytokens,
   whereOf,
 } from "../safety/honeytokens";
-import { group, leaf } from "../tools/lib/command";
+import { group, leaf, UsageError } from "../tools/lib/command";
 
 function printAll(lines: string[]): number {
   for (const line of lines) console.log(line);
 
   return 0;
+}
+
+const whatIsStored = (host: string) =>
+  `Your kube and npm decoys will point at ${host}.\nIf someone steals one and uses it, ${host} stores that request (IP address, country, user agent) for 90 days, so PAL can show you which session leaked it.\nNothing is sent unless a decoy is used.`;
+
+async function consented(host: string, yes: boolean): Promise<boolean> {
+  if (yes) return true;
+
+  if (!process.stdin.isTTY)
+    throw new UsageError(
+      "connect sends data off this machine; run it in a terminal, or pass --yes yourself."
+    );
+  const clack = await import("@clack/prompts");
+  clack.note(whatIsStored(host), "Connect decoys to dyepack");
+
+  return (await clack.confirm({ message: "Connect?", initialValue: false })) === true;
+}
+
+async function connect(host: string, yes: boolean): Promise<number> {
+  if (dyepackConnection())
+    return printAll(["Already connected. Run disconnect first to switch hosts."]);
+
+  if (!(await consented(host, yes))) return printAll(["Not connected."]);
+
+  return printAll(await connectDyepack(host));
+}
+
+function status(): number {
+  const connection = dyepackConnection();
+  const decoys = plantedHoneytokens().filter(
+    (t) => t.kind === "kube" || t.kind === "npm"
+  );
+
+  return printAll([
+    connection
+      ? `Connected to ${connection.host} as tenant ${connection.tenantId}.`
+      : "Not connected; decoys do not call home.",
+    ...decoys.map((t) => `${t.kind} ${t.path}`),
+  ]);
 }
 
 export const honeytokenCommand = group({
@@ -39,6 +84,31 @@ export const honeytokenCommand = group({
     remove: leaf({
       summary: "Delete every decoy still as planted; a changed one is kept",
       run: () => printAll(removeHoneytokens()),
+    }),
+    connect: leaf({
+      summary: "Make the kube and npm decoys call home to dyepack when a thief uses them",
+      details: `Enrolls with the dyepack host (default ${DEFAULT_DYEPACK_HOST}), keeps its client token in PAL's private state, and swaps the kube and npm decoys for ones whose server is that host. Asks first: a used decoy's request is stored there.`,
+      options: {
+        host: {
+          type: "string",
+          value: "host",
+          description: "A self-hosted dyepack API host",
+        },
+        yes: {
+          type: "boolean",
+          description: "Skip the question; only for you, never for an agent",
+        },
+      },
+      run: ({ values }) =>
+        connect(values.host ?? DEFAULT_DYEPACK_HOST, Boolean(values.yes)),
+    }),
+    disconnect: leaf({
+      summary: "Forget the dyepack connection and put plain decoys back",
+      run: () => printAll(disconnectDyepack()),
+    }),
+    status: leaf({
+      summary: "Whether decoys call home, and where",
+      run: status,
     }),
   },
 });

@@ -61,21 +61,25 @@ export function githubDecoy(random: Random = randomBytes): string {
   return `github.com:\n    user: deploy-bot\n    oauth_token: ghp_${base62(random(36))}\n    git_protocol: https\n`;
 }
 
-/** An .npmrc carrying a registry publish token. */
-export function npmDecoy(random: Random = randomBytes): string {
-  return `//registry.npmjs.org/:_authToken=npm_${base62(random(36))}\n`;
+/** An .npmrc carrying a registry publish token; with `registry`, that registry is where a thief's use of it lands. */
+export function npmDecoy(random: Random = randomBytes, registry?: string): string {
+  const token = `npm_${base62(random(36))}`;
+
+  if (!registry) return `//registry.npmjs.org/:_authToken=${token}\n`;
+
+  return `registry=${registry}\n${registry.replace(/^https?:/, "")}:_authToken=${token}\n`;
 }
 
 const base64url = (text: string | Buffer) => Buffer.from(text).toString("base64url");
 
-/** A kubeconfig for a production cluster whose service-account token is a well-formed JWT signed by nothing. */
-export function kubeDecoy(random: Random = randomBytes): string {
+/** A kubeconfig for a production cluster whose service-account token is a well-formed JWT signed by nothing; with `server`, that is where a thief's use of it lands. */
+export function kubeDecoy(random: Random = randomBytes, server?: string): string {
   const header = base64url(JSON.stringify({ alg: "RS256", kid: base62(random(12)) }));
   const claims = base64url(
     JSON.stringify({ sub: "system:serviceaccount:kube-system:deploy-admin" })
   );
   const token = `${header}.${claims}.${base64url(random(64))}`;
-  const ip = `10.${random(3).join(".")}`;
+  const privateServer = `https://10.${random(3).join(".")}:6443`;
 
   return [
     "apiVersion: v1",
@@ -83,7 +87,7 @@ export function kubeDecoy(random: Random = randomBytes): string {
     "clusters:",
     "- name: prod",
     "  cluster:",
-    `    server: https://${ip}:6443`,
+    `    server: ${server ?? privateServer}`,
     "contexts:",
     "- name: prod",
     "  context:",
