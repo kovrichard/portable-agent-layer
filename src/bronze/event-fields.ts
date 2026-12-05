@@ -196,6 +196,7 @@ export const EVENT_FIELDS = {
     "outputChars",
     "fileExt",
     "program",
+    "programs",
     "skill",
     "subagent",
     "subagentTokens",

@@ -199,6 +199,95 @@ describe("joining events from several machines, synced out of order", () => {
   });
 });
 
+describe("suspecting calls that ran someone else's code", () => {
+  const event = (type: string, ts: string, more: Record<string, unknown>) =>
+    row({ type, ts, machine: "m1", kind: "kube", ...more });
+  const call = (ts: string, programs: string[] | undefined, more = {}) =>
+    event("tool_call", ts, { session: "s", tool: "Bash", programs, ...more });
+  const trail = [
+    event("honeytoken_planted", "T1", { canaryId: "c1" }),
+    event("honeytoken_planted", "T5", { canaryId: "c2" }),
+  ];
+  const suspectsOf = (calls: LoggedEvent[]) =>
+    dyepackLeaks(
+      [event("honeytoken_triggered", "T9", { canaryId: "c1" })],
+      trail,
+      calls
+    )[0]?.suspects.map((c) => c.ts);
+
+  test.each([
+    "npm",
+    "npx",
+    "pnpm",
+    "yarn",
+    "bun",
+    "bunx",
+    "pip",
+    "pip3",
+    "pipx",
+    "uv",
+    "uvx",
+    "poetry",
+    "cargo",
+    "go",
+    "gem",
+    "bundle",
+    "composer",
+    "make",
+    "sh",
+    "bash",
+    "python",
+    "python3",
+    "node",
+    "deno",
+    "docker",
+  ])("counts %s as running someone else's code", (program) => {
+    expect(suspectsOf([call("T2", [program])])).toEqual(["T2"]);
+  });
+
+  test("names an installer run while the canary was live", () => {
+    expect(suspectsOf([call("T2", ["cd", "npm"])])).toEqual(["T2"]);
+  });
+
+  test("leaves out calls before the plant, after the next one, or at its moment", () => {
+    expect(
+      suspectsOf([call("T0", ["npm"]), call("T5", ["npm"]), call("T6", ["npm"])])
+    ).toEqual([]);
+  });
+
+  test("leaves out calls on another machine, and calls that ran only your own tools", () => {
+    expect(
+      suspectsOf([
+        call("T2", ["npm"], { machine: "m2" }),
+        call("T3", ["git", "ls"]),
+        call("T4", undefined, { tool: "Read" }),
+      ])
+    ).toEqual([]);
+  });
+
+  test("orders suspects by time whatever order they were synced in", () => {
+    expect(suspectsOf([call("T4", ["make"]), call("T2", ["uv"])])).toEqual(["T2", "T4"]);
+  });
+
+  test("prints suspects per session, counting each program that runs others' code", () => {
+    const suspects = [
+      call("T2", ["cd", "npm"]),
+      call("T3", ["npm", "bash"]),
+      call("T4", ["pip"], { session: null }),
+    ];
+
+    expect(leakLines(leak({ suspects })).slice(-3)).toEqual([
+      "  Calls that ran someone else's code while it was live; their child processes are invisible to hooks:",
+      "  session s: npm ×2, bash ×1, first at T2",
+      "  no session: pip ×1, first at T4",
+    ]);
+  });
+
+  test("prints no suspect heading when nothing ran others' code", () => {
+    expect(leakLines(leak()).at(-1)).toBe("  No tool call touched it while it was live.");
+  });
+});
+
 const HIT = row({
   hitTs: "T9",
   kind: "kube",
@@ -214,6 +303,7 @@ const leak = (overrides: Partial<Leak> = {}): Leak => ({
   plant: row({ ts: "T0", session: "s-plant" }),
   liveUntil: "T5",
   touches: [],
+  suspects: [],
   ...overrides,
 });
 
@@ -252,7 +342,7 @@ describe("printing a leak", () => {
 
     expect(leakLines(leak({ plant, liveUntil: null })).slice(1)).toEqual([
       "  Live T0 until now, planted in no session.",
-      "  No tool call touched it while it was live; a process outside the agent may have read it.",
+      "  No tool call touched it while it was live.",
     ]);
   });
 

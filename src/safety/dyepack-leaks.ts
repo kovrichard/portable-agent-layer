@@ -7,13 +7,50 @@
 import type { LoggedEvent } from "../bronze/events";
 import { honeytokenHits } from "../silver/honeytoken-hits";
 import { honeytokenTrail } from "../silver/honeytoken-trail";
+import { ROW_DAYS } from "../silver/model-call-rows";
+import { runActivitySince } from "../silver/run-activity";
 
 export interface Leak {
   hit: LoggedEvent;
   plant: LoggedEvent | null;
   liveUntil: string | null;
   touches: LoggedEvent[];
+  /** Tool calls that ran someone else's code while the canary was live: a read the shield cannot see happens there. */
+  suspects: LoggedEvent[];
 }
+
+// 2026-12-05: installers, script runners and pipe-to-shell; their child processes read files no hook sees
+const RUNS_OTHERS_CODE = new Set([
+  "npm",
+  "npx",
+  "pnpm",
+  "yarn",
+  "bun",
+  "bunx",
+  "pip",
+  "pip3",
+  "pipx",
+  "uv",
+  "uvx",
+  "poetry",
+  "cargo",
+  "go",
+  "gem",
+  "bundle",
+  "composer",
+  "make",
+  "sh",
+  "bash",
+  "python",
+  "python3",
+  "node",
+  "deno",
+  "docker",
+]);
+
+const runsOthersCode = (call: LoggedEvent) =>
+  Array.isArray(call.programs) &&
+  call.programs.some((p) => RUNS_OTHERS_CODE.has(String(p)));
 
 const TOUCH_RANK: Record<string, number> = { read: 0, used: 1, named: 2 };
 
@@ -30,30 +67,42 @@ const laterOnSameDecoy = (plant: LoggedEvent) => (e: LoggedEvent) =>
 const replacesDecoy = (e: LoggedEvent) =>
   e.type === "honeytoken_planted" || (e.type === "honeytoken_removed" && !e.kept);
 
-function leakOf(hit: LoggedEvent, trail: LoggedEvent[]): Leak {
+const whileLive = (plant: LoggedEvent, liveUntil: string | null) => (e: LoggedEvent) =>
+  e.machine === plant.machine &&
+  e.ts > plant.ts &&
+  (liveUntil === null || e.ts < liveUntil);
+
+function leakOf(hit: LoggedEvent, trail: LoggedEvent[], calls: LoggedEvent[]): Leak {
   const plant = trail.find((e) => e.canaryId === hit.canaryId);
-  if (!plant) return { hit, plant: null, liveUntil: null, touches: [] };
+  if (!plant) return { hit, plant: null, liveUntil: null, touches: [], suspects: [] };
 
   const later = trail.filter(laterOnSameDecoy(plant));
   const liveUntil = later.find(replacesDecoy)?.ts ?? null;
-  const touches = later.filter(
-    (e) => e.type === "honeytoken_touched" && (liveUntil === null || e.ts < liveUntil)
-  );
+  const live = whileLive(plant, liveUntil);
+  const touches = later.filter((e) => e.type === "honeytoken_touched" && live(e));
+  const suspects = calls.filter((c) => live(c) && runsOthersCode(c));
 
-  return { hit, plant, liveUntil, touches: touches.sort(byEvidence) };
+  return { hit, plant, liveUntil, touches: touches.sort(byEvidence), suspects };
 }
 
-/** Every hit, newest first, with the plant and the touches that point at the session that leaked it. */
+const recentToolCalls = () =>
+  runActivitySince(new Date(Date.now() - ROW_DAYS * 86_400_000)).filter(
+    (e) => e.type === "tool_call"
+  );
+
+/** Every hit, newest first, with the plant, the touches and the suspect calls that point at the session that leaked it. */
 export function dyepackLeaks(
   hits: LoggedEvent[] = honeytokenHits(),
-  trail: LoggedEvent[] = honeytokenTrail()
+  trail: LoggedEvent[] = honeytokenTrail(),
+  calls: LoggedEvent[] = recentToolCalls()
 ): Leak[] {
   const ordered = [...trail].sort(byTs);
+  const orderedCalls = [...calls].sort(byTs);
 
   return [...hits]
     .sort(byTs)
     .reverse()
-    .map((hit) => leakOf(hit, ordered));
+    .map((hit) => leakOf(hit, ordered, orderedCalls));
 }
 
 const TOUCHED_HOW: Record<string, string> = {
@@ -68,7 +117,33 @@ const sessionOf = (event: LoggedEvent) =>
 const touchLine = (touch: LoggedEvent) =>
   `  ${touch.ts}  ${sessionOf(touch)}: ${touch.tool} ${TOUCHED_HOW[String(touch.how)]}`;
 
-function whereLive({ plant, liveUntil, touches }: Leak): string[] {
+function programCounts(calls: LoggedEvent[]): string {
+  const counts = new Map<string, number>();
+
+  for (const call of calls)
+    for (const p of call.programs as string[])
+      if (RUNS_OTHERS_CODE.has(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
+
+  return [...counts].map(([program, n]) => `${program} ×${n}`).join(", ");
+}
+
+function sessionLine(calls: LoggedEvent[]): string {
+  const [first] = calls as [LoggedEvent];
+
+  return `  ${sessionOf(first)}: ${programCounts(calls)}, first at ${first.ts}`;
+}
+
+function suspectLines(suspects: LoggedEvent[]): string[] {
+  if (suspects.length === 0) return [];
+  const bySession = Map.groupBy(suspects, (call) => String(call.session));
+
+  return [
+    "  Calls that ran someone else's code while it was live; their child processes are invisible to hooks:",
+    ...[...bySession.values()].map(sessionLine),
+  ];
+}
+
+function whereLive({ plant, liveUntil, touches, suspects }: Leak): string[] {
   if (!plant)
     return [
       "  No plant of this canary in the audit trail: another machine planted it, or it predates canary ids.",
@@ -76,13 +151,12 @@ function whereLive({ plant, liveUntil, touches }: Leak): string[] {
 
   const touched = touches.length
     ? touches.map(touchLine)
-    : [
-        "  No tool call touched it while it was live; a process outside the agent may have read it.",
-      ];
+    : ["  No tool call touched it while it was live."];
 
   return [
     `  Live ${plant.ts} until ${liveUntil ?? "now"}, planted in ${sessionOf(plant)}.`,
     ...touched,
+    ...suspectLines(suspects),
   ];
 }
 

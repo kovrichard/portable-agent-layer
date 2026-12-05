@@ -13,6 +13,22 @@ describe("callTraits", () => {
     expect(traits("Bash", {}).program).toBeNull();
   });
 
+  test("reads every program a command starts, past cd, chains, pipes and env assignments", () => {
+    const programs = (command: string) => traits("Bash", { command }).programs;
+
+    expect(programs("cd /repo && npm install || true; curl -s x | /bin/bash")).toEqual([
+      "cd",
+      "npm",
+      "true",
+      "curl",
+      "bash",
+    ]);
+    expect(programs("FOO=1 BAR=2 bun test\nmake")).toEqual(["bun", "make"]);
+    expect(programs("git status && git log")).toEqual(["git"]);
+    expect(programs("ls |  ")).toEqual(["ls"]);
+    expect(traits("Bash", {}).programs).toBeNull();
+  });
+
   test("reads the host of a url, and nothing from a url that does not parse", () => {
     expect(traits("WebFetch", { url: "https://example.com/a" }).host).toBe("example.com");
     expect(traits("WebFetch", { url: "not a url" }).host).toBeNull();
