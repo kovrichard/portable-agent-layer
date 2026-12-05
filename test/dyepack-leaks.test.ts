@@ -181,9 +181,11 @@ describe("joining events from several machines, synced out of order", () => {
 
   test("orders the trail by time before finding the window", () => {
     const trail = [
-      event("honeytoken_touched", "T2", { session: "s", how: "read" }),
-      event("honeytoken_planted", "T3", { canaryId: "c2" }),
       event("honeytoken_planted", "T0", { canaryId: "c1" }),
+      event("honeytoken_planted", "T5", { canaryId: "c3" }),
+      event("honeytoken_touched", "T4", { session: "s", how: "read" }),
+      event("honeytoken_planted", "T3", { canaryId: "c2" }),
+      event("honeytoken_touched", "T2", { session: "s", how: "read" }),
     ];
     const [leak] = dyepackLeaks([hitOf("c1", "T9")], trail);
 
