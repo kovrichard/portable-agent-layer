@@ -90,6 +90,7 @@ function whyNotPlant(path: string, planted: Honeytoken[]): string | null {
 interface PlantOptions {
   canaryId?: string;
   createdDir?: string;
+  session?: string;
 }
 
 function plantAt(
@@ -112,7 +113,7 @@ function plantAt(
   appendEvent(
     "honeytoken_planted",
     { kind, canaryId: options.canaryId },
-    { content: { token: token.id, path, createdDir } }
+    { session: options.session, content: { token: token.id, path, createdDir } }
   );
 
   return token;
@@ -193,6 +194,7 @@ function untouched(token: Honeytoken): boolean {
 export interface DecoyContent {
   make: () => string;
   canaryId?: string;
+  session?: string;
 }
 
 function removeUntouched(token: Honeytoken): boolean {
@@ -225,7 +227,11 @@ function replaceOne(
   const skip = whyNotPlant(path, rest);
   if (skip) return { planted: rest, line: `~/${at}: skipped, ${skip}` };
 
-  const options = { canaryId: content.canaryId, createdDir: current?.createdDir };
+  const options = {
+    canaryId: content.canaryId,
+    createdDir: current?.createdDir,
+    session: content.session,
+  };
 
   return {
     planted: [...rest, plantAt(kind, path, content.make, options)],

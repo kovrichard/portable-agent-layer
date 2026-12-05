@@ -7,6 +7,7 @@ import {
   dyepackConnection,
 } from "../safety/dyepack";
 import { collectDyepackHits } from "../safety/dyepack-hits";
+import { refreshDyepack } from "../safety/dyepack-refresh";
 import {
   plantedHoneytokens,
   plantHoneytokens,
@@ -123,6 +124,20 @@ export const honeytokenCommand = group({
     status: leaf({
       summary: "Whether decoys call home, and where",
       run: status,
+    }),
+    refresh: leaf({
+      summary:
+        "Give the calling-home decoys fresh canaries, and pull hits if an hour has passed",
+      details:
+        "PAL runs this itself at each session start, detached, so the session never waits.",
+      options: {
+        session: {
+          type: "string",
+          value: "id",
+          description: "The session the new canaries belong to",
+        },
+      },
+      run: async ({ values }) => printAll(await refreshDyepack(values.session)),
     }),
     hits: leaf({
       summary: "Pull new uses of stolen decoys from dyepack into the audit trail",

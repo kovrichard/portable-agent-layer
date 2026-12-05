@@ -10,6 +10,7 @@ import {
   dyepackConnection,
 } from "../src/safety/dyepack";
 import { collectDyepackHits } from "../src/safety/dyepack-hits";
+import { refreshDyepack } from "../src/safety/dyepack-refresh";
 import { plantedHoneytokens, plantHoneytokens } from "../src/safety/honeytokens";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
@@ -277,6 +278,48 @@ describe("collecting hits", () => {
 
   test("does nothing when not connected", async () => {
     expect(await collectDyepackHits(fakeDyepack())).toBeNull();
+    expect(calls).toEqual([]);
+  });
+});
+
+const plants = () =>
+  allEventsSince(new Date(0)).filter((e) => e.type === "honeytoken_planted");
+
+describe("refreshing at session start", () => {
+  test("gives both decoys fresh canaries recorded with the session", async () => {
+    const host = hitsHost([]);
+    await connectDyepack(HOST, host, home);
+
+    await refreshDyepack("session-42", host, home, 0);
+
+    const fresh = plants().filter((e) => e.session === "session-42");
+    expect(fresh.map((e) => [e.kind, e.canaryId])).toEqual([
+      ["kube", "canary000003"],
+      ["npm", "canary000004"],
+    ]);
+    expect(readFileSync(kubePath(), "utf-8")).toContain("c-canary000003");
+  });
+
+  test("pulls hits only when an hour has passed since the last pull", async () => {
+    const host = hitsHost([
+      { hits: [hit("h1")], cursor: null },
+      { hits: [hit("h2")], cursor: null },
+    ]);
+    await connectDyepack(HOST, host, home);
+    const hour = 60 * 60 * 1000;
+
+    await refreshDyepack("s1", host, home, hour);
+    await refreshDyepack("s2", host, home, hour + 5 * 60 * 1000);
+    await refreshDyepack("s3", host, home, 2 * hour);
+
+    expect(calls.filter((c) => c.url.includes("/v1/hits"))).toHaveLength(2);
+    expect(triggered().map((e) => e.hitId)).toEqual(["h1", "h2"]);
+  });
+
+  test("does nothing when not connected", async () => {
+    expect(await refreshDyepack("s1", fakeDyepack(), home, 0)).toEqual([
+      "Not connected.",
+    ]);
     expect(calls).toEqual([]);
   });
 });

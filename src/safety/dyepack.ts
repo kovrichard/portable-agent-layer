@@ -81,19 +81,24 @@ const issueCanary = (fetcher: Fetch, connection: Connection, kind: CallingHome) 
     body: JSON.stringify({ kind }),
   });
 
-function callingHomeDecoy(kind: CallingHome, canary: Canary): DecoyContent {
+function callingHomeDecoy(
+  kind: CallingHome,
+  canary: Canary,
+  session?: string
+): DecoyContent {
   const make =
     kind === "kube"
       ? () => kubeDecoy(undefined, canary.url)
       : () => npmDecoy(undefined, canary.url);
 
-  return { make, canaryId: canary.canaryId };
+  return { make, canaryId: canary.canaryId, session };
 }
 
 async function callingHomeDecoys(
   fetcher: Fetch,
   connection: Connection,
-  home: string
+  home: string,
+  session?: string
 ): Promise<Partial<Record<CallingHome, DecoyContent>>> {
   const kinds = plantableKinds(CALLING_HOME, home);
   const canaries = await Promise.all(
@@ -101,8 +106,20 @@ async function callingHomeDecoys(
   );
 
   return Object.fromEntries(
-    kinds.map((kind, i) => [kind, callingHomeDecoy(kind, canaries[i] as Canary)])
+    kinds.map((kind, i) => [kind, callingHomeDecoy(kind, canaries[i] as Canary, session)])
   );
+}
+
+/** Gives the calling-home decoys fresh canaries, so a later hit points at the session that was running when this one started. */
+export async function rotateDyepack(
+  session: string | undefined,
+  fetcher: Fetch = fetch,
+  home: string = homedir()
+): Promise<string[]> {
+  const connection = dyepackConnection();
+  if (!connection) return ["Not connected."];
+
+  return replaceDecoys(await callingHomeDecoys(fetcher, connection, home, session), home);
 }
 
 /** Enrolls with a dyepack host, keeps the client token private, and swaps the kube and npm decoys for ones that call home. */
