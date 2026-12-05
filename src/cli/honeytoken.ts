@@ -7,7 +7,7 @@ import {
   dyepackConnection,
 } from "../safety/dyepack";
 import { collectDyepackHits } from "../safety/dyepack-hits";
-import { dyepackLeaks, leakLines } from "../safety/dyepack-leaks";
+import { leakReport } from "../safety/dyepack-leaks";
 import { refreshDyepack } from "../safety/dyepack-refresh";
 import {
   plantedHoneytokens,
@@ -59,14 +59,6 @@ async function hits(): Promise<number> {
         `${hit.ts}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}`
     ),
   ]);
-}
-
-function leaks(): number {
-  const found = dyepackLeaks();
-  if (found.length === 0)
-    return printAll(["No stolen decoy has been used. Run hits to pull new ones."]);
-
-  return printAll(found.flatMap(leakLines));
 }
 
 function status(): number {
@@ -157,7 +149,7 @@ export const honeytokenCommand = group({
         "Show each use of a stolen decoy with the session and tool calls that leaked it",
       details:
         "Reads the hits already pulled. For each, shows when its canary sat in the decoy, the session it was planted for, and every tool call that touched the decoy then: one that got the key back first.",
-      run: leaks,
+      run: () => printAll(leakReport()),
     }),
   },
 });

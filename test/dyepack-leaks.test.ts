@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { dyepackLeaks, type Leak, leakLines } from "../src/safety/dyepack-leaks";
+import {
+  dyepackLeaks,
+  type Leak,
+  leakLines,
+  leakReport,
+} from "../src/safety/dyepack-leaks";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -68,6 +73,27 @@ describe("tracing a hit back to the session that leaked it", () => {
     expect(touchesOf("canary-a")).toEqual([["session-2", "read"]]);
   });
 
+  test("keeps each touch's tool and each plant's machine", () => {
+    plant(0, "canary-a", "session-1");
+    touch(5, "session-2", "read");
+    hit(30, "canary-a");
+    const [leak] = dyepackLeaks();
+
+    expect([leak?.touches[0]?.tool, typeof leak?.plant?.machine]).toEqual([
+      "Bash",
+      "string",
+    ]);
+  });
+
+  test("leaves out a touch at the moment the next canary was planted", () => {
+    plant(0, "canary-a", "session-1");
+    plant(10, "canary-b", "session-2");
+    touch(10, "session-2", "read");
+    hit(30, "canary-a");
+
+    expect(touchesOf("canary-a")).toEqual([]);
+  });
+
   test("ends the canary's window at the next plant of the same decoy", () => {
     plant(0, "canary-a", "session-1");
     touch(5, "session-1", "named");
@@ -113,10 +139,13 @@ describe("tracing a hit back to the session that leaked it", () => {
     ]);
   });
 
-  test("keeps a hit whose canary no plant here carries, with no plant", () => {
+  test("keeps a hit whose canary no plant here carries, with no plant or touches", () => {
+    plant(0, "canary-a", "session-1");
+    touch(5, "session-1", "read");
     hit(30, "canary-elsewhere");
+    const [leak] = dyepackLeaks();
 
-    expect(dyepackLeaks().map((leak) => leak.plant)).toEqual([null]);
+    expect([leak?.plant, leak?.liveUntil, leak?.touches]).toEqual([null, null, []]);
   });
 
   test("shows the newest hit first", () => {
@@ -133,6 +162,40 @@ describe("tracing a hit back to the session that leaked it", () => {
 });
 
 const row = (fields: Record<string, unknown>) => fields as LoggedEvent;
+
+describe("joining events from several machines, synced out of order", () => {
+  const event = (type: string, ts: string, more: Record<string, unknown>) =>
+    row({ type, ts, machine: "m1", kind: "kube", ...more });
+  const hitOf = (canaryId: string, ts: string) =>
+    event("honeytoken_triggered", ts, { canaryId });
+
+  test("ends the window only at a plant on the plant's own machine", () => {
+    const trail = [
+      event("honeytoken_planted", "T0", { canaryId: "c1" }),
+      event("honeytoken_planted", "T1", { canaryId: "c2", machine: "m2" }),
+      event("honeytoken_touched", "T2", { session: "s", how: "read" }),
+    ];
+
+    expect(dyepackLeaks([hitOf("c1", "T9")], trail)[0]?.touches).toHaveLength(1);
+  });
+
+  test("orders the trail by time before finding the window", () => {
+    const trail = [
+      event("honeytoken_touched", "T2", { session: "s", how: "read" }),
+      event("honeytoken_planted", "T3", { canaryId: "c2" }),
+      event("honeytoken_planted", "T0", { canaryId: "c1" }),
+    ];
+    const [leak] = dyepackLeaks([hitOf("c1", "T9")], trail);
+
+    expect([leak?.liveUntil, leak?.touches.length]).toEqual(["T3", 1]);
+  });
+
+  test("orders hits newest first whatever order they were recorded in", () => {
+    const hits = [hitOf("c1", "T5"), hitOf("c2", "T7"), hitOf("c3", "T6")];
+
+    expect(dyepackLeaks(hits, []).map((l) => l.hit.canaryId)).toEqual(["c2", "c3", "c1"]);
+  });
+});
 
 const HIT = row({
   hitTs: "T9",
@@ -188,6 +251,13 @@ describe("printing a leak", () => {
     expect(leakLines(leak({ plant, liveUntil: null })).slice(1)).toEqual([
       "  Live T0 until now, planted in no session.",
       "  No tool call touched it while it was live; a process outside the agent may have read it.",
+    ]);
+  });
+
+  test("reports every leak's lines in turn, and says so when there is none", () => {
+    expect(leakReport([leak({ plant: null }), leak({ plant: null })])).toHaveLength(4);
+    expect(leakReport([])).toEqual([
+      "No stolen decoy has been used. Run hits to pull new ones.",
     ]);
   });
 
