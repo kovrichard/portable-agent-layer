@@ -233,6 +233,16 @@ export const EVENT_FIELDS = {
   honeytoken_planted: ["kind", "canaryId"],
   honeytoken_connected: ["host"],
   honeytoken_disconnected: ["host"],
+  honeytoken_triggered: [
+    "hitId",
+    "hitTs",
+    "kind",
+    "canaryId",
+    "credentialPresented",
+    "ip",
+    "country",
+    "userAgent",
+  ],
   honeytoken_removed: ["kind", "kept"],
   honeytoken_touched: ["mode", "tool", "kind", "how"],
   compaction_near: [

@@ -6,6 +6,7 @@ import {
   disconnectDyepack,
   dyepackConnection,
 } from "../safety/dyepack";
+import { collectDyepackHits } from "../safety/dyepack-hits";
 import {
   plantedHoneytokens,
   plantHoneytokens,
@@ -43,6 +44,19 @@ async function connect(host: string, yes: boolean): Promise<number> {
   if (!(await consented(host, yes))) return printAll(["Not connected."]);
 
   return printAll(await connectDyepack(host));
+}
+
+async function hits(): Promise<number> {
+  const fresh = await collectDyepackHits();
+  if (fresh === null) return printAll(["Not connected; there are no hits to pull."]);
+
+  return printAll([
+    `${fresh.length} new hit${fresh.length === 1 ? "" : "s"}.`,
+    ...fresh.map(
+      (hit) =>
+        `${hit.ts}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}`
+    ),
+  ]);
 }
 
 function status(): number {
@@ -109,6 +123,10 @@ export const honeytokenCommand = group({
     status: leaf({
       summary: "Whether decoys call home, and where",
       run: status,
+    }),
+    hits: leaf({
+      summary: "Pull new uses of stolen decoys from dyepack into the audit trail",
+      run: hits,
     }),
   },
 });

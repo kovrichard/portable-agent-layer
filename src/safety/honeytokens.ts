@@ -5,7 +5,15 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
@@ -76,32 +84,52 @@ function saveRegistry(tokens: Honeytoken[]): void {
 function whyNotPlant(path: string, planted: Honeytoken[]): string | null {
   if (planted.some((t) => t.path === path)) return "already planted";
 
-  if (!existsSync(dirname(path))) return `${dirname(path)} does not exist`;
-
   return existsSync(path) ? "a file is already there" : null;
+}
+
+interface PlantOptions {
+  canaryId?: string;
+  createdDir?: string;
 }
 
 function plantAt(
   kind: FileKind,
   path: string,
   make: () => string,
-  canaryId?: string
+  options: PlantOptions = {}
 ): Honeytoken {
   const content = make();
+  const createdDir =
+    options.createdDir ?? mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, content, { mode: 0o600, flag: "wx" });
   const token = {
     id: randomUUID().slice(0, 8),
     kind,
     path,
     markers: markersOf(kind, content),
+    ...(createdDir ? { createdDir } : {}),
   };
   appendEvent(
     "honeytoken_planted",
-    { kind, canaryId },
-    { content: { token: token.id, path } }
+    { kind, canaryId: options.canaryId },
+    { content: { token: token.id, path, createdDir } }
   );
 
   return token;
+}
+
+function removeCreatedDirs(token: Honeytoken): void {
+  if (!(token.path && token.createdDir)) return;
+
+  for (
+    let dir = dirname(token.path);
+    dir.startsWith(token.createdDir);
+    dir = dirname(dir)
+  ) {
+    if (readdirSync(dir).length > 0) return;
+
+    rmdirSync(dir);
+  }
 }
 
 /** Writes each decoy that is not there yet under `home`, never over an existing file; one line per place. */
@@ -197,10 +225,27 @@ function replaceOne(
   const skip = whyNotPlant(path, rest);
   if (skip) return { planted: rest, line: `~/${at}: skipped, ${skip}` };
 
+  const options = { canaryId: content.canaryId, createdDir: current?.createdDir };
+
   return {
-    planted: [...rest, plantAt(kind, path, content.make, content.canaryId)],
+    planted: [...rest, plantAt(kind, path, content.make, options)],
     line: `~/${at}: planted`,
   };
+}
+
+/** The kinds whose decoy could be (re)planted now: nothing is there, or only PAL's own decoy, unchanged. */
+export function plantableKinds<K extends FileKind>(
+  kinds: readonly K[],
+  home: string = homedir()
+): K[] {
+  const planted = plantedHoneytokens();
+
+  return kinds.filter((kind) => {
+    const path = resolve(home, PLACES.find((p) => p.kind === kind)?.at ?? kind);
+    const current = planted.find((t) => t.path === path);
+
+    return current ? untouched(current) : !existsSync(path);
+  });
 }
 
 /** Swaps each named decoy for new content, but only one still as planted; a changed one is kept for you to look at. */
@@ -231,7 +276,11 @@ export const plainDecoy = (kind: FileKind): DecoyContent => ({
 export function removeHoneytokens(): string[] {
   const report = plantedHoneytokens().map((token) => {
     const kept = !untouched(token);
-    if (!kept && token.path) rmSync(token.path, { force: true });
+    if (!kept && token.path) {
+      rmSync(token.path, { force: true });
+      removeCreatedDirs(token);
+    }
+
     appendEvent(
       "honeytoken_removed",
       { kind: token.kind, kept },

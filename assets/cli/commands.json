@@ -1134,6 +1134,10 @@
         {
           "name": "status",
           "summary": "Whether decoys call home, and where"
+        },
+        {
+          "name": "hits",
+          "summary": "Pull new uses of stolen decoys from dyepack into the audit trail"
         }
       ]
     },

@@ -9,7 +9,9 @@ import {
   disconnectDyepack,
   dyepackConnection,
 } from "../src/safety/dyepack";
+import { collectDyepackHits } from "../src/safety/dyepack-hits";
 import { plantedHoneytokens, plantHoneytokens } from "../src/safety/honeytokens";
+import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
 const HOST = "api.dyepack.test";
@@ -88,7 +90,7 @@ describe("connecting to dyepack", () => {
     expect(plantedHoneytokens().filter((t) => t.kind === "kube")).toHaveLength(1);
   });
 
-  test("keeps a decoy someone changed, for you to look at", async () => {
+  test("keeps a decoy someone changed, asks no canary for it, and says so", async () => {
     plantHoneytokens(home);
     writeFileSync(kubePath(), "changed by someone\n");
 
@@ -96,8 +98,9 @@ describe("connecting to dyepack", () => {
 
     expect(readFileSync(kubePath(), "utf-8")).toBe("changed by someone\n");
     expect(report).toContain(
-      "~/.kube/config-prod.bak: kept, its content changed since it was planted"
+      "kube decoy: not connected, a changed decoy or a file of yours is in its place"
     );
+    expect(calls.filter((c) => c.url.endsWith("/v1/tokens"))).toHaveLength(1);
   });
 
   test("keeps the client token in PAL's state, never in bronze", async () => {
@@ -179,5 +182,101 @@ describe("disconnecting", () => {
 
   test("says so when there is nothing to disconnect", () => {
     expect(disconnectDyepack(home)).toEqual(["Not connected."]);
+  });
+});
+
+describe("planting while connecting", () => {
+  test("creates a missing ~/.kube and plants the kube decoy there", async () => {
+    removeOnceReleased(resolve(home, ".kube"));
+
+    await connect();
+
+    expect(readFileSync(kubePath(), "utf-8")).toContain("k8s.decoys.test");
+  });
+
+  test("asks for no canary where a file of yours already sits", async () => {
+    writeFileSync(npmPath(), "registry=https://my.registry/\n");
+
+    await connect();
+
+    const asked = calls.filter((c) => c.url.endsWith("/v1/tokens"));
+    expect(asked.map((c) => JSON.parse(String(c.init?.body)).kind)).toEqual(["kube"]);
+    expect(readFileSync(npmPath(), "utf-8")).toBe("registry=https://my.registry/\n");
+  });
+});
+
+function hitsHost(pages: { hits: object[]; cursor: string | null }[]) {
+  const base = fakeDyepack();
+  let page = 0;
+
+  return async (url: string, init?: RequestInit) => {
+    if (!url.includes("/v1/hits")) return base(url, init);
+    calls.push({ url, init });
+
+    return Response.json(pages[page++] ?? { hits: [], cursor: null });
+  };
+}
+
+const hit = (id: string) => ({
+  id,
+  ts: "2026-12-05T12:00:00.000Z",
+  kind: "kube",
+  canaryId: "canary000001",
+  credentialPresented: true,
+  ip: "203.0.113.7",
+  country: "DE",
+  userAgent: "kubectl/v1.34.0",
+});
+
+const triggered = () =>
+  allEventsSince(new Date(0)).filter((e) => e.type === "honeytoken_triggered");
+
+describe("collecting hits", () => {
+  test("records each hit in bronze once, across pages", async () => {
+    const host = hitsHost([
+      { hits: [hit("h1")], cursor: "next" },
+      { hits: [hit("h2")], cursor: null },
+    ]);
+    await connectDyepack(HOST, host, home);
+
+    const fresh = await collectDyepackHits(host);
+
+    expect(fresh?.map((h) => h.id)).toEqual(["h1", "h2"]);
+    expect(triggered().map((e) => [e.hitId, e.canaryId, e.ip])).toEqual([
+      ["h1", "canary000001", "203.0.113.7"],
+      ["h2", "canary000001", "203.0.113.7"],
+    ]);
+    expect(calls.some((c) => c.url.endsWith("/v1/hits?cursor=next"))).toBe(true);
+  });
+
+  test("records nothing twice when pulled again", async () => {
+    const host = hitsHost([
+      { hits: [hit("h1")], cursor: null },
+      { hits: [hit("h1"), hit("h2")], cursor: null },
+    ]);
+    await connectDyepack(HOST, host, home);
+
+    await collectDyepackHits(host);
+    const second = await collectDyepackHits(host);
+
+    expect(second?.map((h) => h.id)).toEqual(["h2"]);
+    expect(triggered().map((e) => e.hitId)).toEqual(["h1", "h2"]);
+  });
+
+  test("pulls with the client token", async () => {
+    const host = hitsHost([{ hits: [], cursor: null }]);
+    await connectDyepack(HOST, host, home);
+
+    await collectDyepackHits(host);
+
+    const pull = calls.find((c) => c.url.includes("/v1/hits"));
+    expect(new Headers(pull?.init?.headers).get("authorization")).toBe(
+      `Bearer ${CLIENT_TOKEN}`
+    );
+  });
+
+  test("does nothing when not connected", async () => {
+    expect(await collectDyepackHits(fakeDyepack())).toBeNull();
+    expect(calls).toEqual([]);
   });
 });
