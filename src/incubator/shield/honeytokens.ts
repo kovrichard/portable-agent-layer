@@ -15,6 +15,8 @@ export interface Honeytoken {
   path: string | null;
   names?: string[];
   markers: string[];
+  /** The topmost folder PAL created to plant this decoy, so removing it leaves no trace. */
+  createdDir?: string;
 }
 
 type TouchHow = "named" | "used" | "read";

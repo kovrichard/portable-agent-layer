@@ -22,10 +22,10 @@ import { hookSessionId } from "../core/hook-payload";
 import { logContextSnapshot, logDebug, logError } from "../core/log";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { recordHookRunOnExit } from "../usage/hook-run";
-import { logSessionStart, type SessionStartPayload } from "../usage/session-events";
+import type { SessionStartPayload } from "../usage/session-events";
 import { autoUpdateOnStart } from "./lib/auto-update";
 import { duplicatesCursorHooks } from "./lib/cursor-shadow";
-import { startBackgroundWork } from "./lib/start-work";
+import { startBackgroundWork, startSessionWork } from "./lib/start-work";
 import { readStdinJSON } from "./lib/stdin";
 
 recordHookRunOnExit();
@@ -56,7 +56,7 @@ startBackgroundWork();
 try {
   const active = getActiveAgent();
   const input = await readStdinJSON<SessionStartPayload>();
-  logSessionStart(input);
+  startSessionWork(input);
   const wanted = contextForSource(active, input?.source);
   if (wanted === "none") {
     logDebug("LoadContext", `source=${input?.source}, context already present`);

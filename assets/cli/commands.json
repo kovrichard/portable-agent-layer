@@ -1134,6 +1134,23 @@
         {
           "name": "status",
           "summary": "Whether decoys call home, and where"
+        },
+        {
+          "name": "refresh",
+          "summary": "Give the calling-home decoys fresh canaries, and pull hits if an hour has passed",
+          "details": "PAL runs this itself at each session start, detached, so the session never waits.",
+          "options": [
+            {
+              "name": "session",
+              "type": "string",
+              "value": "id",
+              "description": "The session the new canaries belong to"
+            }
+          ]
+        },
+        {
+          "name": "hits",
+          "summary": "Pull new uses of stolen decoys from dyepack into the audit trail"
         }
       ]
     },

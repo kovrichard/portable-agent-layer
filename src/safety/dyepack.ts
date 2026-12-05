@@ -11,7 +11,12 @@ import { resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
 import { paths } from "../core/paths";
 import { kubeDecoy, npmDecoy } from "../incubator/shield";
-import { type DecoyContent, plainDecoy, replaceDecoys } from "./honeytokens";
+import {
+  type DecoyContent,
+  plainDecoy,
+  plantableKinds,
+  replaceDecoys,
+} from "./honeytokens";
 
 // 2026-12-05: the hosted dyepack API, free for PAL users; self-hosters pass --host (https://github.com/konvert7/dyepack)
 export const DEFAULT_DYEPACK_HOST = "dyepack.konvert7.com";
@@ -32,7 +37,7 @@ interface Canary {
   url: string;
 }
 
-type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const connectionFile = () => resolve(paths.state(), "dyepack.json");
 
@@ -47,7 +52,11 @@ export function dyepackConnection(): Connection | null {
   }
 }
 
-async function call<T>(fetcher: Fetch, url: string, init: RequestInit): Promise<T> {
+export async function call<T>(
+  fetcher: Fetch,
+  url: string,
+  init: RequestInit
+): Promise<T> {
   const response = await fetcher(url, {
     ...init,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -72,27 +81,45 @@ const issueCanary = (fetcher: Fetch, connection: Connection, kind: CallingHome) 
     body: JSON.stringify({ kind }),
   });
 
-function callingHomeDecoy(kind: CallingHome, canary: Canary): DecoyContent {
+function callingHomeDecoy(
+  kind: CallingHome,
+  canary: Canary,
+  session?: string
+): DecoyContent {
   const make =
     kind === "kube"
       ? () => kubeDecoy(undefined, canary.url)
       : () => npmDecoy(undefined, canary.url);
 
-  return { make, canaryId: canary.canaryId };
+  return { make, canaryId: canary.canaryId, session };
 }
 
 async function callingHomeDecoys(
   fetcher: Fetch,
-  connection: Connection
-): Promise<Record<CallingHome, DecoyContent>> {
-  const [kube, npm] = await Promise.all(
-    CALLING_HOME.map((kind) => issueCanary(fetcher, connection, kind))
+  connection: Connection,
+  home: string,
+  session?: string
+): Promise<Partial<Record<CallingHome, DecoyContent>>> {
+  const kinds = plantableKinds(CALLING_HOME, home);
+  const canaries = await Promise.all(
+    kinds.map((kind) => issueCanary(fetcher, connection, kind))
   );
 
-  return {
-    kube: callingHomeDecoy("kube", kube as Canary),
-    npm: callingHomeDecoy("npm", npm as Canary),
-  };
+  return Object.fromEntries(
+    kinds.map((kind, i) => [kind, callingHomeDecoy(kind, canaries[i] as Canary, session)])
+  );
+}
+
+/** Gives the calling-home decoys fresh canaries, so a later hit points at the session that was running when this one started. */
+export async function rotateDyepack(
+  session: string | undefined,
+  fetcher: Fetch = fetch,
+  home: string = homedir()
+): Promise<string[]> {
+  const connection = dyepackConnection();
+  if (!connection) return ["Not connected."];
+
+  return replaceDecoys(await callingHomeDecoys(fetcher, connection, home, session), home);
 }
 
 /** Enrolls with a dyepack host, keeps the client token private, and swaps the kube and npm decoys for ones that call home. */
@@ -102,14 +129,18 @@ export async function connectDyepack(
   home: string = homedir()
 ): Promise<string[]> {
   const connection = { host, ...(await enroll(fetcher, host)) };
-  const decoys = await callingHomeDecoys(fetcher, connection);
+  const decoys = await callingHomeDecoys(fetcher, connection, home);
 
   await writeFile(connectionFile(), `${JSON.stringify(connection, null, 2)}\n`, {
     mode: 0o600,
   });
   appendEvent("honeytoken_connected", { host });
+  const notConnected = CALLING_HOME.filter((kind) => !(kind in decoys)).map(
+    (kind) =>
+      `${kind} decoy: not connected, a changed decoy or a file of yours is in its place`
+  );
 
-  return [`Connected to ${host}.`, ...replaceDecoys(decoys, home)];
+  return [`Connected to ${host}.`, ...replaceDecoys(decoys, home), ...notConnected];
 }
 
 /** Forgets the connection and puts plain decoys back, so nothing calls home any more. */

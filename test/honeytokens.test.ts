@@ -247,18 +247,36 @@ describe("pal cli honeytoken plant and remove", () => {
       expect(stored).not.toContain(marker);
   });
 
-  test("never overwrites a file and never creates a folder", () => {
+  test("never overwrites a file", () => {
     writeFileSync(sshDecoyPath(), "mine");
-    const bare = resolve(home, "..", "bare");
-    mkdirSync(bare);
 
     expect(plant()[0]).toBe("~/.ssh/id_rsa_backup: skipped, a file is already there");
     expect(readFileSync(sshDecoyPath(), "utf-8")).toBe("mine");
-    expect(plantHoneytokens(bare)[1]).toBe(
-      `~/.aws/credentials.old: skipped, ${resolve(bare, ".aws")} does not exist`
-    );
-    expect(existsSync(resolve(bare, ".aws"))).toBe(false);
   });
+
+  test("creates a missing folder and removes it again only while empty", () => {
+    const bare = resolve(home, "..", "bare");
+    mkdirSync(bare);
+
+    expect(plantHoneytokens(bare)[2]).toBe("~/.config/gh/hosts.yml.bak: planted");
+    writeFileSync(resolve(bare, ".aws", "mine"), "user file");
+    removeHoneytokens();
+
+    expect(existsSync(resolve(bare, ".config"))).toBe(false);
+    expect(existsSync(resolve(bare, ".kube"))).toBe(false);
+    expect(readFileSync(resolve(bare, ".aws", "mine"), "utf-8")).toBe("user file");
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a folder it creates is readable by its owner only",
+    () => {
+      const bare = resolve(home, "..", "bare");
+      mkdirSync(bare);
+      plantHoneytokens(bare);
+
+      expect(statSync(resolve(bare, ".kube")).mode & 0o777).toBe(0o700);
+    }
+  );
 
   test("a planted decoy is not planted again", () => {
     plant();
