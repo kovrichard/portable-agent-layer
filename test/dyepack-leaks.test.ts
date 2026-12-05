@@ -215,6 +215,36 @@ describe("suspecting calls that ran someone else's code", () => {
       calls
     )[0]?.suspects.map((c) => c.ts);
 
+  test.each([
+    "npm",
+    "npx",
+    "pnpm",
+    "yarn",
+    "bun",
+    "bunx",
+    "pip",
+    "pip3",
+    "pipx",
+    "uv",
+    "uvx",
+    "poetry",
+    "cargo",
+    "go",
+    "gem",
+    "bundle",
+    "composer",
+    "make",
+    "sh",
+    "bash",
+    "python",
+    "python3",
+    "node",
+    "deno",
+    "docker",
+  ])("counts %s as running someone else's code", (program) => {
+    expect(suspectsOf([call("T2", [program])])).toEqual(["T2"]);
+  });
+
   test("names an installer run while the canary was live", () => {
     expect(suspectsOf([call("T2", ["cd", "npm"])])).toEqual(["T2"]);
   });
