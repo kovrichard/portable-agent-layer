@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, type LoggedEvent } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { dyepackLeaks } from "../src/safety/dyepack-leaks";
+import { dyepackLeaks, type Leak, leakLines } from "../src/safety/dyepack-leaks";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -128,6 +128,72 @@ describe("tracing a hit back to the session that leaked it", () => {
     expect(dyepackLeaks().map((leak) => leak.hit.canaryId)).toEqual([
       "canary-n",
       "canary-a",
+    ]);
+  });
+});
+
+const row = (fields: Record<string, unknown>) => fields as LoggedEvent;
+
+const HIT = row({
+  hitTs: "T9",
+  kind: "kube",
+  canaryId: "c1",
+  ip: "203.0.113.7",
+  country: "NL",
+  userAgent: "kubectl/v1.30",
+  credentialPresented: true,
+});
+
+const leak = (overrides: Partial<Leak> = {}): Leak => ({
+  hit: HIT,
+  plant: row({ ts: "T0", session: "s-plant" }),
+  liveUntil: "T5",
+  touches: [],
+  ...overrides,
+});
+
+describe("printing a leak", () => {
+  test("names the hit, where it came from and whether the stolen key was sent", () => {
+    expect(leakLines(leak())[0]).toBe(
+      "T9  kube decoy c1 used from 203.0.113.7 (NL), kubectl/v1.30, with the stolen key"
+    );
+  });
+
+  test("leaves out the stolen key when it was not sent, and marks an unknown country", () => {
+    const hit = row({ ...HIT, credentialPresented: false, country: "" });
+
+    expect(leakLines(leak({ hit }))[0]).toBe(
+      "T9  kube decoy c1 used from 203.0.113.7 (?), kubectl/v1.30"
+    );
+  });
+
+  test("gives the window and the planting session, then each touch in words", () => {
+    const touches = [
+      row({ ts: "T1", session: "s-a", tool: "Bash", how: "read" }),
+      row({ ts: "T2", session: null, tool: "Write", how: "used" }),
+      row({ ts: "T3", session: "s-b", tool: "Read", how: "named" }),
+    ];
+
+    expect(leakLines(leak({ touches })).slice(1)).toEqual([
+      "  Live T0 until T5, planted in session s-plant.",
+      "  T1  session s-a: Bash got the key back",
+      "  T2  no session: Write sent the key",
+      "  T3  session s-b: Read named the file",
+    ]);
+  });
+
+  test("says a canary still in the decoy is live until now, and when nothing touched it", () => {
+    const plant = row({ ts: "T0", session: null });
+
+    expect(leakLines(leak({ plant, liveUntil: null })).slice(1)).toEqual([
+      "  Live T0 until now, planted in no session.",
+      "  No tool call touched it while it was live; a process outside the agent may have read it.",
+    ]);
+  });
+
+  test("says so when no plant here carries the canary", () => {
+    expect(leakLines(leak({ plant: null })).slice(1)).toEqual([
+      "  No plant of this canary in the audit trail: another machine planted it, or it predates canary ids.",
     ]);
   });
 });

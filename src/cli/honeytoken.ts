@@ -7,7 +7,7 @@ import {
   dyepackConnection,
 } from "../safety/dyepack";
 import { collectDyepackHits } from "../safety/dyepack-hits";
-import { dyepackLeaks, type Leak } from "../safety/dyepack-leaks";
+import { dyepackLeaks, leakLines } from "../safety/dyepack-leaks";
 import { refreshDyepack } from "../safety/dyepack-refresh";
 import {
   plantedHoneytokens,
@@ -59,44 +59,6 @@ async function hits(): Promise<number> {
         `${hit.ts}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}`
     ),
   ]);
-}
-
-const TOUCHED_HOW: Record<string, string> = {
-  read: "got the key back",
-  used: "sent the key",
-  named: "named the file",
-};
-
-function whereLive(leak: Leak): string[] {
-  const { plant, liveUntil, touches } = leak;
-  if (!plant)
-    return [
-      "  No plant of this canary in the audit trail: another machine planted it, or it predates canary ids.",
-    ];
-
-  const touched = touches.length
-    ? touches.map(
-        (t) =>
-          `  ${t.ts}  session ${t.session ?? "?"}: ${t.tool} ${TOUCHED_HOW[String(t.how)] ?? t.how}`
-      )
-    : [
-        "  No tool call touched it while it was live; a process outside the agent may have read it.",
-      ];
-
-  return [
-    `  Live ${plant.ts} until ${liveUntil ?? "now"}, planted at the start of session ${plant.session ?? "?"}.`,
-    ...touched,
-  ];
-}
-
-function leakLines(leak: Leak): string[] {
-  const { hit } = leak;
-  const credential = hit.credentialPresented ? ", with the stolen key" : "";
-
-  return [
-    `${hit.hitTs}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}${credential}`,
-    ...whereLive(leak),
-  ];
 }
 
 function leaks(): number {

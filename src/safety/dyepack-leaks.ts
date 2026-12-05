@@ -58,3 +58,44 @@ export function dyepackLeaks(
     .reverse()
     .map((hit) => leakOf(hit, ordered));
 }
+
+const TOUCHED_HOW: Record<string, string> = {
+  read: "got the key back",
+  used: "sent the key",
+  named: "named the file",
+};
+
+const sessionOf = (event: LoggedEvent) =>
+  event.session ? `session ${event.session}` : "no session";
+
+const touchLine = (touch: LoggedEvent) =>
+  `  ${touch.ts}  ${sessionOf(touch)}: ${touch.tool} ${TOUCHED_HOW[String(touch.how)]}`;
+
+function whereLive({ plant, liveUntil, touches }: Leak): string[] {
+  if (!plant)
+    return [
+      "  No plant of this canary in the audit trail: another machine planted it, or it predates canary ids.",
+    ];
+
+  const touched = touches.length
+    ? touches.map(touchLine)
+    : [
+        "  No tool call touched it while it was live; a process outside the agent may have read it.",
+      ];
+
+  return [
+    `  Live ${plant.ts} until ${liveUntil ?? "now"}, planted in ${sessionOf(plant)}.`,
+    ...touched,
+  ];
+}
+
+/** The hit, then when its canary was live and every tool call that touched it then. */
+export function leakLines(leak: Leak): string[] {
+  const { hit } = leak;
+  const credential = hit.credentialPresented ? ", with the stolen key" : "";
+
+  return [
+    `${hit.hitTs}  ${hit.kind} decoy ${hit.canaryId} used from ${hit.ip} (${hit.country || "?"}), ${hit.userAgent}${credential}`,
+    ...whereLive(leak),
+  ];
+}
