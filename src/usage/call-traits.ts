@@ -35,6 +35,22 @@ function programOf(command: string | null): string | null {
   return first ? basename(first) : null;
 }
 
+const ENV_ASSIGNMENT = /^\w+=/;
+
+const firstProgram = (segment: string) =>
+  segment
+    .trim()
+    .split(/\s+/)
+    .find((word) => word && !ENV_ASSIGNMENT.test(word));
+
+/** Every program the command starts, past cd, &&, pipes and env assignments, each once. */
+function programsOf(command: string | null): string[] | null {
+  if (!command) return null;
+  const firsts = command.split(/&&|\|\||[;|\n]/).map(firstProgram);
+
+  return [...new Set(firsts.flatMap((word) => (word ? [basename(word)] : [])))];
+}
+
 /** What a call's name and arguments say about it, whether it ran or not. */
 export function callTraits(call: ToolUseRequest) {
   const input = call.toolInput;
@@ -45,6 +61,7 @@ export function callTraits(call: ToolUseRequest) {
     inputChars: sizeOf(input),
     fileExt: file ? extname(file) || null : null,
     program: programOf(stringIn(input, COMMAND_KEYS)),
+    programs: programsOf(stringIn(input, COMMAND_KEYS)),
     skill: stringIn(input, ["skill"]),
     subagent: stringIn(input, ["subagent_type"]),
     mcpServer: mcpServerOf(call.toolName),

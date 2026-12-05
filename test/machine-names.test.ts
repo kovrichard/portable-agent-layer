@@ -305,7 +305,7 @@ describe("pal cli silver", () => {
         "project-activity — The user's own turns and commits that landed in a project, and each minute their model calls did (all of bronze)",
         "project-changes — Every project bound, unbound or changed, and on which machine (all of bronze)",
         "reply-modes — Which mode each reply answered its turn in (all of bronze)",
-        "run-activity — The last 30 days of turns, tool calls, edits, commits and compactions, with session and folder (last 30 days)",
+        "run-activity — The last 30 days of turns, tool calls, edits, commits and compactions, with session, machine and folder (last 30 days)",
         "session-starts — When each session started (all of bronze)",
         "skill-hints — Every skill hint the prompt matcher showed, with the triggers that matched (all of bronze)",
         "skill-uses — Every skill the agent loaded with its Skill tool, and every slash command the user typed (all of bronze)",
