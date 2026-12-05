@@ -158,7 +158,7 @@ calls move behind `pal cli` as they are touched.
 
 - No assignment in expressions (e.g. `while ((m = re.exec(s)) !== null)` — Biome catches it; use `Array.from(s.matchAll(re), ...)` or `for (const m of s.matchAll(re))`).
 - Bun stdlib APIs over Node-style polyfills where both exist.
-- No personal information (usernames, real names, employer/project codenames, absolute home paths) in any file under `assets/skills/` or `src/`. Personal context belongs in private memory only — see `.agents/skills/author-pal-skill/SKILL.md` for the rule.
+- No personal information (usernames, real names, employer/project codenames, absolute home paths) in any file under `assets/skills/` or `src/`. Personal context belongs in private memory only — see `.agents/skills/author-pal-skill/SKILL.md` for the rule. One exception: the public address of a service PAL ships with as its default, such as the hosted dyepack API, may be named in `src/`; a user can always override it.
 - One skill = one job. If a skill needs branching like "for case A do X, for case B do Y," it's two skills.
 
 ## Documenting code

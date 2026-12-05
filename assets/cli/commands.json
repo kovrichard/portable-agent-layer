@@ -1108,6 +1108,32 @@
         {
           "name": "remove",
           "summary": "Delete every decoy still as planted; a changed one is kept"
+        },
+        {
+          "name": "connect",
+          "summary": "Make the kube and npm decoys call home to dyepack when a thief uses them",
+          "details": "Enrolls with the dyepack host (default dyepack.konvert7.com), keeps its client token in PAL's private state, and swaps the kube and npm decoys for ones whose server is that host. Asks first: a used decoy's request is stored there.",
+          "options": [
+            {
+              "name": "host",
+              "type": "string",
+              "value": "host",
+              "description": "A self-hosted dyepack API host"
+            },
+            {
+              "name": "yes",
+              "type": "boolean",
+              "description": "Skip the question; only for you, never for an agent"
+            }
+          ]
+        },
+        {
+          "name": "disconnect",
+          "summary": "Forget the dyepack connection and put plain decoys back"
+        },
+        {
+          "name": "status",
+          "summary": "Whether decoys call home, and where"
         }
       ]
     },
