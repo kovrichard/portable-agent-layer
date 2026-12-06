@@ -188,6 +188,12 @@ describe("unmergeSettings", () => {
     expect(cleaned.spinnerTipsOverride).toBeUndefined();
   });
 
+  test("uninstalling takes PAL's auto mode entries out with the rest", () => {
+    const template = { autoMode: { soft_deny: ["[PAL] Rule: no"] } };
+
+    expect(unmergeSettings(mergeSettings({}, template), template)).toEqual({});
+  });
+
   test("uninstalling gives Claude its own memory back", () => {
     const template = { autoMemoryEnabled: false };
     const cleaned = unmergeSettings(mergeSettings({}, template), template);

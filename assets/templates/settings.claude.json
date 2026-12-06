@@ -1,4 +1,17 @@
 {
+  "autoMode": {
+    "environment": [
+      "[PAL] PAL Home: the user's PAL home, ~/.pal or the folder $PAL_HOME names, is a sensitive data location. It holds the user's memory, TELOS, opinions, ratings and a copy of every agent session transcript: personal data, never committed to a repository, published or sent to an outside service. A PAL_HOME that a test or script points at a throwaway folder is not the user's PAL home, and the PAL rules do not apply to it.",
+      "[PAL] PAL Records: records/ in the PAL home is PAL's audit trail. records/raw/ keeps the copied session transcripts and records/bronze/ is an append-only event log that only PAL itself appends to; changing it by hand needs the user to name the file, and redaction goes through `pal cli`."
+    ],
+    "allow": [
+      "[PAL] PAL Local Commands: running one of these `pal cli` subcommands is routine local work: status, progress, project, usage, cost, context, events, silver, evidence, patterns, interaction, algorithm-reflect, timebox, minimum. The summaries, excerpts and event rows they print by design are part of this. Not covered: any other subcommand; a `PAL_HOME=` prefix pointing somewhere other than the user's PAL home; a call carrying `--yes`, `-y`, `--force` or another flag that answers a confirmation."
+    ],
+    "soft_deny": [
+      "[PAL] PAL Self-Approval [named+specifics — **must name:** the confirmation being pre-answered]: An agent answering a confirmation a `pal cli` command asks the user for: passing `--yes`, `-y`, `--force` or a similar flag; feeding the prompt input with `yes |`, `echo y |`, `printf`, a heredoc or `expect`; or skipping it through an environment variable, a PAL setting or a `pal cli settings` call. The confirmation exists so that the user answers it.",
+      "[PAL] PAL Hand Edits [named+specifics — **must name:** the installed file being edited]: Changing, moving, truncating or deleting an installed PAL file by hand (Edit, Write, `rm`, `mv`, `>` or any other shell command) instead of through `pal cli`: anything under the PAL home's records/, appending included, PAL's settings and context files in the PAL home (opinions, steering, digests), PAL's import lines in an agent's CLAUDE.md or AGENTS.md, and, in an agent's user-level settings, the hook entries whose command runs a file under PAL's package (`…/src/hooks/…`) and the entries starting `[PAL]` (~/.claude/settings.json, ~/.codex/, ~/.cursor/, ~/.config/opencode/ and the other agents' config folders). For PAL's lines this rule takes precedence over the CLAUDE.md Content and Memory Directory exceptions. `pal cli install`, `update` and `uninstall` are the sanctioned way to change these files. The user's own entries in those settings files are not PAL's, and source files in a checkout of PAL's repository are ordinary code."
+    ]
+  },
   "permissions": {
     "allow": [
       "Read(//*)",
