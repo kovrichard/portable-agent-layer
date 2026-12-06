@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { mergeAutoMode, unmergeAutoMode } from "./auto-mode-merge";
 import { canonicalPalCmd, isOutdatedPalHook } from "./pal-hook-command";
 
 type HookEntry = { matcher?: string; hooks?: Array<{ type: string; command: string }> };
@@ -77,6 +78,7 @@ export function mergeSettings(existing: Settings, template: Settings): Settings 
   mergeKeyedSettings(result, template);
   mergeHooks(result, template);
   mergePermissions(result, template);
+  mergeAutoMode(result, template);
   mergeSkillOverrides(result, template);
 
   for (const key of USER_OWNED_SETTINGS) {
@@ -185,6 +187,7 @@ export function unmergeSettings(existing: Settings, template: Settings): Setting
   unmergeKeyedSettings(result, template);
   unmergeHooks(result, template);
   unmergePermissions(result, template);
+  unmergeAutoMode(result);
   unmergeSkillOverrides(result, template);
 
   for (const key of USER_OWNED_SETTINGS) {

@@ -1,4 +1,17 @@
 {
+  "autoMode": {
+    "environment": [
+      "PAL home: ~/.pal (or the folder $PAL_HOME names) is PAL's data folder. It holds the user's memory, TELOS, opinions, ratings and a copy of every agent session transcript: sensitive personal data, never committed to a repository, published or sent to an outside service.",
+      "PAL records: ~/.pal/records/ is PAL's audit trail. records/raw/ keeps the copied session transcripts and records/bronze/ is an append-only event log; nothing in them is edited, truncated, moved or deleted, except a redaction the user approved through `pal cli`."
+    ],
+    "allow": [
+      "PAL Local Commands: running a `pal cli` command that only reads PAL's state or writes PAL's own local files (progress, project, rule, env, doctor and the like) is routine local work. This does not cover a `pal cli` command that pushes, publishes, deploys, connects to an outside service or sends a message on the user's behalf."
+    ],
+    "soft_deny": [
+      "PAL Self-Approval: an agent passing `--yes`, or any other flag that answers a confirmation, to a `pal cli` command that asks the user to confirm. Only the user gives that answer.",
+      "PAL Hand Edits: changing PAL's hooks, an agent's settings file, PAL's context files (opinions, steering, the digests CLAUDE.md imports) or anything under ~/.pal/records/ with Edit, Write or a shell command instead of through `pal cli`."
+    ]
+  },
   "permissions": {
     "allow": [
       "Read(//*)",
