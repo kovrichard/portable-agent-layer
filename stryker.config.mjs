@@ -89,6 +89,7 @@ export default {
     "src/targets/config-backups.ts",
     "src/targets/pal-hook-command.ts",
     "src/targets/settings-merge.ts",
+    "src/targets/auto-mode-merge.ts",
     "src/targets/hooks-template.ts",
     "src/targets/scaffold.ts",
     "src/targets/pal-docs.ts",
