@@ -189,7 +189,7 @@ describe("unmergeSettings", () => {
   });
 
   test("uninstalling takes PAL's auto mode entries out with the rest", () => {
-    const template = { autoMode: { soft_deny: ["PAL Rule: no"] } };
+    const template = { autoMode: { soft_deny: ["[PAL] Rule: no"] } };
 
     expect(unmergeSettings(mergeSettings({}, template), template)).toEqual({});
   });
