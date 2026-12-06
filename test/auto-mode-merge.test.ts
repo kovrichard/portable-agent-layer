@@ -58,6 +58,10 @@ describe("mergeAutoMode", () => {
     });
   });
 
+  test("replaces a block that is not an object", () => {
+    expect(merged({ autoMode: "junk" }).autoMode).toEqual(merged({}).autoMode);
+  });
+
   test("leaves the block alone when the template has none", () => {
     const result = { autoMode: { allow: ["Mine: yes"] } };
     mergeAutoMode(result, {});
@@ -67,7 +71,9 @@ describe("mergeAutoMode", () => {
 
   test("an entry only counts as PAL's when its name starts with PAL and a colon follows", () => {
     const mode = merged({
-      autoMode: { environment: ["PALACE: mine", "PAL without colon", "PAL :x", 3] },
+      autoMode: {
+        environment: ["PALACE: mine", "PAL without colon", "PAL :x", "Mine, PAL x: y", 3],
+      },
     }).autoMode;
 
     expect(mode).toMatchObject({
@@ -75,6 +81,7 @@ describe("mergeAutoMode", () => {
         "PALACE: mine",
         "PAL without colon",
         "PAL :x",
+        "Mine, PAL x: y",
         3,
         "PAL home: private",
       ],
@@ -85,6 +92,10 @@ describe("mergeAutoMode", () => {
 describe("unmergeAutoMode", () => {
   test("removes what merge added, leaving no block behind", () => {
     expect(unmerged(merged({}))).toEqual({});
+  });
+
+  test("drops a list that held only PAL entries, even without the defaults marker", () => {
+    expect(unmerged({ autoMode: { environment: ["PAL old: x"] } })).toEqual({});
   });
 
   test("keeps the user's entries and lists PAL never touched", () => {
@@ -111,6 +122,7 @@ describe("unmergeAutoMode", () => {
       autoMode: { environment: "junk" },
     });
     expect(unmerged({ autoMode: null })).toEqual({ autoMode: null });
+    expect(unmerged({ autoMode: "junk" })).toEqual({ autoMode: "junk" });
     expect(unmerged({})).toEqual({});
   });
 });

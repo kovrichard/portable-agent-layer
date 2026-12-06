@@ -15,7 +15,7 @@ const DEFAULTS = "$defaults";
 
 const PAL_ENTRY = /^PAL [^:]+:/;
 
-const isPalEntry = (entry: unknown) => typeof entry === "string" && PAL_ENTRY.test(entry);
+const isPalEntry = (entry: unknown) => PAL_ENTRY.test(String(entry));
 
 function autoModeOf(settings: Settings): AutoMode | undefined {
   const mode = settings.autoMode;
