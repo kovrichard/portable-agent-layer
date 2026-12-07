@@ -107,12 +107,24 @@ async function uploadManifest(ctx: TeamContext, manifest: Manifest): Promise<voi
   keepSealed(ctx.home, ctx.log.team, name, signed);
 }
 
-/** Uploads this machine's lines written since the last sync as one segment. */
-async function publish(ctx: TeamContext, state: StreamsState): Promise<number> {
+/** Uploads this machine's lines written since the last sync as one segment; without write, nothing leaves and the result says why. */
+async function publish(
+  ctx: TeamContext,
+  state: StreamsState,
+  result: StreamsResult
+): Promise<number> {
   const stream = streamId(ctx.home, ctx.log.team);
   const lines = readLines(streamFile(ctx.home, ctx.log.team, ctx.me.member, stream));
   const fresh = lines.slice(state.pushed.lines);
   if (fresh.length === 0) return 0;
+
+  if (!can(ctx.log.state, ctx.me.member, "write")) {
+    result.rejected.push(
+      `${fresh.length} line(s) of yours stay here: your role cannot write`
+    );
+
+    return 0;
+  }
 
   const ref = await uploadSegment(ctx, stream, fresh, state.pushed.segments.length + 1);
   const segments = [...state.pushed.segments, ref];
@@ -309,7 +321,7 @@ async function pull(ctx: TeamContext, state: StreamsState, result: StreamsResult
 export async function syncStreams(ctx: TeamContext): Promise<StreamsResult> {
   const state = readStreamsState(ctx.home, ctx.log.team);
   const result: StreamsResult = { pushed: 0, pulled: 0, rejected: [], gaps: [] };
-  result.pushed = await publish(ctx, state);
+  result.pushed = await publish(ctx, state, result);
   await pull(ctx, state, result);
   saveStreamsState(ctx.home, ctx.log.team, state);
 

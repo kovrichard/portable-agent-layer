@@ -13,6 +13,7 @@ import {
   readLog,
   type TeamLog,
 } from "../src/team/log";
+import { cloneState } from "../src/team/log-rules";
 import { repairTeam } from "../src/team/repair";
 import { syncStreams, type TeamContext } from "../src/team/streams";
 import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
@@ -147,11 +148,18 @@ describe("publishing and taking in", () => {
 });
 
 describe("what a reader refuses", () => {
-  test("a stream from a member without write", async () => {
+  test("a stream from a member without write: their own sync keeps it, and a rogue upload is refused", async () => {
     await setUp();
     const viewer = await ctx("viewer", reader);
     say(viewer, "a reader trying to write");
-    await syncStreams(viewer);
+    const own = await syncStreams(viewer);
+    expect(own.pushed).toBe(0);
+    expect(own.rejected.join()).toContain("your role cannot write");
+    expect(await store.list(`seg/${reader.member}/`)).toEqual([]);
+
+    const rogue = cloneState(viewer.log.state);
+    (rogue.members.get(reader.member) as { role: string }).role = "writer";
+    await syncStreams({ ...viewer, log: { ...viewer.log, state: rogue } });
 
     const result = await syncStreams(await ctx("nora", writer));
     expect(result.pulled).toBe(0);
@@ -200,11 +208,11 @@ describe("what a reader refuses", () => {
   });
 
   test("a removed writer's new events", async () => {
-    let log = await setUp();
+    const log = await setUp();
     const nora = await ctx("nora", writer);
-    log = await appendEntry(store, log, owner, { kind: "remove", member: writer.member });
+    await appendEntry(store, log, owner, { kind: "remove", member: writer.member });
     say(nora, "after my removal");
-    await syncStreams({ ...nora, log });
+    await syncStreams(nora);
 
     const result = await syncStreams(await ctx("alex", owner));
     expect(result.pulled).toBe(0);
