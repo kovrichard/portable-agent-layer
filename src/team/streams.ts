@@ -67,7 +67,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
 async function segmentKey(ctx: TeamContext, epoch: Epoch, place: string): Promise<Bytes> {
   return deriveKey(
-    await epochKey(ctx.store, ctx.log, ctx.me, epoch),
+    await epochKey(ctx.store, ctx.log, ctx.me, epoch, ctx.home),
     ctx.log.team,
     place
   );

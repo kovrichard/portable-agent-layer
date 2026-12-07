@@ -11,7 +11,14 @@ import { readTeamConfig, saveTeamConfig, type TeamConfig } from "./config";
 import { epochKey, readers, startEpoch, wrapEpochKey } from "./epoch";
 import { type Identity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
-import type { EntryBody, TeamState } from "./log-rules";
+import {
+  applyEntry,
+  cloneState,
+  type EntryBody,
+  type Epoch,
+  type Member,
+  type TeamState,
+} from "./log-rules";
 import { repairTeam } from "./repair";
 import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
 import { recordLog } from "./team-bronze";
@@ -58,7 +65,8 @@ export async function createTeamHere(
   const started = await startEpoch(
     storeFor(store),
     await readLog(storeFor(store), team),
-    me
+    me,
+    home
   );
   const log = recorded(home, started);
   pinHead(home, { team, store, head: log.head }, log);
@@ -116,31 +124,48 @@ function subjectOf(body: EntryBody): { member?: string; role?: string } {
   }
 }
 
-/** A member who may now read gets every team key the acting member holds, so history opens too. */
-async function shareKeysWith(
-  store: BlobStore,
-  log: TeamLog,
-  me: Identity,
-  body: EntryBody
-) {
-  if (body.kind !== "add" && body.kind !== "role") return;
+/** The member an entry lets read, as they will stand once it is in the log. */
+function newReader(log: TeamLog, me: Identity, body: EntryBody): Member | undefined {
+  if (body.kind !== "add" && body.kind !== "role") return undefined;
   const member = body.kind === "add" ? body.member.member : body.member;
-  const target = readers(log).find((m) => m.member === member);
-  if (!target) return;
+  const after = cloneState(log.state);
+  applyEntry(after, me.member, body);
 
-  for (const epoch of log.state.epochs)
-    await wrapEpochKey(store, log, epoch.eid, await epochKey(store, log, me, epoch), [
-      target,
-    ]);
+  return readers({ ...log, state: after }).find((m) => m.member === member);
 }
 
+/** Wraps each epoch the reader lacks to them, so history opens too. */
+async function shareKeys(
+  ctx: { home: string; store: BlobStore; me: Identity },
+  log: TeamLog,
+  reader: Member,
+  epochs: Epoch[]
+) {
+  const { home, store, me } = ctx;
+
+  for (const epoch of epochs) {
+    const key = await epochKey(store, log, me, epoch, home);
+    await wrapEpochKey(store, log, epoch.eid, key, [reader], home);
+  }
+}
+
+/**
+ * A new reader's wraps go up before the entry that admits them, so a crash in
+ * between leaves only unused wraps and the command can run again.
+ */
 export async function changeTeam(home: string, body: EntryBody): Promise<TeamLog> {
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
   const store = storeFor(config.store);
   const before = recorded(home, await readLog(store, config.team, config.head));
+  const reader = newReader(before, me, body);
+  if (reader) await shareKeys({ home, store, me }, before, reader, before.state.epochs);
   const log = recorded(home, await appendEntry(store, before, me, body));
-  await shareKeysWith(store, log, me, body);
+  const lateEpochs = log.state.epochs.filter(
+    (e) => !before.state.epochs.some((b) => b.eid === e.eid)
+  );
+
+  if (reader) await shareKeys({ home, store, me }, log, reader, lateEpochs);
   pinHead(home, config, log);
   appendEvent("team_log", {
     action: body.kind,

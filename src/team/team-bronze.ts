@@ -110,13 +110,17 @@ function rawOf(line: string): string {
   }
 }
 
+/** Every membership log entry team bronze holds, in log order, exactly as signed. */
+export const recordedEntries = (home: string, team: string): string[] =>
+  readLines(logFile(home, team)).map(rawOf);
+
 /**
  * Keeps every entry of a verified log that team bronze lacks, whoever wrote it.
  * Entries already kept must be the log's own first entries, or nothing is added.
  */
 export function recordLog(home: string, log: TeamLog): void {
   const file = logFile(home, log.team);
-  const held = readLines(file).map(rawOf);
+  const held = recordedEntries(home, log.team);
   if (held.some((raw, n) => log.raw[n] !== raw))
     throw new LogError("fork", "team bronze holds a different log than the team store");
 

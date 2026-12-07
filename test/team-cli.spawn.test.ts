@@ -1,8 +1,16 @@
 import { beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { usePalCrypto } from "./lib/pal-crypto";
+import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
 usePalCrypto();
@@ -120,6 +128,53 @@ test("a published team skill installs on a colleague's machine at their sync, an
   );
   expect(pal("nora", "team", "skill", "off", "deploy").out).toContain("deploy: off");
   expect(existsSync(linked)).toBe(false);
+});
+
+function teamWithNora(): { teamStore: string; team: string; keys: string; nora: string } {
+  setUp("alex");
+  setUp("nora");
+  const teamStore = resolve(dir, "team-store");
+  const keys = resolve(dir, "nora.json");
+  writeFileSync(keys, pal("nora", "team", "identity", "--json").out);
+  const nora = JSON.parse(readFileSync(keys, "utf-8")).member as string;
+  const created = pal("alex", "team", "create", "acmecorp", "--store", teamStore);
+  const team = created.out.match(/created: ([0-9a-f]{32})/)?.[1] as string;
+
+  return { teamStore, team, keys, nora };
+}
+
+const wrapsTo = (teamStore: string, member: string) =>
+  readdirSync(resolve(teamStore, "epoch"), { recursive: true, encoding: "utf-8" }).filter(
+    (path) => path.replaceAll("\\", "/").endsWith(`to/${member}`)
+  );
+
+test("a new reader's key wraps go up before the entry that admits them, so a failed add can run again", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  chmodSync(resolve(teamStore, "log"), 0o555);
+  const failed = pal("alex", "team", "add", keys, "--role", "writer");
+  chmodSync(resolve(teamStore, "log"), 0o755);
+
+  expect(failed.ok).toBe(false);
+  expect(wrapsTo(teamStore, nora)).toHaveLength(1);
+  expect(pal("alex", "team", "add", keys, "--role", "writer").ok).toBe(true);
+  expect(pal("nora", "team", "join", "--team", team, "--store", teamStore).out).toContain(
+    "Joined acmecorp (2 members)"
+  );
+});
+
+test("team repair puts back deleted log entries and key wraps", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  expect(pal("nora", "team", "sync").ok).toBe(true);
+  const [wrap] = wrapsTo(teamStore, nora);
+  removeOnceReleased(resolve(teamStore, "log", "00000002"));
+  removeOnceReleased(resolve(teamStore, "epoch", wrap));
+  expect(pal("nora", "team", "members").ok).toBe(false);
+
+  expect(pal("alex", "team", "repair").out).toContain("Restored 2 object(s)");
+  expect(pal("nora", "team", "members").out).toContain(`${nora}  writer  (you)`);
+  expect(pal("nora", "team", "sync").ok).toBe(true);
 });
 
 test("a joiner refuses a store whose genesis is not the team id it was given", () => {

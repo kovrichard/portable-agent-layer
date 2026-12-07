@@ -10,6 +10,7 @@ import { appendEntry, type TeamLog } from "./log";
 import { can, type Epoch, type Member } from "./log-rules";
 import { decapsulate, encapsulateTo } from "./pq";
 import { deriveKey, open, seal, sha384Hex } from "./seal";
+import { keepSealed } from "./streams-state";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -36,13 +37,17 @@ export function readers(log: TeamLog): Member[] {
   return [...log.state.members.values()].filter((m) => can(log.state, m.member, "read"));
 }
 
-/** Wraps E to each member in one spawn and stores each wrap where only that member looks. */
+/**
+ * Wraps E to each member in one spawn and stores each wrap where only that
+ * member looks. Given a home, this machine keeps a copy for `team repair`.
+ */
 export async function wrapEpochKey(
   store: BlobStore,
   log: TeamLog,
   eid: string,
   key: Bytes,
-  members: Member[]
+  members: Member[],
+  home?: string
 ): Promise<void> {
   const capsules = encapsulateTo(members.map((m) => bytes(m.kemPublicKey)));
 
@@ -53,10 +58,11 @@ export async function wrapEpochKey(
       ct: b64(capsules[i].ciphertext),
       sealed: b64(await seal(wrapKey, key, place)),
     };
-    await store.put(
-      wrapName(eid, member.member),
-      new TextEncoder().encode(JSON.stringify(wrap))
-    );
+    const name = wrapName(eid, member.member);
+    const blob = new TextEncoder().encode(JSON.stringify(wrap));
+    await store.put(name, blob);
+
+    if (home) keepSealed(home, log.team, name, blob);
   }
 }
 
@@ -64,11 +70,12 @@ export async function wrapEpochKey(
 export async function startEpoch(
   store: BlobStore,
   log: TeamLog,
-  me: Identity
+  me: Identity,
+  home?: string
 ): Promise<TeamLog> {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const eid = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
-  await wrapEpochKey(store, log, eid, key, readers(log));
+  await wrapEpochKey(store, log, eid, key, readers(log), home);
 
   return appendEntry(store, log, me, { kind: "epoch", eid, commit: commitTo(eid, key) });
 }
@@ -81,12 +88,13 @@ function parseWrap(blob: Uint8Array, eid: string): { ct: string; sealed: string 
   }
 }
 
-/** This member's copy of an epoch's key, checked against the log's commitment. */
+/** This member's copy of an epoch's key, checked against the log's commitment; given a home, the checked wrap is kept for `team repair`. */
 export async function epochKey(
   store: BlobStore,
   log: TeamLog,
   me: Identity,
-  epoch: Epoch
+  epoch: Epoch,
+  home?: string
 ): Promise<Bytes> {
   const blob = await store.get(wrapName(epoch.eid, me.member));
   if (!blob)
@@ -102,6 +110,8 @@ export async function epochKey(
 
   if (commitTo(epoch.eid, key) !== epoch.commit)
     throw new TeamKeyError(`your copy of team key ${epoch.eid} does not match the log`);
+
+  if (home) keepSealed(home, log.team, wrapName(epoch.eid, me.member), blob);
 
   return key;
 }
