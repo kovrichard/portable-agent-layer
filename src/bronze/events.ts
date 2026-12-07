@@ -283,15 +283,20 @@ export interface BronzeMonth {
   file: string;
 }
 
-/** Every month the event log holds, oldest first. */
-export function bronzeMonths(): BronzeMonth[] {
-  const dir = eventsDir();
+function monthsIn(dir: string): BronzeMonth[] {
+  if (!existsSync(dir)) return [];
 
   return readdirSync(dir)
     .filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f))
     .sort()
     .map((f) => ({ month: f.slice(0, 7), file: resolve(dir, f) }));
 }
+
+/** Every month the event log holds, oldest first. */
+export const bronzeMonths = (): BronzeMonth[] => monthsIn(eventsDir());
+
+/** Every month of event text, oldest first: each line is one event's text, keyed by its id and type. */
+export const eventTextMonths = (): BronzeMonth[] => monthsIn(contentDir());
 
 export const eventsOfMonth = (month: BronzeMonth): LoggedEvent[] =>
   monthEvents(month.file);

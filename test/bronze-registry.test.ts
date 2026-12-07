@@ -33,11 +33,11 @@ const groupOf = (stores: RecordedStore[]): StoreGroup[] => [
 ];
 
 describe("the store registry", () => {
-  test("lists 23 stores under unique names", () => {
+  test("lists 24 stores under unique names", () => {
     const names = everyStore().map((store) => store.name);
 
-    expect(names).toHaveLength(23);
-    expect(new Set(names).size).toBe(23);
+    expect(names).toHaveLength(24);
+    expect(new Set(names).size).toBe(24);
   });
 
   test("each group function returns only its own group", () => {
@@ -100,12 +100,13 @@ describe("the store registry", () => {
     }
   });
 
-  test("the bronze stores are the event log, its text, the tool output and the team streams", () => {
+  test("the bronze stores are the event log, its text, the tool output, the team streams and the team log", () => {
     expect(bronzeStores().map((store) => store.name)).toEqual([
       "events",
       "event-text",
       "tool-output",
       "team-events",
+      "team-log",
     ]);
   });
 

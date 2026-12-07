@@ -20,6 +20,7 @@ import { replyModesTable } from "./reply-modes";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
 import { shareCandidatesTable } from "./share-candidates";
+import { shareTextsTable } from "./share-texts";
 import { pruneSilver, refreshTables, type SilverTable } from "./silver";
 import { skillHintsTable } from "./skill-hints";
 import { skillUsesTable } from "./skill-uses";
@@ -53,6 +54,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
   shareCandidatesTable as SilverTable<unknown, unknown>,
+  shareTextsTable as SilverTable<unknown, unknown>,
   skillHintsTable as SilverTable<unknown, unknown>,
   skillUsesTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,

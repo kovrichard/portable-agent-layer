@@ -23,7 +23,8 @@ import { readProject, saveProjectTickets } from "../src/progress/projects";
 import { addSchedule, newSchedule } from "../src/progress/scheduled-prompts";
 import { appendProjectHistory, writeSession } from "../src/progress/work-tracking";
 import { recordRunEstimate } from "../src/safety/run-estimates";
-import { appendTeamEvent } from "../src/team/team-bronze";
+import type { TeamLog } from "../src/team/log";
+import { appendTeamEvent, recordLog } from "../src/team/team-bronze";
 import { run as algorithmReflect } from "../src/tools/agent/algorithm-reflect";
 import { taskIsaCommands } from "../src/tools/agent/project-task-isa";
 import { freshTestDir } from "./lib/test-home";
@@ -61,6 +62,7 @@ const LOCATION_TODAY: Record<StoreName, string> = {
   "review-queue": "records/review-queue",
   "import-log": "records/import-log",
   "team-events": "records/bronze/team",
+  "team-log": "records/bronze/team",
 };
 
 function checkout(name: string): string {
@@ -259,6 +261,12 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
     }),
   "team-events": () =>
     appendTeamEvent(palHome(), { team: "t1", member: "m1" }, "note", { n: 1 }),
+  "team-log": () =>
+    recordLog(palHome(), {
+      team: "t1",
+      raw: ["{}"],
+      entries: [{ ts: "2026-12-07T10:00:00.000Z" }],
+    } as unknown as TeamLog),
 };
 
 const PLACEHOLDERS: Record<string, string> = {

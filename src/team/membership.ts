@@ -14,6 +14,8 @@ import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import type { EntryBody, TeamState } from "./log-rules";
 import { repairTeam } from "./repair";
 import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
+import { recordLog } from "./team-bronze";
+import { teamLog } from "./team-silver";
 
 export class TeamError extends Error {}
 
@@ -39,6 +41,13 @@ function pinHead(home: string, config: TeamConfig, log: TeamLog): void {
   saveTeamConfig(home, { ...config, head: log.head });
 }
 
+/** Team bronze takes what the store's verified log adds; the log every decision reads comes back from team silver. */
+function recorded(home: string, verified: TeamLog): TeamLog {
+  recordLog(home, verified);
+
+  return teamLog(home, verified.team);
+}
+
 export async function createTeamHere(
   home: string,
   store: StoreConfig,
@@ -47,7 +56,12 @@ export async function createTeamHere(
   if (readTeamConfig(home)) throw new TeamError("This machine is already in a team");
   const me = await myIdentity(home);
   const team = await createTeam(storeFor(store), name, me);
-  const log = await startEpoch(storeFor(store), await readLog(storeFor(store), team), me);
+  const started = await startEpoch(
+    storeFor(store),
+    await readLog(storeFor(store), team),
+    me
+  );
+  const log = recorded(home, started);
   pinHead(home, { team, store, head: log.head }, log);
   appendEvent("team_log", { action: "genesis", team, member: me.member, n: 0 });
 
@@ -62,7 +76,7 @@ export async function joinTeamHere(
 ): Promise<TeamLog> {
   if (readTeamConfig(home)) throw new TeamError("This machine is already in a team");
   const me = await myIdentity(home);
-  const log = await readLog(storeFor(store), team);
+  const log = recorded(home, await readLog(storeFor(store), team));
   if (!log.state.members.has(me.member))
     throw new TeamError(
       `You are not a member of ${team} yet. Send an admin your public keys: pal cli team identity --json`
@@ -76,7 +90,10 @@ export async function joinTeamHere(
 /** The verified log; the head it ends at becomes this machine's new pin. */
 export async function currentLog(home: string): Promise<TeamLog> {
   const config = configOrRefuse(home);
-  const log = await readLog(storeFor(config.store), config.team, config.head);
+  const log = recorded(
+    home,
+    await readLog(storeFor(config.store), config.team, config.head)
+  );
   pinHead(home, config, log);
 
   return log;
@@ -122,8 +139,8 @@ export async function changeTeam(home: string, body: EntryBody): Promise<TeamLog
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
   const store = storeFor(config.store);
-  const before = await readLog(store, config.team, config.head);
-  const log = await appendEntry(store, before, me, body);
+  const before = recorded(home, await readLog(store, config.team, config.head));
+  const log = recorded(home, await appendEntry(store, before, me, body));
   await shareKeysWith(store, log, me, body);
   pinHead(home, config, log);
   appendEvent("team_log", {

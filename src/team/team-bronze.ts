@@ -1,7 +1,7 @@
 /**
  * Team bronze on this machine: one append-only JSONL file per writer stream,
- * the same streams the team store holds sealed. This machine writes only its
- * own stream; pulls append to the others. Nothing here is edited or deleted.
+ * the same streams the team store holds sealed, and the signed membership log.
+ * Nothing here is edited or deleted.
  */
 
 import {
@@ -14,6 +14,7 @@ import {
 import { dirname, resolve } from "node:path";
 import { appendEvent, type BronzeMonth } from "../bronze/events";
 import { loadMachine } from "../core/machine";
+import { LogError, type TeamLog } from "./log";
 import { secretsIn } from "./secret-scan";
 
 export interface TeamEvent {
@@ -88,6 +89,52 @@ export function appendTeamEvent(
   ]);
 
   return event;
+}
+
+export interface LogRow {
+  id: string;
+  ts: string;
+  type: "team_log_entry";
+  n: number;
+  raw: string;
+}
+
+export const logFile = (home: string, team: string) =>
+  resolve(teamDir(home, team), "log.jsonl");
+
+function rawOf(line: string): string {
+  try {
+    return (JSON.parse(line) as LogRow).raw;
+  } catch {
+    throw new LogError("tampered", "team bronze holds a line that is no log entry");
+  }
+}
+
+/**
+ * Keeps every entry of a verified log that team bronze lacks, whoever wrote it.
+ * Entries already kept must be the log's own first entries, or nothing is added.
+ */
+export function recordLog(home: string, log: TeamLog): void {
+  const file = logFile(home, log.team);
+  const held = readLines(file).map(rawOf);
+  if (held.some((raw, n) => log.raw[n] !== raw))
+    throw new LogError("fork", "team bronze holds a different log than the team store");
+
+  appendLines(
+    file,
+    log.raw.slice(held.length).map((raw, i) => {
+      const n = held.length + i;
+      const row: LogRow = {
+        id: `log-${n}`,
+        ts: log.entries[n].ts,
+        type: "team_log_entry",
+        n,
+        raw,
+      };
+
+      return JSON.stringify(row);
+    })
+  );
 }
 
 /** Every stream this machine holds for the team, keyed `<member>/<stream>`, as silver reads bronze months. */

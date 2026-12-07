@@ -45,6 +45,8 @@ export interface TeamLog {
   state: TeamState;
   head: LogHead;
   entries: Entry[];
+  /** Each entry exactly as stored and signed, so team bronze can keep it. */
+  raw: string[];
 }
 
 export type LogFailure =
@@ -191,6 +193,23 @@ export async function readLog(
   pinned?: LogHead
 ): Promise<TeamLog> {
   const fetched = await fetchAll(store);
+  const { state, signers } = checked(team, fetched, pinned);
+  checkSignatures(fetched, signers);
+
+  return teamLogOf(team, fetched, state);
+}
+
+/**
+ * The log rebuilt from entries team bronze holds, each verified as it was
+ * recorded: links, the team id and every rule are checked again, signatures not.
+ */
+export function logFromRecorded(team: string, raw: string[]): TeamLog {
+  const fetched = raw.map((text, n) => parseStored(new TextEncoder().encode(text), n));
+
+  return teamLogOf(team, fetched, checked(team, fetched).state);
+}
+
+function checked(team: string, fetched: Fetched[], pinned?: LogHead) {
   if (fetched.length === 0) throw new LogError("wrong-team", "the store holds no team");
 
   if (teamIdOf(fetched[0].bytes) !== team)
@@ -201,8 +220,11 @@ export async function readLog(
 
   checkLinks(fetched);
   checkPin(fetched, pinned);
-  const { state, signers } = replay(fetched);
-  checkSignatures(fetched, signers);
+
+  return replay(fetched);
+}
+
+function teamLogOf(team: string, fetched: Fetched[], state: TeamState): TeamLog {
   const last = fetched.length - 1;
 
   return {
@@ -210,6 +232,7 @@ export async function readLog(
     state,
     head: { n: last, hash: sha384(fetched[last].bytes) },
     entries: fetched.map((f) => f.entry),
+    raw: fetched.map((f) => new TextDecoder().decode(f.bytes)),
   };
 }
 

@@ -27,7 +27,8 @@ export type StoreName =
   | "schedules"
   | "review-queue"
   | "import-log"
-  | "team-events";
+  | "team-events"
+  | "team-log";
 
 interface FormerFiles {
   match: RegExp;
@@ -257,6 +258,14 @@ const STORES: readonly RecordedStore[] = [
     group: "bronze",
     location: "records/bronze/team",
     files: "<team>/streams/<member>/<stream>.jsonl",
+    appendOnly: true,
+    alsoInEventLog: false,
+  },
+  {
+    name: "team-log",
+    group: "bronze",
+    location: "records/bronze/team",
+    files: "<team>/log.jsonl",
     appendOnly: true,
     alsoInEventLog: false,
   },

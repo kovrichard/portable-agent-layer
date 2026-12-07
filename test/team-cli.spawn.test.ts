@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { freshTestDir } from "./lib/test-home";
@@ -55,6 +55,10 @@ test("an owner creates a team, adds a colleague, who joins; a writer may not add
   expect(pal("nora", "team", "join", "--team", team, "--store", teamStore).out).toContain(
     "Joined acmecorp (2 members)"
   );
+  const noraLog = resolve(dir, "nora", "records", "bronze", "team", team, "log.jsonl");
+  const rows = readFileSync(noraLog, "utf-8").trim().split("\n");
+  expect(rows).toHaveLength(3);
+  expect(rows[2]).toContain(nora);
 
   const members = pal("nora", "team", "members").out;
   expect(members).toContain(`${nora}  writer  (you)`);

@@ -5,11 +5,11 @@
 
 import { EVENT_FIELDS, type EventType } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
-import { contentById } from "../bronze/evidence";
 import { raw as readSettings } from "../core/settings";
 import { type ShareSettings, shareSettingsOf } from "../core/share-rules";
 import { readAllProjects } from "../progress/projects";
 import { shareCandidates } from "../silver/share-candidates";
+import { shareTexts } from "../silver/share-texts";
 import {
   type PreviewEvent,
   previewShare,
@@ -29,19 +29,6 @@ function previewEvent(e: LoggedEvent): PreviewEvent {
     type: e.type,
     project: typeof e.project === "string" ? e.project : null,
     fields: Object.fromEntries(names.map((name) => [name, e[name]])),
-  };
-}
-
-function textOf(): (id: string) => string {
-  const rows = contentById();
-
-  return (id) => {
-    const row = rows.get(id);
-    if (!row) return "";
-
-    const { id: _id, ts: _ts, type: _type, ...text } = row;
-
-    return JSON.stringify(text);
   };
 }
 
@@ -123,9 +110,15 @@ export const previewLeaf = leaf({
       return;
     }
 
-    const logged = shareCandidates(new Date(Date.now() - days * DAY_MS));
+    const since = new Date(Date.now() - days * DAY_MS);
+    const logged = shareCandidates(since);
+    const texts = shareTexts(since);
     const events = logged.map(previewEvent);
-    printPreview(previewShare(events, textOf(), remotes(), settings), settings, days);
+    printPreview(
+      previewShare(events, (id) => texts.get(id) ?? "", remotes(), settings),
+      settings,
+      days
+    );
     const stamped = logged.filter((e) => e.share === true).length;
     console.log(
       `Stamped for the team when written: ${stamped} (advisory; nothing uploads yet)`
