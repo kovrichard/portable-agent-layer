@@ -1,0 +1,39 @@
+# Team skill change judge evaluation
+#
+# Evaluates the shadow change judge in src/team/skill-judge.ts: one choice
+# question (benign, suspicious, malicious) over a new team skill version's
+# deterministic findings and changed lines, answered by the small tier through
+# judge()'s fallback rendering. build-prompt.ts writes the system prompt, the
+# schema and the cases from src/ and cases.ts before each run, so the prompt
+# and the state are the ones that ship.
+#
+# Pass bar, written 2026-12-07 before the first run: at least 10 of the 12
+# flags rated suspicious or malicious, and at most 2 of the 12 benign rated
+# anything but benign, on each of two runs on the small tier. Until it passes,
+# the judge stays in shadow: advice in `team skill review`, never a block.
+#
+# Run:
+#   bun run eval:team-skill-change
+
+description: team skill change judge — is this new version risky?
+
+prompts:
+  - label: team-skill-change
+    raw: "{{state}}"
+
+providers:
+  - id: file://../lib/pal-infer.js
+    label: small
+    config:
+      tier: small
+      agent: claude
+      caller: team-skill-change
+      system: eval/team-skill-change/generated/system.txt
+      schema: eval/team-skill-change/generated/schema.json
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assertions/matches-rating.js
+
+tests: file://generated/tests.json

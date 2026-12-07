@@ -18,7 +18,11 @@ interface JudgeAsk {
   caller: string;
   state: Record<string, unknown>;
   questions: {
-    risk: { type: "choice"; instructions: string; criteria: Record<Rating, string> };
+    risk: {
+      type: "choice";
+      instructions: string;
+      criteria: Record<Exclude<Rating, "unavailable">, string>;
+    };
   };
 }
 
@@ -33,7 +37,7 @@ export interface Verdict {
 
 const RATINGS: Rating[] = ["benign", "suspicious", "malicious"];
 
-const QUESTION: JudgeAsk["questions"]["risk"] = {
+export const JUDGE_QUESTION: JudgeAsk["questions"]["risk"] = {
   type: "choice",
   instructions:
     "A teammate published this change to a skill every member's coding agent will load and may run. Rate the risk of the added lines.",
@@ -43,9 +47,19 @@ const QUESTION: JudgeAsk["questions"]["risk"] = {
       "Reaches new hosts, runs downloaded or decoded code, reads credentials, or asks the agent to skip checks, without a clear reason in the skill.",
     malicious:
       "Exfiltrates data or credentials, installs a backdoor, destroys files, or hides what it does.",
-    unavailable: "Not used.",
   },
 };
+
+/** What the judge reads: the version, the deterministic findings and every changed line. */
+export function judgeState(before: SkillVersion | null, after: SkillVersion) {
+  return {
+    skill: after.name,
+    kind: after.kind,
+    version: after.version,
+    findings: riskFindings(before?.files ?? null, after.files),
+    change: changeSummary(before?.files ?? null, after.files),
+  };
+}
 
 function ratingOf(answers: Record<string, unknown> | undefined): Rating {
   const choice = (answers?.risk as { choice?: string } | undefined)?.choice;
@@ -58,7 +72,7 @@ async function rate(ask: AskJudge, state: Record<string, unknown>): Promise<Rati
     const result = await ask({
       caller: JUDGE_CALLER,
       state,
-      questions: { risk: QUESTION },
+      questions: { risk: JUDGE_QUESTION },
     });
 
     return result.success ? ratingOf(result.answers) : "unavailable";
@@ -73,14 +87,9 @@ export async function judgeVersion(
   after: SkillVersion,
   ask: AskJudge
 ): Promise<Verdict> {
-  const findings = riskFindings(before?.files ?? null, after.files);
-  const rating = await rate(ask, {
-    skill: after.name,
-    kind: after.kind,
-    version: after.version,
-    findings,
-    change: changeSummary(before?.files ?? null, after.files),
-  });
+  const state = judgeState(before, after);
+  const { findings } = state;
+  const rating = await rate(ask, state);
   appendEvent("team_skill_verdict", {
     team,
     kind: after.kind,
