@@ -88,6 +88,9 @@ const say = (c: TeamContext, text: string) =>
     { text }
   );
 
+/** A segment file inside a stream folder; a stream id may itself end in eight digits. */
+const isSegment = (path: string) => /[\\/]\d{8}$/.test(path);
+
 describe("publishing and taking in", () => {
   test("a writer's events reach a colleague once, sealed in the store", async () => {
     await setUp();
@@ -109,7 +112,7 @@ describe("publishing and taking in", () => {
     });
     const sealed = segments
       .map(String)
-      .filter((f) => /\d{8}$/.test(f))
+      .filter(isSegment)
       .map((f) => readFileSync(resolve(storeDir, "seg", owner.member, f), "latin1"));
     expect(sealed.some((s) => s.includes("ship T6"))).toBe(false);
   });
@@ -224,7 +227,7 @@ describe("deleted objects", () => {
       recursive: true,
     })
       .map(String)
-      .find((f) => /\d{8}$/.test(f)) as string;
+      .find(isSegment) as string;
     removeOnceReleased(resolve(storeDir, "seg", owner.member, segment));
     const fresh = await ctx("fresh", writer);
     expect((await syncStreams(fresh)).gaps).toHaveLength(1);
