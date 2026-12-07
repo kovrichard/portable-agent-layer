@@ -15,8 +15,14 @@ import {
   readLog,
   type TeamLog,
 } from "../src/team/log";
-import { approveCode, chooseSkill, personalChoices } from "../src/team/skill-choices";
+import {
+  approveCode,
+  chooseSkill,
+  personalChoices,
+  pinSkill,
+} from "../src/team/skill-choices";
 import { type AskJudge, judgeNewVersions } from "../src/team/skill-judge";
+import { pinTarget, rollbackTarget, versionPair } from "../src/team/skill-pins";
 import { riskFindings } from "../src/team/skill-risk";
 import { syncStreams } from "../src/team/streams";
 import { appendTeamEvent } from "../src/team/team-bronze";
@@ -300,6 +306,54 @@ describe("what each member decides", () => {
     chooseSkill(log.team, "agent", "reviewer", false);
     applyTeamSkills(log.team, skills, personalChoices(log.team));
     expect(existsSync(rendered)).toBe(false);
+  });
+});
+
+describe("pinning", () => {
+  const v = (n: number) => `${SKILL_MD}\nVersion ${n}.\n`;
+
+  test("a rollback holds the version before, new versions wait, and unpin follows the team again", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": v(1) });
+    publish(alex, { "SKILL.md": v(2) });
+    await sync(alex, owner);
+    const { skills } = await writerTakesIn();
+    const skill = skills.get("skill:deploy") as never;
+
+    const back = rollbackTarget("skill:deploy", skill, personalChoices(log.team));
+    expect(back.version).toBe(1);
+    pinSkill(log.team, "skill", "deploy", back.version);
+    expect(applyTeamSkills(log.team, skills, personalChoices(log.team))[0]).toMatchObject(
+      {
+        state: "pinned",
+        version: 1,
+      }
+    );
+    expect(readFileSync(claudeSkill("nora", "SKILL.md"), "utf-8")).toBe(v(1));
+
+    become("alex");
+    publish(alex, { "SKILL.md": v(3) });
+    await sync(alex, owner);
+    const later = await writerTakesIn();
+    expect(later.rows[0]).toMatchObject({ state: "pinned", version: 1, latest: 3 });
+
+    pinSkill(log.team, "skill", "deploy", 0);
+    const followed = applyTeamSkills(log.team, later.skills, personalChoices(log.team));
+    expect(followed[0]).toMatchObject({ state: "installed", version: 3 });
+    expect(readFileSync(claudeSkill("nora", "SKILL.md"), "utf-8")).toBe(v(3));
+  });
+
+  test("a pin cannot reach code the member has not approved, nor a version that does not exist", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": v(1), "tools/run.sh": "echo one" });
+    await sync(alex, owner);
+    const { skills } = await writerTakesIn();
+    const skill = skills.get("skill:deploy") as never;
+
+    expect(() => pinTarget("skill:deploy", skill, personalChoices(log.team), 1)).toThrow(
+      "not approved"
+    );
+    expect(() => versionPair(skill, 1, 7)).toThrow("has no v7");
   });
 });
 

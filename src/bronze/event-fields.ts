@@ -63,6 +63,7 @@ export const EVENT_FIELDS = {
   team_sync: ["team", "pushed", "pulled", "rejected", "gaps", "repaired"],
   team_skill_choice: ["team", "kind", "name", "on"],
   team_skill_approved: ["team", "kind", "name", "version", "codeHash"],
+  team_skill_pin: ["team", "kind", "name", "version"],
   team_skill_verdict: ["team", "kind", "name", "version", "mode", "findings", "rating"],
   actor_adopted: ["from", "to"],
   upstream_report: ["action", "report", "leaks", "via"],

@@ -657,6 +657,60 @@
                   "description": "A subagent, not a skill"
                 }
               ]
+            },
+            {
+              "name": "diff",
+              "summary": "Every line one version of a team skill changes against another",
+              "args": "<name> <vN> <vM>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "pin",
+              "summary": "Hold a team skill at one version on your machines",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                },
+                {
+                  "name": "version",
+                  "type": "string",
+                  "value": "<vN>",
+                  "description": "The version; default the one running"
+                }
+              ]
+            },
+            {
+              "name": "unpin",
+              "summary": "Follow the team's newest version of a skill again",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "rollback",
+              "summary": "Go back to the version before the one running, and hold it there",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
             }
           ]
         },

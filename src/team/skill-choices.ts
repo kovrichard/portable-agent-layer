@@ -20,11 +20,13 @@ export type SkillState =
   | "off"
   | "not added"
   | "awaiting approval"
+  | "pinned"
   | "withdrawn";
 
 export interface Choices {
   on: Map<string, boolean>;
   approved: Set<string>;
+  pinned: Map<string, number>;
 }
 
 export interface Wanted {
@@ -56,21 +58,29 @@ export function approveCode(team: string, version: SkillVersion): void {
   });
 }
 
+/** Holds this member at one version until they unpin (version 0). */
+export function pinSkill(team: string, kind: SkillKind, name: string, version: number) {
+  appendEvent("team_skill_pin", { team, kind, name, version });
+}
+
 export function personalChoices(team: string): Choices {
-  const mine = (type: "team_skill_choice" | "team_skill_approved") =>
+  const mine = (type: "team_skill_choice" | "team_skill_approved" | "team_skill_pin") =>
     teamSkillDecisions(type, team);
   const keyOf = (e: Record<string, unknown>) =>
     skillKey(e.kind === "agent" ? "agent" : "skill", String(e.name));
+  const pins = new Map(mine("team_skill_pin").map((e) => [keyOf(e), Number(e.version)]));
 
   return {
     on: new Map(mine("team_skill_choice").map((e) => [keyOf(e), e.on === true])),
     approved: new Set(
       mine("team_skill_approved").map((e) => `${keyOf(e)}|${e.codeHash}`)
     ),
+    pinned: new Map([...pins].filter(([, version]) => version > 0)),
   };
 }
 
-const runnable = (key: string, v: SkillVersion, choices: Choices) => {
+/** True when a version holds no code, or code this member approved. */
+export const runnable = (key: string, v: SkillVersion, choices: Choices) => {
   const code = codeHash(v.files);
 
   return !code || choices.approved.has(`${key}|${code}`);
@@ -82,6 +92,9 @@ export function wantedVersion(key: string, skill: TeamSkill, choices: Choices): 
 
   const on = choices.on.get(key) ?? skill.latest.required;
   if (!on) return { state: skill.latest.required ? "off" : "not added", version: null };
+
+  const pin = skill.history.find((v) => v.version === choices.pinned.get(key));
+  if (pin && runnable(key, pin, choices)) return { state: "pinned", version: pin };
 
   if (runnable(key, skill.latest, choices))
     return { state: "installed", version: skill.latest };

@@ -17,12 +17,15 @@ import {
 import { currentLog, myIdentity, syncTeam } from "../team/membership";
 import {
   approveCode,
+  type Choices,
   chooseSkill,
   codeHash,
   personalChoices,
+  pinSkill,
   wantedVersion,
 } from "../team/skill-choices";
 import { type AskJudge, judgeVersion, type Verdict, verdicts } from "../team/skill-judge";
+import { pinTarget, rollbackTarget, versionPair } from "../team/skill-pins";
 import { changeSummary } from "../team/skill-risk";
 import {
   type Publisher,
@@ -316,6 +319,94 @@ const historyLeaf = leaf({
   },
 });
 
+const versionNumber = (text: string | undefined, what: string): number => {
+  const n = Number(String(text ?? "").replace(/^v/, ""));
+  if (!Number.isInteger(n) || n < 1)
+    throw new UsageError(`${what}: give a version like v2`);
+
+  return n;
+};
+
+async function holdVersion(
+  agent: boolean | undefined,
+  name: string,
+  pick: (key: string, skill: TeamSkill, choices: Choices) => SkillVersion
+) {
+  const who = await asUsage(here);
+  const skill = await asUsage(() => skillOf(who, kindOf(agent), name));
+  const key = skillKey(skill.latest.kind, skill.latest.name);
+  const target = await asUsage(() => pick(key, skill, personalChoices(who.team)));
+  pinSkill(who.team, skill.latest.kind, skill.latest.name, target.version);
+  await applyHere(who);
+  console.log(
+    `${name}: pinned at v${target.version}; pal cli team skill unpin ${name} follows new versions again`
+  );
+}
+
+const pinLeaf = leaf({
+  summary: "Hold a team skill at one version on your machines",
+  args: NAME_ARG,
+  options: {
+    ...AGENT,
+    version: {
+      type: "string",
+      value: "<vN>",
+      description: "The version; default the one running",
+    },
+  },
+  run: async ({ values, positionals }) => {
+    const wanted = values.version
+      ? versionNumber(values.version, "--version")
+      : undefined;
+    await holdVersion(values.agent, requireName(positionals[0]), (key, skill, choices) =>
+      pinTarget(key, skill, choices, wanted)
+    );
+  },
+});
+
+const rollbackLeaf = leaf({
+  summary: "Go back to the version before the one running, and hold it there",
+  args: NAME_ARG,
+  options: AGENT,
+  run: async ({ values, positionals }) => {
+    await holdVersion(values.agent, requireName(positionals[0]), rollbackTarget);
+  },
+});
+
+const unpinLeaf = leaf({
+  summary: "Follow the team's newest version of a skill again",
+  args: NAME_ARG,
+  options: AGENT,
+  run: async ({ values, positionals }) => {
+    const who = await asUsage(here);
+    const skill = await asUsage(() =>
+      skillOf(who, kindOf(values.agent), requireName(positionals[0]))
+    );
+    pinSkill(who.team, skill.latest.kind, skill.latest.name, 0);
+    const row = (await applyHere(who)).find(
+      (r) => r.key === skillKey(skill.latest.kind, skill.latest.name)
+    );
+    console.log(`${skill.latest.name}: ${row?.state ?? "unknown"}`);
+  },
+});
+
+const diffLeaf = leaf({
+  summary: "Every line one version of a team skill changes against another",
+  args: "<name> <vN> <vM>",
+  options: AGENT,
+  run: async ({ values, positionals }) => {
+    const [name, from, to] = positionals;
+    const who = await asUsage(here);
+    const skill = await asUsage(() =>
+      skillOf(who, kindOf(values.agent), requireName(name))
+    );
+    const [a, b] = await asUsage(() =>
+      versionPair(skill, versionNumber(from, "<vN>"), versionNumber(to, "<vM>"))
+    );
+    console.log(changeSummary(a.files, b.files) || "(no line changed)");
+  },
+});
+
 export const skillCommand = group({
   summary: "Skills and subagents shared with the team",
   commands: {
@@ -327,5 +418,9 @@ export const skillCommand = group({
     on: choiceLeaf(true),
     off: choiceLeaf(false),
     history: historyLeaf,
+    diff: diffLeaf,
+    pin: pinLeaf,
+    unpin: unpinLeaf,
+    rollback: rollbackLeaf,
   },
 });
