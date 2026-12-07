@@ -466,6 +466,24 @@
       ]
     },
     {
+      "name": "team",
+      "summary": "End-to-end encrypted, post-quantum team memory",
+      "commands": [
+        {
+          "name": "identity",
+          "summary": "Show your member id, creating your post-quantum identity on first use",
+          "details": "The identity is sealed by your sync account key and kept in your personal store, so all your machines are one member.",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Print the public keys as JSON"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "auth",
       "summary": "When the active agent's login expires",
       "details": "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",
