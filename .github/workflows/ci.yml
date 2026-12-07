@@ -113,6 +113,49 @@ jobs:
           path: .test/test-report.xml
           if-no-files-found: ignore
 
+  # 2026-12-07: the post-quantum crate builds and passes its vectors on each platform release-pal-crypto.yml ships
+  pal-crypto:
+    needs: tested-tree
+    if: ${{ !cancelled() && needs.tested-tree.outputs.passed != 'true' }}
+    name: pal-crypto (${{ matrix.package }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, package: linux-x64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-latest, package: linux-x64-musl, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, package: linux-arm64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, package: darwin-arm64, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, package: darwin-x64, target: x86_64-apple-darwin }
+          - { os: windows-latest, package: win32-x64, target: x86_64-pc-windows-msvc }
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/pal-crypto
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: musl C toolchain
+        if: matrix.package == 'linux-x64-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Known-answer and protocol tests
+        run: cargo test --release --locked --target ${{ matrix.target }}
+
+      - name: Release binary answers
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          echo '{"op":"version"}' | target/${{ matrix.target }}/release/pal-crypto | grep -q '"protocol":1'
+
   browser-smoke:
     # Windows only, deliberately: chromium.launch hung under Bun on Windows and
     # nowhere else, and the workaround outlived the bug because nothing ever
