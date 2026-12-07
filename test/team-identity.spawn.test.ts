@@ -74,6 +74,6 @@ describe("a person's team identity", () => {
     expect(sealed.toString("latin1")).not.toContain(
       Buffer.from(me.kem.secretKey).toString("base64")
     );
-    expect(memberIdentity(store, randomKey())).rejects.toThrow("tampered");
+    await expect(memberIdentity(store, randomKey())).rejects.toThrow("tampered");
   });
 });

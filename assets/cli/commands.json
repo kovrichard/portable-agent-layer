@@ -480,6 +480,71 @@
               "description": "Print the public keys as JSON"
             }
           ]
+        },
+        {
+          "name": "create",
+          "summary": "Start a team in an empty store, with you as its owner",
+          "args": "<name>",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "The team's store: a folder or s3://<bucket>/<prefix>?profile=<aws profile>"
+            }
+          ]
+        },
+        {
+          "name": "join",
+          "summary": "Join a team an admin has added you to",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "The team's store: a folder or s3://<bucket>/<prefix>?profile=<aws profile>"
+            },
+            {
+              "name": "team",
+              "type": "string",
+              "value": "<id>",
+              "description": "The team id"
+            }
+          ]
+        },
+        {
+          "name": "add",
+          "summary": "Add a person from their `pal cli team identity --json`",
+          "details": "Confirm the member id with the person over another channel before adding them: whoever handed you the file could have swapped it.",
+          "args": "<file|->",
+          "options": [
+            {
+              "name": "role",
+              "type": "string",
+              "value": "<role>",
+              "description": "owner, admin, writer, reader or a defined role"
+            }
+          ]
+        },
+        {
+          "name": "remove",
+          "summary": "Remove a member from the team",
+          "args": "<member>"
+        },
+        {
+          "name": "role",
+          "summary": "Give a member another role",
+          "args": "<member> <role>"
+        },
+        {
+          "name": "define-role",
+          "summary": "Define or change a role as a set of permissions (owners only)",
+          "details": "Permissions: read, write, publish, manage-members, manage-roles, rotate, redact.",
+          "args": "<role> <permission...>"
+        },
+        {
+          "name": "members",
+          "summary": "List the members and their roles, from the verified log"
         }
       ]
     },

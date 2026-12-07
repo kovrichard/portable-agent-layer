@@ -58,6 +58,7 @@ export const EVENT_FIELDS = {
   sync: ["pushed", "pulled", "written", "quarantined", "refused"],
   sync_account: ["action", "store"],
   team_identity: ["action", "member"],
+  team_log: ["action", "team", "member", "role", "n"],
   actor_adopted: ["from", "to"],
   upstream_report: ["action", "report", "leaks", "via"],
   doctor_run: ["failing", "warnings"],
