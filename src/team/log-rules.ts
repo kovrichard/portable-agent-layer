@@ -21,12 +21,23 @@ export interface Member {
   signingPublicKey: string;
 }
 
+/**
+ * For each member an entry takes the publish right from: how many lines of each
+ * of their streams the author held. Their publishes past those lines do not count.
+ */
+type PublishSnapshot = Record<string, Record<string, number>>;
+
 export type EntryBody =
   | { kind: "genesis"; name: string; owner: Member }
   | { kind: "add"; member: Member; role: string }
-  | { kind: "remove"; member: string }
-  | { kind: "role"; member: string; role: string }
-  | { kind: "define-role"; role: string; permissions: Permission[] }
+  | { kind: "remove"; member: string; snapshot?: PublishSnapshot }
+  | { kind: "role"; member: string; role: string; snapshot?: PublishSnapshot }
+  | {
+      kind: "define-role";
+      role: string;
+      permissions: Permission[];
+      snapshot?: PublishSnapshot;
+    }
   | { kind: "epoch"; eid: string; commit: string };
 
 /** The team key in force: its id, and a hash that commits to the key without revealing it. */

@@ -3,14 +3,19 @@
  * `skill_published` event that carries the files as event text, and a
  * withdrawal is a `skill_unpublished` event, never a delete. The silver view
  * replays them, honouring only publishers who could publish at the log entry
- * they name.
+ * they name and had not lost that right before writing the event.
  */
 
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { stateAt, type TeamLog } from "./log";
+import { statesOf, type TeamLog } from "./log";
 import { can, type TeamState } from "./log-rules";
-import { appendTeamEvent, type TeamEvent, teamEvents } from "./team-bronze";
+import {
+  appendTeamEvent,
+  type HeldEvent,
+  type TeamEvent,
+  teamEvents,
+} from "./team-bronze";
 
 export type SkillKind = "skill" | "agent";
 export type SkillFiles = Record<string, string>;
@@ -161,15 +166,58 @@ const leavesFolder = (path: string) =>
   /^([a-z]:)?[\\/]/i.test(path) ||
   path.split(/[\\/]/).some((part) => part === ".." || part === "");
 
+interface PublishLoss {
+  n: number;
+  member: string;
+  lines: Record<string, number>;
+}
+
+interface Rights {
+  states: TeamState[];
+  losses: PublishLoss[];
+}
+
+/** Every entry that took the publish right from a member, with the stream lines it let stand. */
+function publishLosses(log: TeamLog, states: TeamState[]): PublishLoss[] {
+  return states.slice(1).flatMap((after, i) => {
+    const before = states[i];
+    const body = log.entries[i + 1].body;
+    const snapshot = "snapshot" in body ? body.snapshot : undefined;
+
+    return [...before.members.keys()]
+      .filter((m) => can(before, m, "publish") && !can(after, m, "publish"))
+      .map((member) => ({ n: i + 1, member, lines: snapshot?.[member] ?? {} }));
+  });
+}
+
+/** A later entry that took the right away, when this event sits past the lines it let stand. */
+function lostBefore(
+  event: HeldEvent,
+  logN: number,
+  rights: Rights
+): PublishLoss | undefined {
+  return rights.losses.find(
+    (loss) =>
+      loss.member === event.member &&
+      loss.n > logN &&
+      !(event.line < Number(loss.lines[event.stream]))
+  );
+}
+
 /** Why a publish or withdrawal does not count, or null when it does. */
 function refusalOf(
-  event: TeamEvent,
+  event: HeldEvent,
   current: TeamSkill | undefined,
-  stateAtEntry: (n: number) => TeamState | null
+  rights: Rights
 ): string | null {
-  const state = stateAtEntry(Number(event.fields.logN));
+  const logN = Number(event.fields.logN);
+  const state = Number.isInteger(logN) ? rights.states[logN] : undefined;
   if (!state || !can(state, event.member, "publish"))
     return `${event.member} could not publish at log entry ${event.fields.logN}`;
+
+  const lost = lostBefore(event, logN, rights);
+  if (lost)
+    return `${event.member} lost the publish right at log entry ${lost.n}, before writing this`;
 
   const v = versionOf(event);
 
@@ -184,18 +232,6 @@ function refusalOf(
   if (escaping) return `${escaping} would be written outside the skill folder`;
 
   return v.version > (current?.latest.version ?? 0) ? null : `v${v.version} is not newer`;
-}
-
-function memoState(log: TeamLog): (n: number) => TeamState | null {
-  const seen = new Map<number, TeamState>();
-
-  return (n) => {
-    if (!Number.isInteger(n) || n < 0 || n > log.head.n) return null;
-    const state = seen.get(n) ?? stateAt(log, n);
-    seen.set(n, state);
-
-    return state;
-  };
 }
 
 function apply(skills: Map<string, TeamSkill>, event: TeamEvent): void {
@@ -217,13 +253,14 @@ const SKILL_EVENTS = ["skill_published", "skill_unpublished"];
 export function teamSkills(home: string, log: TeamLog): TeamSkills {
   const skills = new Map<string, TeamSkill>();
   const refused: string[] = [];
-  const stateAtEntry = memoState(log);
+  const states = statesOf(log);
+  const rights = { states, losses: publishLosses(log, states) };
 
   for (const event of teamEvents(home, log.team, SKILL_EVENTS)) {
     const current = skills.get(
       skillKey(versionOf(event).kind, String(event.fields.name))
     );
-    const why = refusalOf(event, current, stateAtEntry);
+    const why = refusalOf(event, current, rights);
     if (why) refused.push(`${event.fields.name} v${event.fields.version}: ${why}`);
     else apply(skills, event);
   }

@@ -13,6 +13,7 @@ import { type Identity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import {
   applyEntry,
+  can,
   cloneState,
   type EntryBody,
   type Epoch,
@@ -21,7 +22,7 @@ import {
 } from "./log-rules";
 import { repairTeam } from "./repair";
 import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
-import { recordLog } from "./team-bronze";
+import { recordLog, streamLengths } from "./team-bronze";
 
 export class TeamError extends Error {}
 
@@ -128,10 +129,10 @@ function subjectOf(body: EntryBody): { member?: string; role?: string } {
 function newReader(log: TeamLog, me: Identity, body: EntryBody): Member | undefined {
   if (body.kind !== "add" && body.kind !== "role") return undefined;
   const member = body.kind === "add" ? body.member.member : body.member;
-  const after = cloneState(log.state);
-  applyEntry(after, me.member, body);
 
-  return readers({ ...log, state: after }).find((m) => m.member === member);
+  return readers({ ...log, state: stateAfter(log, me, body) }).find(
+    (m) => m.member === member
+  );
 }
 
 /** Wraps each epoch the reader lacks to them, so history opens too. */
@@ -149,15 +150,48 @@ async function shareKeys(
   }
 }
 
+function stateAfter(log: TeamLog, me: Identity, body: EntryBody): TeamState {
+  const after = cloneState(log.state);
+  applyEntry(after, me.member, body);
+
+  return after;
+}
+
+/** The members an entry takes the publish right from. */
+function publishLosers(log: TeamLog, me: Identity, body: EntryBody): string[] {
+  const after = stateAfter(log, me, body);
+
+  return [...log.state.members.keys()].filter(
+    (m) => can(log.state, m, "publish") && !can(after, m, "publish")
+  );
+}
+
+/**
+ * An entry that takes the publish right records how far each loser's streams
+ * reached here, after pulling them, so their earlier publishes keep counting
+ * and none written later under an old log entry does.
+ */
+async function withSnapshot(ctx: TeamContext, body: EntryBody): Promise<EntryBody> {
+  if (body.kind !== "role" && body.kind !== "remove" && body.kind !== "define-role")
+    return body;
+  const losers = publishLosers(ctx.log, ctx.me, body);
+  if (losers.length === 0) return body;
+  await syncStreams(ctx);
+  const lines = (m: string) => [m, streamLengths(ctx.home, ctx.log.team, m)];
+
+  return { ...body, snapshot: Object.fromEntries(losers.map(lines)) };
+}
+
 /**
  * A new reader's wraps go up before the entry that admits them, so a crash in
  * between leaves only unused wraps and the command can run again.
  */
-export async function changeTeam(home: string, body: EntryBody): Promise<TeamLog> {
+export async function changeTeam(home: string, asked: EntryBody): Promise<TeamLog> {
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
   const store = storeFor(config.store);
   const before = recorded(home, await readLog(store, config.team, config.head));
+  const body = await withSnapshot({ home, store, log: before, me }, asked);
   const reader = newReader(before, me, body);
   if (reader) await shareKeys({ home, store, me }, before, reader, before.state.epochs);
   const log = recorded(home, await appendEntry(store, before, me, body));

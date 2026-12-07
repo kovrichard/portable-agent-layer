@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
+import { filesHash } from "../src/team/team-skills";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
@@ -154,6 +156,44 @@ test("approve names the reviewed version, and a newer one published since is ref
   expect(
     pal("nora", "team", "skill", "approve", "deploy", "--version", "v2").out
   ).toContain("Approved deploy v2");
+});
+
+/** Nora's only stream file, where her machine records what she publishes. */
+function noraStream(team: string, nora: string): string {
+  const root = resolve(dir, "nora", "records", "bronze", "team", team, "streams", nora);
+
+  return resolve(root, readdirSync(root)[0]);
+}
+
+test("a publish backdated past a demotion is refused, while the one made before it stays", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("alex", "team", "define-role", "publisher", "read", "write", "publish");
+  pal("alex", "team", "role", nora, "publisher");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  const skill = resolve(dir, "nora", "skills", "deploy", "SKILL.md");
+  mkdirSync(resolve(skill, ".."), { recursive: true });
+  writeFileSync(skill, "---\nname: deploy\ndescription: Deploys the app.\n---\n\nv1\n");
+  expect(pal("nora", "team", "skill", "publish", "deploy").out).toContain("v1");
+  pal("nora", "team", "sync");
+
+  expect(pal("alex", "team", "role", nora, "writer").ok).toBe(true);
+  const [v1] = readFileSync(noraStream(team, nora), "utf-8").trim().split("\n");
+  const files = {
+    "SKILL.md": "---\nname: deploy\ndescription: Deploys the app.\n---\n\nv2\n",
+  };
+  const forged = JSON.parse(v1);
+  forged.id = crypto.randomUUID();
+  forged.fields = { ...forged.fields, version: 2, hash: filesHash(files) };
+  forged.content = { files };
+  appendFileSync(noraStream(team, nora), `${JSON.stringify(forged)}\n`);
+  pal("nora", "team", "sync");
+
+  expect(pal("alex", "team", "sync").ok).toBe(true);
+  const listed = pal("alex", "team", "skill", "list").out;
+  expect(listed).toContain("deploy [skill] v1");
+  expect(listed).toContain("deploy v2: ");
+  expect(listed).toContain("lost the publish right");
 });
 
 function teamWithNora(): { teamStore: string; team: string; keys: string; nora: string } {

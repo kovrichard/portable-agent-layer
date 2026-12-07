@@ -233,13 +233,16 @@ function teamLogOf(team: string, fetched: Fetched[], state: TeamState): TeamLog 
   };
 }
 
-/** The team as it stood right after entry n of an already verified log. */
-export function stateAt(log: TeamLog, n: number): TeamState {
+/** The team as it stood right after each entry of an already verified log, in one replay. */
+export function statesOf(log: TeamLog): TeamState[] {
   const [genesis, ...rest] = log.entries;
   if (genesis.body.kind !== "genesis")
     throw new LogError("tampered", "entry 0 is not genesis");
+  const states = [genesisState(genesis.body)];
 
-  return rest.slice(0, n).reduce(applied, genesisState(genesis.body));
+  for (const entry of rest) states.push(applied(states.at(-1) as TeamState, entry));
+
+  return states;
 }
 
 /** Starts a team in an empty store, its creator the first owner. Returns the team id. */

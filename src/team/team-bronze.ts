@@ -166,6 +166,19 @@ function teamStreams(home: string, team: string): StreamFile[] {
     );
 }
 
+/** How many lines of each of a member's streams this machine holds. */
+export function streamLengths(
+  home: string,
+  team: string,
+  member: string
+): Record<string, number> {
+  return Object.fromEntries(
+    teamStreams(home, team)
+      .filter((s) => s.member === member)
+      .map((s) => [s.stream, readLines(s.file).length])
+  );
+}
+
 function parseEvent(line: string): TeamEvent | null {
   try {
     return JSON.parse(line) as TeamEvent;
