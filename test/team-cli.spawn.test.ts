@@ -214,19 +214,25 @@ const wrapsTo = (teamStore: string, member: string) =>
     (path) => path.replaceAll("\\", "/").endsWith(`to/${member}`)
   );
 
-test("a new reader's key wraps go up before the entry that admits them, so a failed add can run again", () => {
-  const { teamStore, team, keys, nora } = teamWithNora();
-  chmodSync(resolve(teamStore, "log"), 0o555);
-  const failed = pal("alex", "team", "add", keys, "--role", "writer");
-  chmodSync(resolve(teamStore, "log"), 0o755);
+/** These fail a store write with a read-only folder, which Windows and root ignore. */
+const readOnlyFolders = process.platform !== "win32" && process.getuid?.() !== 0;
 
-  expect(failed.ok).toBe(false);
-  expect(wrapsTo(teamStore, nora)).toHaveLength(1);
-  expect(pal("alex", "team", "add", keys, "--role", "writer").ok).toBe(true);
-  expect(pal("nora", "team", "join", "--team", team, "--store", teamStore).out).toContain(
-    "Joined acmecorp (2 members)"
-  );
-});
+test.if(readOnlyFolders)(
+  "a new reader's key wraps go up before the entry that admits them, so a failed add can run again",
+  () => {
+    const { teamStore, team, keys, nora } = teamWithNora();
+    chmodSync(resolve(teamStore, "log"), 0o555);
+    const failed = pal("alex", "team", "add", keys, "--role", "writer");
+    chmodSync(resolve(teamStore, "log"), 0o755);
+
+    expect(failed.ok).toBe(false);
+    expect(wrapsTo(teamStore, nora)).toHaveLength(1);
+    expect(pal("alex", "team", "add", keys, "--role", "writer").ok).toBe(true);
+    expect(
+      pal("nora", "team", "join", "--team", team, "--store", teamStore).out
+    ).toContain("Joined acmecorp (2 members)");
+  }
+);
 
 test("team repair puts back deleted log entries and key wraps", () => {
   const { teamStore, team, keys, nora } = teamWithNora();
@@ -287,20 +293,23 @@ test("removing a reader replaces the team key, and what is written after never o
   expect(existsSync(resolve(teamStore, "epoch", laterKey, "to", nora))).toBe(false);
 });
 
-test("a removal whose new key failed to go up is caught up at the next sync", () => {
-  const { teamStore, team, keys, nora } = teamWithNora();
-  pal("alex", "team", "add", keys, "--role", "writer");
-  pal("nora", "team", "join", "--team", team, "--store", teamStore);
-  chmodSync(resolve(teamStore, "epoch"), 0o555);
-  const removed = pal("alex", "team", "remove", nora);
-  chmodSync(resolve(teamStore, "epoch"), 0o755);
+test.if(readOnlyFolders)(
+  "a removal whose new key failed to go up is caught up at the next sync",
+  () => {
+    const { teamStore, team, keys, nora } = teamWithNora();
+    pal("alex", "team", "add", keys, "--role", "writer");
+    pal("nora", "team", "join", "--team", team, "--store", teamStore);
+    chmodSync(resolve(teamStore, "epoch"), 0o555);
+    const removed = pal("alex", "team", "remove", nora);
+    chmodSync(resolve(teamStore, "epoch"), 0o755);
 
-  expect(removed.ok).toBe(false);
-  expect(pal("alex", "team", "members").out).not.toContain(nora);
-  expect(epochsIn(teamStore)).toHaveLength(1);
-  expect(pal("alex", "team", "sync").ok).toBe(true);
-  expect(epochsIn(teamStore)).toHaveLength(2);
-});
+    expect(removed.ok).toBe(false);
+    expect(pal("alex", "team", "members").out).not.toContain(nora);
+    expect(epochsIn(teamStore)).toHaveLength(1);
+    expect(pal("alex", "team", "sync").ok).toBe(true);
+    expect(epochsIn(teamStore)).toHaveLength(2);
+  }
+);
 
 test("a role change that takes read replaces the team key too", () => {
   const { teamStore, team, keys, nora } = teamWithNora();
