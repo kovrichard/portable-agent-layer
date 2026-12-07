@@ -130,6 +130,32 @@ test("a published team skill installs on a colleague's machine at their sync, an
   expect(existsSync(linked)).toBe(false);
 });
 
+test("approve names the reviewed version, and a newer one published since is refused", () => {
+  const { teamStore, team, keys } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  const skillDir = resolve(dir, "alex", "skills", "deploy");
+  mkdirSync(resolve(skillDir, "tools"), { recursive: true });
+  writeFileSync(
+    resolve(skillDir, "SKILL.md"),
+    "---\nname: deploy\ndescription: Deploys the app. Use when asked to deploy, ship or release.\n---\n\nRun tools/go.ts.\n"
+  );
+  writeFileSync(resolve(skillDir, "tools", "go.ts"), "console.log('v1');\n");
+  pal("alex", "team", "skill", "publish", "deploy");
+  pal("nora", "team", "sync");
+  writeFileSync(resolve(skillDir, "tools", "go.ts"), "console.log('v2');\n");
+  pal("alex", "team", "skill", "publish", "deploy");
+  pal("nora", "team", "sync");
+
+  expect(pal("nora", "team", "skill", "approve", "deploy").ok).toBe(false);
+  const stale = pal("nora", "team", "skill", "approve", "deploy", "--version", "v1");
+  expect(stale.ok).toBe(false);
+  expect(stale.out).toContain("is at v2, not v1");
+  expect(
+    pal("nora", "team", "skill", "approve", "deploy", "--version", "v2").out
+  ).toContain("Approved deploy v2");
+});
+
 function teamWithNora(): { teamStore: string; team: string; keys: string; nora: string } {
   setUp("alex");
   setUp("nora");

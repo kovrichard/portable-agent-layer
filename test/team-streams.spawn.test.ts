@@ -187,6 +187,18 @@ describe("what a reader refuses", () => {
     );
   });
 
+  test("a manifest signed on a fork of the log, at the same entry number", async () => {
+    await setUp();
+    const nora = await ctx("nora", writer);
+    const forked = { ...nora.log, head: { ...nora.log.head, hash: "0".repeat(96) } };
+    say(nora, "written on a forked log");
+    await syncStreams({ ...nora, log: forked });
+
+    const result = await syncStreams(await ctx("alex", owner));
+    expect(result.pulled).toBe(0);
+    expect(result.rejected.join()).toContain("signed on a fork of the log");
+  });
+
   test("a removed writer's new events", async () => {
     let log = await setUp();
     const nora = await ctx("nora", writer);

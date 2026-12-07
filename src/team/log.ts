@@ -70,6 +70,13 @@ export const logName = (n: number) => `log/${String(n).padStart(NAME_DIGITS, "0"
 const sha384 = (bytes: Uint8Array) =>
   new Bun.CryptoHasher("sha384").update(bytes).digest("hex");
 
+/** The hash a later entry or a manifest names for entry n of a verified log, or undefined past its head. */
+export function entryHash(log: TeamLog, n: number): string | undefined {
+  const raw = log.raw[n];
+
+  return raw === undefined ? undefined : sha384(new TextEncoder().encode(raw));
+}
+
 /** The team id: the first 32 hex digits of SHA-384 over the stored genesis entry. */
 const teamIdOf = (genesisBytes: Uint8Array) => sha384(genesisBytes).slice(0, 32);
 

@@ -8,7 +8,7 @@
 import type { BlobStore } from "../sync/blob-store";
 import { currentEpoch, epochKey } from "./epoch";
 import type { Identity } from "./identity";
-import type { TeamLog } from "./log";
+import { entryHash, type TeamLog } from "./log";
 import { can, type Epoch } from "./log-rules";
 import { sign, verifyAll } from "./pq";
 import { deriveKey, open, seal, sha384Hex } from "./seal";
@@ -183,9 +183,11 @@ function refusal(ctx: TeamContext, r: Received, verified: boolean, seenCounter: 
 
   if (manifest.counter < seenCounter) return "rolled back";
 
-  return manifest.head.n > ctx.log.head.n
-    ? "ahead of the log this machine verified"
-    : null;
+  if (manifest.head.n > ctx.log.head.n) return "ahead of the log this machine verified";
+
+  return entryHash(ctx.log, manifest.head.n) === manifest.head.hash
+    ? null
+    : "signed on a fork of the log";
 }
 
 /** One verdict per manifest; a signer who is no longer a member has no key to check against. */

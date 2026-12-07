@@ -263,7 +263,7 @@ function printReview(
 
   if (codeHash(latest.files))
     console.log(
-      `Approve its code with: pal cli team skill approve ${latest.name}${flag}`
+      `Approve its code with: pal cli team skill approve ${latest.name}${flag} --version v${latest.version}`
     );
 }
 
@@ -276,13 +276,27 @@ async function applyHere(who: Here): Promise<SkillRow[]> {
 const approveLeaf = leaf({
   summary:
     "Approve the code in a skill's newest version, so it installs on your machines",
+  details:
+    "--version names the version you reviewed; a newer one published since is refused, so it is reviewed first.",
   args: NAME_ARG,
-  options: AGENT,
+  options: {
+    ...AGENT,
+    version: {
+      type: "string",
+      value: "<vN>",
+      description: "The version you reviewed; it must be the newest",
+    },
+  },
   run: async ({ values, positionals }) => {
+    const reviewed = versionNumber(values.version, "--version");
     const who = await asUsage(here);
     const skill = await asUsage(() =>
       skillOf(who, kindOf(values.agent), requireName(positionals[0]))
     );
+    if (skill.latest.version !== reviewed)
+      throw new UsageError(
+        `${skill.latest.name} is at v${skill.latest.version}, not v${reviewed}; review it first: pal cli team skill review ${skill.latest.name}${values.agent ? " --agent" : ""}`
+      );
     approveCode(who.team, skill.latest);
     const row = (await applyHere(who)).find((r) => r.name === skill.latest.name);
     console.log(
