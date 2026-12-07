@@ -7,6 +7,9 @@
 
 const SHAREABLE = ["ticket", "decision", "project"] as const;
 
+export const isShareableType = (type: string) =>
+  (SHAREABLE as readonly string[]).includes(type);
+
 interface ShareRule {
   remote?: string;
   project?: string;
@@ -88,8 +91,12 @@ export function sharingRule(
   remote: string | null,
   settings: ShareSettings
 ): number | null {
-  const shareable = (SHAREABLE as readonly string[]).includes(event.type);
-  if (!shareable || !event.project || settings.never.includes(event.project)) return null;
+  if (
+    !isShareableType(event.type) ||
+    !event.project ||
+    settings.never.includes(event.project)
+  )
+    return null;
 
   const index = settings.share.findIndex((rule) => ruleMatches(rule, event, remote));
 

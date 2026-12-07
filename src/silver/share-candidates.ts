@@ -9,7 +9,8 @@ export const shareCandidatesTable = eventsOfTypeTable({
   summary:
     "Every ticket, decision and project event with its project: what team share rules choose from",
   type: TYPES,
-  kept: ["project", ...new Set(TYPES.flatMap((type) => EVENT_FIELDS[type]))],
+  kept: ["project", "share", ...new Set(TYPES.flatMap((type) => EVENT_FIELDS[type]))],
+  version: 2,
 });
 
 export const shareCandidates = (since: Date): LoggedEvent[] =>

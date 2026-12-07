@@ -13,6 +13,8 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 /** Public PAL repository — the link surfaced in commit/PR co-author credits. */
 export const PAL_REPO_URL = "https://github.com/kovrichard/portable-agent-layer";
@@ -62,4 +64,46 @@ export function detectRemote(dir: string): string | null {
   if (res.status !== 0 || !res.stdout) return null;
 
   return normalizeRemote(res.stdout);
+}
+
+/** The folder holding the repo's shared config: a linked worktree's `.git` file points at it through `commondir`. */
+function commonGitDir(dotGit: string, dir: string): string {
+  const gitDir = statSync(dotGit).isDirectory()
+    ? dotGit
+    : resolve(
+        dir,
+        readFileSync(dotGit, "utf-8")
+          .replace(/^gitdir:\s*/, "")
+          .trim()
+      );
+  const common = resolve(gitDir, "commondir");
+
+  return existsSync(common)
+    ? resolve(gitDir, readFileSync(common, "utf-8").trim())
+    : gitDir;
+}
+
+function gitDirAbove(dir: string): string | null {
+  const dotGit = resolve(dir, ".git");
+  if (existsSync(dotGit)) return commonGitDir(dotGit, dir);
+
+  const parent = dirname(dir);
+
+  return parent === dir ? null : gitDirAbove(parent);
+}
+
+/** detectRemote without starting git: origin's URL read from the repo's config file, for paths too hot to spawn on. */
+export function originRemoteFromConfig(dir: string): string | null {
+  try {
+    const gitDir = gitDirAbove(resolve(dir));
+    if (!gitDir) return null;
+
+    const config = readFileSync(resolve(gitDir, "config"), "utf-8");
+    const section = /\[remote "origin"\]([^[]*)/.exec(config)?.[1] ?? "";
+    const url = /^\s*url\s*=\s*(.+)$/m.exec(section)?.[1];
+
+    return url ? normalizeRemote(url) : null;
+  } catch {
+    return null;
+  }
 }

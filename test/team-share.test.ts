@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { shareSettingsOf, sharingRule } from "../src/core/share-rules";
 import { type PreviewEvent, previewShare } from "../src/team/share-preview";
-import { shareSettingsOf, sharingRule } from "../src/team/share-rules";
 
 const settings = shareSettingsOf({
   share: [

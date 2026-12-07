@@ -7,6 +7,7 @@ import { EVENT_FIELDS, type EventType } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
 import { contentById } from "../bronze/evidence";
 import { raw as readSettings } from "../core/settings";
+import { type ShareSettings, shareSettingsOf } from "../core/share-rules";
 import { readAllProjects } from "../progress/projects";
 import { shareCandidates } from "../silver/share-candidates";
 import {
@@ -14,7 +15,6 @@ import {
   previewShare,
   type SharePreview,
 } from "../team/share-preview";
-import { type ShareSettings, shareSettingsOf } from "../team/share-rules";
 import { leaf, UsageError } from "../tools/lib/command";
 
 const DAY_MS = 86_400_000;
@@ -123,9 +123,12 @@ export const previewLeaf = leaf({
       return;
     }
 
-    const events = shareCandidates(new Date(Date.now() - days * DAY_MS)).map(
-      previewEvent
-    );
+    const logged = shareCandidates(new Date(Date.now() - days * DAY_MS));
+    const events = logged.map(previewEvent);
     printPreview(previewShare(events, textOf(), remotes(), settings), settings, days);
+    const stamped = logged.filter((e) => e.share === true).length;
+    console.log(
+      `Stamped for the team when written: ${stamped} (advisory; nothing uploads yet)`
+    );
   },
 });

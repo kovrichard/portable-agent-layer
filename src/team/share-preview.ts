@@ -4,8 +4,8 @@
  * what stays withheld. Nothing here uploads anything.
  */
 
+import { type ShareSettings, sharingRule } from "../core/share-rules";
 import { secretsIn } from "./secret-scan";
-import { type ShareSettings, sharingRule } from "./share-rules";
 
 export interface PreviewEvent {
   id: string;
