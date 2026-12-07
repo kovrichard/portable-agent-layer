@@ -254,6 +254,14 @@ function linesOf(plain: Uint8Array, manifest: Manifest): string[] {
   return lines;
 }
 
+/** The lines whose events the stream file lacks, so a sync killed after appending can rerun. */
+function notYetHeld(ctx: TeamContext, manifest: Manifest, lines: string[]): string[] {
+  const file = streamFile(ctx.home, ctx.log.team, manifest.member, manifest.stream);
+  const held = new Set(readLines(file).map((line) => eventOf(line)?.id));
+
+  return lines.filter((line) => !held.has(eventOf(line)?.id));
+}
+
 type Taken = { gap: string } | { rejected: string } | { lines: number };
 
 async function takeSegment(
@@ -276,13 +284,14 @@ async function takeSegment(
     await open(await segmentKey(ctx, epoch, place), blob, place),
     manifest
   );
+  const fresh = notYetHeld(ctx, manifest, lines);
   appendLines(
     streamFile(ctx.home, ctx.log.team, manifest.member, manifest.stream),
-    lines
+    fresh
   );
   keepSealed(ctx.home, ctx.log.team, name, blob);
 
-  return { lines: lines.length };
+  return { lines: fresh.length };
 }
 
 const safely = (work: Promise<Taken>, key: string): Promise<Taken> =>
@@ -337,6 +346,7 @@ export async function syncStreams(ctx: TeamContext): Promise<StreamsResult> {
   const state = readStreamsState(ctx.home, ctx.log.team);
   const result: StreamsResult = { pushed: 0, pulled: 0, rejected: [], gaps: [] };
   result.pushed = await publish(ctx, state, result);
+  saveStreamsState(ctx.home, ctx.log.team, state);
   await pull(ctx, state, result);
   saveStreamsState(ctx.home, ctx.log.team, state);
 

@@ -18,7 +18,11 @@ import { cloneState } from "../src/team/log-rules";
 import { sign } from "../src/team/pq";
 import { repairTeam } from "../src/team/repair";
 import { syncStreams, type TeamContext } from "../src/team/streams";
-import { sealedCopy } from "../src/team/streams-state";
+import {
+  readStreamsState,
+  saveStreamsState,
+  sealedCopy,
+} from "../src/team/streams-state";
 import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
 import { fakeS3 } from "./lib/fake-s3";
 import { usePalCrypto } from "./lib/pal-crypto";
@@ -124,6 +128,43 @@ describe("publishing and taking in", () => {
       .filter(isSegment)
       .map((f) => readFileSync(resolve(storeDir, "seg", owner.member, f), "latin1"));
     expect(sealed.some((s) => s.includes("ship T6"))).toBe(false);
+  });
+
+  test("an upload survives a pull that fails after it, and the next sync uploads nothing twice", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "kept across a failed pull");
+    const failingList = {
+      ...store,
+      list: async () => {
+        throw new Error("network down");
+      },
+    };
+    await expect(syncStreams({ ...alex, store: failingList })).rejects.toThrow(
+      "network down"
+    );
+    expect(await store.list(`seg/${owner.member}/`)).toHaveLength(2);
+
+    const again = await syncStreams(alex);
+    expect(again.pushed).toBe(0);
+    expect(await store.list(`seg/${owner.member}/`)).toHaveLength(2);
+  });
+
+  test("a sync killed after taking in lines, then run again, keeps each event once", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "one");
+    say(alex, "two");
+    await syncStreams(alex);
+    const nora = await ctx("nora", writer);
+    const before = readStreamsState(nora.home, teamId);
+    await syncStreams(nora);
+    saveStreamsState(nora.home, teamId, before);
+
+    await syncStreams(nora);
+    const ids = teamEvents(nora.home, teamId).map((e) => e.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
   });
 
   test("two machines of one person are two streams of the same member", async () => {
