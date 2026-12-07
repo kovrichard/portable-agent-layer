@@ -45,7 +45,7 @@ function pinHead(home: string, config: TeamConfig, log: TeamLog): void {
 function recorded(home: string, verified: TeamLog): TeamLog {
   recordLog(home, verified);
 
-  return teamLog(home, verified.team);
+  return teamLog(home, verified.team, verified.head);
 }
 
 export async function createTeamHere(

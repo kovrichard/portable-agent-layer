@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { teamSilverDir } from "../src/silver/silver";
 import { type BlobStore, directoryStore } from "../src/sync/blob-store";
@@ -51,7 +52,7 @@ describe("the membership log in team bronze", () => {
     recordLog(home, verified);
 
     expect(readLines(logFile(home, verified.team))).toHaveLength(2);
-    const held = teamLog(home, verified.team);
+    const held = teamLog(home, verified.team, verified.head);
     expect(held.head).toEqual(verified.head);
     expect(roles(held)).toEqual(roles(verified));
   });
@@ -65,7 +66,7 @@ describe("the membership log in team bronze", () => {
     recordLog(home, after);
 
     expect(readLines(logFile(home, after.team))).toHaveLength(3);
-    expect(roles(teamLog(home, after.team))).toContain(
+    expect(roles(teamLog(home, after.team, after.head))).toContain(
       `${writer.member.slice(0, 4)}:writer`
     );
   });
@@ -82,9 +83,23 @@ describe("the membership log in team bronze", () => {
   test("deleting team silver loses nothing: the log is rebuilt from team bronze", async () => {
     const verified = await teamWithAdmin();
     recordLog(home, verified);
-    const first = teamLog(home, verified.team);
+    const first = teamLog(home, verified.team, verified.head);
     removeOnceReleased(teamSilverDir(home, verified.team));
 
-    expect(teamLog(home, verified.team).head).toEqual(first.head);
+    expect(teamLog(home, verified.team, verified.head).head).toEqual(first.head);
+  });
+
+  test("an edited team silver copy is refused: it no longer ends at the verified head", async () => {
+    const verified = await teamWithAdmin();
+    recordLog(home, verified);
+    teamLog(home, verified.team, verified.head);
+    const kept = resolve(teamSilverDir(home, verified.team), "team_log", "log.json");
+    const stored = JSON.parse(readFileSync(kept, "utf-8"));
+    stored.part = stored.part.slice(0, -1);
+    writeFileSync(kept, JSON.stringify(stored));
+
+    expect(() => teamLog(home, verified.team, verified.head)).toThrow(
+      "this machine's copy ends at entry 0, the team store's at 1"
+    );
   });
 });

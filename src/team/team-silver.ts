@@ -13,7 +13,7 @@ import {
   teamSilverDir,
   verifySilver,
 } from "../silver/silver";
-import { logFromRecorded, type TeamLog } from "./log";
+import { LogError, type LogHead, logFromRecorded, type TeamLog } from "./log";
 import { type LogRow, logFile, type TeamEvent, teamStreams } from "./team-bronze";
 
 type TeamTable<Part, Table, Event extends { type: string }> = SilverTable<
@@ -80,10 +80,21 @@ export const verifyTeamSilver = <Part, Event extends { type: string }>(
   team: string
 ) => verifySilver(table, shelfOf(table, home, team));
 
-/** The membership log as team silver holds it: what every team decision reads. */
-export function teamLog(home: string, team: string): TeamLog {
-  return logFromRecorded(
+/**
+ * The membership log as team silver holds it: what every team decision reads.
+ * It must end at the head just verified against the store; the hash chain makes
+ * any changed, dropped or added entry change that head.
+ */
+export function teamLog(home: string, team: string, verified: LogHead): TeamLog {
+  const log = logFromRecorded(
     team,
     readTeamSilver(teamLogTable, home, team).map((row) => row.raw)
   );
+  if (log.head.n !== verified.n || log.head.hash !== verified.hash)
+    throw new LogError(
+      "tampered",
+      `this machine's copy ends at entry ${log.head.n}, the team store's at ${verified.n}`
+    );
+
+  return log;
 }
