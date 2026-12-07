@@ -1,3 +1,6 @@
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod bytes;
 pub mod composite;
 pub mod xwing;
 
@@ -47,7 +50,8 @@ fn kem_keygen() -> Result<Value, String> {
 }
 
 fn kem_encap(req: &Value) -> Result<Value, String> {
-    let (ct, ss) = xwing::encapsulate_derand(&field(req, "pk")?, &random()?)?;
+    let eseed = random::<{ xwing::ENCAPSULATION_SEED_LEN }>()?;
+    let (ct, ss) = xwing::encapsulate_derand(&field(req, "pk")?, &eseed)?;
 
     Ok(json!({ "ct": b64(&ct), "ss": b64(&ss) }))
 }

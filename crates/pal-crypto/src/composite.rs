@@ -2,12 +2,16 @@
 
 use ed25519_dalek::{Signer, Verifier};
 use ml_dsa::{B32, EncodedVerifyingKey, Keypair, MlDsa65, Signature, SigningKey, VerifyingKey};
-use shake::{ExtendableOutput, Shake256, Update};
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
+
+use crate::bytes::split_exact;
 
 pub const VERSION: u8 = 1;
 pub const SECRET_KEY_LEN: usize = 32;
-pub const PUBLIC_KEY_LEN: usize = 1 + 32 + 1952;
-pub const SIGNATURE_LEN: usize = 1 + 64 + 3309;
+const MLDSA_PUBLIC_KEY_LEN: usize = 1952;
+const MLDSA_SIGNATURE_LEN: usize = 3309;
+pub const PUBLIC_KEY_LEN: usize = 1 + 32 + MLDSA_PUBLIC_KEY_LEN;
+pub const SIGNATURE_LEN: usize = 1 + 64 + MLDSA_SIGNATURE_LEN;
 
 const SEED_LABEL: &[u8] = b"PAL-composite-sig-v1-keygen";
 const MESSAGE_LABEL: &[u8] = b"PAL-composite-sig-v1";
@@ -18,42 +22,38 @@ struct Keys {
 }
 
 fn expand(sk: &[u8; SECRET_KEY_LEN]) -> Keys {
-    let mut expanded = [0u8; 64];
-    Shake256::default()
+    let mut xof = Shake256::default()
         .chain(SEED_LABEL)
         .chain(sk)
-        .finalize_xof_into(&mut expanded);
-
+        .finalize_xof();
+    let mut ed25519_seed = [0u8; 32];
+    xof.read(&mut ed25519_seed);
     let mut mldsa_seed = B32::default();
-    mldsa_seed.copy_from_slice(&expanded[32..]);
+    xof.read(&mut mldsa_seed);
 
     Keys {
-        ed25519: ed25519_dalek::SigningKey::from_bytes(
-            &<[u8; 32]>::try_from(&expanded[..32]).expect("32 bytes"),
-        ),
+        ed25519: ed25519_dalek::SigningKey::from_bytes(&ed25519_seed),
         mldsa: SigningKey::from_seed(&mldsa_seed),
     }
 }
 
-fn check_context(ctx: &[u8]) -> Result<(), String> {
-    if ctx.len() > 255 {
-        return Err("context must be at most 255 bytes".into());
-    }
-
-    Ok(())
+/// The context's length as the one byte both schemes prefix it with.
+fn context_len(ctx: &[u8]) -> Result<u8, String> {
+    u8::try_from(ctx.len()).map_err(|_| "context must be at most 255 bytes".into())
 }
 
 /// What Ed25519 signs: the label and the context bind it to this scheme and purpose.
-fn ed25519_message(ctx: &[u8], msg: &[u8]) -> Vec<u8> {
+fn ed25519_message(ctx: &[u8], msg: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(MESSAGE_LABEL.len() + 1 + ctx.len() + msg.len());
     out.extend_from_slice(MESSAGE_LABEL);
-    out.push(ctx.len() as u8);
+    out.push(context_len(ctx)?);
     out.extend_from_slice(ctx);
     out.extend_from_slice(msg);
 
-    out
+    Ok(out)
 }
 
+#[must_use]
 pub fn public_key(sk: &[u8; SECRET_KEY_LEN]) -> Vec<u8> {
     let keys = expand(sk);
     let mut pk = vec![VERSION];
@@ -70,10 +70,8 @@ pub fn sign_with(
     msg: &[u8],
     rnd: &[u8; 32],
 ) -> Result<Vec<u8>, String> {
-    check_context(ctx)?;
     let keys = expand(sk);
-
-    let ed = keys.ed25519.sign(&ed25519_message(ctx, msg));
+    let ed = keys.ed25519.sign(&ed25519_message(ctx, msg)?);
     let ml = mldsa_sign(&keys.mldsa, ctx, msg, rnd)?;
 
     let mut sig = vec![VERSION];
@@ -90,50 +88,50 @@ pub fn mldsa_sign(
     msg: &[u8],
     rnd: &[u8; 32],
 ) -> Result<Vec<u8>, String> {
-    check_context(ctx)?;
-    let mut rnd_array = B32::default();
-    rnd_array.copy_from_slice(rnd);
-    let prefix = [0u8, ctx.len() as u8];
+    let prefix = [0u8, context_len(ctx)?];
 
     Ok(key
         .expanded_key()
-        .sign_internal(&[&prefix, ctx, msg], &rnd_array)
+        .sign_internal(&[&prefix, ctx, msg], &B32::from(*rnd))
         .encode()
         .to_vec())
 }
 
 /// ML-DSA-65.Verify (FIPS 204 Algorithm 3). Public for the vector tests.
+#[must_use]
 pub fn mldsa_verify(pk: &[u8], ctx: &[u8], msg: &[u8], sig: &[u8]) -> bool {
     let Ok(encoded) = EncodedVerifyingKey::<MlDsa65>::try_from(pk) else {
         return false;
     };
     let key = VerifyingKey::<MlDsa65>::decode(&encoded);
 
-    Signature::<MlDsa65>::try_from(sig)
-        .map(|s| key.verify_with_context(msg, ctx, &s))
-        .unwrap_or(false)
+    Signature::<MlDsa65>::try_from(sig).is_ok_and(|s| key.verify_with_context(msg, ctx, &s))
+}
+
+/// The Ed25519 and ML-DSA parts after the version byte, or `None` when the version or length is wrong.
+fn versioned<const ED: usize, const ML: usize>(bytes: &[u8]) -> Option<(&[u8; ED], &[u8; ML])> {
+    match bytes.split_first() {
+        Some((&VERSION, rest)) => split_exact(rest),
+        _ => None,
+    }
 }
 
 pub fn verify(pk: &[u8], ctx: &[u8], msg: &[u8], sig: &[u8]) -> Result<bool, String> {
-    check_context(ctx)?;
-    if pk.len() != PUBLIC_KEY_LEN || pk[0] != VERSION {
-        return Err(format!(
-            "public key must be {PUBLIC_KEY_LEN} bytes, version {VERSION}"
-        ));
-    }
-    if sig.len() != SIGNATURE_LEN || sig[0] != VERSION {
+    let message = ed25519_message(ctx, msg)?;
+    let (ed_key, ml_key) = versioned::<32, MLDSA_PUBLIC_KEY_LEN>(pk)
+        .ok_or_else(|| format!("public key must be {PUBLIC_KEY_LEN} bytes, version {VERSION}"))?;
+    let Some((ed_signature, ml_signature)) = versioned::<64, MLDSA_SIGNATURE_LEN>(sig) else {
         return Ok(false);
-    }
+    };
 
-    let ed_pk = ed25519_dalek::VerifyingKey::from_bytes(
-        &<[u8; 32]>::try_from(&pk[1..33]).expect("32 bytes"),
-    )
-    .map_err(|_| "invalid Ed25519 public key".to_string())?;
-    let ed_sig =
-        ed25519_dalek::Signature::from_bytes(&<[u8; 64]>::try_from(&sig[1..65]).expect("64"));
-    let ed_ok = ed_pk.verify(&ed25519_message(ctx, msg), &ed_sig).is_ok();
+    let ed_key = ed25519_dalek::VerifyingKey::from_bytes(ed_key)
+        .map_err(|_| "invalid Ed25519 public key".to_string())?;
+    let ed_ok = ed_key
+        .verify(
+            &message,
+            &ed25519_dalek::Signature::from_bytes(ed_signature),
+        )
+        .is_ok();
 
-    let ml_ok = mldsa_verify(&pk[33..], ctx, msg, &sig[65..]);
-
-    Ok(ed_ok && ml_ok)
+    Ok(ed_ok && mldsa_verify(ml_key, ctx, msg, ml_signature))
 }

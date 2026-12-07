@@ -1,5 +1,5 @@
 //! Known-answer tests: X-Wing against draft-connolly-cfrg-xwing-kem-11 Appendix C,
-//! ML-DSA-65 against Wycheproof (C2SP/wycheproof testvectors_v1).
+//! ML-DSA-65 against Wycheproof (`C2SP/wycheproof` `testvectors_v1`).
 
 use ml_dsa::{B32, Keypair, MlDsa65, SigningKey};
 use pal_crypto::{composite, xwing};
@@ -79,6 +79,7 @@ fn mldsa_signs_every_wycheproof_vector_deterministically() {
             checked += group.tests.len();
             continue;
         }
+
         let mut seed = B32::default();
         seed.copy_from_slice(&seed_bytes);
         let key = SigningKey::<MlDsa65>::from_seed(&seed);
@@ -90,6 +91,7 @@ fn mldsa_signs_every_wycheproof_vector_deterministically() {
             let msg = hex(&t.msg);
             let signed = composite::mldsa_sign(&key, &ctx, &msg, &[0u8; 32]);
             let expected = hex(t.sig.as_deref().unwrap_or(""));
+
             match (t.result.as_str(), t.randomized) {
                 ("valid", false) => assert_eq!(signed.unwrap(), expected, "tcId {}", t.id),
                 ("valid", true) => {
@@ -102,6 +104,7 @@ fn mldsa_signs_every_wycheproof_vector_deterministically() {
                 }
                 _ => assert!(signed.is_err(), "tcId {} should be refused", t.id),
             }
+
             checked += 1;
         }
     }
@@ -117,6 +120,7 @@ fn mldsa_verifies_every_wycheproof_vector() {
 
     for group in file.groups {
         let pk = hex(group.public_key.as_deref().unwrap_or(""));
+
         for t in group.tests {
             let ctx = hex(t.ctx.as_deref().unwrap_or(""));
             let sig = hex(t.sig.as_deref().unwrap_or(""));

@@ -86,6 +86,7 @@ fn the_protocol_round_trips_a_batch() {
     assert_eq!(results.len(), 3);
     assert_eq!(results[2]["error"], "unknown op nope");
     assert_ne!(results[0]["ss"], results[1]["ss"]);
+
     for r in &results[..2] {
         let ss = handle_input(&json!({ "op": "kem-decap", "sk": kem["sk"], "ct": r["ct"] }));
         assert_eq!(ss["ss"], r["ss"]);
@@ -123,5 +124,6 @@ fn the_protocol_reports_bad_input_instead_of_crashing() {
     for (request, error) in cases {
         assert_eq!(handle_input(&request)["error"], error);
     }
+
     assert_eq!(handle_input(&json!({ "op": "version" }))["protocol"], 1);
 }

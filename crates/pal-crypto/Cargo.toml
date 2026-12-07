@@ -26,6 +26,12 @@ x25519-dalek = { version = "=3.0.0", features = ["static_secrets"] }
 [dev-dependencies]
 hex = "=0.4.3"
 
+[lints.clippy]
+# 2026-12-07: as strict as the TS gates; pedantic finds casts and missing must_use (https://doc.rust-lang.org/clippy/)
+pedantic = { level = "deny", priority = -1 }
+# 2026-12-07: the repo encodes intent in names, not prose sections (AGENTS.md, Documenting code)
+missing_errors_doc = "allow"
+
 # 2026-12-07: small static binary; panics abort so a malformed request cannot unwind through key material
 [profile.release]
 lto = true
