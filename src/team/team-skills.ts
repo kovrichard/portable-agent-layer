@@ -10,8 +10,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stateAt, type TeamLog } from "./log";
 import { can, type TeamState } from "./log-rules";
-import { appendTeamEvent, type TeamEvent } from "./team-bronze";
-import { readTeamSilver, teamSkillEventsTable } from "./team-silver";
+import { appendTeamEvent, type TeamEvent, teamEvents } from "./team-bronze";
 
 export type SkillKind = "skill" | "agent";
 export type SkillFiles = Record<string, string>;
@@ -212,13 +211,15 @@ function apply(skills: Map<string, TeamSkill>, event: TeamEvent): void {
   skills.set(key, { latest: v, live: true, history: [...(current?.history ?? []), v] });
 }
 
-/** Every team skill and subagent, replayed from the team silver against the membership log. */
+const SKILL_EVENTS = ["skill_published", "skill_unpublished"];
+
+/** Every team skill and subagent, replayed from team bronze against the membership log. */
 export function teamSkills(home: string, log: TeamLog): TeamSkills {
   const skills = new Map<string, TeamSkill>();
   const refused: string[] = [];
   const stateAtEntry = memoState(log);
 
-  for (const event of readTeamSilver(teamSkillEventsTable, home, log.team)) {
+  for (const event of teamEvents(home, log.team, SKILL_EVENTS)) {
     const current = skills.get(
       skillKey(versionOf(event).kind, String(event.fields.name))
     );

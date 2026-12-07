@@ -15,10 +15,10 @@ import {
 } from "../src/team/log";
 import { repairTeam } from "../src/team/repair";
 import { syncStreams, type TeamContext } from "../src/team/streams";
-import { appendTeamEvent, TeamPublishError } from "../src/team/team-bronze";
+import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
-import { teamEvents, testIdentities } from "./lib/team";
+import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
 
 usePalCrypto();

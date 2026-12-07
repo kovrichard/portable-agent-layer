@@ -12,7 +12,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { appendEvent, type BronzeMonth } from "../bronze/events";
+import { appendEvent } from "../bronze/events";
 import { loadMachine } from "../core/machine";
 import { LogError, type TeamLog } from "./log";
 import { secretsIn } from "./secret-scan";
@@ -91,7 +91,7 @@ export function appendTeamEvent(
   return event;
 }
 
-export interface LogRow {
+interface LogRow {
   id: string;
   ts: string;
   type: "team_log_entry";
@@ -137,8 +137,14 @@ export function recordLog(home: string, log: TeamLog): void {
   );
 }
 
-/** Every stream this machine holds for the team, keyed `<member>/<stream>`, as silver reads bronze months. */
-export function teamStreams(home: string, team: string): BronzeMonth[] {
+interface StreamFile {
+  member: string;
+  stream: string;
+  file: string;
+}
+
+/** Every stream this machine holds for the team. */
+function teamStreams(home: string, team: string): StreamFile[] {
   const root = resolve(teamDir(home, team), "streams");
   if (!existsSync(root)) return [];
 
@@ -149,8 +155,34 @@ export function teamStreams(home: string, team: string): BronzeMonth[] {
         .filter((f) => f.endsWith(".jsonl"))
         .sort()
         .map((f) => ({
-          month: `${member}/${f.slice(0, -".jsonl".length)}`,
+          member,
+          stream: f.slice(0, -".jsonl".length),
           file: resolve(root, member, f),
         }))
     );
+}
+
+function parseEvent(line: string): TeamEvent | null {
+  try {
+    return JSON.parse(line) as TeamEvent;
+  } catch {
+    return null;
+  }
+}
+
+/** A team event and its line number in its own stream, which a demotion snapshot counts in. */
+export type HeldEvent = TeamEvent & { line: number };
+
+/** Every team event this machine holds, of the given types or all, oldest first; a stable sort keeps a stream's own order on ties. */
+export function teamEvents(home: string, team: string, types?: string[]): HeldEvent[] {
+  return teamStreams(home, team)
+    .flatMap(({ file }) =>
+      readLines(file).flatMap((text, line) => {
+        const event = parseEvent(text);
+        const wanted = event && (!types || types.includes(event.type));
+
+        return wanted ? [{ ...event, line }] : [];
+      })
+    )
+    .sort((a, b) => a.ts.localeCompare(b.ts));
 }

@@ -15,7 +15,6 @@ import type { EntryBody, TeamState } from "./log-rules";
 import { repairTeam } from "./repair";
 import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
 import { recordLog } from "./team-bronze";
-import { teamLog } from "./team-silver";
 
 export class TeamError extends Error {}
 
@@ -41,11 +40,11 @@ function pinHead(home: string, config: TeamConfig, log: TeamLog): void {
   saveTeamConfig(home, { ...config, head: log.head });
 }
 
-/** Team bronze takes what the store's verified log adds; the log every decision reads comes back from team silver. */
+/** Team bronze takes what the store's verified log adds; a log that differs from what bronze holds is refused. */
 function recorded(home: string, verified: TeamLog): TeamLog {
   recordLog(home, verified);
 
-  return teamLog(home, verified.team, verified.head);
+  return verified;
 }
 
 export async function createTeamHere(

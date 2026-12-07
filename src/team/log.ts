@@ -199,16 +199,6 @@ export async function readLog(
   return teamLogOf(team, fetched, state);
 }
 
-/**
- * The log rebuilt from entries team bronze holds, each verified as it was
- * recorded: links, the team id and every rule are checked again, signatures not.
- */
-export function logFromRecorded(team: string, raw: string[]): TeamLog {
-  const fetched = raw.map((text, n) => parseStored(new TextEncoder().encode(text), n));
-
-  return teamLogOf(team, fetched, checked(team, fetched).state);
-}
-
 function checked(team: string, fetched: Fetched[], pinned?: LogHead) {
   if (fetched.length === 0) throw new LogError("wrong-team", "the store holds no team");
 

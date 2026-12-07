@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { teamSilverDir } from "../src/silver/silver";
 import { type BlobStore, directoryStore } from "../src/sync/blob-store";
 import type { Identity } from "../src/team/identity";
 import {
@@ -13,9 +12,7 @@ import {
   type TeamLog,
 } from "../src/team/log";
 import { logFile, readLines, recordLog } from "../src/team/team-bronze";
-import { teamLog } from "../src/team/team-silver";
 import { usePalCrypto } from "./lib/pal-crypto";
-import { removeOnceReleased } from "./lib/remove-once-released";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
 
@@ -43,18 +40,15 @@ async function teamWithAdmin(): Promise<TeamLog> {
   return appendEntry(store, log, owner, add(admin, "admin"));
 }
 
-const roles = (log: TeamLog) =>
-  [...log.state.members.values()].map((m) => `${m.member.slice(0, 4)}:${m.role}`);
+const heldRaw = (team: string) =>
+  readLines(logFile(home, team)).map((line) => JSON.parse(line).raw as string);
 
 describe("the membership log in team bronze", () => {
-  test("a verified log is kept entry by entry, and team silver rebuilds the same log", async () => {
+  test("a verified log is kept entry by entry, exactly as signed", async () => {
     const verified = await teamWithAdmin();
     recordLog(home, verified);
 
-    expect(readLines(logFile(home, verified.team))).toHaveLength(2);
-    const held = teamLog(home, verified.team, verified.head);
-    expect(held.head).toEqual(verified.head);
-    expect(roles(held)).toEqual(roles(verified));
+    expect(heldRaw(verified.team)).toEqual(verified.raw);
   });
 
   test("an entry another admin wrote reaches this machine's bronze at its next read, once", async () => {
@@ -65,10 +59,8 @@ describe("the membership log in team bronze", () => {
     recordLog(home, after);
     recordLog(home, after);
 
-    expect(readLines(logFile(home, after.team))).toHaveLength(3);
-    expect(roles(teamLog(home, after.team, after.head))).toContain(
-      `${writer.member.slice(0, 4)}:writer`
-    );
+    expect(heldRaw(after.team)).toEqual(after.raw);
+    expect(after.raw).toHaveLength(3);
   });
 
   test("a store log that differs from the one bronze holds is refused, and nothing is added", async () => {
@@ -77,29 +69,19 @@ describe("the membership log in team bronze", () => {
     const forged = { ...verified, raw: [verified.raw[0], `${verified.raw[1]} `, "x"] };
 
     expect(() => recordLog(home, forged)).toThrow(LogError);
-    expect(readLines(logFile(home, verified.team))).toHaveLength(2);
+    expect(heldRaw(verified.team)).toEqual(verified.raw);
   });
 
-  test("deleting team silver loses nothing: the log is rebuilt from team bronze", async () => {
+  test("an edited local copy is refused at the next read of the store", async () => {
     const verified = await teamWithAdmin();
     recordLog(home, verified);
-    const first = teamLog(home, verified.team, verified.head);
-    removeOnceReleased(teamSilverDir(home, verified.team));
+    const file = logFile(home, verified.team);
+    const [first, second] = readFileSync(file, "utf-8").trim().split("\n");
+    const edited = { ...JSON.parse(second), raw: `${JSON.parse(second).raw} ` };
+    writeFileSync(file, `${first}\n${JSON.stringify(edited)}\n`);
 
-    expect(teamLog(home, verified.team, verified.head).head).toEqual(first.head);
-  });
-
-  test("an edited team silver copy is refused: it no longer ends at the verified head", async () => {
-    const verified = await teamWithAdmin();
-    recordLog(home, verified);
-    teamLog(home, verified.team, verified.head);
-    const kept = resolve(teamSilverDir(home, verified.team), "team_log", "log.json");
-    const stored = JSON.parse(readFileSync(kept, "utf-8"));
-    stored.part = stored.part.slice(0, -1);
-    writeFileSync(kept, JSON.stringify(stored));
-
-    expect(() => teamLog(home, verified.team, verified.head)).toThrow(
-      "this machine's copy ends at entry 0, the team store's at 1"
+    expect(() => recordLog(home, verified)).toThrow(
+      "team bronze holds a different log than the team store"
     );
   });
 });
