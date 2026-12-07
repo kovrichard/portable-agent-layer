@@ -24,7 +24,13 @@ import {
   pinSkill,
   wantedVersion,
 } from "../team/skill-choices";
-import { type AskJudge, judgeVersion, type Verdict, verdicts } from "../team/skill-judge";
+import {
+  type AskJudge,
+  ENABLE_JUDGE,
+  judgeVersion,
+  type Verdict,
+  verdicts,
+} from "../team/skill-judge";
 import { pinTarget, rollbackTarget, versionPair } from "../team/skill-pins";
 import { changeSummary } from "../team/skill-risk";
 import {
@@ -249,7 +255,11 @@ function printReview(
 
   for (const f of verdict.findings) console.log(`  check: ${f.kind}: ${f.detail}`);
 
-  console.log(`Judge (advice only, shadow mode): ${verdict.rating}`);
+  console.log(
+    verdict.rating === "off"
+      ? `Judge: off; it would send the changed lines to a model. Turn it on with: ${ENABLE_JUDGE}`
+      : `Judge (advice only, shadow mode): ${verdict.rating}`
+  );
 
   if (codeHash(latest.files))
     console.log(

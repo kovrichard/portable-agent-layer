@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
-import { reload } from "../src/core/settings";
+import { reload, write as writeSettings } from "../src/core/settings";
 import { type BlobStore, directoryStore } from "../src/sync/blob-store";
 import { hostedFiles } from "../src/sync/scope";
 import { applyTeamSkills } from "../src/targets/team-skills";
@@ -401,8 +401,26 @@ describe("the change judge, in shadow", () => {
     expect(found.find((f) => f.kind === "new host")?.detail).toBe("get.evil.test");
   });
 
+  test("with no caller named in settings, no model is asked and no verdict is recorded", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    let asked = 0;
+    const ask: AskJudge = async () => {
+      asked += 1;
+
+      return { success: true, answers: { risk: { choice: "benign" } } };
+    };
+
+    expect(await judgeNewVersions(log.team, teamSkills(alex, log).skills, ask)).toBe(0);
+    expect(asked).toBe(0);
+    expect(eventsSince("team_skill_verdict", new Date(0))).toEqual([]);
+  });
+
   test("each new version is judged once, the verdict lands in bronze, and a failing judge blocks nothing", async () => {
     const alex = become("alex");
+    mkdirSync(alex, { recursive: true });
+    writeSettings({ systemOne: { callers: { "team-skill-change": "shadow" } } });
+    reload();
     publish(alex, { "SKILL.md": SKILL_MD });
     publish(
       alex,

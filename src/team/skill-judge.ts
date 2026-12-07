@@ -1,18 +1,31 @@
 /**
  * The change judge, in shadow: on each member's machine every new team skill
- * version gets the deterministic risk checks and then one question to the
- * judge the caller passes in. Each verdict lands in bronze; it is advice
+ * version gets the deterministic risk checks and, when settings turn the judge
+ * on, one question to the judge the caller passes in. Each verdict lands in bronze; it is advice
  * shown before approval and blocks nothing until a backtest says it may.
  */
 
 import { appendEvent } from "../bronze/events";
+import { systemOneSettings } from "../core/settings";
 import { teamSkillDecisions } from "../silver/team-skill-decisions";
 import { changeSummary, type RiskFinding, riskFindings } from "./skill-risk";
 import { type SkillVersion, skillKey, type TeamSkill } from "./team-skills";
 
 const JUDGE_CALLER = "team-skill-change";
 
-type Rating = "benign" | "suspicious" | "malicious" | "unavailable";
+type Rating = "benign" | "suspicious" | "malicious" | "unavailable" | "off";
+
+/**
+ * Asking sends a skill's decrypted changes to a model outside this machine, so
+ * it happens only when settings name the caller (systemOne.callers); absent is off.
+ */
+function judgeEnabled(): boolean {
+  const mode = systemOneSettings()?.callers?.[JUDGE_CALLER];
+
+  return mode === "shadow" || mode === "live";
+}
+
+export const ENABLE_JUDGE = `pal cli settings set systemOne.callers.${JUDGE_CALLER} shadow`;
 
 interface JudgeAsk {
   caller: string;
@@ -21,7 +34,7 @@ interface JudgeAsk {
     risk: {
       type: "choice";
       instructions: string;
-      criteria: Record<Exclude<Rating, "unavailable">, string>;
+      criteria: Record<Exclude<Rating, "unavailable" | "off">, string>;
     };
   };
 }
@@ -89,6 +102,9 @@ export async function judgeVersion(
 ): Promise<Verdict> {
   const state = judgeState(before, after);
   const { findings } = state;
+
+  if (!judgeEnabled()) return { findings, rating: "off" };
+
   const rating = await rate(ask, state);
   appendEvent("team_skill_verdict", {
     team,
@@ -121,6 +137,8 @@ export async function judgeNewVersions(
   skills: Map<string, TeamSkill>,
   ask: AskJudge
 ): Promise<number> {
+  if (!judgeEnabled()) return 0;
+
   const seen = verdicts(team);
   const fresh = [...skills.entries()].filter(
     ([key, s]) => s.live && !seen.has(`${key}|${s.latest.version}`)

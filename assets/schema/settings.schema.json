@@ -242,7 +242,7 @@
         "model": { "type": "string", "examples": ["jev-1.14.0"], "description": "Pins the provider's model; absent means the provider's default." },
         "callers": {
           "type": "object",
-          "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off.",
+          "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off. team-skill-change judges new team skill versions: absent, no model ever sees a team skill's changes.",
           "default": {},
           "examples": [{ "rating": "shadow", "entity-extraction": "live" }],
           "additionalProperties": { "enum": ["shadow", "live"], "description": "The caller's mode." }
