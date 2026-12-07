@@ -78,8 +78,8 @@ function parseOutput(stdout: string): Response {
   }
 }
 
-/** Answers every request in order; one failed request throws with its error. */
-export function callCrypto(requests: Request[]): Response[] {
+/** One answer per request, in order; a request that failed answers with its error. */
+function answers(requests: Request[]): Response[] {
   if (requests.length === 0) return [];
   const run = Bun.spawnSync([cryptoBinary()], {
     stdin: new TextEncoder().encode(JSON.stringify({ batch: requests })),
@@ -88,7 +88,12 @@ export function callCrypto(requests: Request[]): Response[] {
     throw new Error(`pal-crypto failed: ${run.stderr.toString().trim()}`);
   }
 
-  const results = (parseOutput(run.stdout.toString()).results ?? []) as Response[];
+  return (parseOutput(run.stdout.toString()).results ?? []) as Response[];
+}
+
+/** Answers every request in order; one failed request throws with its error. */
+export function callCrypto(requests: Request[]): Response[] {
+  const results = answers(requests);
   const failed = results.find((r) => typeof r.error === "string");
   if (failed) throw new Error(`pal-crypto: ${failed.error}`);
 
@@ -154,7 +159,7 @@ export interface SignedMessage {
   signature: Uint8Array;
 }
 
-/** Verifies many signatures in one spawn; true only where both halves verify. */
+/** Verifies many signatures in one spawn; true only where both halves verify, and an item that errs is false without failing the rest. */
 export function verifyAll(items: SignedMessage[]): boolean[] {
   const requests = items.map((item) => ({
     op: "verify",
@@ -164,5 +169,5 @@ export function verifyAll(items: SignedMessage[]): boolean[] {
     sig: encode(item.signature),
   }));
 
-  return callCrypto(requests).map((r) => r.ok === true);
+  return answers(requests).map((r) => r.ok === true);
 }

@@ -66,6 +66,25 @@ describe("a person's team identity", () => {
     ).toEqual([true]);
   });
 
+  test("a malformed key or an item that errs in a batch is false, and the valid ones still verify", async () => {
+    const me = await memberIdentity(directoryStore(storeDir), randomKey());
+    const message = new TextEncoder().encode("signed");
+    const valid = {
+      publicKey: me.signing.publicKey,
+      context: "test",
+      message,
+      signature: sign(me.signing.secretKey, "test", message),
+    };
+
+    expect(
+      verifyAll([
+        { ...valid, publicKey: new Uint8Array(7) },
+        { ...valid, context: "c".repeat(300) },
+        valid,
+      ])
+    ).toEqual([false, false, true]);
+  });
+
   test("the store holds only ciphertext, which another account cannot open", async () => {
     const store = directoryStore(storeDir);
     const me = await memberIdentity(store, randomKey());

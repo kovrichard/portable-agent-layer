@@ -50,8 +50,45 @@ fn a_wrong_version_or_length_is_refused() {
 
     let mut bad_pk = pk.clone();
     bad_pk[0] = 2;
-    assert!(composite::verify(&bad_pk, b"", b"m", &signed(b"", b"m")).is_err());
+    assert!(!composite::verify(&bad_pk, b"", b"m", &signed(b"", b"m")).unwrap());
+    assert!(!composite::verify(&pk[..10], b"", b"m", &signed(b"", b"m")).unwrap());
     assert!(composite::sign_with(&SK, &[0u8; 256], b"m", &RND).is_err());
+}
+
+/// The identity point, which has order 1: with R the identity and s = 0, the
+/// cofactorless equation [s]B = R + [k]A holds for every message.
+const SMALL_ORDER_POINT: [u8; 32] = {
+    let mut p = [0u8; 32];
+    p[0] = 1;
+    p
+};
+
+#[test]
+fn a_small_order_ed25519_key_is_refused_even_beside_a_valid_mldsa_half() {
+    let pk = composite::public_key(&SK);
+    let sig = signed(b"", b"m");
+    let mut weak_pk = pk.clone();
+    weak_pk[1..33].copy_from_slice(&SMALL_ORDER_POINT);
+    let mut forged = sig.clone();
+    forged[1..33].copy_from_slice(&SMALL_ORDER_POINT);
+    forged[33..65].copy_from_slice(&[0u8; 32]);
+
+    assert!(!composite::verify(&weak_pk, b"", b"m", &forged).unwrap());
+    assert!(!composite::verify(&weak_pk, b"", b"any other message", &forged).unwrap());
+}
+
+#[test]
+fn a_malformed_key_in_a_batch_answers_false_and_the_rest_still_verify() {
+    let sig = handle_input(&json!({ "op": "sig-keygen" }));
+    let msg = B64.encode(b"m");
+    let s = handle_input(&json!({ "op": "sign", "sk": sig["sk"], "msg": msg }));
+    let request = |pk: &Value| json!({ "op": "verify", "pk": pk, "msg": msg, "sig": s["sig"] });
+    let results = handle_input(&json!({
+        "batch": [request(&json!(B64.encode([1u8; 7]))), request(&sig["pk"])]
+    }));
+
+    assert_eq!(results["results"][0], json!({ "ok": false }));
+    assert_eq!(results["results"][1], json!({ "ok": true }));
 }
 
 /// Pins the wire format: a change to key expansion, labels or layout changes these hashes.

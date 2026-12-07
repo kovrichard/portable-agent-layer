@@ -1,6 +1,6 @@
 //! Ed25519 + ML-DSA-65 composite signatures: a signature is valid only when both halves verify.
 
-use ed25519_dalek::{Signer, Verifier};
+use ed25519_dalek::Signer;
 use ml_dsa::{B32, EncodedVerifyingKey, Keypair, MlDsa65, Signature, SigningKey, VerifyingKey};
 use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
@@ -116,18 +116,22 @@ fn versioned<const ED: usize, const ML: usize>(bytes: &[u8]) -> Option<(&[u8; ED
     }
 }
 
+/// False for a key or signature of the wrong shape, so one bad item cannot fail a batch.
+/// Ed25519 is checked strictly: small-order keys and non-canonical points are refused.
 pub fn verify(pk: &[u8], ctx: &[u8], msg: &[u8], sig: &[u8]) -> Result<bool, String> {
     let message = ed25519_message(ctx, msg)?;
-    let (ed_key, ml_key) = versioned::<32, MLDSA_PUBLIC_KEY_LEN>(pk)
-        .ok_or_else(|| format!("public key must be {PUBLIC_KEY_LEN} bytes, version {VERSION}"))?;
+    let Some((ed_key, ml_key)) = versioned::<32, MLDSA_PUBLIC_KEY_LEN>(pk) else {
+        return Ok(false);
+    };
     let Some((ed_signature, ml_signature)) = versioned::<64, MLDSA_SIGNATURE_LEN>(sig) else {
         return Ok(false);
     };
+    let Ok(ed_key) = ed25519_dalek::VerifyingKey::from_bytes(ed_key) else {
+        return Ok(false);
+    };
 
-    let ed_key = ed25519_dalek::VerifyingKey::from_bytes(ed_key)
-        .map_err(|_| "invalid Ed25519 public key".to_string())?;
     let ed_ok = ed_key
-        .verify(
+        .verify_strict(
             &message,
             &ed25519_dalek::Signature::from_bytes(ed_signature),
         )
