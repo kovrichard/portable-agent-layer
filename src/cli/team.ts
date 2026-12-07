@@ -21,6 +21,7 @@ import {
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { asUsage } from "./team-errors";
+import { previewLeaf } from "./team-share";
 import { printSkillRows, refreshSkills, skillCommand } from "./team-skill";
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
@@ -232,5 +233,6 @@ export const teamCommand = group({
     sync: syncLeaf,
     repair: repairLeaf,
     skill: skillCommand,
+    preview: previewLeaf,
   },
 });

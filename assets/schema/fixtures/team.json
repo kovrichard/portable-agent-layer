@@ -1,0 +1,9 @@
+{
+  "team": {
+    "share": [
+      { "remote": "github.com/acme/*", "events": ["ticket", "decision", "project"] },
+      { "project": "acme-docs" }
+    ],
+    "never": [{ "project": "acme-salary-review" }]
+  }
+}

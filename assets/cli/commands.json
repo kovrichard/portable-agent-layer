@@ -659,6 +659,19 @@
               ]
             }
           ]
+        },
+        {
+          "name": "preview",
+          "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
+          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<n>",
+              "description": "How far back to look (default 30)"
+            }
+          ]
         }
       ]
     },
