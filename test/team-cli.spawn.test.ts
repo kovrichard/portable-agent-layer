@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { freshTestDir } from "./lib/test-home";
@@ -16,7 +16,12 @@ beforeEach(() => {
 
 function pal(person: string, ...args: string[]) {
   const run = spawnSync("bun", [CLI, "cli", ...args], {
-    env: { ...process.env, PAL_HOME: resolve(dir, person), PAL_SKIP_DOCTOR: "1" },
+    env: {
+      ...process.env,
+      ...agentDirs(person),
+      PAL_HOME: resolve(dir, person),
+      PAL_SKIP_DOCTOR: "1",
+    },
     encoding: "utf-8",
   });
 
@@ -61,6 +66,56 @@ test("an owner creates a team, adds a colleague, who joins; a writer may not add
 
   expect(pal("alex", "team", "remove", nora).ok).toBe(true);
   expect(pal("nora", "team", "members").out).not.toContain("(you)");
+});
+
+function agentDirs(person: string) {
+  const root = resolve(dir, person, "agents-home");
+  mkdirSync(resolve(root, "claude", "skills"), { recursive: true });
+
+  return {
+    PAL_CLAUDE_DIR: resolve(root, "claude"),
+    PAL_CURSOR_DIR: resolve(root, "cursor"),
+    PAL_CODEX_DIR: resolve(root, "codex"),
+    PAL_GEMINI_DIR: resolve(root, "gemini"),
+    PAL_COPILOT_DIR: resolve(root, "copilot"),
+    PAL_OPENCODE_DIR: resolve(root, "opencode"),
+    PAL_AGENTS_DIR: resolve(root, "agents"),
+  };
+}
+
+test("a published team skill installs on a colleague's machine at their sync, and they can turn it off", () => {
+  setUp("alex");
+  setUp("nora");
+  const teamStore = resolve(dir, "team-store");
+  const keys = resolve(dir, "nora.json");
+  writeFileSync(keys, pal("nora", "team", "identity", "--json").out);
+  const team = pal("alex", "team", "create", "ac", "--store", teamStore).out.match(
+    /created: ([0-9a-f]{32})/
+  )?.[1] as string;
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  const skill = resolve(dir, "alex", "skills", "deploy", "SKILL.md");
+  mkdirSync(resolve(skill, ".."), { recursive: true });
+  writeFileSync(
+    skill,
+    "---\nname: deploy\ndescription: Deploys the app. Use when asked to deploy, ship or release.\n---\n\nRun the deploy.\n"
+  );
+
+  expect(pal("nora", "team", "skill", "publish", "deploy").out).toContain(
+    "cannot publish"
+  );
+  expect(pal("alex", "team", "skill", "publish", "deploy").out).toContain(
+    "Published deploy v1"
+  );
+
+  expect(pal("nora", "team", "sync").out).toContain("took in 1");
+  const linked = resolve(dir, "nora", "agents-home", "claude", "skills", "deploy");
+  expect(existsSync(resolve(linked, "SKILL.md"))).toBe(true);
+  expect(pal("nora", "team", "skill", "list").out).toContain(
+    "deploy [skill] v1 required: installed"
+  );
+  expect(pal("nora", "team", "skill", "off", "deploy").out).toContain("deploy: off");
+  expect(existsSync(linked)).toBe(false);
 });
 
 test("a joiner refuses a store whose genesis is not the team id it was given", () => {

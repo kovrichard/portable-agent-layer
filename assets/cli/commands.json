@@ -548,11 +548,117 @@
         },
         {
           "name": "sync",
-          "summary": "Upload this machine's team events and take in every other writer's"
+          "summary": "Upload this machine's team events, take in every other writer's, then bring team skills up to date"
         },
         {
           "name": "repair",
           "summary": "Put back team objects that vanished from the store, from this machine's sealed copies"
+        },
+        {
+          "name": "skill",
+          "summary": "Skills and subagents shared with the team",
+          "commands": [
+            {
+              "name": "publish",
+              "summary": "Publish a skill or subagent to every member as a new version",
+              "details": "Reads ~/.pal/skills/<name>/ or ~/.pal/agents/<name>.md unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission.",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                },
+                {
+                  "name": "optional",
+                  "type": "boolean",
+                  "description": "Members add it with `team skill on`; otherwise everyone gets it"
+                },
+                {
+                  "name": "from",
+                  "type": "string",
+                  "value": "<path>",
+                  "description": "Publish from this folder or file"
+                }
+              ]
+            },
+            {
+              "name": "unpublish",
+              "summary": "Withdraw a skill or subagent from every member; publishing it again restores it",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "list",
+              "summary": "List the team's skills and subagents and where each stands on this machine"
+            },
+            {
+              "name": "review",
+              "summary": "Show what the newest version changes, the risk checks and the judge's advice",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "approve",
+              "summary": "Approve the code in a skill's newest version, so it installs on your machines",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "on",
+              "summary": "Turn a team skill on for you, or add an optional one",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "off",
+              "summary": "Turn a team skill off for you; it is unlinked from every agent",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "history",
+              "summary": "Every version of a team skill, from team bronze",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            }
+          ]
         }
       ]
     },

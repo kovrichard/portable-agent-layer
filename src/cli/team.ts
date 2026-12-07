@@ -6,15 +6,8 @@
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
 import { storeConfigOf } from "../sync/account";
-import { TeamKeyError } from "../team/epoch";
 import { memberId, type PublicIdentity, publicIdentity } from "../team/identity";
-import { LogError } from "../team/log";
-import {
-  LogRuleError,
-  type Member,
-  PERMISSIONS,
-  type Permission,
-} from "../team/log-rules";
+import { type Member, PERMISSIONS, type Permission } from "../team/log-rules";
 import {
   changeTeam,
   createTeamHere,
@@ -24,26 +17,13 @@ import {
   myIdentity,
   repairHere,
   syncTeam,
-  TeamError,
 } from "../team/membership";
 import type { StreamsResult } from "../team/streams";
-import { TeamPublishError } from "../team/team-bronze";
 import { group, leaf, UsageError } from "../tools/lib/command";
+import { asUsage } from "./team-errors";
+import { printSkillRows, refreshSkills, skillCommand } from "./team-skill";
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-
-const USER_FACING = [TeamError, LogError, LogRuleError, TeamKeyError, TeamPublishError];
-
-/** Team failures are the user's to act on, so they print as usage errors, not stack traces. */
-async function asUsage<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (err) {
-    if (USER_FACING.some((kind) => err instanceof kind))
-      throw new UsageError((err as Error).message);
-    throw err;
-  }
-}
 
 function storeOf(where: string | undefined) {
   if (!where)
@@ -207,9 +187,11 @@ function printSync(result: StreamsResult): void {
 }
 
 const syncLeaf = leaf({
-  summary: "Upload this machine's team events and take in every other writer's",
+  summary:
+    "Upload this machine's team events, take in every other writer's, then bring team skills up to date",
   run: async () => {
     printSync(await asUsage(() => syncTeam(palHome())));
+    printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
   },
 });
 
@@ -249,5 +231,6 @@ export const teamCommand = group({
     members: membersLeaf,
     sync: syncLeaf,
     repair: repairLeaf,
+    skill: skillCommand,
   },
 });

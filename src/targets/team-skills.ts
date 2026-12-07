@@ -1,0 +1,209 @@
+/**
+ * Puts team skills and subagents where every agent finds them. A skill's files
+ * land in ~/.pal/team/<team>/skills/<name>/, linked as ~/.pal/skills/<name>
+ * and from there into each agent; personal sync skips links, so team content
+ * never enters the personal store. A subagent is rendered into each agent.
+ */
+
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, resolve, sep } from "node:path";
+import { palHome, stateDir } from "../core/paths";
+import { type Choices, type SkillState, wantedVersion } from "../team/skill-choices";
+import { type AskJudge, judgeNewVersions } from "../team/skill-judge";
+import type { SkillKind, SkillVersion, TeamSkill } from "../team/team-skills";
+import {
+  installSubagentText,
+  listPersonalSubagents,
+  removeSubagentRenders,
+} from "./personal-subagents";
+import { linkPersonalSkill, palSkillsDir, unlinkSkillFromAgents } from "./skills";
+import { ensureSymlink } from "./symlink";
+
+export interface SkillRow {
+  key: string;
+  kind: SkillKind;
+  name: string;
+  state: SkillState | "clash" | "refused";
+  version: number | null;
+  latest: number;
+  required: boolean;
+  note?: string;
+}
+
+type Installed = Record<string, string>;
+
+const teamSkillDir = (team: string, name: string) =>
+  resolve(palHome(), "team", team, "skills", name);
+const installedFile = (team: string) =>
+  resolve(stateDir(), "team", team, "installed.json");
+
+function readInstalled(team: string): Installed {
+  try {
+    return JSON.parse(readFileSync(installedFile(team), "utf-8")) as Installed;
+  } catch {
+    return {};
+  }
+}
+
+function saveInstalled(team: string, installed: Installed): void {
+  mkdirSync(dirname(installedFile(team)), { recursive: true });
+  writeFileSync(installedFile(team), JSON.stringify(installed, null, 2));
+}
+
+function pointsAt(link: string, target: string): boolean {
+  try {
+    return (
+      lstatSync(link).isSymbolicLink() &&
+      resolve(dirname(link), readlinkSync(link)) === target
+    );
+  } catch {
+    return false;
+  }
+}
+
+const occupied = (path: string) => {
+  try {
+    lstatSync(path);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function clashOf(team: string, kind: SkillKind, name: string): string | null {
+  if (kind === "agent")
+    return listPersonalSubagents().includes(name)
+      ? `a personal subagent named ${name} exists`
+      : null;
+
+  const link = resolve(palSkillsDir(), name);
+
+  return occupied(link) && !pointsAt(link, teamSkillDir(team, name))
+    ? `a personal or shipped skill named ${name} exists`
+    : null;
+}
+
+/** Each file's place inside the skill folder; a path that would leave it refuses the version. */
+function placesOf(dir: string, v: SkillVersion): [string, string][] {
+  return Object.entries(v.files).map(([path, text]) => {
+    const file = resolve(dir, path);
+    if (isAbsolute(path) || path.includes("\\") || !file.startsWith(dir + sep))
+      throw new Error(`${path} would be written outside the skill folder`);
+
+    return [file, text];
+  });
+}
+
+function installVersion(team: string, v: SkillVersion): void {
+  if (v.kind === "agent") {
+    installSubagentText(v.name, v.files[`${v.name}.md`] ?? "");
+
+    return;
+  }
+
+  const dir = teamSkillDir(team, v.name);
+  const places = placesOf(dir, v);
+  rmSync(dir, { recursive: true, force: true });
+
+  for (const [file, text] of places) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+
+  mkdirSync(palSkillsDir(), { recursive: true });
+  ensureSymlink(
+    resolve(palSkillsDir(), v.name),
+    dir,
+    process.platform === "win32" ? "junction" : "dir"
+  );
+  linkPersonalSkill(v.name);
+}
+
+function removeVersion(team: string, kind: SkillKind, name: string): void {
+  if (kind === "agent") {
+    if (!listPersonalSubagents().includes(name)) removeSubagentRenders(name);
+
+    return;
+  }
+
+  const link = resolve(palSkillsDir(), name);
+  if (!pointsAt(link, teamSkillDir(team, name))) return;
+
+  unlinkSkillFromAgents(name);
+  unlinkSync(link);
+  rmSync(teamSkillDir(team, name), { recursive: true, force: true });
+}
+
+function settle(
+  team: string,
+  row: SkillRow,
+  wanted: SkillVersion | null,
+  installed: Installed
+): SkillRow {
+  if (!wanted) {
+    if (installed[row.key]) removeVersion(team, row.kind, row.name);
+    delete installed[row.key];
+
+    return row;
+  }
+
+  const clash = clashOf(team, row.kind, row.name);
+  if (clash) return { ...row, state: "clash", note: clash };
+
+  if (installed[row.key] !== wanted.hash) installVersion(team, wanted);
+  installed[row.key] = wanted.hash;
+
+  return row;
+}
+
+/** Brings this machine in line with the team skills and this member's choices; one row per skill. */
+export function applyTeamSkills(
+  team: string,
+  skills: Map<string, TeamSkill>,
+  choices: Choices
+): SkillRow[] {
+  const installed = readInstalled(team);
+  const rows = [...skills.entries()].map(([key, skill]) => {
+    const wanted = wantedVersion(key, skill, choices);
+    const { kind, name, version: latest, required } = skill.latest;
+    const row: SkillRow = {
+      key,
+      kind,
+      name,
+      state: wanted.state,
+      version: wanted.version?.version ?? null,
+      latest,
+      required,
+    };
+
+    try {
+      return settle(team, row, wanted.version, installed);
+    } catch (err) {
+      return { ...row, state: "refused" as const, note: (err as Error).message };
+    }
+  });
+  saveInstalled(team, installed);
+
+  return rows;
+}
+
+/** Judges what is new, in shadow, then installs what this member should have. */
+export async function refreshTeamSkills(
+  team: string,
+  skills: Map<string, TeamSkill>,
+  choices: Choices,
+  ask: AskJudge
+): Promise<SkillRow[]> {
+  await judgeNewVersions(team, skills, ask);
+
+  return applyTeamSkills(team, skills, choices);
+}

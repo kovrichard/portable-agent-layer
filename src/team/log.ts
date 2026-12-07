@@ -213,6 +213,15 @@ export async function readLog(
   };
 }
 
+/** The team as it stood right after entry n of an already verified log. */
+export function stateAt(log: TeamLog, n: number): TeamState {
+  const [genesis, ...rest] = log.entries;
+  if (genesis.body.kind !== "genesis")
+    throw new LogError("tampered", "entry 0 is not genesis");
+
+  return rest.slice(0, n).reduce(applied, genesisState(genesis.body));
+}
+
 /** Starts a team in an empty store, its creator the first owner. Returns the team id. */
 export async function createTeam(
   store: BlobStore,
