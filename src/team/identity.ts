@@ -7,6 +7,7 @@
 import { appendEvent } from "../bronze/events";
 import type { BlobStore } from "../sync/blob-store";
 import { SyncCryptoError, unwrapDataKey, wrapDataKey } from "../sync/crypto";
+import { memberId } from "./log-rules";
 import { type KeyPair, kemKeyPair, signingKeyPair } from "./pq";
 
 type Key = Uint8Array<ArrayBuffer>;
@@ -34,14 +35,6 @@ interface Stored {
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const bytes = (text: string) => new Uint8Array(Buffer.from(text, "base64"));
-
-/** A member's id: the first 16 bytes of SHA-256 over its signing public key, in hex. */
-export function memberId(signingPublicKey: Uint8Array): string {
-  return new Bun.CryptoHasher("sha256")
-    .update(signingPublicKey)
-    .digest("hex")
-    .slice(0, 32);
-}
 
 function toStored(kem: KeyPair, signing: KeyPair): Stored {
   return {

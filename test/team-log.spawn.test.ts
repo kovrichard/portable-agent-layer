@@ -11,7 +11,8 @@ import {
   readLog,
   type TeamLog,
 } from "../src/team/log";
-import { LogRuleError } from "../src/team/log-rules";
+import { type EntryBody, LogRuleError } from "../src/team/log-rules";
+import { sign } from "../src/team/pq";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
@@ -40,6 +41,29 @@ async function teamWithAdmin(): Promise<TeamLog> {
     member: memberRecord(admin),
     role: "admin",
   });
+}
+
+/** Writes the next entry signed by its author with no rule check, as a rogue client would. */
+async function forgeEntry(log: TeamLog, author: Identity, body: EntryBody) {
+  const entry = {
+    v: 1,
+    n: log.head.n + 1,
+    prev: log.head.hash,
+    ts: new Date().toISOString(),
+    author: author.member,
+    body,
+  };
+  const text = JSON.stringify(entry);
+  const sig = sign(
+    author.signing.secretKey,
+    "pal-team-log/v1",
+    new TextEncoder().encode(text)
+  );
+  const stored = JSON.stringify({
+    entry: text,
+    sig: Buffer.from(sig).toString("base64"),
+  });
+  await store.put(logName(entry.n), new TextEncoder().encode(stored));
 }
 
 const add = (who: Identity, role: string) =>
@@ -166,6 +190,29 @@ describe("what a reader refuses", () => {
     const forkLog = await readLog(forked, log.team);
     await appendEntry(forked, forkLog, owner, add(outsider, "admin"));
     await expect(readLog(forked, log.team, pinned)).rejects.toThrow("fork");
+  });
+
+  test("a signed add whose member id is not bound to its key, or whose keys have the wrong shape", async () => {
+    const log = await teamWithAdmin();
+    const real = memberRecord(writer);
+    const short = Buffer.from(writer.signing.publicKey.slice(1)).toString("base64");
+    const wrongVersion = Buffer.from([2, ...writer.signing.publicKey.slice(1)]).toString(
+      "base64"
+    );
+    const forgeries = [
+      { ...real, member: outsider.member },
+      { ...real, signingPublicKey: short },
+      { ...real, signingPublicKey: wrongVersion },
+      { ...real, kemPublicKey: Buffer.from("x".repeat(100)).toString("base64") },
+    ];
+
+    for (const member of forgeries) {
+      await forgeEntry(log, owner, { kind: "add", member, role: "writer" });
+      await expect(readLog(store, log.team)).rejects.toThrow("tampered");
+    }
+
+    await forgeEntry(log, owner, { kind: "add", member: real, role: "writer" });
+    expect((await readLog(store, log.team)).state.members.has(writer.member)).toBe(true);
   });
 
   test("an entry by a member who was removed before it", async () => {

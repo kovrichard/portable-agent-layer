@@ -1,4 +1,5 @@
-import { type Identity, memberId } from "../../src/team/identity";
+import type { Identity } from "../../src/team/identity";
+import { memberId } from "../../src/team/log-rules";
 import { callCrypto } from "../../src/team/pq";
 
 const bytes = (value: unknown) => new Uint8Array(Buffer.from(String(value), "base64"));

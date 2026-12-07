@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
 import { storeConfigOf } from "../sync/account";
-import { memberId, type PublicIdentity, publicIdentity } from "../team/identity";
-import { type Member, PERMISSIONS, type Permission } from "../team/log-rules";
+import { type PublicIdentity, publicIdentity } from "../team/identity";
+import { type Member, memberId, PERMISSIONS, type Permission } from "../team/log-rules";
 import {
   changeTeam,
   createTeamHere,

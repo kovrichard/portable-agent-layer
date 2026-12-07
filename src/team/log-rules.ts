@@ -21,6 +21,39 @@ export interface Member {
   signingPublicKey: string;
 }
 
+const SIGNING_KEY_BYTES = 1985;
+const SIGNING_KEY_VERSION = 1;
+const KEM_KEY_BYTES = 1216;
+
+/** A member's id: the first 16 bytes of SHA-256 over its signing public key, in hex. */
+export function memberId(signingPublicKey: Uint8Array): string {
+  return new Bun.CryptoHasher("sha256")
+    .update(signingPublicKey)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+const keyBytes = (text: string) => new Uint8Array(Buffer.from(String(text), "base64"));
+
+/** Why a member record cannot be admitted, or null: keys of the right shape, an id derived from the signing key. */
+function memberRecordProblem(m: Member): string | null {
+  const signing = keyBytes(m.signingPublicKey);
+  if (signing.length !== SIGNING_KEY_BYTES || signing[0] !== SIGNING_KEY_VERSION)
+    return `${m.member}'s signing key is not ${SIGNING_KEY_BYTES} bytes, version ${SIGNING_KEY_VERSION}`;
+
+  if (keyBytes(m.kemPublicKey).length !== KEM_KEY_BYTES)
+    return `${m.member}'s key exchange key is not ${KEM_KEY_BYTES} bytes`;
+
+  return memberId(signing) === m.member
+    ? null
+    : `${m.member} is not the id of the signing key it names`;
+}
+
+function requireMemberRecord(m: Member): void {
+  const problem = memberRecordProblem(m);
+  if (problem) refuse(problem);
+}
+
 /**
  * For each member an entry takes the publish right from: how many lines of each
  * of their streams the author held. Their publishes past those lines do not count.
@@ -126,6 +159,7 @@ function applyAdd(
 ) {
   requireRole(state, body.role);
   requireManager(state, author, [body.role]);
+  requireMemberRecord(body.member);
 
   if (state.members.has(body.member.member))
     refuse(`${body.member.member} is already a member`);
