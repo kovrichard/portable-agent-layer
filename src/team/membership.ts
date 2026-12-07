@@ -8,7 +8,7 @@ import { appendEvent } from "../bronze/events";
 import { readAccount, type StoreConfig, storeFor } from "../sync/account";
 import type { BlobStore } from "../sync/blob-store";
 import { readTeamConfig, saveTeamConfig, type TeamConfig } from "./config";
-import { epochKey, readers, startEpoch, wrapEpochKey } from "./epoch";
+import { epochKey, keyOutlivesReader, readers, startEpoch, wrapEpochKey } from "./epoch";
 import { type Identity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import {
@@ -157,13 +157,48 @@ function stateAfter(log: TeamLog, me: Identity, body: EntryBody): TeamState {
   return after;
 }
 
-/** The members an entry takes the publish right from. */
-function publishLosers(log: TeamLog, me: Identity, body: EntryBody): string[] {
+/** The members an entry takes a permission from. */
+function losers(
+  log: TeamLog,
+  me: Identity,
+  body: EntryBody,
+  permission: "publish" | "read"
+): string[] {
   const after = stateAfter(log, me, body);
 
   return [...log.state.members.keys()].filter(
-    (m) => can(log.state, m, "publish") && !can(after, m, "publish")
+    (m) => can(log.state, m, permission) && !can(after, m, permission)
   );
+}
+
+/** Taking read from someone replaces the team key, so the author must be able to rotate it. */
+function requireRotateFor(log: TeamLog, me: Identity, body: EntryBody): void {
+  if (losers(log, me, body, "read").length && !can(log.state, me.member, "rotate"))
+    throw new TeamError(
+      "This change takes read from someone, which replaces the team key; your role cannot rotate it"
+    );
+}
+
+/**
+ * Replaces the team key when someone lost read since it began, wrapped only to
+ * those who still read. Run after such a change and at each sync, so a crash in
+ * between is caught up by the next machine that may rotate.
+ */
+async function rotateIfNeeded(
+  home: string,
+  ctx: { store: BlobStore; me: Identity },
+  log: TeamLog
+): Promise<TeamLog> {
+  if (!keyOutlivesReader(log) || !can(log.state, ctx.me.member, "rotate")) return log;
+  const rotated = recorded(home, await startEpoch(ctx.store, log, ctx.me, home));
+  appendEvent("team_log", {
+    action: "epoch",
+    team: log.team,
+    member: ctx.me.member,
+    n: rotated.head.n,
+  });
+
+  return rotated;
 }
 
 /**
@@ -174,23 +209,25 @@ function publishLosers(log: TeamLog, me: Identity, body: EntryBody): string[] {
 async function withSnapshot(ctx: TeamContext, body: EntryBody): Promise<EntryBody> {
   if (body.kind !== "role" && body.kind !== "remove" && body.kind !== "define-role")
     return body;
-  const losers = publishLosers(ctx.log, ctx.me, body);
-  if (losers.length === 0) return body;
+  const lost = losers(ctx.log, ctx.me, body, "publish");
+  if (lost.length === 0) return body;
   await syncStreams(ctx);
   const lines = (m: string) => [m, streamLengths(ctx.home, ctx.log.team, m)];
 
-  return { ...body, snapshot: Object.fromEntries(losers.map(lines)) };
+  return { ...body, snapshot: Object.fromEntries(lost.map(lines)) };
 }
 
 /**
  * A new reader's wraps go up before the entry that admits them, so a crash in
- * between leaves only unused wraps and the command can run again.
+ * between leaves only unused wraps and the command can run again. A change that
+ * takes read is followed by a new team key.
  */
 export async function changeTeam(home: string, asked: EntryBody): Promise<TeamLog> {
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
   const store = storeFor(config.store);
   const before = recorded(home, await readLog(store, config.team, config.head));
+  requireRotateFor(before, me, asked);
   const body = await withSnapshot({ home, store, log: before, me }, asked);
   const reader = newReader(before, me, body);
   if (reader) await shareKeys({ home, store, me }, before, reader, before.state.epochs);
@@ -200,15 +237,16 @@ export async function changeTeam(home: string, asked: EntryBody): Promise<TeamLo
   );
 
   if (reader) await shareKeys({ home, store, me }, log, reader, lateEpochs);
-  pinHead(home, config, log);
   appendEvent("team_log", {
     action: body.kind,
     team: config.team,
     ...subjectOf(body),
     n: log.head.n,
   });
+  const final = await rotateIfNeeded(home, { store, me }, log);
+  pinHead(home, config, final);
 
-  return log;
+  return final;
 }
 
 /** Everything a team operation needs: the verified log, this person's identity, the store. */
@@ -220,7 +258,10 @@ async function teamContext(home: string): Promise<TeamContext> {
 }
 
 export async function syncTeam(home: string): Promise<StreamsResult> {
-  const ctx = await teamContext(home);
+  const found = await teamContext(home);
+  const log = await rotateIfNeeded(home, found, found.log);
+  if (log !== found.log) pinHead(home, configOrRefuse(home), log);
+  const ctx = { ...found, log };
   const result = await syncStreams(ctx);
   appendEvent("team_sync", {
     team: ctx.log.team,

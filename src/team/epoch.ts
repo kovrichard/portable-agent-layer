@@ -6,7 +6,7 @@
 
 import type { BlobStore } from "../sync/blob-store";
 import type { Identity } from "./identity";
-import { appendEntry, type TeamLog } from "./log";
+import { appendEntry, statesOf, type TeamLog } from "./log";
 import { can, type Epoch, type Member } from "./log-rules";
 import { decapsulate, encapsulateTo } from "./pq";
 import { deriveKey, open, seal, sha384Hex } from "./seal";
@@ -78,6 +78,21 @@ export async function startEpoch(
   await wrapEpochKey(store, log, eid, key, readers(log), home);
 
   return appendEntry(store, log, me, { kind: "epoch", eid, commit: commitTo(eid, key) });
+}
+
+/** True when someone lost read after the current key began, so they still hold it and it must be replaced. */
+export function keyOutlivesReader(log: TeamLog): boolean {
+  const keyAt = log.entries.findLastIndex((e) => e.body.kind === "epoch");
+  if (keyAt < 0) return false;
+  const states = statesOf(log);
+
+  return states.slice(keyAt + 1).some((after, i) => {
+    const before = states[keyAt + i];
+
+    return [...before.members.keys()].some(
+      (m) => can(before, m, "read") && !can(after, m, "read")
+    );
+  });
 }
 
 function parseWrap(blob: Uint8Array, eid: string): { ct: string; sealed: string } {

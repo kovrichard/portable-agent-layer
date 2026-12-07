@@ -256,6 +256,63 @@ test("team repair replaces a tampered log entry, and a second repair writes noth
   expect(pal("alex", "team", "repair").out).toContain("Nothing was missing or altered");
 });
 
+const epochsIn = (teamStore: string) => readdirSync(resolve(teamStore, "epoch"));
+
+/** The team key alex's newest segment was sealed with, after he publishes and syncs. */
+function alexWritesAgain(teamStore: string, version: string): string {
+  const skill = resolve(dir, "alex", "skills", "notes", "SKILL.md");
+  mkdirSync(resolve(skill, ".."), { recursive: true });
+  writeFileSync(skill, `---\nname: notes\ndescription: Notes.\n---\n\n${version}\n`);
+  expect(pal("alex", "team", "skill", "publish", "notes").ok).toBe(true);
+  expect(pal("alex", "team", "sync").ok).toBe(true);
+  const alexSegs = resolve(teamStore, "seg", readdirSync(resolve(teamStore, "seg"))[0]);
+  const stream = readdirSync(alexSegs)[0];
+  const signed = JSON.parse(readFileSync(resolve(alexSegs, stream, "manifest"), "utf-8"));
+
+  return JSON.parse(signed.manifest).segments.at(-1).eid;
+}
+
+test("removing a reader replaces the team key, and what is written after never opens with theirs", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  expect(pal("nora", "team", "sync").ok).toBe(true);
+  const firstKey = alexWritesAgain(teamStore, "v1");
+
+  expect(pal("alex", "team", "remove", nora).ok).toBe(true);
+  expect(epochsIn(teamStore)).toHaveLength(2);
+  expect(wrapsTo(teamStore, nora)).toHaveLength(1);
+  const laterKey = alexWritesAgain(teamStore, "v2");
+  expect(laterKey).not.toBe(firstKey);
+  expect(existsSync(resolve(teamStore, "epoch", laterKey, "to", nora))).toBe(false);
+});
+
+test("a removal whose new key failed to go up is caught up at the next sync", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  chmodSync(resolve(teamStore, "epoch"), 0o555);
+  const removed = pal("alex", "team", "remove", nora);
+  chmodSync(resolve(teamStore, "epoch"), 0o755);
+
+  expect(removed.ok).toBe(false);
+  expect(pal("alex", "team", "members").out).not.toContain(nora);
+  expect(epochsIn(teamStore)).toHaveLength(1);
+  expect(pal("alex", "team", "sync").ok).toBe(true);
+  expect(epochsIn(teamStore)).toHaveLength(2);
+});
+
+test("a role change that takes read replaces the team key too", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  pal("alex", "team", "define-role", "drafter", "write");
+
+  expect(pal("alex", "team", "role", nora, "drafter").ok).toBe(true);
+  expect(epochsIn(teamStore)).toHaveLength(2);
+  expect(wrapsTo(teamStore, nora)).toHaveLength(1);
+});
+
 test("a joiner refuses a store whose genesis is not the team id it was given", () => {
   setUp("alex");
   setUp("nora");
