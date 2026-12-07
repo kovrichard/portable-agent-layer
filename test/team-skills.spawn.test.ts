@@ -220,6 +220,34 @@ describe("publishing", () => {
     );
     expect(existsSync(claudeSkill("nora"))).toBe(false);
   });
+
+  test("a signed skill name that climbs out of the team folder refuses that version", async () => {
+    const alex = become("alex");
+    const files = { "SKILL.md": SKILL_MD };
+    const victim = resolve(dir, "nora", "precious");
+    mkdirSync(victim, { recursive: true });
+    writeFileSync(resolve(victim, "keep.txt"), "mine");
+    appendTeamEvent(
+      alex,
+      { team: log.team, member: owner.member },
+      "skill_published",
+      {
+        kind: "skill",
+        name: "../../../../precious",
+        version: 1,
+        hash: filesHash(files),
+        required: true,
+        logN: log.head.n,
+      },
+      { files }
+    );
+    await sync(alex, owner);
+
+    const { rows, refused } = await writerTakesIn();
+    expect(rows).toEqual([]);
+    expect(refused.join()).toContain("not a skill name");
+    expect(readFileSync(resolve(victim, "keep.txt"), "utf-8")).toBe("mine");
+  });
 });
 
 describe("what each member decides", () => {

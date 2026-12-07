@@ -220,6 +220,7 @@ function refusalOf(
     return `${event.member} lost the publish right at log entry ${lost.n}, before writing this`;
 
   const v = versionOf(event);
+  if (!NAME.test(v.name)) return `${v.name} is not a skill name`;
 
   if (event.type === "skill_unpublished")
     return current?.latest.version === v.version
