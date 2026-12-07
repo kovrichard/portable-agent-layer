@@ -1,5 +1,12 @@
 import { type Identity, memberId } from "../../src/team/identity";
 import { callCrypto } from "../../src/team/pq";
+import { readLines, type TeamEvent, teamStreams } from "../../src/team/team-bronze";
+
+/** Every team event the machine's bronze holds, oldest first: what a sync left on disk. */
+export const teamEvents = (home: string, team: string): TeamEvent[] =>
+  teamStreams(home, team)
+    .flatMap((stream) => readLines(stream.file).map((line) => JSON.parse(line)))
+    .sort((a, b) => a.ts.localeCompare(b.ts));
 
 const bytes = (value: unknown) => new Uint8Array(Buffer.from(String(value), "base64"));
 

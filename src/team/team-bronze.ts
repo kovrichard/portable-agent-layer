@@ -12,7 +12,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { appendEvent } from "../bronze/events";
+import { appendEvent, type BronzeMonth } from "../bronze/events";
 import { loadMachine } from "../core/machine";
 import { secretsIn } from "./secret-scan";
 
@@ -90,29 +90,20 @@ export function appendTeamEvent(
   return event;
 }
 
-function parseEvent(line: string): TeamEvent | null {
-  try {
-    return JSON.parse(line) as TeamEvent;
-  } catch {
-    return null;
-  }
-}
-
-function streamFiles(home: string, team: string): string[] {
+/** Every stream this machine holds for the team, keyed `<member>/<stream>`, as silver reads bronze months. */
+export function teamStreams(home: string, team: string): BronzeMonth[] {
   const root = resolve(teamDir(home, team), "streams");
   if (!existsSync(root)) return [];
 
-  return readdirSync(root).flatMap((member) =>
-    readdirSync(resolve(root, member))
-      .filter((f) => f.endsWith(".jsonl"))
-      .map((f) => resolve(root, member, f))
-  );
-}
-
-/** Every team event this machine holds, oldest first; a stable sort keeps a stream's own order on ties. */
-export function teamEvents(home: string, team: string): TeamEvent[] {
-  return streamFiles(home, team)
-    .flatMap((file) => readLines(file).map(parseEvent))
-    .filter((e): e is TeamEvent => e !== null)
-    .sort((a, b) => a.ts.localeCompare(b.ts));
+  return readdirSync(root)
+    .sort()
+    .flatMap((member) =>
+      readdirSync(resolve(root, member))
+        .filter((f) => f.endsWith(".jsonl"))
+        .sort()
+        .map((f) => ({
+          month: `${member}/${f.slice(0, -".jsonl".length)}`,
+          file: resolve(root, member, f),
+        }))
+    );
 }

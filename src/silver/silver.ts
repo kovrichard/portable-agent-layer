@@ -15,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { EventType } from "../bronze/event-fields";
 import { type BronzeMonth, bronzeMonths, type LoggedEvent } from "../bronze/events";
 import { monthFingerprint, scanMonth } from "../bronze/month-tail";
@@ -23,14 +23,14 @@ import { palHome } from "../core/paths";
 
 export type SilverWindow = "all" | { days: number };
 
-export interface SilverTable<Part, Table> {
+export interface SilverTable<Part, Table, Event extends { type: string } = LoggedEvent> {
   name: string;
   summary: string;
   /** Raised whenever fromMonth changes, so every stored month is built again. */
   version: number;
   window: SilverWindow;
-  types: readonly EventType[];
-  fromMonth(events: LoggedEvent[]): Part;
+  types: readonly Event["type"][];
+  fromMonth(events: Event[]): Part;
   combine(parts: Part[]): Table;
   /**
    * Set only when merge(fromMonth(a), fromMonth(b)) equals fromMonth(a ++ b):
@@ -50,6 +50,15 @@ interface StoredMonth<Part> {
 
 type AnyTable = SilverTable<unknown, unknown>;
 
+/**
+ * Where a table's parts are kept and the append-only files they are built from:
+ * personal bronze months, or one team's streams keyed by member and stream.
+ */
+export interface SilverShelf {
+  root: string;
+  files: BronzeMonth[];
+}
+
 /** A table whose stored month is behind bronze, and the events it still lacks. */
 interface Behind {
   table: AnyTable;
@@ -60,13 +69,18 @@ interface Behind {
 
 const DAY_MS = 86_400_000;
 const COLLECT_AFTER_BYTES = 8 * 1024 * 1024;
+const TEAM_SHELVES = "team";
 
 export const silverDir = () => resolve(palHome(), "records", "silver");
 
-const tableDir = (name: string) => resolve(silverDir(), name);
+const tableDir = (name: string, root = silverDir()) => resolve(root, name);
 
-const monthFile = (name: string, month: string) =>
-  resolve(tableDir(name), `${month}.json`);
+const monthFile = (root: string, name: string, month: string) =>
+  resolve(tableDir(name, root), `${month}.json`);
+
+/** Each team's tables, kept apart from the personal ones: `records/silver/team/<team>/<table>/<member>/<stream>.json`. */
+export const teamSilverDir = (home: string, team: string) =>
+  resolve(home, "records", "silver", TEAM_SHELVES, team);
 
 function firstMonthOf(window: SilverWindow, asOf: Date): string {
   if (window === "all") return "";
@@ -74,9 +88,13 @@ function firstMonthOf(window: SilverWindow, asOf: Date): string {
   return new Date(asOf.getTime() - window.days * DAY_MS).toISOString().slice(0, 7);
 }
 
-function storedMonth<Part>(name: string, month: string): StoredMonth<Part> | null {
+function storedMonth<Part>(
+  root: string,
+  name: string,
+  month: string
+): StoredMonth<Part> | null {
   try {
-    return JSON.parse(readFileSync(monthFile(name, month), "utf-8"));
+    return JSON.parse(readFileSync(monthFile(root, name, month), "utf-8"));
   } catch {
     return null;
   }
@@ -97,8 +115,12 @@ function eventsFor(table: AnyTable, bronze: BronzeMonth): LoggedEvent[] {
   return events;
 }
 
-function currentStored(table: AnyTable, month: string): StoredMonth<unknown> | null {
-  const found = storedMonth<unknown>(table.name, month);
+function currentStored(
+  root: string,
+  table: AnyTable,
+  month: string
+): StoredMonth<unknown> | null {
+  const found = storedMonth<unknown>(root, table.name, month);
 
   return found?.version === table.version ? found : null;
 }
@@ -131,14 +153,20 @@ function scanFor(lagging: Behind[], bronze: BronzeMonth): number {
   );
 }
 
-function stored(b: Behind, bronze: BronzeMonth, end: number, tail: string) {
+function stored(
+  root: string,
+  b: Behind,
+  bronze: BronzeMonth,
+  { end, tail }: { end: number; tail: string }
+) {
   const added = b.table.fromMonth(b.events);
   const part = b.extends && b.table.merge ? b.table.merge(b.extends.part, added) : added;
   const { size, mtimeMs } = statSync(bronze.file);
   const read = b.table.merge ? { read: end, tail } : {};
-  mkdirSync(tableDir(b.table.name), { recursive: true });
+  const file = monthFile(root, b.table.name, bronze.month);
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
-    monthFile(b.table.name, bronze.month),
+    file,
     JSON.stringify({ version: b.table.version, size, mtimeMs, ...read, part })
   );
 
@@ -152,10 +180,11 @@ function stored(b: Behind, bronze: BronzeMonth, end: number, tail: string) {
  */
 function partsOfMonth(
   tables: AnyTable[],
-  bronze: BronzeMonth
+  bronze: BronzeMonth,
+  root = silverDir()
 ): { parts: unknown[]; scanned: number } {
   const { size, mtimeMs } = statSync(bronze.file);
-  const kept = tables.map((table) => currentStored(table, bronze.month));
+  const kept = tables.map((table) => currentStored(root, table, bronze.month));
   const isFresh = (k: StoredMonth<unknown> | null) =>
     k?.size === size && k.mtimeMs === mtimeMs;
   const lagging = tables.flatMap((table, i) =>
@@ -164,7 +193,9 @@ function partsOfMonth(
   if (lagging.length === 0) return { parts: kept.map((k) => k?.part), scanned: 0 };
   const end = scanFor(lagging, bronze);
   const tail = monthFingerprint(bronze, end);
-  const built = new Map(lagging.map((b) => [b.table, stored(b, bronze, end, tail)]));
+  const built = new Map(
+    lagging.map((b) => [b.table, stored(root, b, bronze, { end, tail })])
+  );
 
   return {
     parts: tables.map((table, i) =>
@@ -174,8 +205,11 @@ function partsOfMonth(
   };
 }
 
-const builtMonth = <Part>(table: SilverTable<Part, unknown>, bronze: BronzeMonth) =>
-  partsOfMonth([table as AnyTable], bronze).parts[0] as Part;
+const builtMonth = <Part>(
+  table: SilverTable<Part, unknown>,
+  bronze: BronzeMonth,
+  root?: string
+) => partsOfMonth([table as AnyTable], bronze, root).parts[0] as Part;
 
 /** A past month's part as it stood at `asOf`, never stored: only the present is kept. */
 function monthAsOf<Part>(
@@ -209,14 +243,32 @@ export interface MonthCheck {
  * from all of its bronze: a mismatch is a merge that broke its contract, or a
  * fromMonth change shipped without a version bump.
  */
-export function verifySilver<Part>(table: SilverTable<Part, unknown>): MonthCheck[] {
-  return monthsRead(table, new Date()).map((bronze) => ({
+export function verifySilver<Part, Event extends { type: string }>(
+  table: SilverTable<Part, unknown, Event>,
+  shelf?: SilverShelf
+): MonthCheck[] {
+  const any = table as unknown as AnyTable;
+  const files = shelf ? shelf.files : monthsRead(any, new Date());
+
+  return files.map((bronze) => ({
     month: bronze.month,
     matches: Bun.deepEquals(
-      builtMonth(table, bronze),
-      table.fromMonth(eventsFor(table as AnyTable, bronze))
+      builtMonth(any, bronze, shelf?.root),
+      any.fromMonth(eventsFor(any, bronze))
     ),
   }));
+}
+
+/** The table over every file of the shelf, each part kept and brought up to date like a bronze month. */
+export function readShelf<Part, Table, Event extends { type: string }>(
+  table: SilverTable<Part, Table, Event>,
+  shelf: SilverShelf
+): Table {
+  const any = table as unknown as AnyTable;
+
+  return table.combine(
+    shelf.files.map((file) => builtMonth(any, file, shelf.root) as Part)
+  );
 }
 
 /**
@@ -262,6 +314,7 @@ export function pruneSilver(tables: readonly AnyTable[], now: Date = new Date())
   const byName = new Map(tables.map((t) => [t.name, t]));
 
   for (const name of readdirSync(silverDir())) {
+    if (name === TEAM_SHELVES) continue;
     const table = byName.get(name);
     if (!table) {
       rmSync(tableDir(name), { recursive: true });
