@@ -1,5 +1,5 @@
 /**
- * Puts back team objects that vanished from the store. Every member keeps the
+ * Puts back team objects that vanished from the store or were altered in it. Every member keeps the
  * sealed bytes of each segment, manifest and key wrap it uploaded or verified,
  * and team bronze holds the signed log, so anyone can restore them; signatures,
  * hashes and the log's commitments still check, so a restore cannot forge.
@@ -42,7 +42,32 @@ function keptObjects(home: string, team: string): Kept[] {
   return [...entries, ...sealed];
 }
 
-/** Re-uploads every kept object the store no longer has; returns their names. */
+const isManifest = (name: string) => name.endsWith("/manifest");
+
+function parsesAsSigned(blob: Uint8Array): boolean {
+  try {
+    const outer = JSON.parse(new TextDecoder().decode(blob));
+
+    return typeof outer?.manifest === "string" && typeof outer?.sig === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the store's copy must be put back. Log entries, segments and wraps
+ * never change, so any difference is tampering; a manifest grows with each
+ * upload, so a readable one is left for its writer and its readers' checks.
+ */
+function needsRestore(name: string, kept: Uint8Array, held: Uint8Array | null): boolean {
+  if (!held) return true;
+
+  if (isManifest(name)) return !parsesAsSigned(held);
+
+  return !Buffer.from(held).equals(Buffer.from(kept));
+}
+
+/** Puts back every kept object the store lost or holds altered; returns the names written. */
 export async function repairTeam(
   home: string,
   team: string,
@@ -51,9 +76,11 @@ export async function repairTeam(
   const restored: string[] = [];
 
   for (const { name, bytes } of keptObjects(home, team)) {
-    if (await store.get(name)) continue;
-    await store.put(name, bytes(), { ifAbsent: true });
-    restored.push(name);
+    const kept = bytes();
+    const held = await store.get(name);
+    if (!needsRestore(name, kept, held)) continue;
+
+    if (await store.put(name, kept, held ? {} : { ifAbsent: true })) restored.push(name);
   }
 
   return restored;

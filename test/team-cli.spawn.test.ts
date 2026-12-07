@@ -243,6 +243,19 @@ test("team repair puts back deleted log entries and key wraps", () => {
   expect(pal("nora", "team", "sync").ok).toBe(true);
 });
 
+test("team repair replaces a tampered log entry, and a second repair writes nothing", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "add", keys, "--role", "writer");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  expect(pal("nora", "team", "sync").ok).toBe(true);
+  writeFileSync(resolve(teamStore, "log", "00000001"), "garbage");
+  expect(pal("nora", "team", "members").ok).toBe(false);
+
+  expect(pal("alex", "team", "repair").out).toContain("Restored 1 object(s)");
+  expect(pal("nora", "team", "members").out).toContain(`${nora}  writer  (you)`);
+  expect(pal("alex", "team", "repair").out).toContain("Nothing was missing or altered");
+});
+
 test("a joiner refuses a store whose genesis is not the team id it was given", () => {
   setUp("alex");
   setUp("nora");

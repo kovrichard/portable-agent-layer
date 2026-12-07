@@ -202,7 +202,9 @@ const repairLeaf = leaf({
   run: async () => {
     const restored = await asUsage(() => repairHere(palHome()));
     console.log(
-      restored.length ? `Restored ${restored.length} object(s)` : "Nothing was missing"
+      restored.length
+        ? `Restored ${restored.length} object(s)`
+        : "Nothing was missing or altered"
     );
   },
 });
