@@ -545,6 +545,14 @@
         {
           "name": "members",
           "summary": "List the members and their roles, from the verified log"
+        },
+        {
+          "name": "sync",
+          "summary": "Upload this machine's team events and take in every other writer's"
+        },
+        {
+          "name": "repair",
+          "summary": "Put back team objects that vanished from the store, from this machine's sealed copies"
         }
       ]
     },

@@ -23,6 +23,7 @@ import { readProject, saveProjectTickets } from "../src/progress/projects";
 import { addSchedule, newSchedule } from "../src/progress/scheduled-prompts";
 import { appendProjectHistory, writeSession } from "../src/progress/work-tracking";
 import { recordRunEstimate } from "../src/safety/run-estimates";
+import { appendTeamEvent } from "../src/team/team-bronze";
 import { run as algorithmReflect } from "../src/tools/agent/algorithm-reflect";
 import { taskIsaCommands } from "../src/tools/agent/project-task-isa";
 import { freshTestDir } from "./lib/test-home";
@@ -59,6 +60,7 @@ const LOCATION_TODAY: Record<StoreName, string> = {
   schedules: "work/schedules",
   "review-queue": "records/review-queue",
   "import-log": "records/import-log",
+  "team-events": "records/bronze/team",
 };
 
 function checkout(name: string): string {
@@ -255,6 +257,8 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
       linesAdded: 0,
       quarantineDir: null,
     }),
+  "team-events": () =>
+    appendTeamEvent(palHome(), { team: "t1", member: "m1" }, "note", { n: 1 }),
 };
 
 const PLACEHOLDERS: Record<string, string> = {
@@ -265,6 +269,9 @@ const PLACEHOLDERS: Record<string, string> = {
   "<project>": "[^/]+",
   "<slug>": "[^/]+",
   "<file>": "[^/]+",
+  "<team>": "[^/]+",
+  "<member>": "[^/]+",
+  "<stream>": "[^/]+",
   "**/": "(?:.+/)?",
 };
 

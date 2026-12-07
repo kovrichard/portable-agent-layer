@@ -6,10 +6,14 @@
 
 import { appendEvent } from "../bronze/events";
 import { readAccount, type StoreConfig, storeFor } from "../sync/account";
+import type { BlobStore } from "../sync/blob-store";
 import { readTeamConfig, saveTeamConfig, type TeamConfig } from "./config";
+import { epochKey, readers, startEpoch, wrapEpochKey } from "./epoch";
 import { type Identity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import type { EntryBody, TeamState } from "./log-rules";
+import { repairTeam } from "./repair";
+import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
 
 export class TeamError extends Error {}
 
@@ -43,7 +47,7 @@ export async function createTeamHere(
   if (readTeamConfig(home)) throw new TeamError("This machine is already in a team");
   const me = await myIdentity(home);
   const team = await createTeam(storeFor(store), name, me);
-  const log = await readLog(storeFor(store), team);
+  const log = await startEpoch(storeFor(store), await readLog(storeFor(store), team), me);
   pinHead(home, { team, store, head: log.head }, log);
   appendEvent("team_log", { action: "genesis", team, member: me.member, n: 0 });
 
@@ -91,14 +95,36 @@ function subjectOf(body: EntryBody): { member?: string; role?: string } {
       return { role: body.role };
     case "genesis":
       return { member: body.owner.member };
+    case "epoch":
+      return {};
   }
+}
+
+/** A member who may now read gets every team key the acting member holds, so history opens too. */
+async function shareKeysWith(
+  store: BlobStore,
+  log: TeamLog,
+  me: Identity,
+  body: EntryBody
+) {
+  if (body.kind !== "add" && body.kind !== "role") return;
+  const member = body.kind === "add" ? body.member.member : body.member;
+  const target = readers(log).find((m) => m.member === member);
+  if (!target) return;
+
+  for (const epoch of log.state.epochs)
+    await wrapEpochKey(store, log, epoch.eid, await epochKey(store, log, me, epoch), [
+      target,
+    ]);
 }
 
 export async function changeTeam(home: string, body: EntryBody): Promise<TeamLog> {
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
-  const before = await readLog(storeFor(config.store), config.team, config.head);
-  const log = await appendEntry(storeFor(config.store), before, me, body);
+  const store = storeFor(config.store);
+  const before = await readLog(store, config.team, config.head);
+  const log = await appendEntry(store, before, me, body);
+  await shareKeysWith(store, log, me, body);
   pinHead(home, config, log);
   appendEvent("team_log", {
     action: body.kind,
@@ -108,6 +134,36 @@ export async function changeTeam(home: string, body: EntryBody): Promise<TeamLog
   });
 
   return log;
+}
+
+/** Everything a team operation needs: the verified log, this person's identity, the store. */
+async function teamContext(home: string): Promise<TeamContext> {
+  const config = configOrRefuse(home);
+  const [log, me] = await Promise.all([currentLog(home), myIdentity(home)]);
+
+  return { home, store: storeFor(config.store), log, me };
+}
+
+export async function syncTeam(home: string): Promise<StreamsResult> {
+  const ctx = await teamContext(home);
+  const result = await syncStreams(ctx);
+  appendEvent("team_sync", {
+    team: ctx.log.team,
+    pushed: result.pushed,
+    pulled: result.pulled,
+    rejected: result.rejected.length,
+    gaps: result.gaps.length,
+  });
+
+  return result;
+}
+
+export async function repairHere(home: string): Promise<string[]> {
+  const config = configOrRefuse(home);
+  const restored = await repairTeam(home, config.team, storeFor(config.store));
+  appendEvent("team_sync", { team: config.team, repaired: restored.length });
+
+  return restored;
 }
 
 export function memberLines(state: TeamState, me: string): string[] {

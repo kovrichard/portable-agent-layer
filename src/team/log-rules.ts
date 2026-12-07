@@ -26,12 +26,20 @@ export type EntryBody =
   | { kind: "add"; member: Member; role: string }
   | { kind: "remove"; member: string }
   | { kind: "role"; member: string; role: string }
-  | { kind: "define-role"; role: string; permissions: Permission[] };
+  | { kind: "define-role"; role: string; permissions: Permission[] }
+  | { kind: "epoch"; eid: string; commit: string };
+
+/** The team key in force: its id, and a hash that commits to the key without revealing it. */
+export interface Epoch {
+  eid: string;
+  commit: string;
+}
 
 export interface TeamState {
   name: string;
   members: Map<string, Member & { role: string }>;
   roles: Map<string, Permission[]>;
+  epochs: Epoch[];
 }
 
 export class LogRuleError extends Error {}
@@ -48,6 +56,7 @@ export function genesisState(body: Extract<EntryBody, { kind: "genesis" }>): Tea
     name: body.name,
     members: new Map([[body.owner.member, { ...body.owner, role: "owner" }]]),
     roles: new Map(Object.entries(DEFAULT_ROLES)),
+    epochs: [],
   };
 }
 
@@ -57,7 +66,7 @@ function permissionsOf(state: TeamState, member: string): Permission[] {
   return role ? (state.roles.get(role) ?? []) : [];
 }
 
-const can = (state: TeamState, member: string, permission: Permission) =>
+export const can = (state: TeamState, member: string, permission: Permission) =>
   permissionsOf(state, member).includes(permission);
 
 /** A role that can change who is in the team or what roles mean; only owners hand it out or take it away. */
@@ -149,6 +158,19 @@ function applyDefineRole(
   state.roles.set(body.role, [...new Set(body.permissions)]);
 }
 
+function applyEpoch(
+  state: TeamState,
+  author: string,
+  body: Extract<EntryBody, { kind: "epoch" }>
+) {
+  if (!can(state, author, "rotate")) refuse(`${author} may not start a team key`);
+
+  if (state.epochs.some((e) => e.eid === body.eid))
+    refuse(`team key ${body.eid} already exists`);
+
+  state.epochs.push({ eid: body.eid, commit: body.commit });
+}
+
 /** Applies one entry after genesis, or throws LogRuleError saying why it is not allowed. */
 export function applyEntry(state: TeamState, author: string, body: EntryBody): void {
   requireMember(state, author);
@@ -169,6 +191,9 @@ export function applyEntry(state: TeamState, author: string, body: EntryBody): v
     case "define-role":
       applyDefineRole(state, author, body);
       break;
+    case "epoch":
+      applyEpoch(state, author, body);
+      break;
   }
 }
 
@@ -177,5 +202,6 @@ export function cloneState(state: TeamState): TeamState {
     name: state.name,
     members: new Map([...state.members].map(([id, m]) => [id, { ...m }])),
     roles: new Map([...state.roles].map(([role, p]) => [role, [...p]])),
+    epochs: [...state.epochs],
   };
 }

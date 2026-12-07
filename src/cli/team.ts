@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
 import { storeConfigOf } from "../sync/account";
+import { TeamKeyError } from "../team/epoch";
 import { memberId, type PublicIdentity, publicIdentity } from "../team/identity";
 import { LogError } from "../team/log";
 import {
@@ -21,23 +22,25 @@ import {
   joinTeamHere,
   memberLines,
   myIdentity,
+  repairHere,
+  syncTeam,
   TeamError,
 } from "../team/membership";
+import type { StreamsResult } from "../team/streams";
+import { TeamPublishError } from "../team/team-bronze";
 import { group, leaf, UsageError } from "../tools/lib/command";
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+const USER_FACING = [TeamError, LogError, LogRuleError, TeamKeyError, TeamPublishError];
 
 /** Team failures are the user's to act on, so they print as usage errors, not stack traces. */
 async function asUsage<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (err) {
-    if (
-      err instanceof TeamError ||
-      err instanceof LogError ||
-      err instanceof LogRuleError
-    )
-      throw new UsageError(err.message);
+    if (USER_FACING.some((kind) => err instanceof kind))
+      throw new UsageError((err as Error).message);
     throw err;
   }
 }
@@ -195,6 +198,32 @@ const defineRoleLeaf = leaf({
   },
 });
 
+function printSync(result: StreamsResult): void {
+  console.log(`Uploaded ${result.pushed} event(s), took in ${result.pulled}`);
+
+  for (const line of result.rejected) console.log(`  refused ${line}`);
+
+  for (const line of result.gaps) console.log(`  missing ${line} (pal cli team repair)`);
+}
+
+const syncLeaf = leaf({
+  summary: "Upload this machine's team events and take in every other writer's",
+  run: async () => {
+    printSync(await asUsage(() => syncTeam(palHome())));
+  },
+});
+
+const repairLeaf = leaf({
+  summary:
+    "Put back team objects that vanished from the store, from this machine's sealed copies",
+  run: async () => {
+    const restored = await asUsage(() => repairHere(palHome()));
+    console.log(
+      restored.length ? `Restored ${restored.length} object(s)` : "Nothing was missing"
+    );
+  },
+});
+
 const membersLeaf = leaf({
   summary: "List the members and their roles, from the verified log",
   run: async () => {
@@ -218,5 +247,7 @@ export const teamCommand = group({
     role: roleLeaf,
     "define-role": defineRoleLeaf,
     members: membersLeaf,
+    sync: syncLeaf,
+    repair: repairLeaf,
   },
 });

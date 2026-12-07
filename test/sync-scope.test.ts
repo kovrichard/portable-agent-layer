@@ -24,6 +24,7 @@ describe("syncKindOf", () => {
     ["telos/GOALS.md", "whole"],
     ["memory/statement.md", "whole"],
     ["records/ledger/actions.jsonl", null],
+    ["records/bronze/team/abc/streams/m1/s1.jsonl", null],
     ["records/raw/claude/x.jsonl.gz", null],
     ["memory/state", null],
     ["memory/state/sessions.json", null],

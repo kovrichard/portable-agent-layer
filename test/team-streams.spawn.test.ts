@@ -1,0 +1,237 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { eventsSince } from "../src/bronze/events";
+import { reload } from "../src/core/settings";
+import { type BlobStore, directoryStore } from "../src/sync/blob-store";
+import { epochKey, startEpoch, wrapEpochKey } from "../src/team/epoch";
+import type { Identity } from "../src/team/identity";
+import {
+  appendEntry,
+  createTeam,
+  memberRecord,
+  readLog,
+  type TeamLog,
+} from "../src/team/log";
+import { repairTeam } from "../src/team/repair";
+import { syncStreams, type TeamContext } from "../src/team/streams";
+import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
+import { usePalCrypto } from "./lib/pal-crypto";
+import { removeOnceReleased } from "./lib/remove-once-released";
+import { testIdentities } from "./lib/team";
+import { freshTestDir } from "./lib/test-home";
+
+usePalCrypto();
+
+let dir: string;
+let storeDir: string;
+let store: BlobStore;
+let owner: Identity;
+let writer: Identity;
+let reader: Identity;
+
+beforeEach(() => {
+  dir = freshTestDir(import.meta.file);
+  process.env.PAL_HOME = resolve(dir, "audit");
+  reload();
+  storeDir = resolve(dir, "team-store");
+  store = directoryStore(storeDir);
+  [owner, writer, reader] = testIdentities(3);
+});
+
+async function addWithKeys(log: TeamLog, who: Identity, role: string): Promise<TeamLog> {
+  const next = await appendEntry(store, log, owner, {
+    kind: "add",
+    member: memberRecord(who),
+    role,
+  });
+
+  for (const epoch of next.state.epochs)
+    await wrapEpochKey(
+      store,
+      next,
+      epoch.eid,
+      await epochKey(store, next, owner, epoch),
+      [memberRecord(who)]
+    );
+
+  return next;
+}
+
+async function team(): Promise<TeamLog> {
+  const id = await createTeam(store, "acmecorp", owner);
+  let log = await startEpoch(store, await readLog(store, id), owner);
+  log = await addWithKeys(log, writer, "writer");
+
+  return addWithKeys(log, reader, "reader");
+}
+
+let teamId = "";
+
+async function ctx(home: string, me: Identity): Promise<TeamContext> {
+  return { home: resolve(dir, home), store, log: await readLog(store, teamId), me };
+}
+
+async function setUp() {
+  const log = await team();
+  teamId = log.team;
+
+  return log;
+}
+
+const say = (c: TeamContext, text: string) =>
+  appendTeamEvent(
+    c.home,
+    { team: c.log.team, member: c.me.member },
+    "note",
+    {},
+    { text }
+  );
+
+describe("publishing and taking in", () => {
+  test("a writer's events reach a colleague once, sealed in the store", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "decided: ship T6");
+    say(alex, "ticket: write the report");
+
+    expect((await syncStreams(alex)).pushed).toBe(2);
+    const nora = await ctx("nora", writer);
+    expect((await syncStreams(nora)).pulled).toBe(2);
+    expect((await syncStreams(nora)).pulled).toBe(0);
+    expect(teamEvents(nora.home, nora.log.team).map((e) => e.content?.text)).toEqual([
+      "decided: ship T6",
+      "ticket: write the report",
+    ]);
+
+    const segments = readdirSync(resolve(storeDir, "seg", owner.member), {
+      recursive: true,
+    });
+    const sealed = segments
+      .map(String)
+      .filter((f) => /\d{8}$/.test(f))
+      .map((f) => readFileSync(resolve(storeDir, "seg", owner.member, f), "latin1"));
+    expect(sealed.some((s) => s.includes("ship T6"))).toBe(false);
+  });
+
+  test("two machines of one person are two streams of the same member", async () => {
+    await setUp();
+    const laptop = await ctx("alex-laptop", owner);
+    const desktop = await ctx("alex-desktop", owner);
+    say(laptop, "from the laptop");
+    say(desktop, "from the desktop");
+    await syncStreams(laptop);
+    await syncStreams(desktop);
+
+    const nora = await ctx("nora", writer);
+    expect((await syncStreams(nora)).pulled).toBe(2);
+    expect(new Set(teamEvents(nora.home, nora.log.team).map((e) => e.stream)).size).toBe(
+      2
+    );
+  });
+
+  test("an event holding a credential is refused, and the refusal is audited", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    const key = `AKIA${"Q".repeat(16)}`;
+
+    expect(() => say(alex, `deploy with ${key}`)).toThrow(TeamPublishError);
+    expect(eventsSince("team_blocked", new Date(0)).map((e) => e.kinds)).toEqual([
+      ["AWS access key"],
+    ]);
+    expect((await syncStreams(alex)).pushed).toBe(0);
+  });
+});
+
+describe("what a reader refuses", () => {
+  test("a stream from a member without write", async () => {
+    await setUp();
+    const viewer = await ctx("viewer", reader);
+    say(viewer, "a reader trying to write");
+    await syncStreams(viewer);
+
+    const result = await syncStreams(await ctx("nora", writer));
+    expect(result.pulled).toBe(0);
+    expect(result.rejected.join()).toContain("not a writer");
+  });
+
+  test("a segment swapped under its manifest, or a manifest replayed from before", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "one");
+    await syncStreams(alex);
+    const manifestPath = readdirSync(resolve(storeDir, "seg", owner.member), {
+      recursive: true,
+    })
+      .map(String)
+      .find((f) => f.endsWith("manifest")) as string;
+    const oldManifest = readFileSync(
+      resolve(storeDir, "seg", owner.member, manifestPath)
+    );
+    say(alex, "two");
+    await syncStreams(alex);
+
+    const nora = await ctx("nora", writer);
+    expect((await syncStreams(nora)).pulled).toBe(2);
+    await store.put(`seg/${owner.member}/${manifestPath}`, oldManifest);
+    expect((await syncStreams(nora)).rejected.join()).toContain("rolled back");
+
+    const fresh = await ctx("fresh", writer);
+    const segment = manifestPath.replace("manifest", "00000001");
+    await store.put(`seg/${owner.member}/${segment}`, new TextEncoder().encode("forged"));
+    expect((await syncStreams(fresh)).rejected.join()).toContain(
+      "does not match its manifest"
+    );
+  });
+
+  test("a removed writer's new events", async () => {
+    let log = await setUp();
+    const nora = await ctx("nora", writer);
+    log = await appendEntry(store, log, owner, { kind: "remove", member: writer.member });
+    say(nora, "after my removal");
+    await syncStreams({ ...nora, log });
+
+    const result = await syncStreams(await ctx("alex", owner));
+    expect(result.pulled).toBe(0);
+    expect(result.rejected.join()).toContain("not a writer");
+  });
+});
+
+describe("team keys", () => {
+  test("a wrap the operator planted, opening to another key, is refused", async () => {
+    const log = await setUp();
+    const epoch = log.state.epochs[0];
+    const planted = crypto.getRandomValues(new Uint8Array(32));
+    await wrapEpochKey(store, log, epoch.eid, planted, [memberRecord(writer)]);
+
+    await expect(epochKey(store, log, writer, epoch)).rejects.toThrow(
+      "does not match the log"
+    );
+    expect(await epochKey(store, log, owner, epoch)).toHaveLength(32);
+  });
+});
+
+describe("deleted objects", () => {
+  test("show as a gap, and any member who holds them puts them back", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "keep me");
+    await syncStreams(alex);
+    const nora = await ctx("nora", writer);
+    await syncStreams(nora);
+
+    const segment = readdirSync(resolve(storeDir, "seg", owner.member), {
+      recursive: true,
+    })
+      .map(String)
+      .find((f) => /\d{8}$/.test(f)) as string;
+    removeOnceReleased(resolve(storeDir, "seg", owner.member, segment));
+    const fresh = await ctx("fresh", writer);
+    expect((await syncStreams(fresh)).gaps).toHaveLength(1);
+
+    expect(await repairTeam(nora.home, nora.log.team, store)).toContain(
+      `seg/${owner.member}/${segment}`
+    );
+    expect((await syncStreams(fresh)).pulled).toBe(1);
+  });
+});
