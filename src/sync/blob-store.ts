@@ -34,7 +34,14 @@ function namesUnder(root: string, dir: string): string[] {
 }
 
 export function directoryStore(root: string): BlobStore {
-  const pathOf = (name: string) => resolve(root, ...name.split("/"));
+  const pathOf = (name: string) => {
+    const path = resolve(root, ...name.split("/"));
+    const inside = relative(resolve(root), path);
+    if (!inside || inside.startsWith("..") || resolve(inside) === inside)
+      throw new Error(`${name} lies outside the store`);
+
+    return path;
+  };
 
   return {
     async put(name, data, options = {}) {

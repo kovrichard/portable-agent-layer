@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
 import { type BlobStore, directoryStore } from "../src/sync/blob-store";
+import { s3Store } from "../src/sync/s3-store";
 import { epochKey, startEpoch, wrapEpochKey } from "../src/team/epoch";
 import type { Identity } from "../src/team/identity";
 import {
@@ -14,15 +15,22 @@ import {
   type TeamLog,
 } from "../src/team/log";
 import { cloneState } from "../src/team/log-rules";
+import { sign } from "../src/team/pq";
 import { repairTeam } from "../src/team/repair";
 import { syncStreams, type TeamContext } from "../src/team/streams";
+import { sealedCopy } from "../src/team/streams-state";
 import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
+import { fakeS3 } from "./lib/fake-s3";
 import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
 
 usePalCrypto();
+
+const server = fakeS3("bucket");
+const S3_KEYS = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" };
+const encode = (text: string) => new TextEncoder().encode(text);
 
 let dir: string;
 let storeDir: string;
@@ -205,6 +213,48 @@ describe("what a reader refuses", () => {
     const result = await syncStreams(await ctx("alex", owner));
     expect(result.pulled).toBe(0);
     expect(result.rejected.join()).toContain("signed on a fork of the log");
+  });
+
+  test("a signed manifest whose stream name climbs out, on S3; a folder store refuses the name", async () => {
+    server.reset();
+    store = s3Store(
+      { bucket: "bucket", prefix: "pal", endpoint: server.endpoint },
+      S3_KEYS
+    );
+    const log = await setUp();
+    const plant = (stream: string, segments: unknown[]) => {
+      const manifest = {
+        v: 1,
+        team: log.team,
+        member: writer.member,
+        stream,
+        counter: 1,
+        segments,
+        head: log.head,
+      };
+      const text = JSON.stringify(manifest);
+      const sig = sign(writer.signing.secretKey, "pal-team-manifest/v1", encode(text));
+      const name = `seg/${writer.member}/${stream}/manifest`;
+      server.objects.set(
+        `pal/${name}`,
+        encode(
+          JSON.stringify({ manifest: text, sig: Buffer.from(sig).toString("base64") })
+        )
+      );
+
+      return name;
+    };
+    const name = plant("../../../../../../escaped", []);
+    plant("a".repeat(32), [{ seq: "../../../../../../../x", eid: "e", hash: "h" }]);
+
+    const alex = await ctx("alex", owner);
+    const result = await syncStreams(alex);
+    expect(result.rejected.join()).toContain("not a stream id");
+    expect(result.rejected.join()).toContain("a segment number that is not one");
+    expect(existsSync(sealedCopy(alex.home, log.team, name))).toBe(false);
+
+    const folder = directoryStore(resolve(dir, "folder-store"));
+    await expect(folder.put(name, encode("x"))).rejects.toThrow("outside the store");
   });
 
   test("a removed writer's new events", async () => {

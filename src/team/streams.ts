@@ -165,13 +165,25 @@ function parseManifest(name: string, bytes: Uint8Array): Received | null {
   }
 }
 
-async function fetchManifests(ctx: TeamContext, ownStream: string): Promise<Received[]> {
+const MANIFEST_NAME = /^seg\/[0-9a-f]{32}\/[0-9a-f]{32}\/manifest$/;
+
+/** Every other stream's manifest; a name that is no member and stream id is refused unread, so it never reaches a path. */
+async function fetchManifests(
+  ctx: TeamContext,
+  ownStream: string,
+  result: StreamsResult
+): Promise<Received[]> {
   const names = (await ctx.store.list("seg/")).filter(
     (n) => n.endsWith("/manifest") && n !== manifestName(ctx.me.member, ownStream)
   );
   const fetched: Received[] = [];
 
   for (const name of names) {
+    if (!MANIFEST_NAME.test(name)) {
+      result.rejected.push(`${name}: not a stream id`);
+      continue;
+    }
+
     const bytes = await ctx.store.get(name);
     const parsed = bytes ? parseManifest(name, bytes) : null;
     if (parsed) fetched.push(parsed);
@@ -194,6 +206,9 @@ function refusal(ctx: TeamContext, r: Received, verified: boolean, seenCounter: 
   if (!verified) return "bad signature";
 
   if (manifest.counter < seenCounter) return "rolled back";
+
+  if (!manifest.segments.every((s) => Number.isInteger(s.seq) && s.seq >= 1))
+    return "lists a segment number that is not one";
 
   if (manifest.head.n > ctx.log.head.n) return "ahead of the log this machine verified";
 
@@ -306,7 +321,7 @@ async function takeStream(
 }
 
 async function pull(ctx: TeamContext, state: StreamsState, result: StreamsResult) {
-  const received = await fetchManifests(ctx, streamId(ctx.home, ctx.log.team));
+  const received = await fetchManifests(ctx, streamId(ctx.home, ctx.log.team), result);
   const verdicts = signatureChecks(ctx, received);
 
   for (const [i, r] of received.entries()) {
