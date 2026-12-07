@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import {
   callCrypto,
@@ -10,17 +10,10 @@ import {
   signingKeyPair,
   verifyAll,
 } from "../src/team/pq";
+import { usePalCrypto } from "./lib/pal-crypto";
 import { freshTestDir } from "./lib/test-home";
 
-const CRATE = resolve(import.meta.dir, "../crates/pal-crypto");
-
-beforeAll(() => {
-  const build = Bun.spawnSync(["cargo", "build", "--release", "--locked"], {
-    cwd: CRATE,
-    stderr: "pipe",
-  });
-  if (build.exitCode !== 0) throw new Error(build.stderr.toString());
-}, 600_000);
+usePalCrypto();
 
 describe("key encapsulation", () => {
   test("every member's ciphertext opens to its own shared secret", () => {
