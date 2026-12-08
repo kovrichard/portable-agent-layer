@@ -8,6 +8,8 @@ export interface AgentLogin {
   authMethod: string | null;
   expiresAt: string | null;
   expiresAtEpoch: number | null;
+  /** Why the last check found the login broken, when it did. */
+  failure?: string;
 }
 
 interface CommandRun {

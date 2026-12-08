@@ -28,6 +28,7 @@ const LOG_IN_AGAIN = {
   command: "claude auth login",
   external: true,
 };
+const LOGIN_NOTICE = "Claude login failed, so PAL's background calls to Claude stop";
 const MINUTE = 60_000;
 const at = (minutesAgo: number) => NOW - minutesAgo * MINUTE;
 const noToken = { now: NOW };
@@ -84,6 +85,10 @@ describe("hook errors", () => {
     expect(finding.severity).toBe("fail");
     expect(finding.title).toContain("38");
     expect(finding.fix).toEqual(LOG_IN_AGAIN);
+    expect(finding.notice).toBe(LOGIN_NOTICE);
+    expect(hookErrorFindings([rejectedBy("token")], noToken)[0].notice).toBe(
+      LOGIN_NOTICE
+    );
   });
 
   test("a line logged before spawns were tagged reads as the native login", () => {
@@ -176,6 +181,24 @@ describe("the Claude login expiry", () => {
     );
   });
 
+  test("a broken login fails with the reason, and the session is told until it is fixed", () => {
+    const broken = {
+      ...login(null),
+      loggedIn: false,
+      failure: "claude auth status exited with 1",
+    };
+
+    expect(loginExpiryFindings(broken, NOW)).toEqual([
+      {
+        id: "claude-login.expiry",
+        severity: "fail",
+        title: "Claude login failed: claude auth status exited with 1",
+        fix: LOG_IN_AGAIN,
+        notice: LOGIN_NOTICE,
+      },
+    ]);
+  });
+
   test("an expired login fails and says to log in again", () => {
     const expired: Finding[] = [
       {
@@ -183,6 +206,7 @@ describe("the Claude login expiry", () => {
         severity: "fail",
         title: "Claude login expired",
         fix: LOG_IN_AGAIN,
+        notice: LOGIN_NOTICE,
       },
     ];
 
