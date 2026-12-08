@@ -133,7 +133,7 @@ describe("create and join", () => {
     const created = await team("create", "  acme corp ", "--store", teamStore);
     const id = created.out.match(/created: ([0-9a-f]{32})/)?.[1];
     expect(created.out).toBe(
-      `Team acme corp created: ${id}\nOthers join with: pal cli team join --team ${id} --store <where>`
+      `Team acme corp created: ${id}\nInvite someone with: pal cli team invite`
     );
     expect((await team("create", "again", "--store", teamStore)).err).toContain(
       "This machine is already in a team"
@@ -145,7 +145,7 @@ describe("create and join", () => {
     const nora = await keysOf("nora");
 
     expect((await team("join", "--store", teamStore)).err).toContain(
-      "Pass --team <id>, as the team's admin gave it"
+      "Paste the admin's invite line, or pass --team <id> --store <where>"
     );
     expect((await team("join", "--team", id, "--store", teamStore)).err).toContain(
       "You are not a member"
@@ -159,6 +159,38 @@ describe("create and join", () => {
     expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
       "Joined acmecorp (2 members)"
     );
+  });
+});
+
+describe("joining by invite", () => {
+  test("invite prints a runnable line; join shows a PIN; requests and approve admit by it; sync finishes", async () => {
+    await alexWithTeam();
+    const line = (await team("invite", "--role", "reader")).out;
+    expect(line).toMatch(/^pal cli team join pal1-[A-Za-z0-9_-]+$/);
+    const code = line.split(" ").at(-1) as string;
+
+    as("nora");
+    const joined = (await team("join", code)).out.split("\n");
+    const pin = joined[0].match(/Your PIN: (\S+)$/)?.[1] as string;
+    expect(joined).toEqual([
+      `Asked to join acmecorp. Your PIN: ${pin}`,
+      "Read it to the admin; once they approve it, run: pal cli team sync",
+    ]);
+    const noraId = JSON.parse((await team("identity", "--json")).out).member;
+    expect((await team("sync")).err).toContain(`read them your PIN ${pin}`);
+
+    as("alex");
+    expect((await team("requests")).out).toBe(
+      `  ${pin}  ${noraId}  as reader\nAsk the person for their PIN, then: pal cli team approve <pin>`
+    );
+    expect((await team("approve")).err).toContain("missing <pin>");
+    expect((await team("approve", pin)).out).toBe(
+      `Added ${noraId} as reader; they finish with pal cli team sync`
+    );
+    expect((await team("requests")).out).toBe("No join requests wait for approval");
+
+    as("nora");
+    expect((await team("sync")).out.split("\n")[0]).toBe("Joined acmecorp (2 members)");
   });
 });
 

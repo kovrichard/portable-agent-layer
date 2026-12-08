@@ -59,6 +59,7 @@ export const EVENT_FIELDS = {
   sync_account: ["action", "store"],
   team_identity: ["action", "member"],
   team_log: ["action", "team", "member", "role", "n"],
+  team_invite: ["action", "team", "invite", "role", "member"],
   team_blocked: ["team", "eventType", "kinds"],
   team_sync: ["team", "pushed", "pulled", "rejected", "gaps", "repaired"],
   team_skill_choice: ["team", "kind", "name", "on"],
