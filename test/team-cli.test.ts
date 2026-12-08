@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { teamCommand } from "../src/cli/team";
-import { reload } from "../src/core/settings";
+import { reload, settingsPath } from "../src/core/settings";
 import { setupAccount } from "../src/sync/account";
 import { logName } from "../src/team/log";
 import { runCommand } from "../src/tools/lib/command";
@@ -215,6 +215,39 @@ describe("sync and repair", () => {
 
     expect((await team("sync")).err).toContain("This machine is in no team");
     expect((await team("members")).err).toContain("This machine is in no team");
+  });
+});
+
+describe("share preview", () => {
+  test("says when there are no rules and refuses a bad window", async () => {
+    await person("alex");
+
+    expect((await team("preview")).out).toBe(
+      "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
+    );
+    expect((await team("preview", "--days", "0")).err).toContain(
+      "--days takes a whole number of days"
+    );
+    expect((await team("preview", "--days", "1.5")).err).toContain(
+      "--days takes a whole number of days"
+    );
+  });
+
+  test("with a rule, prints the shadow report for the window", async () => {
+    const home = await person("alex");
+    writeFileSync(
+      settingsPath(home),
+      JSON.stringify({ team: { share: [{ project: "ac-docs" }] } })
+    );
+    reload();
+    const report = (await team("preview", "--days", "7")).out.split("\n");
+
+    expect(report[0]).toBe("Shadow preview of the last 7 days: nothing uploads.");
+    expect(report).toContain("Would share 0 event(s): none");
+    expect(report).toContain("Withheld: nothing");
+    expect(report.at(-1)).toBe(
+      "Stamped for the team when written: 0 (advisory; nothing uploads yet)"
+    );
   });
 });
 
