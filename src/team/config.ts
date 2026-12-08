@@ -18,6 +18,13 @@ export interface TeamConfig {
 
 const teamFile = (home: string) => resolve(stateDir(home), "team", "team.json");
 
+export const pendingJoinFile = (home: string) =>
+  resolve(stateDir(home), "team", "pending.json");
+
+/** True when this machine is in a team or waits for a join to be approved. */
+export const teamSyncWanted = (home: string) =>
+  existsSync(teamFile(home)) || existsSync(pendingJoinFile(home));
+
 export function readTeamConfig(home: string): TeamConfig | null {
   if (!existsSync(teamFile(home))) return null;
 

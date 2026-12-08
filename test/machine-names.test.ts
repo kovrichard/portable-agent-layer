@@ -312,7 +312,7 @@ describe("pal cli silver", () => {
         "skill-hints — Every skill hint the prompt matcher showed, with the triggers that matched (all of bronze)",
         "skill-uses — Every skill the agent loaded with its Skill tool, and every slash command the user typed (all of bronze)",
         "syncs — When each sync that changed anything ran (all of bronze)",
-        "team-skill-decisions — Each member's own say over team skills: on or off, code approved, versions pinned, and the change judge's verdicts (all of bronze)",
+        "team-skill-decisions — Each member's own say over team skills: on or off, versions approved, versions pinned, and the change judge's verdicts (all of bronze)",
         "turn-costs — Every user message with the model calls its session made and the tools it ran until the next one (all of bronze)",
         "turns — Every message the user sent, measured, without its text (all of bronze)",
         "work-done — Every commit and every commitment kept (all of bronze)",

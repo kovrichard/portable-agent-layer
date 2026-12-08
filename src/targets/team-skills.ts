@@ -2,7 +2,9 @@
  * Puts team skills and subagents where every agent finds them. A skill's files
  * land in ~/.pal/team/<team>/skills/<name>/, linked as ~/.pal/skills/<name>
  * and from there into each agent; personal sync skips links, so team content
- * never enters the personal store. A subagent is rendered into each agent.
+ * never enters the personal store. A subagent's merged source lands in
+ * ~/.pal/team/<team>/agents/<name>.md and is rendered into each agent from the
+ * approved version only; a render that no longer matches it is written again.
  */
 
 import {
@@ -23,6 +25,7 @@ import {
   installSubagentText,
   listPersonalSubagents,
   removeSubagentRenders,
+  subagentRendersMatch,
 } from "./personal-subagents";
 import { linkPersonalSkill, palSkillsDir, unlinkSkillFromAgents } from "./skills";
 import { ensureSymlink } from "./symlink";
@@ -42,6 +45,8 @@ type Installed = Record<string, string>;
 
 const teamSkillDir = (team: string, name: string) =>
   resolve(palHome(), "team", team, "skills", name);
+const teamAgentFile = (team: string, name: string) =>
+  resolve(palHome(), "team", team, "agents", `${name}.md`);
 const installedFile = (team: string) =>
   resolve(stateDir(), "team", team, "installed.json");
 
@@ -103,9 +108,19 @@ function placesOf(dir: string, v: SkillVersion): [string, string][] {
   });
 }
 
+const agentSource = (v: SkillVersion) => v.files[`${v.name}.md`] ?? "";
+
+/** True when what this machine runs is no longer what the approved version renders to. */
+function drifted(v: SkillVersion): boolean {
+  return v.kind === "agent" && !subagentRendersMatch(v.name, agentSource(v));
+}
+
 function installVersion(team: string, v: SkillVersion): void {
   if (v.kind === "agent") {
-    installSubagentText(v.name, v.files[`${v.name}.md`] ?? "");
+    const source = teamAgentFile(team, v.name);
+    mkdirSync(dirname(source), { recursive: true });
+    writeFileSync(source, agentSource(v));
+    installSubagentText(v.name, agentSource(v));
 
     return;
   }
@@ -131,6 +146,7 @@ function installVersion(team: string, v: SkillVersion): void {
 function removeVersion(team: string, kind: SkillKind, name: string): void {
   if (kind === "agent") {
     if (!listPersonalSubagents().includes(name)) removeSubagentRenders(name);
+    rmSync(teamAgentFile(team, name), { force: true });
 
     return;
   }
@@ -159,7 +175,7 @@ function settle(
   const clash = clashOf(team, row.kind, row.name);
   if (clash) return { ...row, state: "clash", note: clash };
 
-  if (installed[row.key] !== wanted.hash) installVersion(team, wanted);
+  if (installed[row.key] !== wanted.hash || drifted(wanted)) installVersion(team, wanted);
   installed[row.key] = wanted.hash;
 
   return row;

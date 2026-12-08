@@ -1,17 +1,18 @@
 /**
- * Starts `pal cli sync` in a process of its own, so no agent waits on the
- * network: at session start and end and after a ticket changes always, after a
- * turn at most every quarter hour. Nothing runs on a machine where sync is not
- * set up.
+ * Starts `pal cli sync` and `pal cli team sync` in processes of their own, so no
+ * agent waits on the network: at session start and end and after a ticket
+ * changes always, after a turn at most every quarter hour. Each runs only where
+ * it is set up; team sync also while a join request waits for approval.
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { logDebug, logError } from "../../core/log";
 import { palHome, palPkg } from "../../core/paths";
 import { readAccount } from "../../sync/account";
 import { syncStateDir } from "../../sync/state";
+import { teamSyncWanted } from "../../team/config";
 
 const SYNC_INTERVAL_MS = 15 * 60_000;
 
@@ -36,6 +37,7 @@ function turnSyncDue(home: string, now: number): boolean {
 }
 
 function markStarted(home: string, now: number): void {
+  mkdirSync(syncStateDir(home), { recursive: true });
   writeFileSync(stampFile(home), String(now));
 }
 
@@ -48,16 +50,18 @@ export function startSyncIfDue(
   const now = deps.now ?? Date.now();
 
   try {
-    if (!readAccount(home)) return false;
+    const syncs = [
+      readAccount(home) ? ["sync"] : null,
+      teamSyncWanted(home) ? ["team", "sync"] : null,
+    ].filter((sync) => sync !== null);
+    if (syncs.length === 0) return false;
 
     if (moment === "turn" && !turnSyncDue(home, now)) return false;
     markStarted(home, now);
-    (deps.start ?? startDetached)([
-      resolve(palPkg(), "src", "cli", "index.ts"),
-      "cli",
-      "sync",
-    ]);
-    logDebug("sync", `detached sync started at ${moment}`);
+    const cli = resolve(palPkg(), "src", "cli", "index.ts");
+
+    for (const sync of syncs) (deps.start ?? startDetached)([cli, "cli", ...sync]);
+    logDebug("sync", `detached ${syncs.map((s) => s.join(" ")).join(", ")} at ${moment}`);
 
     return true;
   } catch (err) {

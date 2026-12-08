@@ -12,10 +12,10 @@ const TYPES = [
 export const teamSkillDecisionsTable = eventsOfTypeTable({
   name: "team-skill-decisions",
   summary:
-    "Each member's own say over team skills: on or off, code approved, versions pinned, and the change judge's verdicts",
+    "Each member's own say over team skills: on or off, versions approved, versions pinned, and the change judge's verdicts",
   type: TYPES,
   kept: [...new Set(TYPES.flatMap((type) => EVENT_FIELDS[type]))],
-  version: 2,
+  version: 3,
 });
 
 /** This member's team skill decisions of one kind, for one team, oldest first. */

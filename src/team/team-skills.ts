@@ -55,6 +55,9 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export const skillKey = (kind: SkillKind, name: string) => `${kind}:${name}`;
 
+/** The command group a member uses for one kind. */
+export const kindCommand = (kind: SkillKind) => `pal cli team ${kind}`;
+
 export function filesHash(files: SkillFiles): string {
   const sorted = Object.keys(files)
     .sort()

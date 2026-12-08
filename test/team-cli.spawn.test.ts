@@ -97,7 +97,7 @@ function agentDirs(person: string) {
   };
 }
 
-test("a published team skill installs on a colleague's machine at their sync, and they can turn it off", () => {
+test("a published team skill reaches a colleague at their sync, installs once they approve it, and they can turn it off", () => {
   setUp("alex");
   setUp("nora");
   const teamStore = resolve(dir, "team-store");
@@ -122,8 +122,14 @@ test("a published team skill installs on a colleague's machine at their sync, an
     "Published deploy v1"
   );
 
-  expect(pal("nora", "team", "sync").out).toContain("took in 1");
+  expect(pal("nora", "team", "sync").out).toContain(
+    "deploy [skill] v1 required: awaiting approval"
+  );
   const linked = resolve(dir, "nora", "agents-home", "claude", "skills", "deploy");
+  expect(existsSync(resolve(linked, "SKILL.md"))).toBe(false);
+  expect(pal("nora", "team", "skill", "approve", "deploy", "--version", "v1").out).toBe(
+    "Approved deploy v1: installed\n"
+  );
   expect(existsSync(resolve(linked, "SKILL.md"))).toBe(true);
   expect(pal("nora", "team", "skill", "list").out).toContain(
     "deploy [skill] v1 required: installed"

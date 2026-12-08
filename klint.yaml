@@ -101,9 +101,10 @@ arch:
       allow: ["src/safety/**", "src/incubator/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
       message: "src/safety/ sits above src/progress/ — it imports only src/safety/ and the folders below it (progress, opinions, usage, knowledge, inference, silver, bronze, core), never another src/ folder."
 
+    # 2026-12-08: the session reminder says which team skill versions wait for approval; src/team/ sits below context, so no cycle
     - from: ["src/context/**"]
-      allow: ["src/context/**", "src/safety/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
-      message: "src/context/ is the top domain folder — it imports only src/context/ and the folders below it (safety, progress, opinions, usage, knowledge, inference, silver, bronze, core), never src/hooks/, src/cli/, src/tools/ or src/targets/."
+      allow: ["src/context/**", "src/safety/**", "src/team/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
+      message: "src/context/ is the top domain folder — it imports only src/context/ and the folders below it (safety, team, progress, opinions, usage, knowledge, inference, silver, bronze, core), never src/hooks/, src/cli/, src/tools/ or src/targets/."
 
   maxCommentDensity:
     - limit: 5
