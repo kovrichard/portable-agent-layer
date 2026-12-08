@@ -43,6 +43,11 @@ export interface PalSettingsData {
     disable?: string[];
     rules?: Array<{ tag: string; pattern: string; snippet: string }>;
   };
+  /** What this machine shares with the team; default deny. */
+  team?: {
+    share?: Array<{ remote?: string; project?: string; events?: string[] }>;
+    never?: Array<{ project: string }>;
+  };
   /** System One judgments: provider, pinned model and the callers in shadow or live. Absent means every caller is off. */
   systemOne?: {
     provider?: string;

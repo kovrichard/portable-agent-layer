@@ -30,6 +30,8 @@ const LOCAL_ONLY = [
   "records/raw",
   "records/silver",
   "records/ledger",
+  // 2026-12-07: team bronze travels through the team's own store, where every machine pulls it itself
+  "records/bronze/team",
   "memory/state",
   "memory/content",
   "memory/downloads",

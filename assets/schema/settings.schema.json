@@ -190,6 +190,49 @@
         }
       }
     },
+    "team": {
+      "type": "object",
+      "description": "What this machine shares with your team. Sharing is default deny: an event is shared only when a share rule names its repository or project, and never when a never entry or the built-in floor excludes it.",
+      "additionalProperties": false,
+      "properties": {
+        "share": {
+          "type": "array",
+          "default": [],
+          "description": "Rules that share events, tried in order.",
+          "examples": [[{ "remote": "github.com/acme/*", "events": ["ticket", "decision", "project"] }]],
+          "items": {
+            "type": "object",
+            "description": "One rule: a remote glob or a project slug, and the event types it shares.",
+            "additionalProperties": false,
+            "properties": {
+              "remote": { "type": "string", "description": "A glob over the project's normalized git remote: * stays within one path part, ** crosses them." },
+              "project": { "type": "string", "description": "A project slug, for a repository without a remote or a fork under a personal account." },
+              "events": {
+                "type": "array",
+                "description": "The event types this rule shares; absent means all three.",
+                "items": {
+                  "type": "string",
+                  "description": "One shareable event type.",
+                  "enum": ["ticket", "decision", "project"]
+                }
+              }
+            }
+          }
+        },
+        "never": {
+          "type": "array",
+          "default": [],
+          "description": "Projects never shared, whatever a share rule says.",
+          "items": {
+            "type": "object",
+            "description": "One project kept from the team.",
+            "additionalProperties": false,
+            "required": ["project"],
+            "properties": { "project": { "type": "string", "description": "A project slug." } }
+          }
+        }
+      }
+    },
     "systemOne": {
       "type": "object",
       "description": "System One judgments: typed questions a dedicated model answers instead of the agent. Absent means every caller is off.",
@@ -199,7 +242,7 @@
         "model": { "type": "string", "examples": ["jev-1.14.0"], "description": "Pins the provider's model; absent means the provider's default." },
         "callers": {
           "type": "object",
-          "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off.",
+          "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off. team-skill-change judges new team skill versions: absent, no model ever sees a team skill's changes.",
           "default": {},
           "examples": [{ "rating": "shadow", "entity-extraction": "live" }],
           "additionalProperties": { "enum": ["shadow", "live"], "description": "The caller's mode." }

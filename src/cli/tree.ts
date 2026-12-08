@@ -46,6 +46,7 @@ import { silverCommand } from "./silver";
 import { skillCommand } from "./skill";
 import { subagentCommand } from "./subagent";
 import { syncCommand } from "./sync";
+import { teamCommand } from "./team";
 import { telemetryCommand } from "./telemetry";
 import { usageCommand } from "./usage";
 import { worktreeCommand } from "./worktree";
@@ -251,6 +252,12 @@ const modelCallCommands = {
   screen: screenCommand,
 };
 
+/** Memory shared beyond this machine: the person's own machines, then the team. */
+const sharingCommands = {
+  sync: syncCommand,
+  team: teamCommand,
+};
+
 export function cliTree(admin: AdminHandlers): Group {
   return group({
     summary: "Admin commands for the Portable Agent Layer",
@@ -261,7 +268,7 @@ export function cliTree(admin: AdminHandlers): Group {
       ...usageCommands(),
       env: envCommand,
       report: reportCommand,
-      sync: syncCommand,
+      ...sharingCommands,
       auth: authCommand,
       patterns: patternsCommand,
       content: contentCommand,

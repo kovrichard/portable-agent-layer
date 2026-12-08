@@ -1,0 +1,27 @@
+import { TeamKeyError } from "../team/epoch";
+import { LogError } from "../team/log";
+import { LogRuleError } from "../team/log-rules";
+import { TeamError } from "../team/membership";
+import { TeamPublishError } from "../team/team-bronze";
+import { TeamSkillError } from "../team/team-skills";
+import { UsageError } from "../tools/lib/command";
+
+const USER_FACING = [
+  TeamError,
+  LogError,
+  LogRuleError,
+  TeamKeyError,
+  TeamPublishError,
+  TeamSkillError,
+];
+
+/** Team failures are the user's to act on, so they print as usage errors, not stack traces. */
+export async function asUsage<T>(work: () => Promise<T> | T): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    if (USER_FACING.some((kind) => err instanceof kind))
+      throw new UsageError((err as Error).message);
+    throw err;
+  }
+}

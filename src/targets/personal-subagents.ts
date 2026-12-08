@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AGENT_NAMES, type AgentName } from "../core/agent-registry";
 import { palHome } from "../core/paths";
@@ -43,13 +43,17 @@ export function installPersonalSubagent(name: string): string[] {
     throw new Error(`No subagent found at ${src}`);
   }
 
+  return installSubagentText(name, readFileSync(src, "utf-8"));
+}
+
+/** Installs a subagent from its merged definition text, as installPersonalSubagent does from a file. */
+export function installSubagentText(name: string, content: string): string[] {
   if (shippedAgentNames().has(name)) {
     throw new Error(
       `'${name}' is a shipped PAL subagent — choose another name (a reinstall would overwrite it).`
     );
   }
 
-  const content = readFileSync(src, "utf-8");
   const renders = personalSubagentTargets()
     .filter(({ dir }) => existsSync(dir))
     .map(({ agent, dir }) => ({
@@ -61,6 +65,17 @@ export function installPersonalSubagent(name: string): string[] {
   for (const { file, text } of renders) writeFileSync(file, text, "utf-8");
 
   return renders.map(({ agent }) => agent);
+}
+
+/** Removes the files installSubagentText wrote for `name`; returns the agents it removed it from. */
+export function removeSubagentRenders(name: string): string[] {
+  const files = personalSubagentTargets()
+    .map(({ agent, dir }) => ({ agent, file: resolve(dir, agentFileName(name, agent)) }))
+    .filter(({ file }) => existsSync(file));
+
+  for (const { file } of files) rmSync(file, { force: true });
+
+  return files.map(({ agent }) => agent);
 }
 
 function renderForPersonalSubagent(content: string, agent: AgentName): string {

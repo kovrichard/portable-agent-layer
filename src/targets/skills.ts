@@ -162,6 +162,18 @@ export function linkPersonalSkill(name: string): string[] {
   return linked;
 }
 
+/** Removes each agent's discovery link that points at ~/.pal/skills/<name>; returns those agents. */
+export function unlinkSkillFromAgents(name: string): string[] {
+  const palLink = resolve(palSkillsDir(), name);
+  const owned = perSkillAgentDirs().filter(({ dir }) =>
+    symlinkPointsInto(resolve(dir, name), palLink)
+  );
+
+  for (const { dir } of owned) unlinkSync(resolve(dir, name));
+
+  return owned.map(({ agent }) => agent);
+}
+
 /**
  * Remove one agent's PAL skill links. ~/.pal/skills/<name> and ~/.agents/skills
  * are shared by every installed agent, so a per-agent uninstall leaves them.

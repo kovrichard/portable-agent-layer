@@ -92,6 +92,11 @@ arch:
       allow: ["src/incubator/shield/**"]
       message: "src/incubator/shield/ is a future package — it imports only itself and npm packages, never the rest of src/, so it can be published as is."
 
+    # 2026-12-07: team memory (epic 337d) is built on the personal sync and the medallion, never the other way round
+    - from: ["src/team/**"]
+      allow: ["src/team/**", "src/sync/**", "src/silver/**", "src/bronze/**", "src/core/**"]
+      message: "src/team/ sits on the personal sync and the medallion — it imports only src/team/, src/sync/, src/silver/, src/bronze/ and src/core/ modules and packages."
+
     - from: ["src/safety/**"]
       allow: ["src/safety/**", "src/incubator/**", "src/progress/**", "src/opinions/**", "src/usage/**", "src/knowledge/**", "src/inference/**", "src/silver/**", "src/bronze/**", "src/core/**"]
       message: "src/safety/ sits above src/progress/ — it imports only src/safety/ and the folders below it (progress, opinions, usage, knowledge, inference, silver, bronze, core), never another src/ folder."

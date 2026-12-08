@@ -17,7 +17,12 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import type { EventType } from "../bronze/event-fields";
-import { type BronzeMonth, bronzeMonths, type LoggedEvent } from "../bronze/events";
+import {
+  type BronzeMonth,
+  bronzeMonths,
+  eventTextMonths,
+  type LoggedEvent,
+} from "../bronze/events";
 import { monthFingerprint, scanMonth } from "../bronze/month-tail";
 import { palHome } from "../core/paths";
 
@@ -29,6 +34,8 @@ export interface SilverTable<Part, Table> {
   /** Raised whenever fromMonth changes, so every stored month is built again. */
   version: number;
   window: SilverWindow;
+  /** Built from the event text months instead of the event log months. */
+  source?: "event-text";
   types: readonly EventType[];
   fromMonth(events: LoggedEvent[]): Part;
   combine(parts: Part[]): Table;
@@ -196,8 +203,13 @@ function monthsRead(
   const windowStart = firstMonthOf(table.window, at);
   const sinceMonth = since?.toISOString().slice(0, 7) ?? "";
 
-  return bronzeMonths().filter((m) => m.month >= windowStart && m.month >= sinceMonth);
+  return monthsOf(table.source).filter(
+    (m) => m.month >= windowStart && m.month >= sinceMonth
+  );
 }
+
+const monthsOf = (source: AnyTable["source"]) =>
+  source === "event-text" ? eventTextMonths() : bronzeMonths();
 
 export interface MonthCheck {
   month: string;
@@ -245,10 +257,17 @@ export function readSilver<Part, Table>(
 export function refreshTables(tables: readonly AnyTable[]): void {
   const now = new Date();
 
-  for (const bronze of bronzeMonths()) {
-    const reading = tables.filter((t) => bronze.month >= firstMonthOf(t.window, now));
-    // Bun collects lazily: without this a cold refresh holds every finished month's garbage, twice the live peak.
-    if (partsOfMonth(reading, bronze).scanned > COLLECT_AFTER_BYTES) Bun.gc(true);
+  for (const source of [undefined, "event-text"] as const) {
+    const fromSource = tables.filter((t) => t.source === source);
+    if (fromSource.length === 0) continue;
+
+    for (const bronze of monthsOf(source)) {
+      const reading = fromSource.filter(
+        (t) => bronze.month >= firstMonthOf(t.window, now)
+      );
+      // Bun collects lazily: without this a cold refresh holds every finished month's garbage, twice the live peak.
+      if (partsOfMonth(reading, bronze).scanned > COLLECT_AFTER_BYTES) Bun.gc(true);
+    }
   }
 }
 

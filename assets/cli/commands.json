@@ -466,6 +466,277 @@
       ]
     },
     {
+      "name": "team",
+      "summary": "End-to-end encrypted, post-quantum team memory",
+      "commands": [
+        {
+          "name": "identity",
+          "summary": "Show your member id, creating your post-quantum identity on first use",
+          "details": "The identity is sealed by your sync account key and kept in your personal store, so all your machines are one member.",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Print the public keys as JSON"
+            }
+          ]
+        },
+        {
+          "name": "create",
+          "summary": "Start a team in an empty store, with you as its owner",
+          "args": "<name>",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "The team's store: a folder or s3://<bucket>/<prefix>?profile=<aws profile>"
+            }
+          ]
+        },
+        {
+          "name": "join",
+          "summary": "Join a team an admin has added you to",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "The team's store: a folder or s3://<bucket>/<prefix>?profile=<aws profile>"
+            },
+            {
+              "name": "team",
+              "type": "string",
+              "value": "<id>",
+              "description": "The team id"
+            }
+          ]
+        },
+        {
+          "name": "add",
+          "summary": "Add a person from their `pal cli team identity --json`",
+          "details": "Confirm the member id with the person over another channel before adding them: whoever handed you the file could have swapped it.",
+          "args": "<file|->",
+          "options": [
+            {
+              "name": "role",
+              "type": "string",
+              "value": "<role>",
+              "description": "owner, admin, writer, reader or a defined role"
+            }
+          ]
+        },
+        {
+          "name": "remove",
+          "summary": "Remove a member from the team",
+          "args": "<member>"
+        },
+        {
+          "name": "role",
+          "summary": "Give a member another role",
+          "args": "<member> <role>"
+        },
+        {
+          "name": "define-role",
+          "summary": "Define or change a role as a set of permissions (owners only)",
+          "details": "Permissions: read, write, publish, manage-members, manage-roles, rotate, redact.",
+          "args": "<role> <permission...>"
+        },
+        {
+          "name": "members",
+          "summary": "List the members and their roles, from the verified log"
+        },
+        {
+          "name": "sync",
+          "summary": "Upload this machine's team events, take in every other writer's, then bring team skills up to date"
+        },
+        {
+          "name": "repair",
+          "summary": "Put back team objects that vanished from the store, from this machine's sealed copies"
+        },
+        {
+          "name": "skill",
+          "summary": "Skills and subagents shared with the team",
+          "commands": [
+            {
+              "name": "publish",
+              "summary": "Publish a skill or subagent to every member as a new version",
+              "details": "Reads ~/.pal/skills/<name>/ or ~/.pal/agents/<name>.md unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission.",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                },
+                {
+                  "name": "optional",
+                  "type": "boolean",
+                  "description": "Members add it with `team skill on`; otherwise everyone gets it"
+                },
+                {
+                  "name": "from",
+                  "type": "string",
+                  "value": "<path>",
+                  "description": "Publish from this folder or file"
+                }
+              ]
+            },
+            {
+              "name": "unpublish",
+              "summary": "Withdraw a skill or subagent from every member; publishing it again restores it",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "list",
+              "summary": "List the team's skills and subagents and where each stands on this machine"
+            },
+            {
+              "name": "review",
+              "summary": "Show what the newest version changes, the risk checks and the judge's advice",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "approve",
+              "summary": "Approve the code in a skill's newest version, so it installs on your machines",
+              "details": "--version names the version you reviewed; a newer one published since is refused, so it is reviewed first.",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                },
+                {
+                  "name": "version",
+                  "type": "string",
+                  "value": "<vN>",
+                  "description": "The version you reviewed; it must be the newest"
+                }
+              ]
+            },
+            {
+              "name": "on",
+              "summary": "Turn a team skill on for you, or add an optional one",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "off",
+              "summary": "Turn a team skill off for you; it is unlinked from every agent",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "history",
+              "summary": "Every version of a team skill, from team bronze",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "diff",
+              "summary": "Every line one version of a team skill changes against another",
+              "args": "<name> <vN> <vM>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "pin",
+              "summary": "Hold a team skill at one version on your machines",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                },
+                {
+                  "name": "version",
+                  "type": "string",
+                  "value": "<vN>",
+                  "description": "The version; default the one running"
+                }
+              ]
+            },
+            {
+              "name": "unpin",
+              "summary": "Follow the team's newest version of a skill again",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            },
+            {
+              "name": "rollback",
+              "summary": "Go back to the version before the one running, and hold it there",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "agent",
+                  "type": "boolean",
+                  "description": "A subagent, not a skill"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "preview",
+          "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
+          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "value": "<n>",
+              "description": "How far back to look (default 30)"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "auth",
       "summary": "When the active agent's login expires",
       "details": "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",

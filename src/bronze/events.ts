@@ -17,6 +17,9 @@ import { currentAttribution, type RecordAttribution } from "../core/actor";
 import type { AgentType } from "../core/agent";
 import { logError } from "../core/log";
 import { boundProjectAt } from "../core/project-bindings";
+import { originRemoteFromConfig } from "../core/remote";
+import { raw as readSettings } from "../core/settings";
+import { isShareableType, shareSettingsOf, sharingRule } from "../core/share-rules";
 import { storeDir } from "./bronze";
 import { currentChannel } from "./channel";
 import { EVENT_FIELDS, type EventType } from "./event-fields";
@@ -48,6 +51,7 @@ interface EventEnvelope {
   channel: string | null;
   project: string | null;
   cwd: string;
+  share?: true;
 }
 
 export type LoggedEvent = EventEnvelope & Record<string, unknown>;
@@ -147,6 +151,38 @@ function envelope(type: EventType, options: AppendOptions): EventEnvelope {
   };
 }
 
+const remoteByCwd = new Map<string, string | null>();
+
+function remoteAt(cwd: string): string | null {
+  if (!remoteByCwd.has(cwd)) remoteByCwd.set(cwd, originRemoteFromConfig(cwd));
+
+  return remoteByCwd.get(cwd) ?? null;
+}
+
+/**
+ * Stamped when a team share rule takes the event as it is written. Only
+ * ticket, decision and project events are looked at, so every other append
+ * pays one array check. Advisory until team sharing is enabled.
+ */
+function shareStamp(type: EventType, head: EventEnvelope): { share?: true } {
+  if (!isShareableType(type)) return {};
+
+  try {
+    const settings = shareSettingsOf(readSettings().team);
+    if (settings.share.length === 0) return {};
+
+    const remote = head.cwd ? remoteAt(head.cwd) : null;
+
+    return sharingRule({ type, project: head.project }, remote, settings) === null
+      ? {}
+      : { share: true };
+  } catch (err) {
+    logError("events:share-stamp", err);
+
+    return {};
+  }
+}
+
 function projectFor(options: AppendOptions, cwd: string): string | null {
   if (options.project !== undefined) return options.project;
 
@@ -161,7 +197,7 @@ export function appendEvent(
 ): string | null {
   try {
     const head = envelope(type, options);
-    const line = { ...head, ...admittedFields(type, fields) };
+    const line = { ...head, ...shareStamp(type, head), ...admittedFields(type, fields) };
     appendFileSync(
       resolve(eventsDir(), `${monthOf(head.ts)}.jsonl`),
       `${JSON.stringify(line)}\n`
@@ -247,15 +283,20 @@ export interface BronzeMonth {
   file: string;
 }
 
-/** Every month the event log holds, oldest first. */
-export function bronzeMonths(): BronzeMonth[] {
-  const dir = eventsDir();
+function monthsIn(dir: string): BronzeMonth[] {
+  if (!existsSync(dir)) return [];
 
   return readdirSync(dir)
     .filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f))
     .sort()
     .map((f) => ({ month: f.slice(0, 7), file: resolve(dir, f) }));
 }
+
+/** Every month the event log holds, oldest first. */
+export const bronzeMonths = (): BronzeMonth[] => monthsIn(eventsDir());
+
+/** Every month of event text, oldest first: each line is one event's text, keyed by its id and type. */
+export const eventTextMonths = (): BronzeMonth[] => monthsIn(contentDir());
 
 export const eventsOfMonth = (month: BronzeMonth): LoggedEvent[] =>
   monthEvents(month.file);
