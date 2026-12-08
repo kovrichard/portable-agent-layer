@@ -1,7 +1,8 @@
 /**
  * Each member's own say over team skills, kept as personal bronze events so it
- * follows them to every machine: which skills are on or off, and which code
- * they approved. What should be installed is decided here from those events.
+ * follows them to every machine: which skills are on or off, and which versions
+ * they approved. Every new or changed version waits for that approval, text or
+ * code alike. What should be installed is decided here from those events.
  */
 
 import { appendEvent } from "../bronze/events";
@@ -47,14 +48,14 @@ export function chooseSkill(team: string, kind: SkillKind, name: string, on: boo
   appendEvent("team_skill_choice", { team, kind, name, on });
 }
 
-export function approveCode(team: string, version: SkillVersion): void {
-  const { kind, name } = version;
+export function approveVersion(team: string, version: SkillVersion): void {
+  const { kind, name, hash } = version;
   appendEvent("team_skill_approved", {
     team,
     kind,
     name,
     version: version.version,
-    codeHash: codeHash(version.files),
+    hash,
   });
 }
 
@@ -72,21 +73,16 @@ export function personalChoices(team: string): Choices {
 
   return {
     on: new Map(mine("team_skill_choice").map((e) => [keyOf(e), e.on === true])),
-    approved: new Set(
-      mine("team_skill_approved").map((e) => `${keyOf(e)}|${e.codeHash}`)
-    ),
+    approved: new Set(mine("team_skill_approved").map((e) => `${keyOf(e)}|${e.hash}`)),
     pinned: new Map([...pins].filter(([, version]) => version > 0)),
   };
 }
 
-/** True when a version holds no code, or code this member approved. */
-export const runnable = (key: string, v: SkillVersion, choices: Choices) => {
-  const code = codeHash(v.files);
+/** True when this member approved exactly these files. */
+export const runnable = (key: string, v: SkillVersion, choices: Choices) =>
+  choices.approved.has(`${key}|${v.hash}`);
 
-  return !code || choices.approved.has(`${key}|${code}`);
-};
-
-/** What this member should have installed: new code waits for approval while the last approved version stays. */
+/** What this member should have installed: a new version waits for approval while the last approved one stays. */
 export function wantedVersion(key: string, skill: TeamSkill, choices: Choices): Wanted {
   if (!skill.live) return { state: "withdrawn", version: null };
 

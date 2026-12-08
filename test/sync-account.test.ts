@@ -20,6 +20,7 @@ import { formatRecoveryKey } from "../src/sync/recovery-key";
 import { runSync, type SyncRun } from "../src/sync/run";
 import { hostedFiles } from "../src/sync/scope";
 import { syncStateDir } from "../src/sync/state";
+import { pendingJoinFile, saveTeamConfig } from "../src/team/config";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
 
@@ -450,6 +451,30 @@ describe("the trigger", () => {
     expect(trigger("ticket", t0 + 1)).toBe(true);
     expect(trigger("ticket", t0 + 2)).toBe(true);
     expect(started).toHaveLength(3);
+  });
+
+  test("team sync starts in a team or while a join waits, with or without a personal sync", async () => {
+    const cli = resolve(palPkg(), "src", "cli", "index.ts");
+    const teamSync = [cli, "cli", "team", "sync"];
+    const pending = pendingJoinFile(homes.B);
+    mkdirSync(dirname(pending), { recursive: true });
+    writeFileSync(pending, "{}");
+
+    expect(
+      startSyncIfDue("start", { home: homes.B, start: (c) => started.push(c) })
+    ).toBe(true);
+    expect(started).toEqual([teamSync]);
+
+    saveTeamConfig(homes.A, {
+      team: "t",
+      store: { kind: "dir", path: bucket },
+      head: { n: 0, hash: "" },
+    });
+    await setUpA();
+    started.length = 0;
+
+    expect(trigger("end", Date.now())).toBe(true);
+    expect(started).toEqual([[cli, "cli", "sync"], teamSync]);
   });
 
   test("syncs this install's home when no home is given", async () => {

@@ -7,6 +7,7 @@ import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
 import { joinAccount, setupAccount } from "../src/sync/account";
+import { readAwaiting } from "../src/team/awaiting";
 import { logName } from "../src/team/log";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
@@ -391,7 +392,7 @@ const DEPLOY_V1 =
 
 const memberId = async () => JSON.parse((await team("identity", "--json")).out).member;
 
-/** alex publishes deploy v1 (text only); nora, a reader, joins and syncs it in. */
+/** alex publishes deploy v1 (text only); nora, a reader, joins, syncs it in and approves it. */
 async function noraWithDeploy() {
   const id = await alexWithTeam();
   const nora = await keysOf("nora");
@@ -402,9 +403,10 @@ async function noraWithDeploy() {
   await team("skill", "publish", "deploy");
   const noraHome = as("nora");
   await team("join", "--team", id, "--store", teamStore);
-  await team("sync");
+  const firstSync = (await team("sync")).out;
+  await team("skill", "approve", "deploy", "--version", "v1");
 
-  return { alex, alexId, noraHome };
+  return { alex, alexId, noraHome, firstSync };
 }
 
 /** alex publishes deploy v2 with code; nora syncs it. */
@@ -461,7 +463,6 @@ describe("publishing team skills", () => {
         "--- tools/run.ts",
         "+ console.log(1);",
         JUDGE_OFF,
-        "Approve its code with: pal cli team skill approve deploy --version v2",
       ].join("\n")
     );
     expect((await team("skill", "diff", "deploy", "v1", "v2")).out).toBe(
@@ -487,7 +488,7 @@ describe("publishing team skills", () => {
     expect((await team("skill", "history", "nope")).err).toContain(
       "The team has no skill named nope"
     );
-    expect((await team("skill", "history", "deploy", "--agent")).err).toContain(
+    expect((await team("agent", "history", "deploy")).err).toContain(
       "The team has no agent named deploy"
     );
     expect((await team("skill", "approve", "deploy")).err).toContain(
@@ -514,10 +515,10 @@ describe("publishing team skills", () => {
     mkdirSync(resolve(dir, "badskill"), { recursive: true });
     writeFileSync(resolve(dir, "badskill", "SKILL.md"), "nothing\n");
 
-    expect((await team("skill", "publish", "helper", "--agent")).out).toBe(
+    expect((await team("agent", "publish", "helper")).out).toBe(
       "Published helper v1; members get it at their next team sync"
     );
-    expect((await team("skill", "review", "helper", "--agent")).out).toBe(
+    expect((await team("agent", "review", "helper")).out).toBe(
       [
         `helper v1 by ${alexId}, against nothing`,
         "--- helper.md",
@@ -529,17 +530,17 @@ describe("publishing team skills", () => {
         JUDGE_OFF,
       ].join("\n")
     );
-    expect((await team("skill", "list")).out).toBe(
+    expect((await team("agent", "list")).out).toBe(
       "  helper [agent] v1 required: installed"
     );
-    expect(
-      (await team("skill", "approve", "helper", "--agent", "--version", "v2")).err
-    ).toContain(
-      "helper is at v1, not v2; review it first: pal cli team skill review helper --agent"
+    expect((await team("skill", "list")).out).toBe(
+      "The team has published no skills yet"
+    );
+    expect((await team("agent", "approve", "helper", "--version", "v2")).err).toContain(
+      "helper is at v1, not v2; review it first: pal cli team agent review helper"
     );
     expect(
-      (await team("skill", "publish", "bad", "--agent", "--from", resolve(dir, "bad.md")))
-        .err
+      (await team("agent", "publish", "bad", "--from", resolve(dir, "bad.md"))).err
     ).toContain("bad fails its doctor with 1 error(s); run pal cli subagent doctor");
     expect(
       (await team("skill", "publish", "badskill", "--from", resolve(dir, "badskill"))).err
@@ -560,17 +561,25 @@ describe("publishing team skills", () => {
 });
 
 describe("a member's team skills", () => {
-  test("new code waits for review and approval; a quiet sync prints only the counts", async () => {
-    const { alex, alexId } = await noraWithDeploy();
+  test("every new version waits for review and approval, text only too; a quiet sync prints only the counts", async () => {
+    const { alex, alexId, noraHome, firstSync } = await noraWithDeploy();
+    const waits =
+      "  New versions wait for your approval: pal cli team skill review <name>";
 
+    expect(firstSync).toEndWith(
+      `  deploy [skill] v1 required: awaiting approval\n${waits}`
+    );
     expect((await team("sync")).out).toBe("Uploaded 0 event(s), took in 0");
     expect((await deployV2(alex, "console.log(1);")).out).toBe(
       [
         "Uploaded 0 event(s), took in 1",
         "  deploy [skill] v2 required: awaiting approval, running v1",
-        "  New code waits for you: pal cli team skill review <name>",
+        waits,
       ].join("\n")
     );
+    expect(readAwaiting(noraHome)).toEqual([
+      { name: "deploy", kind: "skill", version: 2 },
+    ]);
     expect((await team("skill", "review", "deploy")).out).toBe(
       [
         `deploy v2 by ${alexId}, against v1`,
@@ -580,12 +589,13 @@ describe("a member's team skills", () => {
         "--- tools/run.ts",
         "+ console.log(1);",
         JUDGE_OFF,
-        "Approve its code with: pal cli team skill approve deploy --version v2",
+        "Approve it with: pal cli team skill approve deploy --version v2",
       ].join("\n")
     );
     expect((await team("skill", "approve", "deploy", "--version", "v2")).out).toBe(
       "Approved deploy v2: installed"
     );
+    expect(readAwaiting(noraHome)).toEqual([]);
     expect((await team("skill", "list")).out).toBe(
       "  deploy [skill] v2 required: installed"
     );

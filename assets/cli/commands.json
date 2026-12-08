@@ -592,71 +592,47 @@
         },
         {
           "name": "skill",
-          "summary": "Skills and subagents shared with the team",
+          "summary": "Skills shared with the team",
           "commands": [
             {
               "name": "publish",
-              "summary": "Publish a skill or subagent to every member as a new version",
-              "details": "Reads ~/.pal/skills/<name>/ or ~/.pal/agents/<name>.md unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission.",
+              "summary": "Publish a skill to every member as a new version",
+              "details": "Reads ~/.pal/skills/<name> unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.",
               "args": "<name>",
               "options": [
                 {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                },
-                {
                   "name": "optional",
                   "type": "boolean",
-                  "description": "Members add it with `team skill on`; otherwise everyone gets it"
+                  "description": "Members add it with `pal cli team skill on`; otherwise everyone gets it"
                 },
                 {
                   "name": "from",
                   "type": "string",
                   "value": "<path>",
-                  "description": "Publish from this folder or file"
+                  "description": "Publish from this folder"
                 }
               ]
             },
             {
               "name": "unpublish",
-              "summary": "Withdraw a skill or subagent from every member; publishing it again restores it",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "summary": "Withdraw a skill from every member; publishing it again restores it",
+              "args": "<name>"
             },
             {
               "name": "list",
-              "summary": "List the team's skills and subagents and where each stands on this machine"
+              "summary": "List the team's skills and where each stands on this machine"
             },
             {
               "name": "review",
               "summary": "Show what the newest version changes, the risk checks and the judge's advice",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "args": "<name>"
             },
             {
               "name": "approve",
-              "summary": "Approve the code in a skill's newest version, so it installs on your machines",
+              "summary": "Approve a skill's newest version, so it installs on your machines",
               "details": "--version names the version you reviewed; a newer one published since is refused, so it is reviewed first.",
               "args": "<name>",
               "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                },
                 {
                   "name": "version",
                   "type": "string",
@@ -668,61 +644,28 @@
             {
               "name": "on",
               "summary": "Turn a team skill on for you, or add an optional one",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "args": "<name>"
             },
             {
               "name": "off",
-              "summary": "Turn a team skill off for you; it is unlinked from every agent",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "summary": "Turn a team skill off for you; it is removed from every agent",
+              "args": "<name>"
             },
             {
               "name": "history",
               "summary": "Every version of a team skill, from team bronze",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "args": "<name>"
             },
             {
               "name": "diff",
               "summary": "Every line one version of a team skill changes against another",
-              "args": "<name> <vN> <vM>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "args": "<name> <vN> <vM>"
             },
             {
               "name": "pin",
               "summary": "Hold a team skill at one version on your machines",
               "args": "<name>",
               "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                },
                 {
                   "name": "version",
                   "type": "string",
@@ -734,26 +677,108 @@
             {
               "name": "unpin",
               "summary": "Follow the team's newest version of a skill again",
-              "args": "<name>",
-              "options": [
-                {
-                  "name": "agent",
-                  "type": "boolean",
-                  "description": "A subagent, not a skill"
-                }
-              ]
+              "args": "<name>"
             },
             {
               "name": "rollback",
               "summary": "Go back to the version before the one running, and hold it there",
+              "args": "<name>"
+            }
+          ]
+        },
+        {
+          "name": "agent",
+          "summary": "Subagents shared with the team",
+          "commands": [
+            {
+              "name": "publish",
+              "summary": "Publish a subagent to every member as a new version",
+              "details": "Reads ~/.pal/agents/<name>.md unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.",
               "args": "<name>",
               "options": [
                 {
-                  "name": "agent",
+                  "name": "optional",
                   "type": "boolean",
-                  "description": "A subagent, not a skill"
+                  "description": "Members add it with `pal cli team agent on`; otherwise everyone gets it"
+                },
+                {
+                  "name": "from",
+                  "type": "string",
+                  "value": "<path>",
+                  "description": "Publish from this file"
                 }
               ]
+            },
+            {
+              "name": "unpublish",
+              "summary": "Withdraw a subagent from every member; publishing it again restores it",
+              "args": "<name>"
+            },
+            {
+              "name": "list",
+              "summary": "List the team's subagents and where each stands on this machine"
+            },
+            {
+              "name": "review",
+              "summary": "Show what the newest version changes, the risk checks and the judge's advice",
+              "args": "<name>"
+            },
+            {
+              "name": "approve",
+              "summary": "Approve a subagent's newest version, so it installs on your machines",
+              "details": "--version names the version you reviewed; a newer one published since is refused, so it is reviewed first.",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "version",
+                  "type": "string",
+                  "value": "<vN>",
+                  "description": "The version you reviewed; it must be the newest"
+                }
+              ]
+            },
+            {
+              "name": "on",
+              "summary": "Turn a team subagent on for you, or add an optional one",
+              "args": "<name>"
+            },
+            {
+              "name": "off",
+              "summary": "Turn a team subagent off for you; it is removed from every agent",
+              "args": "<name>"
+            },
+            {
+              "name": "history",
+              "summary": "Every version of a team subagent, from team bronze",
+              "args": "<name>"
+            },
+            {
+              "name": "diff",
+              "summary": "Every line one version of a team subagent changes against another",
+              "args": "<name> <vN> <vM>"
+            },
+            {
+              "name": "pin",
+              "summary": "Hold a team subagent at one version on your machines",
+              "args": "<name>",
+              "options": [
+                {
+                  "name": "version",
+                  "type": "string",
+                  "value": "<vN>",
+                  "description": "The version; default the one running"
+                }
+              ]
+            },
+            {
+              "name": "unpin",
+              "summary": "Follow the team's newest version of a subagent again",
+              "args": "<name>"
+            },
+            {
+              "name": "rollback",
+              "summary": "Go back to the version before the one running, and hold it there",
+              "args": "<name>"
             }
           ]
         },

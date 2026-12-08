@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
 import { stateDir } from "../core/paths";
 import { type StoreConfig, storeFor } from "../sync/account";
-import { readTeamConfig } from "./config";
+import { pendingJoinFile, readTeamConfig } from "./config";
 import { memberRecord, readLog } from "./log";
 import { can, type Member } from "./log-rules";
 import {
@@ -62,7 +62,7 @@ export interface PendingRequest {
 const requestName = (invite: string) => `join/${invite}`;
 const invitesFile = (home: string, team: string) =>
   resolve(stateDir(home), "team", team, "invites.json");
-const pendingFile = (home: string) => resolve(stateDir(home), "team", "pending.json");
+const pendingFile = pendingJoinFile;
 
 const hmac = (secret: string, label: string, member: Member) =>
   createHmac("sha256", Buffer.from(secret, "base64url"))

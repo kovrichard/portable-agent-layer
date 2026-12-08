@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import type { AgentName } from "../core/agent-registry";
-import { toPath } from "../core/paths";
+import { palHome, toPath } from "../core/paths";
 import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
 import { opinionsContext } from "../opinions/adaptation-rules";
@@ -18,6 +18,7 @@ import {
   loadCurrentProjectContext,
 } from "../progress/projects-context";
 import { lastSessionTitle } from "../progress/work-tracking";
+import { awaitingNotice } from "../team/awaiting";
 import { readHealthNotice } from "../usage/health-cache";
 import { dueNudgeSections } from "./daily-nudge";
 import { honeytokenNote } from "./honeytoken-note";
@@ -117,10 +118,7 @@ export function buildSystemReminder(
   const steering = skipSemiStatic ? "" : loadSteeringRules();
   const progressTree = loadProgressTreeContext(sessionDir(), opts.sessionId);
   const dueNudges = opts.agent === "cursor" ? dueNudgeSections() : [];
-  const notice = healthNoticeSection();
-  const parts: string[] = [];
-
-  if (notice) parts.push(notice);
+  const parts = [healthNoticeSection(), awaitingNotice(palHome())].filter(Boolean);
 
   if (startup) parts.push(startup);
 

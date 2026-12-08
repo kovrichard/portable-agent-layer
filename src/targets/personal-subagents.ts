@@ -54,17 +54,29 @@ export function installSubagentText(name: string, content: string): string[] {
     );
   }
 
-  const renders = personalSubagentTargets()
+  const renders = subagentRenders(name, content);
+
+  for (const { file, text } of renders) writeFileSync(file, text, "utf-8");
+
+  return renders.map(({ agent }) => agent);
+}
+
+/** Each installed agent's file for `name` and the text the merged definition renders to there. */
+function subagentRenders(name: string, content: string) {
+  return personalSubagentTargets()
     .filter(({ dir }) => existsSync(dir))
     .map(({ agent, dir }) => ({
       agent,
       file: resolve(dir, agentFileName(name, agent)),
       text: renderForPersonalSubagent(content, agent),
     }));
+}
 
-  for (const { file, text } of renders) writeFileSync(file, text, "utf-8");
-
-  return renders.map(({ agent }) => agent);
+/** True when every installed agent holds exactly what `content` renders to for it. */
+export function subagentRendersMatch(name: string, content: string): boolean {
+  return subagentRenders(name, content).every(
+    ({ file, text }) => existsSync(file) && readFileSync(file, "utf-8") === text
+  );
 }
 
 /** Removes the files installSubagentText wrote for `name`; returns the agents it removed it from. */
