@@ -138,6 +138,71 @@ describe("who may change the team", () => {
   });
 });
 
+describe("what a broken log says", () => {
+  const unsigned = (entry: Record<string, unknown>) =>
+    new TextEncoder().encode(JSON.stringify({ entry: JSON.stringify(entry), sig: "" }));
+
+  test("an empty store, another team's, or a second team in one store", async () => {
+    await expect(readLog(store, "0".repeat(32))).rejects.toThrow(
+      "team log wrong-team: the store holds no team"
+    );
+    const log = await teamWithAdmin();
+    await expect(readLog(store, "0".repeat(32))).rejects.toThrow(
+      `team log wrong-team: this store's team is ${log.team}`
+    );
+    await expect(createTeam(store, "again", owner)).rejects.toThrow(
+      "team log wrong-team: this store already holds a team"
+    );
+  });
+
+  test("an entry that is no entry, a gap, or one that does not follow the last", async () => {
+    const log = await appendEntry(
+      store,
+      await teamWithAdmin(),
+      admin,
+      add(writer, "writer")
+    );
+    const second = (await store.get(logName(2))) as Uint8Array;
+    const entry = JSON.parse(JSON.parse(new TextDecoder().decode(second)).entry);
+
+    await store.put(logName(1), new TextEncoder().encode("{not json"));
+    await expect(readLog(store, log.team)).rejects.toThrow(
+      "team log tampered: entry 1 is not a log entry"
+    );
+
+    const gap = directoryStore(resolve(dir, "gap"));
+    await gap.put(logName(0), (await store.get(logName(0))) as Uint8Array);
+    await gap.put(logName(2), second);
+    await expect(readLog(gap, log.team)).rejects.toThrow(
+      "team log tampered: entry 1 is missing"
+    );
+
+    for (const broken of [{ v: 2 }, { n: 3 }, { prev: "0".repeat(96) }]) {
+      await gap.put(logName(1), unsigned({ ...entry, n: 1, ...broken }));
+      await gap.put(logName(2), second);
+      await expect(readLog(gap, log.team)).rejects.toThrow(
+        "team log tampered: entry 1 does not follow entry 0"
+      );
+    }
+  });
+
+  test("a rollback and a fork name the entry they stop at", async () => {
+    const log = await teamWithAdmin();
+    const longer = await appendEntry(store, log, admin, add(writer, "writer"));
+
+    const rolledBack = directoryStore(resolve(dir, "rolled-back"));
+    await rolledBack.put(logName(0), (await store.get(logName(0))) as Uint8Array);
+    await expect(readLog(rolledBack, log.team, longer.head)).rejects.toThrow(
+      "team log rollback: the log ends before entry 2"
+    );
+    const forkLog = await readLog(rolledBack, log.team);
+    await appendEntry(rolledBack, forkLog, owner, add(outsider, "admin"));
+    await expect(readLog(rolledBack, log.team, log.head)).rejects.toThrow(
+      "team log fork: entry 1 is not the one seen before"
+    );
+  });
+});
+
 describe("what a reader refuses", () => {
   test("a store holding another team", async () => {
     await teamWithAdmin();

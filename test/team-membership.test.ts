@@ -169,6 +169,56 @@ describe("changing the team", () => {
     ]);
   });
 
+  test("each change lands in bronze with who and which role, and taking publish snapshots the loser's lines", async () => {
+    const { alex, nora, team, noraId } = await teamWithNora("reader");
+    const entry = (log: Awaited<ReturnType<typeof changeTeam>>, kind: string) =>
+      log.entries.findLast((e) => e.body.kind === kind)?.body as Record<string, unknown>;
+
+    await changeTeam(alex, {
+      kind: "define-role",
+      role: "pub",
+      permissions: ["read", "write", "publish"],
+    });
+    await changeTeam(alex, { kind: "role", member: noraId, role: "pub" });
+    appendTeamEvent(nora, { team, member: noraId }, "note", {}, { text: "mine" });
+    await syncTeam(nora);
+    const redefined = await changeTeam(alex, {
+      kind: "define-role",
+      role: "pub",
+      permissions: ["read", "write"],
+    });
+    const demoted = await changeTeam(alex, {
+      kind: "role",
+      member: noraId,
+      role: "reader",
+    });
+    await changeTeam(alex, { kind: "remove", member: noraId });
+
+    expect(Object.keys(entry(redefined, "define-role").snapshot as object)).toEqual([
+      noraId,
+    ]);
+    expect(
+      Object.values((entry(redefined, "define-role").snapshot as never)[noraId])
+    ).toEqual([1]);
+    expect(entry(redefined, "define-role").streams).toBeUndefined();
+    expect(entry(demoted, "role").snapshot).toBeUndefined();
+    expect(Object.keys(entry(demoted, "role").streams as object)).toEqual([noraId]);
+    const alexId = (await myIdentity(alex)).member;
+    expect(
+      eventsSince("team_log", new Date(0)).map((e) => [e.action, e.member, e.role, e.n])
+    ).toEqual([
+      ["genesis", alexId, undefined, 0],
+      ["add", noraId, "reader", 2],
+      ["join", noraId, undefined, 2],
+      ["define-role", undefined, "pub", 3],
+      ["role", noraId, "pub", 4],
+      ["define-role", undefined, "pub", 5],
+      ["role", noraId, "reader", 6],
+      ["remove", noraId, undefined, 7],
+      ["epoch", alexId, undefined, 8],
+    ]);
+  });
+
   test("a change that takes nothing records no snapshot", async () => {
     const { alex, noraId } = await teamWithNora("reader");
     const log = await changeTeam(alex, { kind: "role", member: noraId, role: "writer" });
@@ -270,6 +320,37 @@ describe("reading and repairing", () => {
       repaired: restored.length,
     });
     expect((await readLog(store, team)).head.n).toBeGreaterThan(1);
+  });
+
+  test("repair restores an unreadable manifest and an altered segment, and leaves a signed manifest to the checks", async () => {
+    const { nora, team, noraId } = await teamWithNora();
+    appendTeamEvent(nora, { team, member: noraId }, "note", {}, { text: "mine" });
+    await syncTeam(nora);
+    const store = storeFor(teamStore);
+    const names = await store.list("seg/");
+    const manifest = names.find((n) => n.endsWith("/manifest")) as string;
+    const segment = names.find((n) => !n.endsWith("/manifest")) as string;
+    const put = (name: string, value: unknown) =>
+      store.put(name, new TextEncoder().encode(JSON.stringify(value)));
+
+    expect(await repairHere(nora)).toEqual([]);
+
+    for (const broken of [
+      { manifest: "m" },
+      { sig: "s" },
+      { manifest: 1, sig: "s" },
+      null,
+    ]) {
+      await put(manifest, broken);
+      expect(await repairHere(nora)).toEqual([manifest]);
+    }
+
+    await store.put(manifest, new TextEncoder().encode("{not json"));
+    expect(await repairHere(nora)).toEqual([manifest]);
+
+    await put(manifest, { manifest: "m", sig: "s" });
+    await put(segment, { altered: true });
+    expect(await repairHere(nora)).toEqual([segment]);
   });
 
   test("memberLines marks this person and shows each role", async () => {

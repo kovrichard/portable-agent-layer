@@ -25,15 +25,17 @@ import { type AskJudge, judgeNewVersions } from "../src/team/skill-judge";
 import { pinTarget, rollbackTarget, versionPair } from "../src/team/skill-pins";
 import { riskFindings } from "../src/team/skill-risk";
 import { syncStreams } from "../src/team/streams";
-import { appendTeamEvent } from "../src/team/team-bronze";
+import { appendTeamEvent, streamId } from "../src/team/team-bronze";
 import {
   filesHash,
   publishSkill,
+  readSkillFolder,
   type SkillFiles,
   TeamSkillError,
   teamSkills,
   unpublishSkill,
 } from "../src/team/team-skills";
+import { linkDir } from "./lib/links";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
 
@@ -244,6 +246,139 @@ describe("publishing", () => {
     expect(rows).toEqual([]);
     expect(refused.join()).toContain("not a skill name");
     expect(readFileSync(resolve(victim, "keep.txt"), "utf-8")).toBe("mine");
+  });
+});
+
+describe("what a publish must pass", () => {
+  test("a skill folder is read as text, nested folders included; binary is refused", () => {
+    const folder = resolve(dir, "src-skill");
+    mkdirSync(resolve(folder, "tools"), { recursive: true });
+    writeFileSync(resolve(folder, "SKILL.md"), SKILL_MD);
+    writeFileSync(resolve(folder, "tools", "run.ts"), "run();\n");
+
+    expect(readSkillFolder(folder)).toEqual({
+      "SKILL.md": SKILL_MD,
+      "tools/run.ts": "run();\n",
+    });
+    writeFileSync(resolve(folder, "tools", "data.bin"), "a\0b");
+    expect(() => readSkillFolder(folder)).toThrow(
+      "tools/data.bin is binary; team skills carry text only"
+    );
+  });
+
+  test.skipIf(process.platform === "win32")("a link in the folder is refused", () => {
+    const folder = resolve(dir, "linked-skill");
+    mkdirSync(resolve(folder, "tools"), { recursive: true });
+    mkdirSync(resolve(dir, "elsewhere"), { recursive: true });
+    linkDir(resolve(dir, "elsewhere"), resolve(folder, "tools", "out"));
+
+    expect(() => readSkillFolder(folder)).toThrow(
+      "tools/out is a link; publish real files only"
+    );
+  });
+
+  test("names, size, repeats and roles are checked before anything is written", () => {
+    const alex = become("alex");
+    const files = { "SKILL.md": SKILL_MD };
+    const nora = { home: alex, log, member: writer.member };
+
+    for (const name of ["Deploy", "deploy!", "-deploy", `d${"a".repeat(64)}`])
+      expect(() => publish(alex, files, name)).toThrow(
+        `${name}: use lowercase letters, digits and hyphens`
+      );
+    expect(() =>
+      publish(alex, { "SKILL.md": "a".repeat(512 * 1024 - 1), x: "bc" }, "big")
+    ).toThrow("big is 524289 bytes; the limit is 524288");
+    expect(publish(alex, { "SKILL.md": "a".repeat(512 * 1024) }, "full")).toBe(1);
+    expect(publish(alex, files, `d${"a".repeat(63)}`)).toBe(1);
+
+    expect(publish(alex, files)).toBe(1);
+    expect(() => publish(alex, files)).toThrow("deploy v1 already holds these files");
+    expect(publish(alex, files, "deploy", false)).toBe(2);
+    expect(() => publishSkill(nora, "skill", "deploy", files, true)).toThrow(
+      "Your role cannot publish or withdraw team skills"
+    );
+    expect(() => unpublishSkill(nora, "skill", "deploy")).toThrow(
+      "Your role cannot publish or withdraw team skills"
+    );
+  });
+
+  test("only a live skill can be withdrawn", () => {
+    const alex = become("alex");
+    const who = { home: alex, log, member: owner.member };
+
+    expect(() => unpublishSkill(who, "agent", "deploy")).toThrow(
+      "The team has no agent named deploy"
+    );
+    publish(alex, { "SKILL.md": SKILL_MD });
+    unpublishSkill(who, "skill", "deploy");
+    expect(() => unpublishSkill(who, "skill", "deploy")).toThrow(
+      "The team has no skill named deploy"
+    );
+  });
+});
+
+describe("what other members refuse", () => {
+  const forge = (
+    home: string,
+    member: Identity,
+    fields: Record<string, unknown>,
+    files: SkillFiles = { "SKILL.md": SKILL_MD }
+  ) =>
+    appendTeamEvent(
+      home,
+      { team: log.team, member: member.member },
+      fields.version === undefined || fields.hash !== undefined
+        ? "skill_published"
+        : "skill_unpublished",
+      { kind: "skill", name: "deploy", required: true, logN: log.head.n, ...fields },
+      { files }
+    );
+
+  test("an older version, or withdrawing one that is not the latest, does not count", () => {
+    const alex = become("alex");
+    const files = { "SKILL.md": SKILL_MD };
+    publish(alex, files);
+    publish(alex, { "SKILL.md": `${SKILL_MD}more\n` });
+    forge(alex, owner, { version: 2, hash: filesHash(files) });
+    forge(alex, owner, { version: 1 });
+
+    const table = teamSkills(alex, log);
+    expect(table.refused).toEqual([
+      "deploy v2: v2 is not newer",
+      "deploy v1: withdraws a version that is not the latest",
+    ]);
+    expect(table.skills.get("skill:deploy")?.live).toBe(true);
+  });
+
+  test("a publisher demoted later keeps what they wrote before, not after", async () => {
+    const [carol] = testIdentities(1);
+    log = await appendEntry(store, log, owner, {
+      kind: "define-role",
+      role: "pub",
+      permissions: ["read", "write", "publish"],
+    });
+    await addWithKeys(carol, "pub");
+    const home = become("carol");
+    const files = { "SKILL.md": SKILL_MD };
+    const asCarol = { home, log, member: carol.member };
+    publishSkill(asCarol, "skill", "deploy", files, true);
+    const stream = streamId(home, log.team);
+    const before = log.head.n;
+    log = await appendEntry(store, log, owner, {
+      kind: "role",
+      member: carol.member,
+      role: "writer",
+      snapshot: { [carol.member]: { [stream]: 1 } },
+    });
+    const late = { "SKILL.md": `${SKILL_MD}late\n` };
+    forge(home, carol, { version: 2, hash: filesHash(late), logN: before }, late);
+
+    const table = teamSkills(home, log);
+    expect(table.skills.get("skill:deploy")?.latest.version).toBe(1);
+    expect(table.refused).toEqual([
+      `deploy v2: ${carol.member} lost the publish right at log entry ${before + 1}, before writing this`,
+    ]);
   });
 });
 
