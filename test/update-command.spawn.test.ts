@@ -5,8 +5,8 @@ import { resolve } from "node:path";
 import { LiveRail } from "../src/cli/ui/live";
 import { createStyle } from "../src/cli/ui/style";
 import type { Terminal } from "../src/cli/ui/terminal";
-import { downloadCommand, runUpdate } from "../src/cli/update-flow";
-import { paths } from "../src/core/paths";
+import { downloadCommands, runUpdate } from "../src/cli/update-flow";
+import { palPkg, paths } from "../src/core/paths";
 import {
   checkForUpdate,
   checkNpm,
@@ -58,17 +58,30 @@ function updating(update: UpdateCache, code = 0, major = false, terminal = pipe)
 
 describe("pal cli update — the download", () => {
   test("re-pins the package, since a 0.x caret only allows patch bumps", () => {
-    expect(downloadCommand(release("package")).slice(0, 2)).toEqual([
-      "bun",
-      ["add", "-g", "portable-agent-layer@0.90.0"],
+    expect(downloadCommands(release("package")).map((c) => c.slice(0, 2))).toEqual([
+      ["bun", ["add", "-g", "portable-agent-layer@0.90.0"]],
     ]);
   });
 
-  test("fast-forwards a clone, never merging or resetting", () => {
-    expect(downloadCommand(release("repo")).slice(0, 2)).toEqual([
-      "git",
-      ["pull", "--ff-only"],
+  test("fast-forwards a clone, never merging or resetting, then installs its lockfile", async () => {
+    const run = updating(release("repo"));
+
+    expect(await run.result).toBe(0);
+    expect(run.ran).toEqual([
+      ["git", "pull", "--ff-only"],
+      ["bun", "install", "--frozen-lockfile"],
     ]);
+    expect(new Set(downloadCommands(release("repo")).map((c) => c[2]))).toEqual(
+      new Set([palPkg()])
+    );
+  });
+
+  test("a clone whose pull fails installs nothing and does not reinstall", async () => {
+    const run = updating(release("repo"), 1);
+
+    expect(await run.result).toBe(1);
+    expect(run.ran).toEqual([["git", "pull", "--ff-only"]]);
+    expect(run.reinstalls).toEqual([]);
   });
 
   test("auto-detects repo mode via .git — no env var required", () => {
@@ -358,9 +371,8 @@ describe("pal cli update --canary", () => {
     const update = await checkPackage("canary", fetchImpl);
     expect(asked).toEqual(["https://registry.npmjs.org/portable-agent-layer/canary"]);
     expect(update).toMatchObject({ available: true, latest: "999.0.0-canary.1" });
-    expect(downloadCommand(update).slice(0, 2)).toEqual([
-      "bun",
-      ["add", "-g", "portable-agent-layer@999.0.0-canary.1"],
+    expect(downloadCommands(update).map((c) => c.slice(0, 2))).toEqual([
+      ["bun", ["add", "-g", "portable-agent-layer@999.0.0-canary.1"]],
     ]);
   });
 });
