@@ -11,11 +11,8 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { filesHash } from "../src/team/team-skills";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 const CLI = resolve(import.meta.dir, "../src/cli/index.ts");
 let dir: string;

@@ -12,11 +12,8 @@ import {
   type TeamLog,
 } from "../src/team/log";
 import { logFile, readLines, recordLog } from "../src/team/team-bronze";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 let home: string;
 let store: BlobStore;

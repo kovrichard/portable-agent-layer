@@ -34,11 +34,8 @@ import {
   teamSkills,
   unpublishSkill,
 } from "../src/team/team-skills";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 const AGENT_DIRS = {
   PAL_CLAUDE_DIR: "claude",

@@ -38,7 +38,7 @@ export function readers(log: TeamLog): Member[] {
 }
 
 /**
- * Wraps E to each member in one spawn and stores each wrap where only that
+ * Wraps E to each member and stores each wrap where only that
  * member looks. Given a home, this machine keeps a copy for `team repair`.
  */
 export async function wrapEpochKey(

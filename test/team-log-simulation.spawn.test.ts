@@ -18,11 +18,8 @@ import {
   type TeamLog,
 } from "../src/team/log";
 import { type EntryBody, LogRuleError, type Permission } from "../src/team/log-rules";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 const SEEDS = [1, 2, 3, 4, 5];
 const STEPS = 40;

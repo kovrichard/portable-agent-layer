@@ -5,6 +5,7 @@ import type { Identity } from "../src/team/identity";
 import {
   appendEntry,
   createTeam,
+  entryHash,
   LogError,
   logName,
   memberRecord,
@@ -13,11 +14,8 @@ import {
 } from "../src/team/log";
 import { type EntryBody, LogRuleError } from "../src/team/log-rules";
 import { sign } from "../src/team/pq";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 let dir: string;
 let store: BlobStore;
@@ -174,6 +172,31 @@ describe("what a reader refuses", () => {
     expect(restamped).not.toBe(last);
     await store.put(logName(2), new TextEncoder().encode(restamped));
     await expect(readLog(store, log.team)).rejects.toThrow("bad-signature");
+  });
+
+  test("a read from a pinned head checks the signatures after it, not the ones the chain already binds", async () => {
+    const log = await teamWithAdmin();
+    const stored = JSON.parse(
+      new TextDecoder().decode((await store.get(logName(1))) ?? new Uint8Array())
+    );
+    const badSig = new TextEncoder().encode(
+      JSON.stringify({
+        ...stored,
+        sig: Buffer.from("not a signature").toString("base64"),
+      })
+    );
+    await store.put(logName(1), badSig);
+    const head = {
+      n: 1,
+      hash: new Bun.CryptoHasher("sha384").update(badSig).digest("hex"),
+    };
+
+    await expect(readLog(store, log.team)).rejects.toThrow("bad-signature: entry 1");
+    const genesis = { n: 0, hash: entryHash(log, 0) as string };
+    await expect(readLog(store, log.team, genesis)).rejects.toThrow(
+      "bad-signature: entry 1"
+    );
+    expect((await readLog(store, log.team, head)).head).toEqual(head);
   });
 
   test("a log cut back below the head it saw, or a different entry at that head", async () => {

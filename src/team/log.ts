@@ -171,17 +171,18 @@ function applied(state: TeamState, entry: Entry): TeamState {
   return next;
 }
 
-function checkSignatures(fetched: Fetched[], signers: string[]): void {
+/** Checks the signatures from entry `from` on; the ones before it are bound by the hash chain to a head already verified. */
+function checkSignatures(fetched: Fetched[], signers: string[], from: number): void {
   const verdicts = verifyAll(
-    fetched.map(({ stored }, n) => ({
-      publicKey: new Uint8Array(Buffer.from(signers[n], "base64")),
+    fetched.slice(from).map(({ stored }, i) => ({
+      publicKey: new Uint8Array(Buffer.from(signers[from + i], "base64")),
       context: CONTEXT,
       message: new TextEncoder().encode(stored.entry),
       signature: new Uint8Array(Buffer.from(stored.sig, "base64")),
     }))
   );
   const bad = verdicts.indexOf(false);
-  if (bad >= 0) throw new LogError("bad-signature", `entry ${bad}`);
+  if (bad >= 0) throw new LogError("bad-signature", `entry ${from + bad}`);
 }
 
 function checkPin(fetched: Fetched[], pinned: LogHead | undefined): void {
@@ -196,7 +197,8 @@ function checkPin(fetched: Fetched[], pinned: LogHead | undefined): void {
 
 /**
  * Reads and verifies the whole log: links, the genesis behind the team id,
- * every rule at its position, every signature, and the head seen last time.
+ * every rule at its position, the head seen last time, and every signature
+ * after that head. A pin must be a head this machine verified itself.
  */
 export async function readLog(
   store: BlobStore,
@@ -205,7 +207,7 @@ export async function readLog(
 ): Promise<TeamLog> {
   const fetched = await fetchAll(store);
   const { state, signers } = checked(team, fetched, pinned);
-  checkSignatures(fetched, signers);
+  checkSignatures(fetched, signers, pinned ? pinned.n + 1 : 0);
 
   return teamLogOf(team, fetched, state);
 }

@@ -7,10 +7,7 @@ import { randomKey } from "../src/sync/crypto";
 import { memberIdentity, publicIdentity } from "../src/team/identity";
 import { memberId } from "../src/team/log-rules";
 import { decapsulate, encapsulateTo, sign, verifyAll } from "../src/team/pq";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 let storeDir: string;
 

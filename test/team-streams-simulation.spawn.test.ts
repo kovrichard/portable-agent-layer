@@ -19,12 +19,9 @@ import {
 import { repairTeam } from "../src/team/repair";
 import { syncStreams, type TeamContext } from "../src/team/streams";
 import { appendTeamEvent, teamEvents } from "../src/team/team-bronze";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 const SEEDS = [11, 12, 13];
 const STEPS = 30;

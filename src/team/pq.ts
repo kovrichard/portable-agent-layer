@@ -1,13 +1,12 @@
 /**
- * Post-quantum primitives for team memory, answered by the pal-crypto binary
- * (crates/pal-crypto): X-Wing KEM and Ed25519 + ML-DSA-65 composite signatures.
- * One spawn answers a whole batch, so wrapping a key to every member costs one start.
+ * Post-quantum primitives for team memory: X-Wing KEM and Ed25519 + ML-DSA-65
+ * composite signatures, a signature valid only when both halves verify.
  */
 
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { palPkg } from "../core/paths";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 
 export interface KeyPair {
   secretKey: Uint8Array;
@@ -19,139 +18,6 @@ export interface Encapsulation {
   sharedSecret: Uint8Array;
 }
 
-type Request = Record<string, string>;
-type Response = Record<string, unknown>;
-
-const BINARY = process.platform === "win32" ? "pal-crypto.exe" : "pal-crypto";
-
-function isMuslLinux(): boolean {
-  if (process.platform !== "linux") return false;
-  const report = process.report?.getReport() as {
-    header?: { glibcVersionRuntime?: string };
-  };
-
-  return !report?.header?.glibcVersionRuntime;
-}
-
-/** The npm package that carries this platform's binary, as klint names its own. */
-function nativePackage(): string {
-  const musl = isMuslLinux() ? "-musl" : "";
-
-  return `@konvert7/pal-crypto-${process.platform}-${process.arch}${musl}`;
-}
-
-function installedBinary(): string | undefined {
-  try {
-    const manifest = createRequire(import.meta.url).resolve(
-      `${nativePackage()}/package.json`
-    );
-
-    return join(dirname(manifest), "bin", BINARY);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Where the binary is: PAL_CRYPTO_BIN, the platform package, then a repo build. */
-export function cryptoBinary(): string {
-  const candidates = [
-    process.env.PAL_CRYPTO_BIN,
-    installedBinary(),
-    join(palPkg(), "crates", "pal-crypto", "target", "release", BINARY),
-  ];
-  const found = candidates.find((path): path is string => !!path && existsSync(path));
-  if (found) return found;
-
-  throw new Error(
-    `Team memory needs the pal-crypto binary: install ${nativePackage()}, ` +
-      "or build it with `cargo build --release` in crates/pal-crypto."
-  );
-}
-
-function parseOutput(stdout: string): Response {
-  try {
-    return JSON.parse(stdout) as Response;
-  } catch {
-    throw new Error(
-      `pal-crypto answered something that is not JSON: ${stdout.slice(0, 80)}`
-    );
-  }
-}
-
-/** One answer per request, in order; a request that failed answers with its error. */
-function answers(requests: Request[]): Response[] {
-  if (requests.length === 0) return [];
-  const run = Bun.spawnSync([cryptoBinary()], {
-    stdin: new TextEncoder().encode(JSON.stringify({ batch: requests })),
-  });
-  if (run.exitCode !== 0) {
-    throw new Error(`pal-crypto failed: ${run.stderr.toString().trim()}`);
-  }
-
-  return (parseOutput(run.stdout.toString()).results ?? []) as Response[];
-}
-
-/** Answers every request in order; one failed request throws with its error. */
-export function callCrypto(requests: Request[]): Response[] {
-  const results = answers(requests);
-  const failed = results.find((r) => typeof r.error === "string");
-  if (failed) throw new Error(`pal-crypto: ${failed.error}`);
-
-  return results;
-}
-
-const encode = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
-const decode = (value: unknown) => new Uint8Array(Buffer.from(String(value), "base64"));
-
-const keyPair = (r: Response): KeyPair => ({
-  secretKey: decode(r.sk),
-  publicKey: decode(r.pk),
-});
-
-export function kemKeyPair(): KeyPair {
-  return keyPair(callCrypto([{ op: "kem-keygen" }])[0]);
-}
-
-export function signingKeyPair(): KeyPair {
-  return keyPair(callCrypto([{ op: "sig-keygen" }])[0]);
-}
-
-/** One fresh shared secret per public key, in one spawn. */
-export function encapsulateTo(publicKeys: Uint8Array[]): Encapsulation[] {
-  const requests = publicKeys.map((pk) => ({ op: "kem-encap", pk: encode(pk) }));
-
-  return callCrypto(requests).map((r) => ({
-    ciphertext: decode(r.ct),
-    sharedSecret: decode(r.ss),
-  }));
-}
-
-export function decapsulate(secretKey: Uint8Array, ciphertext: Uint8Array): Uint8Array {
-  const [r] = callCrypto([
-    { op: "kem-decap", sk: encode(secretKey), ct: encode(ciphertext) },
-  ]);
-
-  return decode(r.ss);
-}
-
-/** `context` separates purposes (a log entry, a manifest) so a signature for one is never valid for another. */
-export function sign(
-  secretKey: Uint8Array,
-  context: string,
-  message: Uint8Array
-): Uint8Array {
-  const [r] = callCrypto([
-    {
-      op: "sign",
-      sk: encode(secretKey),
-      ctx: encode(Buffer.from(context)),
-      msg: encode(message),
-    },
-  ]);
-
-  return decode(r.sig);
-}
-
 export interface SignedMessage {
   publicKey: Uint8Array;
   context: string;
@@ -159,15 +25,114 @@ export interface SignedMessage {
   signature: Uint8Array;
 }
 
-/** Verifies many signatures in one spawn; true only where both halves verify, and an item that errs is false without failing the rest. */
-export function verifyAll(items: SignedMessage[]): boolean[] {
-  const requests = items.map((item) => ({
-    op: "verify",
-    pk: encode(item.publicKey),
-    ctx: encode(Buffer.from(item.context)),
-    msg: encode(item.message),
-    sig: encode(item.signature),
-  }));
+const VERSION = 1;
+const SEED_LABEL = "PAL-composite-sig-v1-keygen";
+const MESSAGE_LABEL = "PAL-composite-sig-v1";
+const ED25519_KEY_BYTES = 32;
+const ED25519_SIGNATURE_BYTES = 64;
+const MAX_CONTEXT_BYTES = 255;
 
-  return answers(requests).map((r) => r.ok === true);
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const concat = (...parts: Uint8Array[]) => new Uint8Array(Buffer.concat(parts));
+
+export function kemKeyPair(): KeyPair {
+  const { secretKey, publicKey } = xwing.keygen();
+
+  return { secretKey, publicKey };
+}
+
+/** One fresh shared secret per public key. */
+export function encapsulateTo(publicKeys: Uint8Array[]): Encapsulation[] {
+  return publicKeys.map((publicKey) => {
+    const { cipherText, sharedSecret } = xwing.encapsulate(publicKey);
+
+    return { ciphertext: cipherText, sharedSecret };
+  });
+}
+
+export function decapsulate(secretKey: Uint8Array, ciphertext: Uint8Array): Uint8Array {
+  return xwing.decapsulate(ciphertext, secretKey);
+}
+
+/** Both halves' keys from one 32-byte secret, so the secret is all an identity stores. */
+function expand(secretKey: Uint8Array) {
+  const seeds = shake256(concat(utf8(SEED_LABEL), secretKey), { dkLen: 64 });
+  const ed25519Secret = seeds.slice(0, 32);
+
+  return {
+    ed25519Secret,
+    ed25519Public: ed25519.getPublicKey(ed25519Secret),
+    mldsa: ml_dsa65.keygen(seeds.slice(32)),
+  };
+}
+
+export function signingKeyPair(
+  secretKey = crypto.getRandomValues(new Uint8Array(32))
+): KeyPair {
+  const keys = expand(secretKey);
+
+  return {
+    secretKey,
+    publicKey: concat(Uint8Array.of(VERSION), keys.ed25519Public, keys.mldsa.publicKey),
+  };
+}
+
+function contextBytes(context: string): Uint8Array {
+  const bytes = utf8(context);
+  if (bytes.length > MAX_CONTEXT_BYTES)
+    throw new Error(`context must be at most ${MAX_CONTEXT_BYTES} bytes`);
+
+  return bytes;
+}
+
+/** What Ed25519 signs: the label and the context bind it to this scheme and purpose. */
+const ed25519Message = (context: Uint8Array, message: Uint8Array) =>
+  concat(utf8(MESSAGE_LABEL), Uint8Array.of(context.length), context, message);
+
+/** `context` separates purposes (a log entry, a manifest) so a signature for one is never valid for another. */
+export function sign(
+  secretKey: Uint8Array,
+  context: string,
+  message: Uint8Array,
+  extraEntropy?: Uint8Array
+): Uint8Array {
+  const ctx = contextBytes(context);
+  const keys = expand(secretKey);
+
+  return concat(
+    Uint8Array.of(VERSION),
+    ed25519.sign(ed25519Message(ctx, message), keys.ed25519Secret),
+    ml_dsa65.sign(message, keys.mldsa.secretKey, { context: ctx, extraEntropy })
+  );
+}
+
+/** The two halves after the version byte, or undefined when the version is wrong. */
+function halves(bytes: Uint8Array, ed25519Bytes: number) {
+  if (bytes[0] !== VERSION) return undefined;
+
+  return [bytes.subarray(1, 1 + ed25519Bytes), bytes.subarray(1 + ed25519Bytes)];
+}
+
+/** Ed25519 is checked strictly: small-order keys and non-canonical points are refused. */
+function verifyOne(item: SignedMessage): boolean {
+  const key = halves(item.publicKey, ED25519_KEY_BYTES);
+  const sig = halves(item.signature, ED25519_SIGNATURE_BYTES);
+  if (!key || !sig) return false;
+
+  try {
+    const ctx = contextBytes(item.context);
+
+    return (
+      ed25519.verify(sig[0], ed25519Message(ctx, item.message), key[0], {
+        zip215: false,
+      }) && ml_dsa65.verify(sig[1], item.message, key[1], { context: ctx })
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** True only where both halves verify; a malformed item is false without failing the rest. */
+export function verifyAll(items: SignedMessage[]): boolean[] {
+  return items.map(verifyOne);
 }

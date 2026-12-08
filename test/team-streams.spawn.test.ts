@@ -25,12 +25,9 @@ import {
 } from "../src/team/streams-state";
 import { appendTeamEvent, TeamPublishError, teamEvents } from "../src/team/team-bronze";
 import { fakeS3 } from "./lib/fake-s3";
-import { usePalCrypto } from "./lib/pal-crypto";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
-
-usePalCrypto();
 
 const server = fakeS3("bucket");
 const S3_KEYS = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" };
