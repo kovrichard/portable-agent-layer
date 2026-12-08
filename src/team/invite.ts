@@ -194,12 +194,15 @@ export type JoinOutcome =
 export async function requestJoin(
   home: string,
   code: string,
-  now = new Date()
+  now = new Date(),
+  prepare: (store: StoreConfig) => Promise<StoreConfig> = async (s) => s
 ): Promise<JoinOutcome> {
   if (readTeamConfig(home)) throw new TeamError("This machine is already in a team");
-  const invite = decodeInvite(code);
-  if (new Date(invite.expires) < now)
+  const decoded = decodeInvite(code);
+  if (new Date(decoded.expires) < now)
     throw new TeamError("This invite has expired: ask the admin for a fresh one");
+
+  const invite = { ...decoded, store: await prepare(decoded.store) };
 
   const store = storeFor(invite.store);
   const [log, me] = await Promise.all([readLog(store, invite.team), myIdentity(home)]);

@@ -4,9 +4,9 @@
  * Bun's S3 client reads only the environment, so the shared files are read here.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 export interface AwsCredentials {
   accessKeyId: string;
@@ -91,6 +91,55 @@ function fromEnvironment(env: Env): AwsCredentials | null {
 }
 
 /** A named profile wins; without one, the environment, then AWS_PROFILE or "default". */
+/** `text` with section `[name]` replaced by `lines`, every other line kept as it was. */
+function withSection(text: string, name: string, lines: string[]): string {
+  const kept: string[] = [];
+  let inside = false;
+
+  for (const line of text.split("\n")) {
+    const header = /^\[(.+)\]$/.exec(line.trim());
+    if (header) inside = header[1].trim() === name;
+
+    if (!inside) kept.push(line);
+  }
+
+  const body = kept.join("\n").trimEnd();
+  const before = body ? `${body}\n\n` : "";
+
+  return `${before}[${name}]\n${lines.join("\n")}\n`;
+}
+
+function writeSection(path: string, name: string, lines: string[]): void {
+  const text = existsSync(path) ? readFileSync(path, "utf-8") : "";
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, withSection(text, name, lines), { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+/**
+ * Saves keys as a named profile where the AWS tools read them, so PAL keeps only
+ * the profile's name. The keys are written there and nowhere else.
+ */
+export function saveAwsProfile(
+  profile: string,
+  keys: { accessKeyId: string; secretAccessKey: string; region?: string },
+  env: Env = process.env,
+  home: string = homedir()
+): void {
+  const lookup = { env, home };
+  writeSection(awsFile(lookup, "AWS_SHARED_CREDENTIALS_FILE", "credentials"), profile, [
+    `aws_access_key_id = ${keys.accessKeyId}`,
+    `aws_secret_access_key = ${keys.secretAccessKey}`,
+  ]);
+
+  if (keys.region)
+    writeSection(
+      awsFile(lookup, "AWS_CONFIG_FILE", "config"),
+      profile === "default" ? "default" : `profile ${profile}`,
+      [`region = ${keys.region}`]
+    );
+}
+
 export function awsCredentials(
   profile: string | undefined,
   env: Env = process.env,

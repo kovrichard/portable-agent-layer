@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
 import { storeConfigOf, storeWhere } from "../sync/account";
+import { ensureS3Credentials } from "../sync/credential-setup";
 import { readTeamConfig } from "../team/config";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
 import {
@@ -30,7 +31,7 @@ import {
 } from "../team/membership";
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
-import { askLine } from "./ask-line";
+import { askLine, terminalAsker } from "./ask-line";
 import { asUsage } from "./team-errors";
 import { previewLeaf } from "./team-share";
 import { printSkillRows, refreshSkills, skillCommand } from "./team-skill";
@@ -117,7 +118,9 @@ const createLeaf = leaf({
     if (!name)
       throw new UsageError("Name the team: pal cli team create <name> --store <where>");
     const log = await asUsage(() =>
-      createTeamHere(palHome(), storeOf(values.store), name)
+      ensureS3Credentials(storeOf(values.store), terminalAsker()).then((store) =>
+        createTeamHere(palHome(), store, name)
+      )
     );
     console.log(`Team ${log.state.name} created: ${log.team}`);
     console.log("Invite someone with: pal cli team invite");
@@ -147,7 +150,13 @@ const joinLeaf = leaf({
   run: async ({ values, positionals }) => {
     if (positionals[0]) {
       const code = positionals[0];
-      printJoin(await asUsage(() => requestJoin(palHome(), code)));
+      printJoin(
+        await asUsage(() =>
+          requestJoin(palHome(), code, new Date(), (store) =>
+            ensureS3Credentials(store, terminalAsker())
+          )
+        )
+      );
 
       return;
     }

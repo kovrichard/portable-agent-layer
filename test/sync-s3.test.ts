@@ -138,11 +138,13 @@ describe("two machines syncing through S3", () => {
     expect((await cli("A", ["status"])).out).toContain("Store: S3 s3://bucket/pal?");
   });
 
-  test("a profile with no key is refused, naming the profile", async () => {
+  test("a profile with no key is refused outside a terminal, naming the profile and asking for a terminal", async () => {
     const setup = await cli("A", ["setup", "--store", "s3://bucket/pal?profile=nobody"]);
 
     expect(setup.code).not.toBe(0);
-    expect(setup.out).toContain('the AWS profile "nobody" has no access key');
+    expect(setup.out).toContain(
+      'No AWS keys for s3://bucket (AWS profile "nobody") on this machine. Run the same command yourself in a terminal'
+    );
   });
 });
 
