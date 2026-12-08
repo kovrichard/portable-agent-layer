@@ -20,7 +20,14 @@ import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { palHome, stateDir } from "../core/paths";
 import { type Choices, type SkillState, wantedVersion } from "../team/skill-choices";
 import { type AskJudge, judgeNewVersions } from "../team/skill-judge";
-import type { SkillKind, SkillVersion, TeamSkill } from "../team/team-skills";
+import {
+  filesHash,
+  readSkillFolder,
+  type SkillFiles,
+  type SkillKind,
+  type SkillVersion,
+  type TeamSkill,
+} from "../team/team-skills";
 import {
   installSubagentText,
   listPersonalSubagents,
@@ -159,33 +166,75 @@ function removeVersion(team: string, kind: SkillKind, name: string): void {
   rmSync(teamSkillDir(team, name), { recursive: true, force: true });
 }
 
+/** The member's own skill or subagent under this name, or null when there is none; a shipped skill is not theirs. */
+function personalFiles(kind: SkillKind, name: string): SkillFiles | null {
+  try {
+    if (kind === "agent") {
+      const file = resolve(palHome(), "agents", `${name}.md`);
+
+      return { [`${name}.md`]: readFileSync(file, "utf-8") };
+    }
+
+    const dir = resolve(palSkillsDir(), name);
+
+    return lstatSync(dir).isDirectory() ? readSkillFolder(dir) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A name taken here: by the member's own identical copy (often the one they published), or by something else. */
+function takenRow(row: SkillRow, wanted: SkillVersion, clash: string): SkillRow {
+  const mine = personalFiles(row.kind, row.name);
+  if (!mine) return { ...row, state: "clash", note: clash };
+
+  if (filesHash(mine) === wanted.hash)
+    return { ...row, state: "installed", note: "your own copy" };
+
+  return {
+    ...row,
+    state: "clash",
+    note: `your personal ${row.name} differs from v${wanted.version}: publish it to share your changes, or rename it`,
+  };
+}
+
 function settle(
   team: string,
   row: SkillRow,
   wanted: SkillVersion | null,
-  installed: Installed
+  installed: Installed,
+  act: boolean
 ): SkillRow {
   if (!wanted) {
-    if (installed[row.key]) removeVersion(team, row.kind, row.name);
+    if (act && installed[row.key]) removeVersion(team, row.kind, row.name);
     delete installed[row.key];
 
     return row;
   }
 
   const clash = clashOf(team, row.kind, row.name);
-  if (clash) return { ...row, state: "clash", note: clash };
+  if (clash) return takenRow(row, wanted, clash);
 
-  if (installed[row.key] !== wanted.hash || drifted(wanted)) installVersion(team, wanted);
+  if (act && (installed[row.key] !== wanted.hash || drifted(wanted)))
+    installVersion(team, wanted);
   installed[row.key] = wanted.hash;
 
   return row;
 }
 
+/** Where each team skill stands on this machine, as applyTeamSkills would leave it, changing nothing. */
+export const teamSkillRows = (
+  team: string,
+  skills: Map<string, TeamSkill>,
+  choices: Choices
+) => applyTeamSkills(team, skills, choices, false);
+
 /** Brings this machine in line with the team skills and this member's choices; one row per skill. */
 export function applyTeamSkills(
   team: string,
   skills: Map<string, TeamSkill>,
-  choices: Choices
+  choices: Choices,
+  act = true
 ): SkillRow[] {
   const installed = readInstalled(team);
   const rows = [...skills.entries()].map(([key, skill]) => {
@@ -202,12 +251,13 @@ export function applyTeamSkills(
     };
 
     try {
-      return settle(team, row, wanted.version, installed);
+      return settle(team, row, wanted.version, installed, act);
     } catch (err) {
       return { ...row, state: "refused" as const, note: (err as Error).message };
     }
   });
-  saveInstalled(team, installed);
+
+  if (act) saveInstalled(team, installed);
 
   return rows;
 }
