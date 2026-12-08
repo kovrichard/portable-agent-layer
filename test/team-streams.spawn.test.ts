@@ -130,6 +130,38 @@ describe("publishing and taking in", () => {
     expect(sealed.some((s) => s.includes("ship T6"))).toBe(false);
   });
 
+  test("a segment that went up without its manifest is listed by the next sync", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "segment first");
+    const manifestFails = {
+      ...store,
+      put: async (name: string, data: Uint8Array, options?: { ifAbsent?: boolean }) => {
+        if (name.endsWith("/manifest")) throw new Error("connection reset");
+
+        return store.put(name, data, options);
+      },
+    };
+    await expect(syncStreams({ ...alex, store: manifestFails })).rejects.toThrow(
+      "connection reset"
+    );
+
+    expect((await syncStreams(alex)).rejected).toEqual([]);
+    expect((await syncStreams(await ctx("nora", writer))).pulled).toBe(1);
+  });
+
+  test("while a removed reader still holds the team key, writers keep their lines", async () => {
+    const log = await setUp();
+    await appendEntry(store, log, owner, { kind: "remove", member: reader.member });
+    const nora = await ctx("nora", writer);
+    say(nora, "not under the old key");
+
+    const held = await syncStreams(nora);
+    expect(held.pushed).toBe(0);
+    expect(held.rejected.join()).toContain("team key");
+    expect(await store.list(`seg/${writer.member}/`)).toEqual([]);
+  });
+
   test("an upload survives a pull that fails after it, and the next sync uploads nothing twice", async () => {
     await setUp();
     const alex = await ctx("alex", owner);

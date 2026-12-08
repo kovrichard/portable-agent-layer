@@ -6,7 +6,7 @@
  */
 
 import type { BlobStore } from "../sync/blob-store";
-import { currentEpoch, epochKey } from "./epoch";
+import { currentEpoch, epochKey, keyOutlivesReader } from "./epoch";
 import type { Identity } from "./identity";
 import { entryHash, type TeamLog } from "./log";
 import { can, type Epoch } from "./log-rules";
@@ -107,7 +107,21 @@ async function uploadManifest(ctx: TeamContext, manifest: Manifest): Promise<voi
   keepSealed(ctx.home, ctx.log.team, name, signed);
 }
 
-/** Uploads this machine's lines written since the last sync as one segment; without write, nothing leaves and the result says why. */
+/** Why this machine's new lines stay here, or null when they may go up. */
+function heldBack(ctx: TeamContext, count: number): string | null {
+  if (!can(ctx.log.state, ctx.me.member, "write"))
+    return `${count} line(s) of yours stay here: your role cannot write`;
+
+  return keyOutlivesReader(ctx.log)
+    ? `${count} line(s) of yours wait: a removed reader still holds the team key until someone who may rotate syncs`
+    : null;
+}
+
+/**
+ * Uploads this machine's lines written since the last sync as one segment.
+ * The state is saved between segment and manifest, so a manifest that failed
+ * goes up at the next sync: a manifest counter always equals its segment count.
+ */
 async function publish(
   ctx: TeamContext,
   state: StreamsState,
@@ -116,31 +130,35 @@ async function publish(
   const stream = streamId(ctx.home, ctx.log.team);
   const lines = readLines(streamFile(ctx.home, ctx.log.team, ctx.me.member, stream));
   const fresh = lines.slice(state.pushed.lines);
-  if (fresh.length === 0) return 0;
+  const why = fresh.length ? heldBack(ctx, fresh.length) : null;
+  if (why) result.rejected.push(why);
 
-  if (!can(ctx.log.state, ctx.me.member, "write")) {
-    result.rejected.push(
-      `${fresh.length} line(s) of yours stay here: your role cannot write`
-    );
-
-    return 0;
+  if (fresh.length && !why) {
+    const seq = state.pushed.segments.length + 1;
+    const ref = await uploadSegment(ctx, stream, fresh, seq);
+    state.pushed = {
+      ...state.pushed,
+      lines: lines.length,
+      segments: [...state.pushed.segments, ref],
+    };
+    saveStreamsState(ctx.home, ctx.log.team, state);
   }
 
-  const ref = await uploadSegment(ctx, stream, fresh, state.pushed.segments.length + 1);
-  const segments = [...state.pushed.segments, ref];
-  const counter = state.pushed.counter + 1;
-  await uploadManifest(ctx, {
-    v: 1,
-    team: ctx.log.team,
-    member: ctx.me.member,
-    stream,
-    counter,
-    segments,
-    head: ctx.log.head,
-  });
-  state.pushed = { lines: lines.length, counter, segments };
+  const { segments } = state.pushed;
+  if (segments.length > state.pushed.counter) {
+    await uploadManifest(ctx, {
+      v: 1,
+      team: ctx.log.team,
+      member: ctx.me.member,
+      stream,
+      counter: segments.length,
+      segments,
+      head: ctx.log.head,
+    });
+    state.pushed.counter = segments.length;
+  }
 
-  return fresh.length;
+  return why ? 0 : fresh.length;
 }
 
 interface Received {
