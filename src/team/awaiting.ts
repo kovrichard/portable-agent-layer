@@ -6,7 +6,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { stateDir } from "../core/paths";
-import { readTeamConfig } from "./config";
+import type { StoreConfig } from "../sync/account";
+import { type KnownTeam, readFinishJoin, readTeamConfig } from "./config";
 import { kindCommand, type SkillKind } from "./team-skills";
 
 export interface Awaiting {
@@ -36,8 +37,26 @@ export function readAwaiting(home: string): Awaiting[] {
 
 const reviewCommand = (a: Awaiting) => `${kindCommand(a.kind)} review ${a.name}`;
 
-/** The session notice, or "" when nothing waits. */
+const placeOf = (store: StoreConfig) =>
+  store.kind === "s3" ? `s3://${store.bucket}` : store.path;
+
+/** What a person runs, themselves, to finish joining a team their personal sync names. */
+export const finishJoinLine = (known: KnownTeam) =>
+  `Your personal sync says you are in team ${known.name}, but this machine has no keys for ${placeOf(known.store)}. Finish joining in your own terminal: pal cli team join`;
+
+function finishJoinNotice(home: string): string {
+  const known = readFinishJoin(home);
+  if (!known || readTeamConfig(home)) return "";
+
+  return `## Team join waiting for keys\n${finishJoinLine(known)}. Tell the user once in this session; PAL asks for the keys there, hidden, so never ask for them or type them yourself.`;
+}
+
+/** The session notices: a team join waiting for keys, then skill versions waiting for approval. */
 export function awaitingNotice(home: string): string {
+  return [finishJoinNotice(home), approvalNotice(home)].filter(Boolean).join("\n\n");
+}
+
+function approvalNotice(home: string): string {
   const awaiting = readAwaiting(home);
   if (awaiting.length === 0) return "";
   const lines = awaiting.map((a) => `- ${a.name} v${a.version}: \`${reviewCommand(a)}\``);

@@ -25,6 +25,8 @@ import {
 import { runSync, type SyncRun } from "../sync/run";
 import { quarantineCount } from "../sync/status";
 import type { PhaseRunner, SyncPhase } from "../sync/sync";
+import { finishJoinLine } from "../team/awaiting";
+import { joinFromPersonalSync } from "../team/membership";
 import { group, type Leaf, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
 import { LiveRail } from "./ui/live";
@@ -34,6 +36,31 @@ export interface SyncDeps {
   home: () => string;
   readRecoveryKey: () => Promise<string>;
   sync: (home: string, phase?: PhaseRunner) => Promise<SyncRun>;
+}
+
+/** A machine new to this person joins their team from the personal sync; a failure never fails the sync. */
+async function joinSyncedTeam(home: string): Promise<string | null> {
+  try {
+    const synced = await joinFromPersonalSync(home);
+    if (!synced) return null;
+
+    return "needsKeys" in synced
+      ? finishJoinLine(synced.needsKeys)
+      : `Joined team ${synced.joined.state.name} from your personal sync`;
+  } catch (err) {
+    return `Could not join your team from the personal sync: ${(err as Error).message}`;
+  }
+}
+
+async function syncThenJoinTeam(deps: SyncDeps, phase?: PhaseRunner): Promise<number> {
+  const run = await deps.sync(deps.home(), phase);
+  const code = printRun(run);
+
+  if (run.outcome !== "synced") return code;
+  const line = await joinSyncedTeam(deps.home());
+  if (line) console.log(line);
+
+  return code;
 }
 
 const PHASE_LINES: Record<SyncPhase, [string, (moved: number) => string]> = {
@@ -146,7 +173,7 @@ function joinLeaf(deps: SyncDeps): Leaf {
       );
       console.log("Joined. The first sync runs now; later ones run on their own.");
 
-      return printRun(await deps.sync(deps.home()));
+      return syncThenJoinTeam(deps);
     },
   });
 }
@@ -192,7 +219,7 @@ function runLeaf(deps: SyncDeps): Leaf {
     run: async () => {
       const rail = new LiveRail(createStyle());
 
-      return printRun(await deps.sync(deps.home(), railPhases(rail)));
+      return syncThenJoinTeam(deps, railPhases(rail));
     },
   });
 }

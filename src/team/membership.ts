@@ -5,16 +5,24 @@
  */
 
 import { appendEvent } from "../bronze/events";
+import { logError } from "../core/log";
 import { readAccount, type StoreConfig, storeFor } from "../sync/account";
 import type { BlobStore } from "../sync/blob-store";
+import { canSign } from "../sync/credential-setup";
 import {
+  clearJoinNotes,
   forgetTeamConfig,
+  type KnownTeam,
+  leftTeam,
+  markLeft,
   readTeamConfig,
+  saveFinishJoin,
   saveTeamConfig,
   type TeamConfig,
 } from "./config";
 import { epochKey, keyOutlivesReader, readers, startEpoch, wrapEpochKey } from "./epoch";
 import { type Identity, machineIdentity, memberIdentity } from "./identity";
+import { readKnownTeam, saveKnownTeam } from "./known-team";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import {
   applyEntry,
@@ -51,6 +59,37 @@ function pinHead(home: string, config: TeamConfig, log: TeamLog): void {
   saveTeamConfig(home, { ...config, head: log.head });
 }
 
+/** After a create or join here: the personal sync carries the team to this person's other machines. */
+async function rememberTeam(home: string, store: StoreConfig, log: TeamLog) {
+  clearJoinNotes(home);
+
+  try {
+    await saveKnownTeam(home, { team: log.team, name: log.state.name, store });
+  } catch (err) {
+    logError("team:known-team", err);
+  }
+}
+
+export type SyncedJoin = { joined: TeamLog } | { needsKeys: KnownTeam };
+
+/**
+ * Joins the team this person's personal sync names, unless this machine is in
+ * one, left that one, or lacks the store's keys, which only a terminal can give.
+ */
+export async function joinFromPersonalSync(home: string): Promise<SyncedJoin | null> {
+  if (readTeamConfig(home)) return null;
+  const known = await readKnownTeam(home);
+  if (!known || leftTeam(home) === known.team) return null;
+
+  if (!canSign(known.store)) {
+    saveFinishJoin(home, known);
+
+    return { needsKeys: known };
+  }
+
+  return { joined: await joinTeamHere(home, known.store, known.team) };
+}
+
 /** Team bronze takes what the store's verified log adds; a log that differs from what bronze holds is refused. */
 function recorded(home: string, verified: TeamLog): TeamLog {
   recordLog(home, verified);
@@ -74,6 +113,7 @@ export async function createTeamHere(
   );
   const log = recorded(home, started);
   pinHead(home, { team, store, head: log.head }, log);
+  await rememberTeam(home, store, log);
   appendEvent("team_log", { action: "genesis", team, member: me.member, n: 0 });
 
   return log;
@@ -93,6 +133,7 @@ export async function joinTeamHere(
       `You are not a member of ${team} yet. Send an admin your public keys: pal cli team identity --json`
     );
   pinHead(home, { team, store, head: log.head }, log);
+  await rememberTeam(home, store, log);
   appendEvent("team_log", { action: "join", team, member: me.member, n: log.head.n });
 
   return log;
@@ -106,6 +147,7 @@ export async function leaveTeamHere(home: string): Promise<TeamConfig> {
   const config = configOrRefuse(home);
   const me = await myIdentity(home);
   forgetTeamConfig(home);
+  markLeft(home, config.team);
   appendEvent("team_log", { action: "left", team: config.team, member: me.member });
 
   return config;

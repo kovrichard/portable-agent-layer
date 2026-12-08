@@ -5,8 +5,9 @@
 
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
-import { storeConfigOf, storeWhere } from "../sync/account";
+import { type StoreConfig, storeConfigOf, storeWhere } from "../sync/account";
 import { ensureS3Credentials } from "../sync/credential-setup";
+import { finishJoinLine } from "../team/awaiting";
 import { readTeamConfig } from "../team/config";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
 import {
@@ -17,11 +18,13 @@ import {
   pendingRequests,
   requestJoin,
 } from "../team/invite";
+import { readKnownTeam } from "../team/known-team";
 import { type Member, memberId, PERMISSIONS, type Permission } from "../team/log-rules";
 import {
   changeTeam,
   createTeamHere,
   currentLog,
+  joinFromPersonalSync,
   joinTeamHere,
   leaveTeamHere,
   memberLines,
@@ -138,10 +141,29 @@ function printJoin(outcome: JoinOutcome): void {
   console.log("Read it to the admin; once they approve it, run: pal cli team sync");
 }
 
+/** Joins a team this person is already in, asking for the store's keys in a terminal when this machine has none. */
+async function joinWithKeys(store: StoreConfig, team: string) {
+  const log = await asUsage(() =>
+    ensureS3Credentials(store, terminalAsker()).then((ready) =>
+      joinTeamHere(palHome(), ready, team)
+    )
+  );
+  console.log(`Joined ${log.state.name} (${log.state.members.size} members)`);
+}
+
+async function joinKnownTeam() {
+  const known = await asUsage(() => readKnownTeam(palHome()));
+  if (!known)
+    throw new UsageError(
+      "Paste the admin's invite line, or pass --team <id> --store <where>"
+    );
+  await joinWithKeys(known.store, known.team);
+}
+
 const joinLeaf = leaf({
   summary: "Join a team with the line an admin's `pal cli team invite` printed",
   details:
-    "The invite asks to join and prints a PIN for the admin to approve. Without an invite, --team and --store join a team an admin already added you to.",
+    "The invite asks to join and prints a PIN for the admin to approve. Without an invite, --team and --store join a team an admin already added you to, and with neither it joins the team your personal sync names. A store without keys on this machine asks for them, hidden, in a terminal.",
   args: "[<invite>]",
   options: {
     store: STORE,
@@ -161,13 +183,13 @@ const joinLeaf = leaf({
       return;
     }
 
-    if (!values.team)
-      throw new UsageError(
-        "Paste the admin's invite line, or pass --team <id> --store <where>"
-      );
-    const team = values.team;
-    const log = await asUsage(() => joinTeamHere(palHome(), storeOf(values.store), team));
-    console.log(`Joined ${log.state.name} (${log.state.members.size} members)`);
+    if (!values.team) {
+      await joinKnownTeam();
+
+      return;
+    }
+
+    await joinWithKeys(storeOf(values.store), values.team);
   },
 });
 
@@ -297,6 +319,14 @@ const syncLeaf = leaf({
   summary:
     "Upload this machine's team events, take in every other writer's, then bring team skills up to date",
   run: async () => {
+    const synced = await asUsage(() => joinFromPersonalSync(palHome()));
+    if (synced && "needsKeys" in synced) {
+      console.log(finishJoinLine(synced.needsKeys));
+
+      return;
+    }
+
+    if (synced) console.log(`Joined ${synced.joined.state.name} from your personal sync`);
     const joined = await asUsage(() => joinIfApproved(palHome()));
     if (joined) printJoin(joined);
     printSync(await asUsage(() => syncTeam(palHome())));
