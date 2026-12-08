@@ -3,11 +3,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "../src/bronze/events";
 import * as askModule from "../src/cli/ask-line";
+import { syncCommandWith } from "../src/cli/sync";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
 import { joinAccount, setupAccount } from "../src/sync/account";
-import { readAwaiting } from "../src/team/awaiting";
+import { runSync } from "../src/sync/run";
+import { awaitingNotice, readAwaiting } from "../src/team/awaiting";
+import { saveKnownTeam } from "../src/team/known-team";
 import { logName } from "../src/team/log";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
@@ -225,6 +228,63 @@ describe("leaving", () => {
     const calls = ask.mock.calls.length;
     await team("leave", "--yes");
     expect(ask.mock.calls.length).toBe(calls);
+  });
+});
+
+describe("your other machines", () => {
+  test("a machine that joins your personal sync joins your team at its team sync, stays out after leave, and team join brings it back", async () => {
+    const personal = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const recovery = await setupAccount(as("alex"), personal);
+    await team("create", "acmecorp", "--store", teamStore);
+    await joinAccount(resolve(dir, "laptop"), personal, recovery);
+    as("laptop");
+
+    expect((await team("sync")).out).toStartWith(
+      "Joined acmecorp from your personal sync\n"
+    );
+    expect((await team("members")).out).toContain("  owner  (you)");
+
+    await team("leave", "--yes");
+    expect((await team("sync")).err).toContain("This machine is in no team");
+    expect((await team("join")).out).toBe("Joined acmecorp (1 members)");
+
+    await joinAccount(resolve(dir, "desktop"), personal, recovery);
+    const desktop = as("desktop");
+    out = [];
+    const personalSync = syncCommandWith({
+      home: () => desktop,
+      readRecoveryKey: async () => "",
+      sync: runSync,
+    });
+    await runCommand(personalSync, ["run"], ["pal", "cli", "sync"]);
+    expect(out.at(-1)).toBe("Joined team acmecorp from your personal sync");
+  });
+
+  test("an S3 team store without keys here is left to the person: sync says so, the session is told, and join wants a terminal", async () => {
+    const personal = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const home = as("alex");
+    await setupAccount(home, personal);
+    process.env.AWS_SHARED_CREDENTIALS_FILE = resolve(dir, "no-credentials");
+    process.env.AWS_CONFIG_FILE = resolve(dir, "no-config");
+    const store = {
+      kind: "s3" as const,
+      bucket: "acme-team",
+      prefix: "pal",
+      profile: "pal-acme-team",
+    };
+    await saveKnownTeam(home, { team: "t".repeat(32), name: "acmecorp", store });
+    const line =
+      "Your personal sync says you are in team acmecorp, but this machine has no keys for s3://acme-team. Finish joining in your own terminal: pal cli team join";
+
+    expect((await team("sync")).out).toBe(line);
+    expect(awaitingNotice(home)).toStartWith(`## Team join waiting for keys\n${line}.`);
+    const noKeys =
+      'No AWS keys for s3://acme-team (AWS profile "pal-acme-team") on this machine';
+    expect((await team("join")).err).toContain(noKeys);
+    const where = "s3://acme-team/pal?profile=pal-acme-team";
+    expect(
+      (await team("join", "--team", "t".repeat(32), "--store", where)).err
+    ).toContain(noKeys);
   });
 });
 

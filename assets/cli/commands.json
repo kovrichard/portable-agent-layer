@@ -510,7 +510,7 @@
         {
           "name": "join",
           "summary": "Join a team with the line an admin's `pal cli team invite` printed",
-          "details": "The invite asks to join and prints a PIN for the admin to approve. Without an invite, --team and --store join a team an admin already added you to.",
+          "details": "The invite asks to join and prints a PIN for the admin to approve. Without an invite, --team and --store join a team an admin already added you to, and with neither it joins the team your personal sync names. A store without keys on this machine asks for them, hidden, in a terminal.",
           "args": "[<invite>]",
           "options": [
             {

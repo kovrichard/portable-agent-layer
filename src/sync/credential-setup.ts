@@ -17,6 +17,15 @@ export interface Asker {
 
 export class NeedsTerminalError extends Error {}
 
+/** True when this machine can sign for the store: a folder, or S3 with keys found. */
+export function canSign(
+  store: StoreConfig,
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir()
+): boolean {
+  return store.kind !== "s3" || hasKeys(store, env, home);
+}
+
 function hasKeys(
   store: Extract<StoreConfig, { kind: "s3" }>,
   env: NodeJS.ProcessEnv,
@@ -39,7 +48,7 @@ export async function ensureS3Credentials(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir()
 ): Promise<StoreConfig> {
-  if (store.kind !== "s3" || hasKeys(store, env, home)) return store;
+  if (store.kind !== "s3" || canSign(store, env, home)) return store;
 
   const named = store.profile ? ` (AWS profile "${store.profile}")` : "";
   const place = `s3://${store.bucket}${named}`;

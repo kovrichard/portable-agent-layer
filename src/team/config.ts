@@ -25,14 +25,52 @@ export const pendingJoinFile = (home: string) =>
 export const teamSyncWanted = (home: string) =>
   existsSync(teamFile(home)) || existsSync(pendingJoinFile(home));
 
-export function readTeamConfig(home: string): TeamConfig | null {
-  if (!existsSync(teamFile(home))) return null;
+function readJson<T>(file: string): T | null {
+  if (!existsSync(file)) return null;
 
   try {
-    return JSON.parse(readFileSync(teamFile(home), "utf-8")) as TeamConfig;
+    return JSON.parse(readFileSync(file, "utf-8")) as T;
   } catch {
     return null;
   }
+}
+
+function writeJson(file: string, value: unknown): void {
+  mkdirSync(resolve(file, ".."), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+export function readTeamConfig(home: string): TeamConfig | null {
+  return readJson<TeamConfig>(teamFile(home));
+}
+
+/** A team this person is in, as their personal sync carries it: no keys, no head. */
+export interface KnownTeam {
+  team: string;
+  name: string;
+  store: StoreConfig;
+}
+
+const leftFile = (home: string) => resolve(stateDir(home), "team", "left.json");
+const finishFile = (home: string) => resolve(stateDir(home), "team", "finish-join.json");
+
+/** Remembers that this machine left, so the synced membership does not join it again. */
+export const markLeft = (home: string, team: string) =>
+  writeJson(leftFile(home), { team });
+
+export const leftTeam = (home: string) =>
+  readJson<{ team: string }>(leftFile(home))?.team ?? null;
+
+/** A synced team this machine could not join alone, because the store's keys are missing. */
+export const saveFinishJoin = (home: string, known: KnownTeam) =>
+  writeJson(finishFile(home), known);
+
+export const readFinishJoin = (home: string) => readJson<KnownTeam>(finishFile(home));
+
+/** After a join on this machine, neither the left mark nor the finish hint applies. */
+export function clearJoinNotes(home: string): void {
+  rmSync(leftFile(home), { force: true });
+  rmSync(finishFile(home), { force: true });
 }
 
 export function forgetTeamConfig(home: string): void {
@@ -40,6 +78,5 @@ export function forgetTeamConfig(home: string): void {
 }
 
 export function saveTeamConfig(home: string, config: TeamConfig): void {
-  mkdirSync(resolve(stateDir(home), "team"), { recursive: true });
-  writeFileSync(teamFile(home), `${JSON.stringify(config, null, 2)}\n`);
+  writeJson(teamFile(home), config);
 }
