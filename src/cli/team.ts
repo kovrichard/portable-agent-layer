@@ -149,6 +149,7 @@ async function joinWithKeys(store: StoreConfig, team: string) {
     )
   );
   console.log(`Joined ${log.state.name} (${log.state.members.size} members)`);
+  await syncTeamHere();
 }
 
 async function joinKnownTeam() {
@@ -329,10 +330,15 @@ const syncLeaf = leaf({
     if (synced) console.log(`Joined ${synced.joined.state.name} from your personal sync`);
     const joined = await asUsage(() => joinIfApproved(palHome()));
     if (joined) printJoin(joined);
-    printSync(await asUsage(() => syncTeam(palHome())));
-    printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
+    await syncTeamHere();
   },
 });
+
+/** Uploads and takes in team events, then brings team skills up to date; also run right after a join. */
+export async function syncTeamHere(): Promise<void> {
+  printSync(await asUsage(() => syncTeam(palHome())));
+  printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
+}
 
 const repairLeaf = leaf({
   summary:

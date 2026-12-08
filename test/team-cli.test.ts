@@ -162,7 +162,7 @@ describe("create and join", () => {
     );
     as("nora");
     expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
-      "Joined acmecorp (2 members)"
+      "Joined acmecorp (2 members)\nUploaded 0 event(s), took in 0"
     );
   });
 });
@@ -222,7 +222,7 @@ describe("leaving", () => {
     expect((await team("leave")).err).toContain("This machine is in no team");
 
     expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
-      "Joined acmecorp (1 members)"
+      "Joined acmecorp (1 members)\nUploaded 0 event(s), took in 0"
     );
     expect((await team("members")).out).toContain("  owner  (you)");
     const calls = ask.mock.calls.length;
@@ -246,18 +246,32 @@ describe("your other machines", () => {
 
     await team("leave", "--yes");
     expect((await team("sync")).err).toContain("This machine is in no team");
-    expect((await team("join")).out).toBe("Joined acmecorp (1 members)");
+    expect((await team("join")).out).toBe(
+      "Joined acmecorp (1 members)\nUploaded 0 event(s), took in 0"
+    );
 
+    const personalSync = (home: string) =>
+      runCommand(
+        syncCommandWith({
+          home: () => home,
+          readRecoveryKey: async () => "",
+          sync: runSync,
+        }),
+        ["run"],
+        ["pal", "cli", "sync"]
+      );
+    const alex = as("alex");
+    writeSkill(alex, "v1");
+    await team("skill", "publish", "deploy");
+    await personalSync(alex);
     await joinAccount(resolve(dir, "desktop"), personal, recovery);
     const desktop = as("desktop");
     out = [];
-    const personalSync = syncCommandWith({
-      home: () => desktop,
-      readRecoveryKey: async () => "",
-      sync: runSync,
-    });
-    await runCommand(personalSync, ["run"], ["pal", "cli", "sync"]);
-    expect(out.at(-1)).toBe("Joined team acmecorp from your personal sync");
+    await personalSync(desktop);
+    expect(out.slice(-2)).toEqual([
+      "Joined team acmecorp from your personal sync",
+      "Uploaded 0 event(s), took in 1",
+    ]);
   });
 
   test("an S3 team store without keys here is left to the person: sync says so, the session is told, and join wants a terminal", async () => {
