@@ -72,16 +72,18 @@ describe("pal cli auth", () => {
     expect(out.join("\n")).toBe(JSON.stringify(cached, null, 2));
   });
 
-  test("a failing agent call says so on stderr, exits 1 and keeps the cache", () => {
-    const before = JSON.stringify(cached);
-    writeCache(before);
+  test("a refused agent call says so on stderr, exits 1 and records the broken login", () => {
+    writeCache(JSON.stringify(cached));
 
     expect(runAuth({ refresh: true }, "claude", fakeRunner({ code: 2 }).run, NOW)).toBe(
       1
     );
     expect(err).toEqual(["claude: claude auth status exited with 2"]);
     expect(out).toEqual([]);
-    expect(readFileSync(loginCacheFile(), "utf-8")).toBe(before);
+    expect(JSON.parse(readFileSync(loginCacheFile(), "utf-8"))).toMatchObject({
+      loggedIn: false,
+      failure: "claude auth status exited with 2",
+    });
   });
 
   test("another agent does not report an expiry, and --json prints null", () => {
