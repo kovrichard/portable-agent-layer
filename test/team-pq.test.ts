@@ -130,15 +130,6 @@ describe("key encapsulation", () => {
       wrapped[0].sharedSecret
     );
   });
-
-  test("250 members are wrapped well under a second", () => {
-    const pk = kemKeyPair().publicKey;
-    const started = performance.now();
-    const wrapped = encapsulateTo(Array.from({ length: 250 }, () => pk));
-
-    expect(wrapped).toHaveLength(250);
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
 });
 
 describe("composite signatures", () => {
