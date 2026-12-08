@@ -98,13 +98,19 @@ export function channelSwitchLine(
   return `  ${mark(style, "warn")} ${text} ${style.dim(style.glyph.arrow)} ${style.cmd(back)} ${style.soft("to go back")}`;
 }
 
-/** `bun update -g` keeps the caret range, and on 0.x a caret allows only patch bumps. */
-export function downloadCommand(
-  update: UpdateCache
-): [string, string[], string | undefined] {
+type Command = [string, string[], string | undefined];
+
+/**
+ * `bun update -g` keeps the caret range, and on 0.x a caret allows only patch bumps.
+ * A clone installs the pulled lockfile too: a new dependency otherwise breaks every command.
+ */
+export function downloadCommands(update: UpdateCache): Command[] {
   return update.mode === "repo"
-    ? ["git", ["pull", "--ff-only"], palPkg()]
-    : ["bun", ["add", "-g", `${PACKAGE}@${update.latest}`], undefined];
+    ? [
+        ["git", ["pull", "--ff-only"], palPkg()],
+        ["bun", ["install", "--frozen-lockfile"], palPkg()],
+      ]
+    : [["bun", ["add", "-g", `${PACKAGE}@${update.latest}`], undefined]];
 }
 
 class DownloadFailed extends Error {
@@ -114,16 +120,17 @@ class DownloadFailed extends Error {
   ) {
     super(
       update.mode === "repo"
-        ? "git pull failed — local changes? Pull manually"
+        ? "git pull or bun install failed — local changes? Run both by hand"
         : `try: bun add -g ${PACKAGE}@${update.latest}`
     );
   }
 }
 
 async function download(update: UpdateCache, run: Run): Promise<Done> {
-  const [cmd, args, cwd] = downloadCommand(update);
-  const result = await run(cmd, args, cwd);
-  if (result.code !== 0) throw new DownloadFailed(update, result.output);
+  for (const [cmd, args, cwd] of downloadCommands(update)) {
+    const result = await run(cmd, args, cwd);
+    if (result.code !== 0) throw new DownloadFailed(update, result.output);
+  }
 
   return { detail: [`${PACKAGE} ${update.latest}`] };
 }
