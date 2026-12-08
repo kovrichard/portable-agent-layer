@@ -206,7 +206,7 @@ function publishLeaf(kind: SkillKind) {
 
   return leaf({
     summary: `Publish a ${noun} to every member as a new version`,
-    details: `Reads ${defaultSource(kind, "<name>").replace(palHome(), "~/.pal")} unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.`,
+    details: `Reads ${kind === "agent" ? "~/.pal/agents/<name>.md" : "~/.pal/skills/<name>/"} unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.`,
     args: NAME_ARG,
     options: {
       optional: {

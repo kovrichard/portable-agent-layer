@@ -597,7 +597,7 @@
             {
               "name": "publish",
               "summary": "Publish a skill to every member as a new version",
-              "details": "Reads ~/.pal/skills/<name> unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.",
+              "details": "Reads ~/.pal/skills/<name>/ unless --from names another place. The doctor and the credential scan must pass. Needs the publish permission. Publishing approves it for you; every other member approves it before it runs for them.",
               "args": "<name>",
               "options": [
                 {
