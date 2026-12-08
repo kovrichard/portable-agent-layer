@@ -42,6 +42,7 @@ import {
   unpublishSkill,
 } from "../src/team/team-skills";
 import { linkDir } from "./lib/links";
+import { removeOnceReleased } from "./lib/remove-once-released";
 import { testIdentities } from "./lib/team";
 import { freshTestDir } from "./lib/test-home";
 
@@ -520,6 +521,95 @@ describe("pinning", () => {
       "not approved"
     );
     expect(() => versionPair(skill, 1, 7)).toThrow("has no v7");
+  });
+});
+
+describe("installing on a member's machine", () => {
+  const palSkill = (person: string) => resolve(dir, person, "pal", "skills", "deploy");
+
+  test("a version is written once; a local edit stays until a new version arrives", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    await sync(alex, owner);
+    const { skills } = await writerTakesIn();
+    const file = claudeSkill("nora", "SKILL.md");
+    writeFileSync(file, "edited here");
+    const installed = resolve(
+      dir,
+      "nora",
+      "pal",
+      "state",
+      "team",
+      log.team,
+      "installed.json"
+    );
+
+    applyTeamSkills(log.team, skills, personalChoices(log.team));
+    expect(readFileSync(file, "utf-8")).toBe("edited here");
+    expect(Object.keys(JSON.parse(readFileSync(installed, "utf-8")))).toEqual([
+      "skill:deploy",
+    ]);
+
+    writeFileSync(installed, "{broken");
+    applyTeamSkills(log.team, skills, personalChoices(log.team));
+    expect(readFileSync(file, "utf-8")).toBe(SKILL_MD);
+  });
+
+  test("a path with a backslash refuses the version on this machine", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD, "docs\\usage.md": "use it" });
+    await sync(alex, owner);
+
+    const { rows } = await writerTakesIn();
+    expect(rows[0]).toMatchObject({
+      state: "refused",
+      note: "docs\\usage.md would be written outside the skill folder",
+    });
+    expect(existsSync(palSkill("nora"))).toBe(false);
+  });
+
+  test("a clash names what is in the way, and turning off leaves the member's own copy", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    publishSkill(
+      { home: alex, log, member: owner.member },
+      "agent",
+      "reviewer",
+      { "reviewer.md": AGENT_MD },
+      true
+    );
+    await sync(alex, owner);
+    const mine = resolve(dir, "nora", "pal", "agents", "reviewer.md");
+    mkdirSync(dirname(mine), { recursive: true });
+    writeFileSync(mine, AGENT_MD);
+    mkdirSync(palSkill("nora"), { recursive: true });
+
+    const { rows, skills } = await writerTakesIn();
+    expect(rows.map((r) => [r.name, r.state, r.note])).toEqual([
+      ["deploy", "clash", "a personal or shipped skill named deploy exists"],
+      ["reviewer", "clash", "a personal subagent named reviewer exists"],
+    ]);
+    chooseSkill(log.team, "skill", "deploy", false);
+    chooseSkill(log.team, "agent", "reviewer", false);
+    applyTeamSkills(log.team, skills, personalChoices(log.team));
+    expect(existsSync(palSkill("nora"))).toBe(true);
+    expect(existsSync(mine)).toBe(true);
+  });
+
+  test("a skill the member replaced with their own folder is not removed when withdrawn", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    await sync(alex, owner);
+    await writerTakesIn();
+    removeOnceReleased(palSkill("nora"));
+    mkdirSync(palSkill("nora"));
+    writeFileSync(resolve(palSkill("nora"), "SKILL.md"), "mine");
+
+    become("alex");
+    unpublishSkill({ home: alex, log, member: owner.member }, "skill", "deploy");
+    await sync(alex, owner);
+    await writerTakesIn();
+    expect(readFileSync(resolve(palSkill("nora"), "SKILL.md"), "utf-8")).toBe("mine");
   });
 });
 
