@@ -273,6 +273,68 @@ describe("what a reader refuses", () => {
     );
   });
 
+  test("each re-signed manifest that lies is refused with its reason, and a missing segment is a gap", async () => {
+    await setUp();
+    const alex = await ctx("alex", owner);
+    say(alex, "one");
+    await syncStreams(alex);
+    say(alex, "two");
+    await syncStreams(alex);
+    const name = (await store.list(`seg/${owner.member}/`)).find((n) =>
+      n.endsWith("/manifest")
+    ) as string;
+    const original = (await store.get(name)) as Uint8Array;
+    const manifest = JSON.parse(JSON.parse(new TextDecoder().decode(original)).manifest);
+    const resign = (changed: object, sig?: string) => {
+      const text = JSON.stringify({ ...manifest, ...changed });
+      const signature = Buffer.from(
+        sign(owner.signing.secretKey, "pal-team-manifest/v1", encode(text))
+      ).toString("base64");
+
+      return encode(JSON.stringify({ manifest: text, sig: sig ?? signature }));
+    };
+    const freshSync = async () =>
+      syncStreams(await ctx(`fresh-${crypto.randomUUID()}`, writer));
+    const refusedWith = async (blob: Uint8Array, at = name) => {
+      await store.put(name, original);
+      await store.put(at, blob);
+
+      return (await freshSync()).rejected;
+    };
+    const [seg1, seg2] = manifest.segments;
+    const elsewhere = `seg/${owner.member}/${"0".repeat(32)}/manifest`;
+
+    expect(await refusedWith(resign({}), elsewhere)).toContain(
+      `${elsewhere}: names another place`
+    );
+    expect(await refusedWith(resign({ team: "0".repeat(32) }))).toContain(
+      `${name}: names another place`
+    );
+    expect(await refusedWith(resign({}, Buffer.from("x").toString("base64")))).toContain(
+      `${name}: bad signature`
+    );
+    expect(
+      await refusedWith(resign({ segments: [{ ...seg1, seq: 0 }, seg2] }))
+    ).toContain(`${name}: lists a segment number that is not one`);
+    expect(
+      await refusedWith(resign({ segments: [{ ...seg1, seq: 1.5 }, seg2] }))
+    ).toContain(`${name}: lists a segment number that is not one`);
+    expect(
+      await refusedWith(resign({ head: { ...manifest.head, n: manifest.head.n + 1 } }))
+    ).toContain(`${name}: ahead of the log this machine verified`);
+    const key = name.slice("seg/".length, -"/manifest".length);
+    expect(
+      await refusedWith(resign({ segments: [{ ...seg1, eid: "0".repeat(32) }, seg2] }))
+    ).toContain(
+      `${name.replace("manifest", "00000001")}: names a team key the log does not`
+    );
+
+    await store.put(name, resign({ segments: [seg2] }));
+    const gapped = await freshSync();
+    expect(gapped.gaps).toEqual([`${key}: segment 1`]);
+    expect(gapped.pulled).toBe(0);
+  });
+
   test("a manifest signed on a fork of the log, at the same entry number", async () => {
     await setUp();
     const nora = await ctx("nora", writer);
