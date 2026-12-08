@@ -13,6 +13,7 @@ import {
   applyTeamSkills,
   refreshTeamSkills,
   type SkillRow,
+  teamSkillRows,
 } from "../targets/team-skills";
 import { saveAwaiting } from "../team/awaiting";
 import { currentLog, myIdentity, syncTeam } from "../team/membership";
@@ -258,21 +259,9 @@ function listLeaf(kind: SkillKind) {
       const who = await asUsage(here);
       const { skills, refused } = teamSkills(who.home, who.log);
       const choices = personalChoices(who.team);
-      const rows: SkillRow[] = [...skills.entries()]
-        .filter(([, s]) => s.latest.kind === kind)
-        .map(([key, s]) => {
-          const wanted = wantedVersion(key, s, choices);
-
-          return {
-            key,
-            kind: s.latest.kind,
-            name: s.latest.name,
-            state: wanted.state,
-            version: wanted.version?.version ?? null,
-            latest: s.latest.version,
-            required: s.latest.required,
-          };
-        });
+      const rows = teamSkillRows(who.team, skills, choices).filter(
+        (row) => row.kind === kind
+      );
       if (rows.length === 0)
         console.log(`The team has published no ${nounOf(kind)}s yet`);
       printSkillRows({ team: who.team, rows, refused });

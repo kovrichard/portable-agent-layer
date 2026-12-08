@@ -591,7 +591,7 @@ describe("publishing team skills", () => {
       ].join("\n")
     );
     expect((await team("agent", "list")).out).toBe(
-      "  helper [agent] v1 required: installed"
+      "  helper [agent] v1 required: installed (your own copy)"
     );
     expect((await team("skill", "list")).out).toBe(
       "The team has published no skills yet"

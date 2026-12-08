@@ -5,7 +5,7 @@ import { eventsSince } from "../src/bronze/events";
 import { reload, write as writeSettings } from "../src/core/settings";
 import { type BlobStore, directoryStore } from "../src/sync/blob-store";
 import { hostedFiles } from "../src/sync/scope";
-import { applyTeamSkills } from "../src/targets/team-skills";
+import { applyTeamSkills, teamSkillRows } from "../src/targets/team-skills";
 import { epochKey, startEpoch, wrapEpochKey } from "../src/team/epoch";
 import type { Identity } from "../src/team/identity";
 import {
@@ -595,19 +595,53 @@ describe("installing on a member's machine", () => {
     await sync(alex, owner);
     const mine = resolve(dir, "nora", "pal", "agents", "reviewer.md");
     mkdirSync(dirname(mine), { recursive: true });
-    writeFileSync(mine, AGENT_MD);
+    writeFileSync(mine, `${AGENT_MD}Mine.\n`);
     mkdirSync(palSkill("nora"), { recursive: true });
+    const differs = (name: string) =>
+      `your personal ${name} differs from v1: publish it to share your changes, or rename it`;
 
     const { rows, skills } = await writerTakesIn();
     expect(rows.map((r) => [r.name, r.state, r.note])).toEqual([
-      ["deploy", "clash", "a personal or shipped skill named deploy exists"],
-      ["reviewer", "clash", "a personal subagent named reviewer exists"],
+      ["deploy", "clash", differs("deploy")],
+      ["reviewer", "clash", differs("reviewer")],
     ]);
     chooseSkill(log.team, "skill", "deploy", false);
     chooseSkill(log.team, "agent", "reviewer", false);
     applyTeamSkills(log.team, skills, personalChoices(log.team));
     expect(existsSync(palSkill("nora"))).toBe(true);
     expect(existsSync(mine)).toBe(true);
+  });
+
+  test("a personal copy with the team version's files is the member's own: installed, left in place, and listed so without changing anything", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    await sync(alex, owner);
+    mkdirSync(palSkill("nora"), { recursive: true });
+    writeFileSync(resolve(palSkill("nora"), "SKILL.md"), SKILL_MD);
+
+    const { rows, skills } = await writerTakesIn();
+    expect(rows[0]).toMatchObject({ state: "installed", note: "your own copy" });
+    expect(lstatSync(palSkill("nora")).isDirectory()).toBe(true);
+    expect(readFileSync(claudeSkill("nora", "SKILL.md"), "utf-8")).toBe(SKILL_MD);
+    expect(
+      teamSkillRows(log.team, skills, personalChoices(log.team)).map((r) => r.state)
+    ).toEqual(["installed"]);
+    expect(existsSync(resolve(dir, "nora", "pal", "team", log.team))).toBe(false);
+  });
+
+  test("listing says where each skill would stand and installs nothing", async () => {
+    const alex = become("alex");
+    publish(alex, { "SKILL.md": SKILL_MD });
+    await sync(alex, owner);
+    const home = become("nora");
+    await sync(home, writer);
+    const { skills } = teamSkills(home, log);
+    approveVersion(log.team, skills.get("skill:deploy")?.latest as never);
+
+    expect(
+      teamSkillRows(log.team, skills, personalChoices(log.team)).map((r) => r.state)
+    ).toEqual(["installed"]);
+    expect(existsSync(palSkill("nora"))).toBe(false);
   });
 
   test("a skill the member replaced with their own folder is not removed when withdrawn", async () => {
