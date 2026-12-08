@@ -49,14 +49,22 @@ function claudeLoginExpiredFinding(
   const title = `Background calls to Claude could not log in — ${group.count} failed in the last 24h, last ${ago(group.lastAt, context.now)}: ${group.last}`;
 
   if (loggedClaudeAuthMode(group.lastMessage ?? "") === "token")
-    return failing(`hook-errors.${group.source}`, title, {
-      say: `CLAUDE_CODE_OAUTH_TOKEN was rejected — it expired or is invalid. Create a new one and replace it in ${palEnvPath()}`,
-      command: "claude setup-token",
-      external: true,
-    });
+    return withLoginNotice(
+      failing(`hook-errors.${group.source}`, title, {
+        say: `CLAUDE_CODE_OAUTH_TOKEN was rejected — it expired or is invalid. Create a new one and replace it in ${palEnvPath()}`,
+        command: "claude setup-token",
+        external: true,
+      })
+    );
 
-  return failing(`hook-errors.${group.source}`, title, LOG_IN_AGAIN);
+  return withLoginNotice(failing(`hook-errors.${group.source}`, title, LOG_IN_AGAIN));
 }
+
+/** The session repeats a finding's notice until it is fixed; a broken login stops PAL's learning without a word otherwise. */
+const withLoginNotice = (finding: Finding): Finding => ({
+  ...finding,
+  notice: "Claude login failed, so PAL's background calls to Claude stop",
+});
 
 export function hookErrorFindings(
   groups: HookErrorGroup[],
@@ -93,10 +101,25 @@ export function loginExpiryFindings(
   login: AgentLogin | null,
   now: number = Date.now()
 ): Finding[] {
+  if (login?.loggedIn === false)
+    return [
+      withLoginNotice(
+        failing(
+          "claude-login.expiry",
+          `Claude login failed: ${login.failure ?? "claude auth status refused"}`,
+          LOG_IN_AGAIN
+        )
+      ),
+    ];
+
   if (typeof login?.expiresAtEpoch !== "number") return [];
   const left = login.expiresAtEpoch - Math.floor(now / 1000);
   if (left <= 0)
-    return [failing("claude-login.expiry", "Claude login expired", LOG_IN_AGAIN)];
+    return [
+      withLoginNotice(
+        failing("claude-login.expiry", "Claude login expired", LOG_IN_AGAIN)
+      ),
+    ];
 
   if (left > LOGIN_WARN_S) return [];
 
