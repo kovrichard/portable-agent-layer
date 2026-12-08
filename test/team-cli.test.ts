@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "../src/bronze/events";
+import * as askModule from "../src/cli/ask-line";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
-import { setupAccount } from "../src/sync/account";
+import { joinAccount, setupAccount } from "../src/sync/account";
 import { logName } from "../src/team/log";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
@@ -102,12 +103,21 @@ describe("identity", () => {
     expect(Object.keys(json)).toEqual(["member", "kemPublicKey", "signingPublicKey"]);
   });
 
-  test("without a personal sync, says how to set one up", async () => {
-    as("nobody");
-    const result = await team("identity");
+  test("without a personal sync, a machine identity is made, and a clash with the synced one is a usage error", async () => {
+    as("solo");
+    const plain = await team("identity");
+    expect(plain.code).toBe(0);
+    expect(plain.out).toMatch(/^Member [0-9a-f]{32}\n/);
 
-    expect(result.code).not.toBe(0);
-    expect(result.err).toContain("pal cli sync setup --store <where>");
+    const shared = { kind: "dir" as const, path: resolve(dir, "shared-store") };
+    const recovery = await setupAccount(resolve(dir, "alex"), shared);
+    as("alex");
+    await team("identity");
+    await joinAccount(resolve(dir, "solo"), shared, recovery);
+    as("solo");
+    expect((await team("identity")).err).toContain(
+      "differs from the one in your personal sync"
+    );
   });
 });
 
@@ -124,7 +134,7 @@ describe("create and join", () => {
     const created = await team("create", "  acme corp ", "--store", teamStore);
     const id = created.out.match(/created: ([0-9a-f]{32})/)?.[1];
     expect(created.out).toBe(
-      `Team acme corp created: ${id}\nOthers join with: pal cli team join --team ${id} --store <where>`
+      `Team acme corp created: ${id}\nInvite someone with: pal cli team invite`
     );
     expect((await team("create", "again", "--store", teamStore)).err).toContain(
       "This machine is already in a team"
@@ -136,7 +146,7 @@ describe("create and join", () => {
     const nora = await keysOf("nora");
 
     expect((await team("join", "--store", teamStore)).err).toContain(
-      "Pass --team <id>, as the team's admin gave it"
+      "Paste the admin's invite line, or pass --team <id> --store <where>"
     );
     expect((await team("join", "--team", id, "--store", teamStore)).err).toContain(
       "You are not a member"
@@ -150,6 +160,70 @@ describe("create and join", () => {
     expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
       "Joined acmecorp (2 members)"
     );
+  });
+});
+
+describe("joining by invite", () => {
+  test("invite prints a runnable line; join shows a PIN; requests and approve admit by it; sync finishes", async () => {
+    await alexWithTeam();
+    const line = (await team("invite", "--role", "reader")).out;
+    expect(line).toMatch(/^pal cli team join pal1-[A-Za-z0-9_-]+$/);
+    const code = line.split(" ").at(-1) as string;
+
+    as("nora");
+    const joined = (await team("join", code)).out.split("\n");
+    const pin = joined[0].match(/Your PIN: (\S+)$/)?.[1] as string;
+    expect(joined).toEqual([
+      `Asked to join acmecorp. Your PIN: ${pin}`,
+      "Read it to the admin; once they approve it, run: pal cli team sync",
+    ]);
+    const noraId = JSON.parse((await team("identity", "--json")).out).member;
+    expect((await team("sync")).err).toContain(`read them your PIN ${pin}`);
+
+    as("alex");
+    expect((await team("requests")).out).toBe(
+      `  ${pin}  ${noraId}  as reader\nAsk the person for their PIN, then: pal cli team approve <pin>`
+    );
+    expect((await team("approve")).err).toContain("missing <pin>");
+    expect((await team("approve", pin)).out).toBe(
+      `Added ${noraId} as reader; they finish with pal cli team sync`
+    );
+    expect((await team("requests")).out).toBe("No join requests wait for approval");
+
+    as("nora");
+    expect((await team("sync")).out.split("\n")[0]).toBe("Joined acmecorp (2 members)");
+  });
+});
+
+describe("leaving", () => {
+  test("asks first and stays on anything but yes; leaving keeps the role, and the printed line joins back", async () => {
+    const id = await alexWithTeam();
+    const ask = spyOn(askModule, "askLine");
+    spies.push(ask);
+    ask.mockResolvedValueOnce("\n");
+    ask.mockResolvedValueOnce("nope");
+
+    expect((await team("leave")).out).toBe("Stayed in the team");
+    expect((await team("leave")).out).toBe("Stayed in the team");
+    expect(ask).toHaveBeenCalledWith(`Leave team ${id} on this machine? (y/N) `);
+    expect((await team("members")).code).toBe(0);
+
+    ask.mockResolvedValueOnce("Yes");
+    const left = (await team("leave")).out.split("\n");
+    expect(left).toEqual([
+      `Left team ${id} on this machine; your membership is unchanged`,
+      `Join back with: pal cli team join --team ${id} --store ${teamStore}`,
+    ]);
+    expect((await team("members")).err).toContain("This machine is in no team");
+    expect((await team("leave")).err).toContain("This machine is in no team");
+
+    expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
+      "Joined acmecorp (1 members)"
+    );
+    expect((await team("members")).out).toContain("  owner  (you)");
+    const calls = ask.mock.calls.length;
+    await team("leave", "--yes");
+    expect(ask.mock.calls.length).toBe(calls);
   });
 });
 

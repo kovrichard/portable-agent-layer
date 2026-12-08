@@ -7,9 +7,14 @@
 import { appendEvent } from "../bronze/events";
 import { readAccount, type StoreConfig, storeFor } from "../sync/account";
 import type { BlobStore } from "../sync/blob-store";
-import { readTeamConfig, saveTeamConfig, type TeamConfig } from "./config";
+import {
+  forgetTeamConfig,
+  readTeamConfig,
+  saveTeamConfig,
+  type TeamConfig,
+} from "./config";
 import { epochKey, keyOutlivesReader, readers, startEpoch, wrapEpochKey } from "./epoch";
-import { type Identity, memberIdentity } from "./identity";
+import { type Identity, machineIdentity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
 import {
   applyEntry,
@@ -26,14 +31,12 @@ import { recordLog, streamLengths } from "./team-bronze";
 
 export class TeamError extends Error {}
 
+/** From the personal sync when there is one, so every machine is the same member; else this machine's own. */
 export async function myIdentity(home: string): Promise<Identity> {
   const account = readAccount(home);
-  if (!account)
-    throw new TeamError(
-      "Team memory keeps your identity in your personal sync, which is not set up here: pal cli sync setup --store <where>"
-    );
+  if (!account) return machineIdentity(home);
 
-  return memberIdentity(storeFor(account.store), account.key);
+  return memberIdentity(storeFor(account.store), account.key, home);
 }
 
 function configOrRefuse(home: string): TeamConfig {
@@ -93,6 +96,19 @@ export async function joinTeamHere(
   appendEvent("team_log", { action: "join", team, member: me.member, n: log.head.n });
 
   return log;
+}
+
+/**
+ * Forgets the team on this machine only: membership, the log, team bronze and
+ * the store are untouched, so `join --team --store` brings it back in its role.
+ */
+export async function leaveTeamHere(home: string): Promise<TeamConfig> {
+  const config = configOrRefuse(home);
+  const me = await myIdentity(home);
+  forgetTeamConfig(home);
+  appendEvent("team_log", { action: "left", team: config.team, member: me.member });
+
+  return config;
 }
 
 /** The verified log; the head it ends at becomes this machine's new pin. */

@@ -5,14 +5,25 @@
 
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
-import { storeConfigOf } from "../sync/account";
+import { storeConfigOf, storeWhere } from "../sync/account";
+import { ensureS3Credentials } from "../sync/credential-setup";
+import { readTeamConfig } from "../team/config";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
+import {
+  approveByPin,
+  createInvite,
+  type JoinOutcome,
+  joinIfApproved,
+  pendingRequests,
+  requestJoin,
+} from "../team/invite";
 import { type Member, memberId, PERMISSIONS, type Permission } from "../team/log-rules";
 import {
   changeTeam,
   createTeamHere,
   currentLog,
   joinTeamHere,
+  leaveTeamHere,
   memberLines,
   myIdentity,
   repairHere,
@@ -20,6 +31,7 @@ import {
 } from "../team/membership";
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
+import { askLine, terminalAsker } from "./ask-line";
 import { asUsage } from "./team-errors";
 import { previewLeaf } from "./team-share";
 import { printSkillRows, refreshSkills, skillCommand } from "./team-skill";
@@ -89,7 +101,7 @@ const ROLE = {
 const identityLeaf = leaf({
   summary: "Show your member id, creating your post-quantum identity on first use",
   details:
-    "The identity is sealed by your sync account key and kept in your personal store, so all your machines are one member.",
+    "With a personal sync the identity is sealed by its account key and kept in your personal store, so all your machines are one member. Without one it stays on this machine and moves in once you set one up.",
   options: { json: { type: "boolean", description: "Print the public keys as JSON" } },
   run: async ({ values }) => {
     const mine = await asUsage(() => myIdentity(palHome()));
@@ -106,25 +118,119 @@ const createLeaf = leaf({
     if (!name)
       throw new UsageError("Name the team: pal cli team create <name> --store <where>");
     const log = await asUsage(() =>
-      createTeamHere(palHome(), storeOf(values.store), name)
+      ensureS3Credentials(storeOf(values.store), terminalAsker()).then((store) =>
+        createTeamHere(palHome(), store, name)
+      )
     );
     console.log(`Team ${log.state.name} created: ${log.team}`);
-    console.log(`Others join with: pal cli team join --team ${log.team} --store <where>`);
+    console.log("Invite someone with: pal cli team invite");
   },
 });
 
+function printJoin(outcome: JoinOutcome): void {
+  if ("joined" in outcome) {
+    console.log(`Joined ${outcome.joined} (${outcome.members} members)`);
+
+    return;
+  }
+
+  console.log(`Asked to join ${outcome.team}. Your PIN: ${outcome.pin}`);
+  console.log("Read it to the admin; once they approve it, run: pal cli team sync");
+}
+
 const joinLeaf = leaf({
-  summary: "Join a team an admin has added you to",
+  summary: "Join a team with the line an admin's `pal cli team invite` printed",
+  details:
+    "The invite asks to join and prints a PIN for the admin to approve. Without an invite, --team and --store join a team an admin already added you to.",
+  args: "[<invite>]",
   options: {
     store: STORE,
     team: { type: "string", value: "<id>", description: "The team id" },
   },
-  run: async ({ values }) => {
+  run: async ({ values, positionals }) => {
+    if (positionals[0]) {
+      const code = positionals[0];
+      printJoin(
+        await asUsage(() =>
+          requestJoin(palHome(), code, new Date(), (store) =>
+            ensureS3Credentials(store, terminalAsker())
+          )
+        )
+      );
+
+      return;
+    }
+
     if (!values.team)
-      throw new UsageError("Pass --team <id>, as the team's admin gave it");
+      throw new UsageError(
+        "Paste the admin's invite line, or pass --team <id> --store <where>"
+      );
     const team = values.team;
     const log = await asUsage(() => joinTeamHere(palHome(), storeOf(values.store), team));
     console.log(`Joined ${log.state.name} (${log.state.members.size} members)`);
+  },
+});
+
+const leaveLeaf = leaf({
+  summary: "Forget the team on this machine; your membership stays, so you can join back",
+  details:
+    "Nothing is deleted: the log, team bronze and the store stay, and you keep your role. It asks first; --yes skips the question.",
+  options: { yes: { type: "boolean", description: "Leave without asking" } },
+  run: async ({ values }) => {
+    const config = readTeamConfig(palHome());
+    if (!config) throw new UsageError("This machine is in no team");
+    const answer = values.yes
+      ? "y"
+      : await askLine(`Leave team ${config.team} on this machine? (y/N) `);
+    if (!/^y(es)?$/i.test(answer.trim())) {
+      console.log("Stayed in the team");
+
+      return;
+    }
+
+    const left = await asUsage(() => leaveTeamHere(palHome()));
+    console.log(`Left team ${left.team} on this machine; your membership is unchanged`);
+    console.log(
+      `Join back with: pal cli team join --team ${left.team} --store ${storeWhere(left.store)}`
+    );
+  },
+});
+
+const inviteLeaf = leaf({
+  summary: "Print a one-line join command for a newcomer; single use, valid for a day",
+  details:
+    "Send the line to the person. Running it asks to join and shows them a PIN; approve it with pal cli team approve <pin> once they read it to you. The line holds no credentials.",
+  options: { role: { ...ROLE, description: "The role they get (default writer)" } },
+  run: async ({ values }) => {
+    const code = await asUsage(() => createInvite(palHome(), values.role ?? "writer"));
+    console.log(`pal cli team join ${code}`);
+  },
+});
+
+const requestsLeaf = leaf({
+  summary: "List join requests waiting for your approval, each with its PIN",
+  run: async () => {
+    const found = await asUsage(() => pendingRequests(palHome()));
+    if (found.length === 0) {
+      console.log("No join requests wait for approval");
+
+      return;
+    }
+
+    for (const r of found) console.log(`  ${r.pin}  ${r.member}  as ${r.role}`);
+    console.log("Ask the person for their PIN, then: pal cli team approve <pin>");
+  },
+});
+
+const approveLeaf = leaf({
+  summary: "Admit the person whose join request shows the PIN they read to you",
+  args: "<pin>",
+  run: async ({ positionals }) => {
+    const pin = positionals.join("");
+    const approved = await asUsage(() => approveByPin(palHome(), pin));
+    console.log(
+      `Added ${approved.member} as ${approved.role}; they finish with pal cli team sync`
+    );
   },
 });
 
@@ -191,6 +297,8 @@ const syncLeaf = leaf({
   summary:
     "Upload this machine's team events, take in every other writer's, then bring team skills up to date",
   run: async () => {
+    const joined = await asUsage(() => joinIfApproved(palHome()));
+    if (joined) printJoin(joined);
     printSync(await asUsage(() => syncTeam(palHome())));
     printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
   },
@@ -226,7 +334,11 @@ export const teamCommand = group({
   commands: {
     identity: identityLeaf,
     create: createLeaf,
+    invite: inviteLeaf,
     join: joinLeaf,
+    leave: leaveLeaf,
+    requests: requestsLeaf,
+    approve: approveLeaf,
     add: addLeaf,
     remove: removeLeaf,
     role: roleLeaf,

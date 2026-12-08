@@ -16,6 +16,7 @@ import {
   storeWhere,
 } from "../sync/account";
 import type { SyncResult } from "../sync/context";
+import { ensureS3Credentials, NeedsTerminalError } from "../sync/credential-setup";
 import {
   formatRecoveryKey,
   parseRecoveryKey,
@@ -25,7 +26,7 @@ import { runSync, type SyncRun } from "../sync/run";
 import { quarantineCount } from "../sync/status";
 import type { PhaseRunner, SyncPhase } from "../sync/sync";
 import { group, type Leaf, leaf, UsageError } from "../tools/lib/command";
-import { askLine } from "./ask-line";
+import { askLine, terminalAsker } from "./ask-line";
 import { LiveRail } from "./ui/live";
 import { createStyle } from "./ui/style";
 
@@ -60,13 +61,14 @@ const STORE_OPTION = {
     "Where both machines sync through: a folder they can both reach, or s3://<bucket>/<prefix>?profile=<aws profile>",
 } as const;
 
-function storeOf(where: string | undefined): StoreConfig {
+/** The store, with keys asked for in a terminal when an S3 store has none yet. */
+function storeOf(where: string | undefined): Promise<StoreConfig> {
   if (!where)
     throw new UsageError(
       "Pass --store <where>: a folder both machines can reach (a NAS mount, a synced folder), or s3://<bucket>/<prefix>?profile=<aws profile>"
     );
 
-  return storeConfigOf(where, toPath);
+  return ensureS3Credentials(storeConfigOf(where, toPath), terminalAsker());
 }
 
 function kitText(recoveryKey: string, store: StoreConfig): string {
@@ -96,7 +98,11 @@ async function failsAsUsage<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (err) {
-    if (err instanceof AccountError || err instanceof RecoveryKeyError)
+    if (
+      err instanceof AccountError ||
+      err instanceof RecoveryKeyError ||
+      err instanceof NeedsTerminalError
+    )
       throw new UsageError(err.message);
     throw err;
   }

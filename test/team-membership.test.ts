@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
-import { type StoreConfig, setupAccount, storeFor } from "../src/sync/account";
+import {
+  joinAccount,
+  type StoreConfig,
+  setupAccount,
+  storeFor,
+} from "../src/sync/account";
 import { readTeamConfig } from "../src/team/config";
 import { appendEntry, logName, memberRecord, readLog } from "../src/team/log";
 import {
@@ -62,9 +68,46 @@ const teamLogEvents = () =>
   }));
 
 describe("before a team exists", () => {
-  test("without a personal sync, the identity says how to set one up", async () => {
-    await expect(myIdentity(resolve(dir, "nobody"))).rejects.toThrow(
-      "Team memory keeps your identity in your personal sync, which is not set up here: pal cli sync setup --store <where>"
+  test("without a personal sync, the identity lives on this machine, readable by its owner only", async () => {
+    const home = resolve(dir, "solo");
+    const first = await myIdentity(home);
+    const file = resolve(home, "state", "team", "identity.json");
+
+    expect(await myIdentity(home)).toEqual(first);
+    expect(statSync(file).mode & 0o077).toBe(process.platform === "win32" ? 0o066 : 0);
+    expect(teamLogEvents()).toEqual([]);
+    expect(
+      eventsSince("team_identity", new Date(0)).map((e) => [e.action, e.member])
+    ).toEqual([["created on this machine", first.member]]);
+  });
+
+  test("a personal sync set up later takes in the machine identity, so the member stays the same", async () => {
+    const home = resolve(dir, "solo");
+    const before = await myIdentity(home);
+    const store = { kind: "dir" as const, path: resolve(dir, "solo-store") };
+    const recovery = await setupAccount(home, store);
+
+    expect((await myIdentity(home)).member).toBe(before.member);
+    const otherMachine = resolve(dir, "solo-laptop");
+    await joinAccount(otherMachine, store, recovery);
+    expect((await myIdentity(otherMachine)).member).toBe(before.member);
+    expect(eventsSince("team_identity", new Date(0)).map((e) => e.action)).toEqual([
+      "created on this machine",
+      "moved to personal sync",
+    ]);
+  });
+
+  test("a machine identity that differs from the synced one is refused, naming both", async () => {
+    const store = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const synced = resolve(dir, "alex");
+    const recovery = await setupAccount(synced, store);
+    const syncedId = (await myIdentity(synced)).member;
+    const home = resolve(dir, "second");
+    const local = (await myIdentity(home)).member;
+    await joinAccount(home, store, recovery);
+
+    await expect(myIdentity(home)).rejects.toThrow(
+      `This machine's team identity (member ${local}) differs from the one in your personal sync (member ${syncedId})`
     );
   });
 
