@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "../src/bronze/events";
+import * as askModule from "../src/cli/ask-line";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
@@ -191,6 +192,38 @@ describe("joining by invite", () => {
 
     as("nora");
     expect((await team("sync")).out.split("\n")[0]).toBe("Joined acmecorp (2 members)");
+  });
+});
+
+describe("leaving", () => {
+  test("asks first and stays on anything but yes; leaving keeps the role, and the printed line joins back", async () => {
+    const id = await alexWithTeam();
+    const ask = spyOn(askModule, "askLine");
+    spies.push(ask);
+    ask.mockResolvedValueOnce("\n");
+    ask.mockResolvedValueOnce("nope");
+
+    expect((await team("leave")).out).toBe("Stayed in the team");
+    expect((await team("leave")).out).toBe("Stayed in the team");
+    expect(ask).toHaveBeenCalledWith(`Leave team ${id} on this machine? (y/N) `);
+    expect((await team("members")).code).toBe(0);
+
+    ask.mockResolvedValueOnce("Yes");
+    const left = (await team("leave")).out.split("\n");
+    expect(left).toEqual([
+      `Left team ${id} on this machine; your membership is unchanged`,
+      `Join back with: pal cli team join --team ${id} --store ${teamStore}`,
+    ]);
+    expect((await team("members")).err).toContain("This machine is in no team");
+    expect((await team("leave")).err).toContain("This machine is in no team");
+
+    expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
+      "Joined acmecorp (1 members)"
+    );
+    expect((await team("members")).out).toContain("  owner  (you)");
+    const calls = ask.mock.calls.length;
+    await team("leave", "--yes");
+    expect(ask.mock.calls.length).toBe(calls);
   });
 });
 

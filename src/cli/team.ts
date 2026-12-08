@@ -5,7 +5,8 @@
 
 import { readFileSync } from "node:fs";
 import { palHome, toPath } from "../core/paths";
-import { storeConfigOf } from "../sync/account";
+import { storeConfigOf, storeWhere } from "../sync/account";
+import { readTeamConfig } from "../team/config";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
 import {
   approveByPin,
@@ -21,6 +22,7 @@ import {
   createTeamHere,
   currentLog,
   joinTeamHere,
+  leaveTeamHere,
   memberLines,
   myIdentity,
   repairHere,
@@ -28,6 +30,7 @@ import {
 } from "../team/membership";
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
+import { askLine } from "./ask-line";
 import { asUsage } from "./team-errors";
 import { previewLeaf } from "./team-share";
 import { printSkillRows, refreshSkills, skillCommand } from "./team-skill";
@@ -156,6 +159,31 @@ const joinLeaf = leaf({
     const team = values.team;
     const log = await asUsage(() => joinTeamHere(palHome(), storeOf(values.store), team));
     console.log(`Joined ${log.state.name} (${log.state.members.size} members)`);
+  },
+});
+
+const leaveLeaf = leaf({
+  summary: "Forget the team on this machine; your membership stays, so you can join back",
+  details:
+    "Nothing is deleted: the log, team bronze and the store stay, and you keep your role. It asks first; --yes skips the question.",
+  options: { yes: { type: "boolean", description: "Leave without asking" } },
+  run: async ({ values }) => {
+    const config = readTeamConfig(palHome());
+    if (!config) throw new UsageError("This machine is in no team");
+    const answer = values.yes
+      ? "y"
+      : await askLine(`Leave team ${config.team} on this machine? (y/N) `);
+    if (!/^y(es)?$/i.test(answer.trim())) {
+      console.log("Stayed in the team");
+
+      return;
+    }
+
+    const left = await asUsage(() => leaveTeamHere(palHome()));
+    console.log(`Left team ${left.team} on this machine; your membership is unchanged`);
+    console.log(
+      `Join back with: pal cli team join --team ${left.team} --store ${storeWhere(left.store)}`
+    );
   },
 });
 
@@ -299,6 +327,7 @@ export const teamCommand = group({
     create: createLeaf,
     invite: inviteLeaf,
     join: joinLeaf,
+    leave: leaveLeaf,
     requests: requestsLeaf,
     approve: approveLeaf,
     add: addLeaf,

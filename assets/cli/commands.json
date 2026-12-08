@@ -528,6 +528,18 @@
           ]
         },
         {
+          "name": "leave",
+          "summary": "Forget the team on this machine; your membership stays, so you can join back",
+          "details": "Nothing is deleted: the log, team bronze and the store stay, and you keep your role. It asks first; --yes skips the question.",
+          "options": [
+            {
+              "name": "yes",
+              "type": "boolean",
+              "description": "Leave without asking"
+            }
+          ]
+        },
+        {
           "name": "requests",
           "summary": "List join requests waiting for your approval, each with its PIN"
         },

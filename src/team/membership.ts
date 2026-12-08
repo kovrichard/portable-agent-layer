@@ -7,7 +7,12 @@
 import { appendEvent } from "../bronze/events";
 import { readAccount, type StoreConfig, storeFor } from "../sync/account";
 import type { BlobStore } from "../sync/blob-store";
-import { readTeamConfig, saveTeamConfig, type TeamConfig } from "./config";
+import {
+  forgetTeamConfig,
+  readTeamConfig,
+  saveTeamConfig,
+  type TeamConfig,
+} from "./config";
 import { epochKey, keyOutlivesReader, readers, startEpoch, wrapEpochKey } from "./epoch";
 import { type Identity, machineIdentity, memberIdentity } from "./identity";
 import { appendEntry, createTeam, readLog, type TeamLog } from "./log";
@@ -91,6 +96,19 @@ export async function joinTeamHere(
   appendEvent("team_log", { action: "join", team, member: me.member, n: log.head.n });
 
   return log;
+}
+
+/**
+ * Forgets the team on this machine only: membership, the log, team bronze and
+ * the store are untouched, so `join --team --store` brings it back in its role.
+ */
+export async function leaveTeamHere(home: string): Promise<TeamConfig> {
+  const config = configOrRefuse(home);
+  const me = await myIdentity(home);
+  forgetTeamConfig(home);
+  appendEvent("team_log", { action: "left", team: config.team, member: me.member });
+
+  return config;
 }
 
 /** The verified log; the head it ends at becomes this machine's new pin. */
