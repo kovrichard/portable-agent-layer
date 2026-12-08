@@ -141,7 +141,7 @@ function replay(fetched: Fetched[]): { state: TeamState; signers: string[] } {
   const genesis = fetched[0].entry.body;
   if (genesis.kind !== "genesis")
     throw new LogError("tampered", "entry 0 is not genesis");
-  let state = genesisState(genesis);
+  let state = asTampered(0, () => genesisState(genesis));
   const signers = [genesis.owner.signingPublicKey];
 
   for (const { entry } of fetched.slice(1)) {
@@ -152,17 +152,21 @@ function replay(fetched: Fetched[]): { state: TeamState; signers: string[] } {
   return { state, signers };
 }
 
-/** The state after one stored entry; an entry its author was not allowed to write means tampering. */
-function applied(state: TeamState, entry: Entry): TeamState {
-  const next = cloneState(state);
-
+/** A stored entry its rules refuse means the store was tampered with. */
+function asTampered<T>(n: number, work: () => T): T {
   try {
-    applyEntry(next, entry.author, entry.body);
+    return work();
   } catch (err) {
     if (err instanceof LogRuleError)
-      throw new LogError("tampered", `entry ${entry.n}: ${err.message}`);
+      throw new LogError("tampered", `entry ${n}: ${err.message}`);
     throw err;
   }
+}
+
+/** The state after one stored entry. */
+function applied(state: TeamState, entry: Entry): TeamState {
+  const next = cloneState(state);
+  asTampered(entry.n, () => applyEntry(next, entry.author, entry.body));
 
   return next;
 }

@@ -192,6 +192,51 @@ describe("what a reader refuses", () => {
     await expect(readLog(forked, log.team, pinned)).rejects.toThrow("fork");
   });
 
+  test("a signed epoch whose id is not 32 hex digits", async () => {
+    const log = await teamWithAdmin();
+    await forgeEntry(log, owner, {
+      kind: "epoch",
+      eid: "../../x",
+      commit: "0".repeat(96),
+    });
+    await expect(readLog(store, log.team)).rejects.toThrow("tampered");
+
+    await forgeEntry(log, owner, {
+      kind: "epoch",
+      eid: "a".repeat(32),
+      commit: "0".repeat(96),
+    });
+    expect((await readLog(store, log.team)).state.epochs).toHaveLength(1);
+  });
+
+  test("a genesis whose owner id is not the hash of the owner's signing key", async () => {
+    const genesis = {
+      v: 1,
+      n: 0,
+      prev: null,
+      ts: new Date().toISOString(),
+      author: outsider.member,
+      body: {
+        kind: "genesis",
+        name: "acmecorp",
+        owner: { ...memberRecord(owner), member: outsider.member },
+      },
+    };
+    const text = JSON.stringify(genesis);
+    const sig = sign(
+      owner.signing.secretKey,
+      "pal-team-log/v1",
+      new TextEncoder().encode(text)
+    );
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ entry: text, sig: Buffer.from(sig).toString("base64") })
+    );
+    await store.put(logName(0), bytes);
+    const team = new Bun.CryptoHasher("sha384").update(bytes).digest("hex").slice(0, 32);
+
+    await expect(readLog(store, team)).rejects.toThrow("tampered");
+  });
+
   test("a signed add whose member id is not bound to its key, or whose keys have the wrong shape", async () => {
     const log = await teamWithAdmin();
     const real = memberRecord(writer);

@@ -24,6 +24,7 @@ export interface Member {
 const SIGNING_KEY_BYTES = 1985;
 const SIGNING_KEY_VERSION = 1;
 const KEM_KEY_BYTES = 1216;
+const EPOCH_ID = /^[0-9a-f]{32}$/;
 
 /** A member's id: the first 16 bytes of SHA-256 over its signing public key, in hex. */
 export function memberId(signingPublicKey: Uint8Array): string {
@@ -96,6 +97,8 @@ const DEFAULT_ROLES: Record<string, Permission[]> = {
 };
 
 export function genesisState(body: Extract<EntryBody, { kind: "genesis" }>): TeamState {
+  requireMemberRecord(body.owner);
+
   return {
     name: body.name,
     members: new Map([[body.owner.member, { ...body.owner, role: "owner" }]]),
@@ -209,6 +212,8 @@ function applyEpoch(
   body: Extract<EntryBody, { kind: "epoch" }>
 ) {
   if (!can(state, author, "rotate")) refuse(`${author} may not start a team key`);
+
+  if (!EPOCH_ID.test(String(body.eid))) refuse("a team key id must be 32 hex digits");
 
   if (state.epochs.some((e) => e.eid === body.eid))
     refuse(`team key ${body.eid} already exists`);

@@ -5,7 +5,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { stateDir } from "../core/paths";
 
 export interface SegmentRef {
@@ -44,9 +44,16 @@ export function saveStreamsState(home: string, team: string, state: StreamsState
   writeFileSync(stateFile(home, team), `${JSON.stringify(state, null, 2)}\n`);
 }
 
-/** The sealed copy of every object this machine uploaded or verified, for `team repair`. */
-export const sealedCopy = (home: string, team: string, name: string) =>
-  resolve(stateDir(home), "team", team, "sealed", ...name.split("/"));
+/** The sealed copy of every object this machine uploaded or verified, for `team repair`; a name that leaves the folder throws. */
+export function sealedCopy(home: string, team: string, name: string): string {
+  const root = resolve(stateDir(home), "team", team, "sealed");
+  const path = resolve(root, ...name.split("/"));
+  const inside = relative(root, path);
+  if (inside.startsWith("..") || isAbsolute(inside))
+    throw new Error(`${name} lies outside the sealed copies`);
+
+  return path;
+}
 
 export function keepSealed(home: string, team: string, name: string, bytes: Uint8Array) {
   const path = sealedCopy(home, team, name);

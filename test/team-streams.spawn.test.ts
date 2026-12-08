@@ -292,10 +292,14 @@ describe("what a reader refuses", () => {
     const result = await syncStreams(alex);
     expect(result.rejected.join()).toContain("not a stream id");
     expect(result.rejected.join()).toContain("a segment number that is not one");
-    expect(existsSync(sealedCopy(alex.home, log.team, name))).toBe(false);
+    const sealedRoot = sealedCopy(alex.home, log.team, "");
+    expect(existsSync(resolve(sealedRoot, ...name.split("/")))).toBe(false);
 
     const folder = directoryStore(resolve(dir, "folder-store"));
     await expect(folder.put(name, encode("x"))).rejects.toThrow("outside the store");
+    expect(() => sealedCopy(alex.home, log.team, name)).toThrow(
+      "outside the sealed copies"
+    );
   });
 
   test("a removed writer's new events", async () => {
