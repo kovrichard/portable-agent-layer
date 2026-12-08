@@ -20,6 +20,8 @@ const SUBPROCESS_SUITES = new Set([
   "test/skill-link.spawn.test.ts",
   "test/spawn-guard.spawn.test.ts",
   "test/subagent-link.spawn.test.ts",
+  // 2026-12-08: drives pal cli team as child processes; each static team-skills mutant reran it for nothing
+  "test/team-cli.spawn.test.ts",
 ]);
 
 // The sandbox lives under the gitignored .stryker-tmp/, where git lists no tracked files.
@@ -75,6 +77,8 @@ export default {
     "src/opinions/**/*.ts",
     "src/progress/**/*.ts",
     "src/sync/**/*.ts",
+    // 2026-12-08: team memory (crypto, log, streams, skills) shipped outside the ring; it joins like sync
+    "src/team/**/*.ts",
     "src/report/**/*.ts",
     "src/safety/**/*.ts",
     // 2026-12-04: the shield's guards decide what an agent may run; they lived outside the ring until now
@@ -95,6 +99,8 @@ export default {
     "src/targets/pal-docs.ts",
     "src/targets/symlink.ts",
     "src/targets/skills.ts",
+    // 2026-12-08: installs team skills on every member's machine, so it is gated like skills.ts
+    "src/targets/team-skills.ts",
     "src/targets/bulk-install.ts",
     "src/targets/context-files.ts",
     "src/targets/shipped-agents.ts",
