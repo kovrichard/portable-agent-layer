@@ -159,11 +159,35 @@ test("approve names the reviewed version, and a newer one published since is ref
 });
 
 /** Nora's only stream file, where her machine records what she publishes. */
-function noraStream(team: string, nora: string): string {
-  const root = resolve(dir, "nora", "records", "bronze", "team", team, "streams", nora);
+function streamAt(person: string, team: string, member: string): string {
+  const root = resolve(dir, person, "records", "bronze", "team", team, "streams", member);
 
   return resolve(root, readdirSync(root)[0]);
 }
+
+const noraStream = (team: string, nora: string) => streamAt("nora", team, nora);
+
+test("a removed writer's earlier work reaches a member who joins after the removal", () => {
+  const { teamStore, team, keys, nora } = teamWithNora();
+  pal("alex", "team", "define-role", "publisher", "read", "write", "publish");
+  pal("alex", "team", "add", keys, "--role", "publisher");
+  pal("nora", "team", "join", "--team", team, "--store", teamStore);
+  const skill = resolve(dir, "nora", "skills", "deploy", "SKILL.md");
+  mkdirSync(resolve(skill, ".."), { recursive: true });
+  writeFileSync(skill, "---\nname: deploy\ndescription: Deploys the app.\n---\n\nv1\n");
+  pal("nora", "team", "skill", "publish", "deploy");
+  expect(pal("nora", "team", "sync").ok).toBe(true);
+  expect(pal("alex", "team", "remove", nora).ok).toBe(true);
+
+  setUp("sam");
+  const samKeys = resolve(dir, "sam.json");
+  writeFileSync(samKeys, pal("sam", "team", "identity", "--json").out);
+  pal("alex", "team", "add", samKeys, "--role", "reader");
+  pal("sam", "team", "join", "--team", team, "--store", teamStore);
+
+  expect(pal("sam", "team", "sync").ok).toBe(true);
+  expect(readFileSync(streamAt("sam", team, nora), "utf-8")).toContain("deploy");
+});
 
 test("a publish backdated past a demotion is refused, while the one made before it stays", () => {
   const { teamStore, team, keys, nora } = teamWithNora();

@@ -17,7 +17,7 @@ import {
 import { cloneState } from "../src/team/log-rules";
 import { sign } from "../src/team/pq";
 import { repairTeam } from "../src/team/repair";
-import { syncStreams, type TeamContext } from "../src/team/streams";
+import { streamPins, syncStreams, type TeamContext } from "../src/team/streams";
 import {
   readStreamsState,
   saveStreamsState,
@@ -332,6 +332,63 @@ describe("what a reader refuses", () => {
     expect(() => sealedCopy(alex.home, log.team, name)).toThrow(
       "outside the sealed copies"
     );
+  });
+
+  test("a removed writer's earlier events reach a fresh machine, and nothing they list after", async () => {
+    const log = await setUp();
+    const nora = await ctx("nora", writer);
+    say(nora, "before my removal");
+    await syncStreams(nora);
+    const alex = await ctx("alex", owner);
+    await syncStreams(alex);
+    await appendEntry(store, log, owner, {
+      kind: "remove",
+      member: writer.member,
+      streams: { [writer.member]: streamPins(alex.home, log.team, writer.member) },
+    });
+    say(nora, "after my removal");
+    await syncStreams(nora);
+
+    const fresh = await ctx("fresh", reader);
+    const result = await syncStreams(fresh);
+    expect(result.rejected).toEqual([]);
+    expect(
+      teamEvents(fresh.home, log.team)
+        .filter((e) => e.member === writer.member)
+        .map((e) => e.content?.text)
+    ).toEqual(["before my removal"]);
+  });
+
+  test("a removed writer who rewrites what they wrote before is refused", async () => {
+    const log = await setUp();
+    const nora = await ctx("nora", writer);
+    say(nora, "before my removal");
+    await syncStreams(nora);
+    const alex = await ctx("alex", owner);
+    await syncStreams(alex);
+    await appendEntry(store, log, owner, {
+      kind: "remove",
+      member: writer.member,
+      streams: { [writer.member]: streamPins(alex.home, log.team, writer.member) },
+    });
+    const [name] = (await store.list(`seg/${writer.member}/`)).filter((n) =>
+      n.endsWith("/manifest")
+    );
+    const signed = JSON.parse(
+      new TextDecoder().decode((await store.get(name)) ?? encode(""))
+    );
+    const manifest = JSON.parse(signed.manifest);
+    manifest.segments[0].hash = "0".repeat(96);
+    const text = JSON.stringify(manifest);
+    const sig = sign(writer.signing.secretKey, "pal-team-manifest/v1", encode(text));
+    await store.put(
+      name,
+      encode(JSON.stringify({ manifest: text, sig: Buffer.from(sig).toString("base64") }))
+    );
+
+    const result = await syncStreams(await ctx("fresh", reader));
+    expect(result.pulled).toBe(0);
+    expect(result.rejected.join()).toContain("differs from what the team held");
   });
 
   test("a removed writer's new events", async () => {

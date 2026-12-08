@@ -21,7 +21,7 @@ import {
   type TeamState,
 } from "./log-rules";
 import { repairTeam } from "./repair";
-import { type StreamsResult, syncStreams, type TeamContext } from "./streams";
+import { type StreamsResult, streamPins, syncStreams, type TeamContext } from "./streams";
 import { recordLog, streamLengths } from "./team-bronze";
 
 export class TeamError extends Error {}
@@ -162,7 +162,7 @@ function losers(
   log: TeamLog,
   me: Identity,
   body: EntryBody,
-  permission: "publish" | "read"
+  permission: "publish" | "read" | "write"
 ): string[] {
   const after = stateAfter(log, me, body);
 
@@ -202,19 +202,25 @@ async function rotateIfNeeded(
 }
 
 /**
- * An entry that takes the publish right records how far each loser's streams
- * reached here, after pulling them, so their earlier publishes keep counting
- * and none written later under an old log entry does.
+ * An entry that takes the publish or write right records how far each loser's
+ * streams reached here, after pulling them, so their earlier work keeps
+ * counting for everyone and nothing they write later does.
  */
 async function withSnapshot(ctx: TeamContext, body: EntryBody): Promise<EntryBody> {
   if (body.kind !== "role" && body.kind !== "remove" && body.kind !== "define-role")
     return body;
-  const lost = losers(ctx.log, ctx.me, body, "publish");
-  if (lost.length === 0) return body;
+  const publishers = losers(ctx.log, ctx.me, body, "publish");
+  const writers = losers(ctx.log, ctx.me, body, "write");
+  if (publishers.length === 0 && writers.length === 0) return body;
   await syncStreams(ctx);
   const lines = (m: string) => [m, streamLengths(ctx.home, ctx.log.team, m)];
+  const pins = (m: string) => [m, streamPins(ctx.home, ctx.log.team, m)];
 
-  return { ...body, snapshot: Object.fromEntries(lost.map(lines)) };
+  return {
+    ...body,
+    ...(publishers.length && { snapshot: Object.fromEntries(publishers.map(lines)) }),
+    ...(writers.length && { streams: Object.fromEntries(writers.map(pins)) }),
+  };
 }
 
 /**

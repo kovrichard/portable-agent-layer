@@ -2,14 +2,16 @@
  * Team streams in the team store. Each writer machine uploads its new lines as
  * one sealed segment, `seg/<member>/<stream>/<seq>`, under a key derived from
  * the current team key for that exact place, and lists every segment's hash in
- * a manifest it signs. Readers take in only segments a current writer signed.
+ * a manifest it signs. Readers take in segments a current writer signed, and a
+ * former writer's up to where the entry that took their write pinned them.
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import type { BlobStore } from "../sync/blob-store";
 import { currentEpoch, epochKey, keyOutlivesReader } from "./epoch";
 import type { Identity } from "./identity";
-import { entryHash, type TeamLog } from "./log";
-import { can, type Epoch } from "./log-rules";
+import { entryHash, statesOf, type TeamLog } from "./log";
+import { can, type Epoch, type StreamPin } from "./log-rules";
 import { sign, verifyAll } from "./pq";
 import { deriveKey, open, seal, sha384Hex } from "./seal";
 import {
@@ -18,6 +20,7 @@ import {
   type SegmentRef,
   type StreamsState,
   saveStreamsState,
+  sealedCopy,
 } from "./streams-state";
 import {
   appendLines,
@@ -210,7 +213,7 @@ async function fetchManifests(
   return fetched;
 }
 
-/** Why a manifest is refused, or null when its signer may write and signed exactly this. */
+/** Why a manifest is refused, or null when its signer signed exactly this. */
 function refusal(ctx: TeamContext, r: Received, verified: boolean, seenCounter: number) {
   const { manifest } = r;
   if (
@@ -218,8 +221,6 @@ function refusal(ctx: TeamContext, r: Received, verified: boolean, seenCounter: 
     r.name !== manifestName(manifest.member, manifest.stream)
   )
     return "names another place";
-
-  if (!can(ctx.log.state, manifest.member, "write")) return "not a writer";
 
   if (!verified) return "bad signature";
 
@@ -235,9 +236,56 @@ function refusal(ctx: TeamContext, r: Received, verified: boolean, seenCounter: 
     : "signed on a fork of the log";
 }
 
-/** One verdict per manifest; a signer who is no longer a member has no key to check against. */
+/** Each member who could write at some entry but cannot now, with the pins of the last entry that took it. */
+function lostWriters(log: TeamLog): Map<string, Record<string, StreamPin>> {
+  const states = statesOf(log);
+  const pins = new Map<string, Record<string, StreamPin>>();
+
+  for (const [i, after] of states.slice(1).entries()) {
+    const body = log.entries[i + 1].body;
+    const kept = "streams" in body ? body.streams : undefined;
+
+    for (const m of states[i].members.keys())
+      if (can(states[i], m, "write") && !can(after, m, "write"))
+        pins.set(m, kept?.[m] ?? {});
+  }
+
+  for (const m of pins.keys()) if (can(log.state, m, "write")) pins.delete(m);
+
+  return pins;
+}
+
+/** A lost writer's manifest cut to what the team held when write was taken, or why it cannot be. */
+function asOfLoss(r: Received, pin: StreamPin | undefined): Received | string {
+  if (!pin) return "not a writer";
+  const segments = r.manifest.segments.filter((s) => s.seq <= pin.seq);
+  if (refsHash(segments) !== pin.hash)
+    return "differs from what the team held when its writer lost write";
+
+  return { ...r, manifest: { ...r.manifest, segments } };
+}
+
+/** Every signing key a member ever had in the log, so a former writer's signature still checks. */
+function signingKeys(log: TeamLog): Map<string, string> {
+  const keys = new Map<string, string>();
+
+  for (const { body } of log.entries) {
+    if (body.kind === "genesis") keys.set(body.owner.member, body.owner.signingPublicKey);
+
+    if (body.kind === "add") keys.set(body.member.member, body.member.signingPublicKey);
+  }
+
+  return keys;
+}
+
+/** One verdict per manifest; a signer the log never admitted has no key to check against. */
 function signatureChecks(ctx: TeamContext, received: Received[]): boolean[] {
-  const signer = (r: Received) => ctx.log.state.members.get(r.manifest.member);
+  const keys = signingKeys(ctx.log);
+  const signer = (r: Received) => {
+    const key = keys.get(r.manifest.member);
+
+    return key === undefined ? undefined : { signingPublicKey: key };
+  };
   const checkable = received.filter(signer);
   const verdicts = verifyAll(
     checkable.map((r) => ({
@@ -350,13 +398,60 @@ async function takeStream(
 async function pull(ctx: TeamContext, state: StreamsState, result: StreamsResult) {
   const received = await fetchManifests(ctx, streamId(ctx.home, ctx.log.team), result);
   const verdicts = signatureChecks(ctx, received);
+  const lost = lostWriters(ctx.log);
 
   for (const [i, r] of received.entries()) {
     const seen = state.applied[`${r.manifest.member}/${r.manifest.stream}`]?.counter ?? 0;
-    const why = refusal(ctx, r, verdicts[i], seen);
-    if (why) result.rejected.push(`${r.name}: ${why}`);
-    else await takeStream(ctx, state, r, result);
+    const taken = admitted(ctx, r, verdicts[i], seen, lost);
+    if ("refused" in taken) result.rejected.push(`${r.name}: ${taken.refused}`);
+    else await takeStream(ctx, state, taken, result);
   }
+}
+
+/** The manifest as this machine may take it in, or why it is refused. */
+function admitted(
+  ctx: TeamContext,
+  r: Received,
+  verified: boolean,
+  seenCounter: number,
+  lost: Map<string, Record<string, StreamPin>>
+): Received | { refused: string } {
+  const { member, stream } = r.manifest;
+  const kept = can(ctx.log.state, member, "write")
+    ? r
+    : asOfLoss(r, lost.get(member)?.[stream]);
+  if (typeof kept === "string") return { refused: kept };
+  const why = refusal(ctx, kept, verified, seenCounter);
+
+  return why ? { refused: why } : kept;
+}
+
+const refsHash = (segments: SegmentRef[]) =>
+  sha384Hex(
+    encoder.encode(segments.map((s) => `${s.seq}|${s.eid}|${s.hash}`).join("\n"))
+  );
+
+/** The segments of the manifest this machine last verified for a stream, or none. */
+function verifiedSegments(home: string, team: string, member: string, stream: string) {
+  const path = sealedCopy(home, team, manifestName(member, stream));
+  if (!existsSync(path)) return [];
+
+  return parseManifest(path, readFileSync(path))?.manifest.segments ?? [];
+}
+
+/** Where each of a member's streams stands on this machine, so an entry taking their write keeps exactly that. */
+export function streamPins(home: string, team: string, member: string) {
+  const { applied } = readStreamsState(home, team);
+  const pins: Record<string, StreamPin> = {};
+
+  for (const [key, { seq }] of Object.entries(applied)) {
+    const [owner, stream] = key.split("/");
+    if (owner !== member) continue;
+    const held = verifiedSegments(home, team, member, stream).filter((s) => s.seq <= seq);
+    pins[stream] = { seq, hash: refsHash(held) };
+  }
+
+  return pins;
 }
 
 /** One team sync: upload this machine's new lines, then take in every other writer's. */

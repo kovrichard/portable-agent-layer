@@ -61,17 +61,29 @@ function requireMemberRecord(m: Member): void {
  */
 type PublishSnapshot = Record<string, Record<string, number>>;
 
+/** The last segment of a stream the author held, and a hash over its segment list up to there. */
+export interface StreamPin {
+  seq: number;
+  hash: string;
+}
+
+/**
+ * For each member an entry takes write from: where each of their streams stood
+ * for the author. Their earlier work stays readable for everyone, nothing later.
+ */
+type StreamSnapshot = Record<string, Record<string, StreamPin>>;
+
+interface TakesRights {
+  snapshot?: PublishSnapshot;
+  streams?: StreamSnapshot;
+}
+
 export type EntryBody =
   | { kind: "genesis"; name: string; owner: Member }
   | { kind: "add"; member: Member; role: string }
-  | { kind: "remove"; member: string; snapshot?: PublishSnapshot }
-  | { kind: "role"; member: string; role: string; snapshot?: PublishSnapshot }
-  | {
-      kind: "define-role";
-      role: string;
-      permissions: Permission[];
-      snapshot?: PublishSnapshot;
-    }
+  | ({ kind: "remove"; member: string } & TakesRights)
+  | ({ kind: "role"; member: string; role: string } & TakesRights)
+  | ({ kind: "define-role"; role: string; permissions: Permission[] } & TakesRights)
   | { kind: "epoch"; eid: string; commit: string };
 
 /** The team key in force: its id, and a hash that commits to the key without revealing it. */
