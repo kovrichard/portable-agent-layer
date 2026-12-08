@@ -5,7 +5,7 @@ import { appendEvent } from "../src/bronze/events";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
-import { setupAccount } from "../src/sync/account";
+import { joinAccount, setupAccount } from "../src/sync/account";
 import { logName } from "../src/team/log";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
@@ -102,12 +102,21 @@ describe("identity", () => {
     expect(Object.keys(json)).toEqual(["member", "kemPublicKey", "signingPublicKey"]);
   });
 
-  test("without a personal sync, says how to set one up", async () => {
-    as("nobody");
-    const result = await team("identity");
+  test("without a personal sync, a machine identity is made, and a clash with the synced one is a usage error", async () => {
+    as("solo");
+    const plain = await team("identity");
+    expect(plain.code).toBe(0);
+    expect(plain.out).toMatch(/^Member [0-9a-f]{32}\n/);
 
-    expect(result.code).not.toBe(0);
-    expect(result.err).toContain("pal cli sync setup --store <where>");
+    const shared = { kind: "dir" as const, path: resolve(dir, "shared-store") };
+    const recovery = await setupAccount(resolve(dir, "alex"), shared);
+    as("alex");
+    await team("identity");
+    await joinAccount(resolve(dir, "solo"), shared, recovery);
+    as("solo");
+    expect((await team("identity")).err).toContain(
+      "differs from the one in your personal sync"
+    );
   });
 });
 

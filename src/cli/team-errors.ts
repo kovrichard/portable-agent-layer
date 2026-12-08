@@ -1,4 +1,5 @@
 import { TeamKeyError } from "../team/epoch";
+import { IdentityClashError } from "../team/identity";
 import { LogError } from "../team/log";
 import { LogRuleError } from "../team/log-rules";
 import { TeamError } from "../team/membership";
@@ -7,6 +8,7 @@ import { TeamSkillError } from "../team/team-skills";
 import { UsageError } from "../tools/lib/command";
 
 const USER_FACING = [
+  IdentityClashError,
   TeamError,
   LogError,
   LogRuleError,
