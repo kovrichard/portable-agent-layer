@@ -291,6 +291,21 @@ describe("your other machines", () => {
       "Your personal sync says you are in team acmecorp, but this machine has no keys for s3://acme-team. Finish joining in your own terminal: pal cli team join";
 
     expect((await team("sync")).out).toBe(line);
+    const personalSync = syncCommandWith({
+      home: () => home,
+      readRecoveryKey: async () => "",
+      sync: runSync,
+    });
+    out = [];
+    await runCommand(personalSync, ["run"], ["pal", "cli", "sync"]);
+    expect(out.at(-1)).toBe(line);
+
+    const empty = { kind: "dir" as const, path: resolve(dir, "no-team-here") };
+    await saveKnownTeam(home, { team: "t".repeat(32), name: "ghost", store: empty });
+    out = [];
+    await runCommand(personalSync, ["run"], ["pal", "cli", "sync"]);
+    expect(out.at(-1)).toStartWith("Could not join your team from the personal sync: ");
+    await saveKnownTeam(home, { team: "t".repeat(32), name: "acmecorp", store });
     expect(awaitingNotice(home)).toStartWith(`## Team join waiting for keys\n${line}.`);
     const noKeys =
       'No AWS keys for s3://acme-team (AWS profile "pal-acme-team") on this machine';
