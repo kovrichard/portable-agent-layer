@@ -183,13 +183,32 @@ function personalFiles(kind: SkillKind, name: string): SkillFiles | null {
   }
 }
 
+/** Makes sure every agent finds the member's own copy, as the team version would have been. */
+function linkOwnCopy(v: SkillVersion): void {
+  if (v.kind === "skill") {
+    linkPersonalSkill(v.name);
+
+    return;
+  }
+
+  if (drifted(v)) installSubagentText(v.name, agentSource(v));
+}
+
 /** A name taken here: by the member's own identical copy (often the one they published), or by something else. */
-function takenRow(row: SkillRow, wanted: SkillVersion, clash: string): SkillRow {
+function takenRow(
+  row: SkillRow,
+  wanted: SkillVersion,
+  clash: string,
+  act: boolean
+): SkillRow {
   const mine = personalFiles(row.kind, row.name);
   if (!mine) return { ...row, state: "clash", note: clash };
 
-  if (filesHash(mine) === wanted.hash)
+  if (filesHash(mine) === wanted.hash) {
+    if (act) linkOwnCopy(wanted);
+
     return { ...row, state: "installed", note: "your own copy" };
+  }
 
   return {
     ...row,
@@ -213,7 +232,7 @@ function settle(
   }
 
   const clash = clashOf(team, row.kind, row.name);
-  if (clash) return takenRow(row, wanted, clash);
+  if (clash) return takenRow(row, wanted, clash, act);
 
   if (act && (installed[row.key] !== wanted.hash || drifted(wanted)))
     installVersion(team, wanted);

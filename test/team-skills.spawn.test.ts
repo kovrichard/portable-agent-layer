@@ -622,6 +622,7 @@ describe("installing on a member's machine", () => {
     const { rows, skills } = await writerTakesIn();
     expect(rows[0]).toMatchObject({ state: "installed", note: "your own copy" });
     expect(lstatSync(palSkill("nora")).isDirectory()).toBe(true);
+    expect(readFileSync(claudeSkill("nora", "SKILL.md"), "utf-8")).toBe(SKILL_MD);
     expect(
       teamSkillRows(log.team, skills, personalChoices(log.team)).map((r) => r.state)
     ).toEqual(["installed"]);
