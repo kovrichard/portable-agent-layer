@@ -434,7 +434,7 @@ describe("deleted objects", () => {
     expect((await syncStreams(fresh)).gaps).toHaveLength(1);
 
     expect(await repairTeam(nora.home, nora.log.team, store)).toContain(
-      `seg/${owner.member}/${segment}`
+      `seg/${owner.member}/${segment.replaceAll("\\", "/")}`
     );
     expect((await syncStreams(fresh)).pulled).toBe(1);
   });
