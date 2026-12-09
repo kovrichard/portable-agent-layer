@@ -81,8 +81,11 @@ describe("one machine's year", () => {
       id: "q:0",
       ts: "2026-03-01T10:00:00.000Z",
       question: "Ship?",
+      header: null,
+      options: [{ label: "Yes (Recommended)", description: null }],
       recommended: "Yes (Recommended)",
       answer: "Yes (Recommended)",
+      picked: [0],
       choice: "recommended" as const,
     };
 

@@ -304,7 +304,7 @@ describe("pal cli silver", () => {
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
         "project-activity — The user's own turns and commits that landed in a project, and each minute their model calls did (all of bronze)",
         "project-changes — Every project bound, unbound or changed, and on which machine (all of bronze)",
-        "question-answers — Every multiple-choice question the agent asked, its recommended option and what the user picked (all of bronze)",
+        "question-answers — Every multiple-choice question the agent asked, its options in order, the recommended one and what the user picked (all of bronze)",
         "reply-modes — Which mode each reply answered its turn in (all of bronze)",
         "run-activity — The last 30 days of turns, tool calls, edits, commits and compactions, with session, machine and folder (last 30 days)",
         "session-starts — When each session started (all of bronze)",

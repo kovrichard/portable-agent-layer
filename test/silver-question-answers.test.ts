@@ -17,6 +17,10 @@ beforeEach(() => {
 
 const SINCE = new Date("2026-11-01T00:00:00.000Z");
 const OPTIONS = [{ label: "Ship it (Recommended)" }, { label: "Wait" }];
+const DESCRIBED = [
+  { label: "Ship it (Recommended)", description: "today" },
+  { label: "Wait" },
+];
 
 function ask(
   id: string,
@@ -32,7 +36,12 @@ function ask(
   );
 }
 
-type Asked = { question: string; options: { label: string }[]; multiSelect?: boolean };
+type Asked = {
+  question: string;
+  header?: string;
+  options: { label: string; description?: string }[];
+  multiSelect?: boolean;
+};
 
 const one = (
   question: string,
@@ -69,10 +78,10 @@ describe("question answers", () => {
       "a",
       "2026-11-02T10:00:00.000Z",
       [
-        { question: "Q1", options: OPTIONS },
+        { question: "Q1", header: "Release", options: DESCRIBED },
         { question: "Q2", options: OPTIONS, multiSelect: true },
       ],
-      { Q1: "Wait", Q2: "Wait" }
+      { Q1: "Wait", Q2: "Ship it (Recommended), Wait" }
     );
     ask("b", "2026-11-02T11:00:00.000Z", ...one("Q3", "Wait"), "Bash");
 
@@ -81,19 +90,46 @@ describe("question answers", () => {
         id: "a:0",
         ts: "2026-11-02T10:00:00.000Z",
         question: "Q1",
+        header: "Release",
+        options: [
+          { label: "Ship it (Recommended)", description: "today" },
+          { label: "Wait", description: null },
+        ],
         recommended: "Ship it (Recommended)",
         answer: "Wait",
+        picked: [1],
         choice: "other-option",
       },
       {
         id: "a:1",
         ts: "2026-11-02T10:00:00.000Z",
         question: "Q2",
+        header: null,
+        options: [
+          { label: "Ship it (Recommended)", description: null },
+          { label: "Wait", description: null },
+        ],
         recommended: "Ship it (Recommended)",
-        answer: "Wait",
+        answer: "Ship it (Recommended), Wait",
+        picked: [0, 1],
         choice: "multi-select",
       },
     ]);
+  });
+
+  test("own words, no answer, or a multi-select part that is no option pick no position", () => {
+    ask(
+      "a",
+      "2026-11-02T10:00:00.000Z",
+      [
+        { question: "Q1", options: OPTIONS },
+        { question: "Q2", options: OPTIONS },
+        { question: "Q3", options: OPTIONS, multiSelect: true },
+      ],
+      { Q1: "my way", Q3: "Wait, something else" }
+    );
+
+    expect(questionAnswersSince(SINCE).map((q) => q.picked)).toEqual([[], [], []]);
   });
 
   test("an answer written after a read joins the kept month, which matches a full rebuild", () => {
