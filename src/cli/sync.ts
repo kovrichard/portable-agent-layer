@@ -10,6 +10,7 @@ import {
   AccountError,
   joinAccount,
   readAccount,
+  rotateAccount,
   type StoreConfig,
   setupAccount,
   storeConfigOf,
@@ -23,9 +24,11 @@ import {
   RecoveryKeyError,
 } from "../sync/recovery-key";
 import { runSync, type SyncRun } from "../sync/run";
+import { uploadSize } from "../sync/scope";
 import { quarantineCount } from "../sync/status";
 import type { PhaseRunner, SyncPhase } from "../sync/sync";
 import { finishJoinLine } from "../team/awaiting";
+import { carryIdentity } from "../team/identity";
 import { joinFromPersonalSync } from "../team/membership";
 import { group, type Leaf, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
@@ -36,6 +39,9 @@ import { createStyle } from "./ui/style";
 export interface SyncDeps {
   home: () => string;
   readRecoveryKey: () => Promise<string>;
+  /** A question answered at the terminal; only rotate asks. */
+  ask?: (question: string) => Promise<string>;
+  isTerminal?: () => boolean;
   sync: (home: string, phase?: PhaseRunner) => Promise<SyncRun>;
 }
 
@@ -184,6 +190,45 @@ function joinLeaf(deps: SyncDeps): Leaf {
   });
 }
 
+const megabytes = (bytes: number) => (bytes / 1_048_576).toFixed(1);
+
+function rotateLeaf(deps: SyncDeps): Leaf {
+  return leaf({
+    summary:
+      "Move sync to a new account key in a fresh location and upload everything again",
+    details:
+      "For a lost or stolen machine: the old key keeps opening the old location and nothing written after. Nothing is deleted there. Asks twice and runs only in a terminal; afterwards every other machine joins the new location with the new recovery key.",
+    options: { store: STORE_OPTION },
+    run: async ({ values }) => {
+      const ask = deps.ask ?? askLine;
+
+      if (!deps.isTerminal?.())
+        throw new UsageError("Rotating the account key asks twice; run it in a terminal");
+      const store = await failsAsUsage(async () => storeOf(values.store));
+      const where = storeWhere(store);
+      const { files, bytes } = uploadSize(deps.home());
+      console.log(
+        `This uploads ${files} file(s), ${megabytes(bytes)} MB, to ${where} under a new key; time and bucket traffic grow with that size.`
+      );
+      const first = await ask("Rotate the sync account key? (y/N) ");
+      if (!/^y(es)?$/i.test(first.trim())) return console.log("Kept the current key");
+
+      const second = await ask(`Type the new location (${where}) to confirm: `);
+      if (second.trim() !== where)
+        return console.log("It did not match; kept the current key");
+
+      const key = await failsAsUsage(() =>
+        rotateAccount(deps.home(), store, carryIdentity)
+      );
+      console.log(
+        `Rotated. Join every other machine with this:\n\n${kitText(formatRecoveryKey(key), store)}`
+      );
+
+      return syncThenJoinTeam(deps);
+    },
+  });
+}
+
 function described(result: SyncResult): string {
   const parts = [
     `${result.pushed} uploaded`,
@@ -278,6 +323,7 @@ export function syncCommandWith(deps: SyncDeps) {
       join: joinLeaf(deps),
       status: statusLeaf(deps),
       "recovery-key": recoveryKeyLeaf(deps),
+      rotate: rotateLeaf(deps),
     },
   });
 }
@@ -285,5 +331,7 @@ export function syncCommandWith(deps: SyncDeps) {
 export const syncCommand = syncCommandWith({
   home: () => palHome(),
   readRecoveryKey: () => askLine("Recovery key: "),
+  ask: askLine,
+  isTerminal: () => Boolean(process.stdin.isTTY),
   sync: runSync,
 });

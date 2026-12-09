@@ -462,6 +462,19 @@
         {
           "name": "recovery-key",
           "summary": "Print this account's recovery key again"
+        },
+        {
+          "name": "rotate",
+          "summary": "Move sync to a new account key in a fresh location and upload everything again",
+          "details": "For a lost or stolen machine: the old key keeps opening the old location and nothing written after. Nothing is deleted there. Asks twice and runs only in a terminal; afterwards every other machine joins the new location with the new recovery key.",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "Where both machines sync through: a folder they can both reach, or s3://<bucket>/<prefix>?profile=<aws profile>"
+            }
+          ]
         }
       ]
     },

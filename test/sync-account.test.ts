@@ -13,7 +13,14 @@ import { eventsSince } from "../src/bronze/events";
 import { syncCommandWith } from "../src/cli/sync";
 import { palPkg } from "../src/core/paths";
 import { type SyncMoment, startSyncIfDue } from "../src/hooks/lib/sync-trigger";
-import { accountKeyFile, readAccount, storeConfigOf } from "../src/sync/account";
+import {
+  accountKeyFile,
+  readAccount,
+  rotateAccount,
+  type StoreConfig,
+  storeConfigOf,
+  storeFor,
+} from "../src/sync/account";
 import type { SyncResult } from "../src/sync/context";
 import { randomKey } from "../src/sync/crypto";
 import { formatRecoveryKey } from "../src/sync/recovery-key";
@@ -21,6 +28,7 @@ import { runSync, type SyncRun } from "../src/sync/run";
 import { hostedFiles } from "../src/sync/scope";
 import { syncStateDir } from "../src/sync/state";
 import { pendingJoinFile, saveTeamConfig } from "../src/team/config";
+import { carryIdentity, memberIdentity } from "../src/team/identity";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
 
@@ -49,7 +57,8 @@ async function cli(
   machine: Machine,
   args: string[],
   recoveryKey: string | Error = "",
-  sync: (home: string) => Promise<SyncRun> = runSync
+  sync: (home: string) => Promise<SyncRun> = runSync,
+  answers?: string[]
 ) {
   process.env.PAL_HOME = homes[machine];
   const lines: string[] = [];
@@ -68,6 +77,8 @@ async function cli(
         return recoveryKey;
       },
       sync,
+      isTerminal: () => answers !== undefined,
+      ask: async () => answers?.shift() ?? "",
     });
     const code = await runCommand(command, args, ["pal", "cli", "sync"]);
 
@@ -113,6 +124,66 @@ async function setUpA() {
 
   return keyIn(setup.out);
 }
+
+describe("rotating the account key", () => {
+  const rotate = (to: string, answers?: string[]) =>
+    cli("A", ["rotate", "--store", to], "", runSync, answers);
+
+  test("moves sync to a fresh location under a new key; others join it with the new key only", async () => {
+    put("A", GOALS, "Ship sync.\n");
+    const oldKey = await setUpA();
+    await cli("A", []);
+    const fresh = resolve(dir, "fresh");
+    const rotated = await rotate(fresh, ["y", fresh]);
+    const newKey = keyIn(rotated.out);
+
+    expect(rotated.code).toBe(0);
+    expect(rotated.out).toMatch(/^This uploads \d+ file\(s\), \d+\.\d MB, to /);
+    expect(newKey).not.toBe(oldKey);
+    expect(readAccount(homes.A)?.store).toEqual({ kind: "dir", path: fresh });
+    expect(existsSync(resolve(bucket, "account", "check"))).toBe(true);
+    expect((await cli("B", ["join", "--store", fresh], oldKey)).out).toContain(
+      "does not open"
+    );
+    expect((await cli("B", ["join", "--store", fresh], newKey)).code).toBe(0);
+    expect(readFileSync(resolve(homes.B, GOALS), "utf-8")).toBe("Ship sync.\n");
+    expect(eventsSince("sync_account", new Date(0)).at(-1)).toMatchObject({
+      action: "rotate",
+    });
+  });
+
+  test("runs only in a terminal, after a yes and the location typed back", async () => {
+    await setUpA();
+    const fresh = resolve(dir, "fresh");
+    const before = readAccount(homes.A);
+
+    expect((await rotate(fresh)).out).toContain("run it in a terminal");
+    expect((await rotate(fresh, ["n"])).out).toContain("Kept the current key");
+    expect((await rotate(fresh, ["y", "elsewhere"])).out).toContain("did not match");
+    expect(readAccount(homes.A)).toEqual(before);
+    expect(existsSync(fresh)).toBe(false);
+  });
+
+  test("refuses the store in use and a location that holds an account", async () => {
+    await setUpA();
+    const other = resolve(dir, "other");
+    await cli("B", ["setup", "--store", other]);
+
+    expect((await rotate(bucket, ["y", bucket])).out).toContain("fresh location");
+    expect((await rotate(other, ["y", other])).out).toContain("already holds an account");
+  });
+
+  test("keeps the same team member under the new key", async () => {
+    await setUpA();
+    const old = readAccount(homes.A);
+    if (!old) throw new Error("no account");
+    const member = (await memberIdentity(storeFor(old.store), old.key)).member;
+    const fresh: StoreConfig = { kind: "dir", path: resolve(dir, "fresh") };
+    const key = await rotateAccount(homes.A, fresh, carryIdentity);
+
+    expect((await memberIdentity(storeFor(fresh), key)).member).toBe(member);
+  });
+});
 
 describe("setup and join", () => {
   test("a second machine joins with the recovery key and ends with the first one's memory", async () => {

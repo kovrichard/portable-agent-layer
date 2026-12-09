@@ -125,6 +125,30 @@ export async function memberIdentity(
     : createIdentity(store, account, freshStored(), "created");
 }
 
+/**
+ * Carries this person's identity, when the old personal store holds one, into a
+ * new store sealed by a new account key, so a key rotation keeps the same member.
+ */
+export async function carryIdentity(
+  from: { store: BlobStore; account: Key },
+  to: { store: BlobStore; account: Key }
+): Promise<string | null> {
+  const held = await readIdentity(from.store, from.account);
+  if (!held) return null;
+  const moved = await createIdentity(
+    to.store,
+    to.account,
+    toStored(held.kem, held.signing),
+    "moved to personal sync"
+  );
+  if (moved.member !== held.member)
+    throw new IdentityClashError(
+      `The new store already holds another team identity (member ${moved.member})`
+    );
+
+  return moved.member;
+}
+
 const machineFile = (home: string) => resolve(stateDir(home), "team", "identity.json");
 
 function readMachineStored(home: string): Stored | null {
