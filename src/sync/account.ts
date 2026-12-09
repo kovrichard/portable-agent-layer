@@ -161,6 +161,15 @@ type Carry = (
 
 const sameStore = (a: StoreConfig, b: StoreConfig) => storeWhere(a) === storeWhere(b);
 
+/** Where a rotation goes when none is named: a sibling of the current location, dated. */
+export function datedLocation(current: StoreConfig, now: Date = new Date()): StoreConfig {
+  const date = now.toISOString().slice(0, 10);
+
+  return current.kind === "dir"
+    ? { ...current, path: `${current.path.replace(/[\\/]+$/, "")}-${date}` }
+    : { ...current, prefix: `${current.prefix || "pal"}-${date}` };
+}
+
 /**
  * Moves this machine's account to a new key in a fresh, empty location; what
  * `carry` moves (the team identity) goes with it. The old location is left as it

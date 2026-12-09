@@ -8,6 +8,7 @@ import { palHome, toPath } from "../core/paths";
 import { syncsSince } from "../silver/syncs";
 import {
   AccountError,
+  datedLocation,
   joinAccount,
   readAccount,
   rotateAccount,
@@ -197,14 +198,19 @@ function rotateLeaf(deps: SyncDeps): Leaf {
     summary:
       "Move sync to a new account key in a fresh location and upload everything again",
     details:
-      "For a lost or stolen machine: the old key keeps opening the old location and nothing written after. Nothing is deleted there. Asks twice and runs only in a terminal; afterwards every other machine joins the new location with the new recovery key.",
+      "For a lost or stolen machine: the old key keeps opening the old location and nothing written after. Nothing is deleted there. Without --store it goes next to the current location, named with today's date. Asks twice and runs only in a terminal; afterwards every other machine joins the new location with the new recovery key.",
     options: { store: STORE_OPTION },
     run: async ({ values }) => {
       const ask = deps.ask ?? askLine;
 
       if (!deps.isTerminal?.())
         throw new UsageError("Rotating the account key asks twice; run it in a terminal");
-      const store = await failsAsUsage(async () => storeOf(values.store));
+      const current = readAccount(deps.home());
+      if (!current)
+        throw new UsageError("Sync is not set up on this machine: pal cli sync setup");
+      const store = values.store
+        ? await failsAsUsage(async () => storeOf(values.store))
+        : datedLocation(current.store);
       const where = storeWhere(store);
       const { files, bytes } = uploadSize(deps.home());
       console.log(

@@ -15,6 +15,7 @@ import { palPkg } from "../src/core/paths";
 import { type SyncMoment, startSyncIfDue } from "../src/hooks/lib/sync-trigger";
 import {
   accountKeyFile,
+  datedLocation,
   readAccount,
   rotateAccount,
   type StoreConfig,
@@ -171,6 +172,24 @@ describe("rotating the account key", () => {
 
     expect((await rotate(bucket, ["y", bucket])).out).toContain("fresh location");
     expect((await rotate(other, ["y", other])).out).toContain("already holds an account");
+  });
+
+  test("without --store it goes next to the current location, named with today's date", async () => {
+    await setUpA();
+    const dated = `${bucket}-${new Date().toISOString().slice(0, 10)}`;
+    const rotated = await cli("A", ["rotate"], "", runSync, ["y", dated]);
+
+    expect(rotated.code).toBe(0);
+    expect(readAccount(homes.A)?.store).toEqual({ kind: "dir", path: dated });
+    expect(
+      datedLocation({ kind: "s3", bucket: "b", prefix: "pal" }, new Date("2026-12-09"))
+    ).toEqual({ kind: "s3", bucket: "b", prefix: "pal-2026-12-09" });
+    expect(
+      datedLocation({ kind: "s3", bucket: "b", prefix: "" }, new Date("2026-12-09"))
+    ).toEqual({ kind: "s3", bucket: "b", prefix: "pal-2026-12-09" });
+    expect(
+      datedLocation({ kind: "dir", path: "/x/sync/" }, new Date("2026-12-09"))
+    ).toEqual({ kind: "dir", path: "/x/sync-2026-12-09" });
   });
 
   test("keeps the same team member under the new key", async () => {
