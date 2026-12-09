@@ -171,6 +171,25 @@ describe("asked questions", () => {
     ]);
   });
 
+  test("each question carries the latest label of its own place in its call", () => {
+    ask("q1", "2026-11-02T10:00:00.000Z", { outcome: "ok", toolUseId: "toolu_1" });
+    ask("q2", "2026-11-02T11:00:00.000Z", { outcome: "ok", toolUseId: "toolu_2" });
+    const label = (toolUseId: string, index: number, value: string, by: string) =>
+      appendEvent(
+        "answer_labelled",
+        { toolUseId, index, label: value, by, source: "answer" },
+        { ts: "2026-11-02T12:00:00.000Z" }
+      );
+    label("toolu_1", 0, "asks-back", "judge");
+    label("toolu_1", 0, "new-direction", "judge");
+    label("toolu_1", 1, "unrelated", "rule");
+
+    expect(askedQuestionsSince(SINCE).map((q) => [q.id, q.label, q.labelledBy])).toEqual([
+      ["q1:0", "new-direction", "judge"],
+      ["q2:0", null, null],
+    ]);
+  });
+
   test("a question's call id is everything before its place in the call", () => {
     expect(callIdOf("0ea44bf7-514b:3")).toBe("0ea44bf7-514b");
   });

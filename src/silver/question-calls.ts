@@ -11,6 +11,7 @@ const KEPT = new Set([
   "machine",
   "promptWaitSec",
   "outcome",
+  "toolUseId",
 ]);
 
 const slimCalls = (events: LoggedEvent[]) =>
@@ -23,7 +24,7 @@ export const questionCallsTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "question-calls",
   summary:
     "Each multiple-choice question call's session, project, agent, machine, how long the user took and how it ended",
-  version: 1,
+  version: 2,
   window: "all",
   types: ["tool_call"],
   fromMonth: slimCalls,

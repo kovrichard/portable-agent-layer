@@ -72,6 +72,7 @@ export const EVENT_FIELDS = {
   skill_hinted: ["skill", "triggers", "score"],
   skill_regex_shadowed: ["skill"],
   pal_bug_signal: ["trigger", "surface", "verdict"],
+  answer_labelled: ["toolUseId", "index", "label", "by", "source"],
   compaction: ["trigger", "withInstructions", "contextTokens"],
   context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],
   hook_timing: ["hook", "totalMs", "handlers"],
