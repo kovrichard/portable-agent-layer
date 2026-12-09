@@ -3,7 +3,7 @@
  * of a turn, so the tree knows what the work produced without being told.
  */
 
-import { spawnSync } from "node:child_process";
+import { gitOutput as git } from "../core/git-probe";
 import { progressSession } from "./progress-session";
 import { appendEvent, readTree, scopeOf } from "./progress-tree";
 import { openSessionNode } from "./progress-tree-session-node";
@@ -13,7 +13,6 @@ function sameList(a: string[] | undefined, b: string[]): boolean {
   return a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-const GIT_TIMEOUT_MS = 1000;
 const MAX_COMMITS = 20;
 const MAX_REFLOG = 200;
 
@@ -26,15 +25,6 @@ interface GitSnapshot {
 interface Commit {
   sha: string;
   subject: string;
-}
-
-function git(cwd: string, ...args: string[]): string | null {
-  const result = spawnSync("git", ["-C", cwd, ...args], {
-    encoding: "utf-8",
-    timeout: GIT_TIMEOUT_MS,
-  });
-
-  return result.status === 0 ? result.stdout.trim() : null;
 }
 
 function snapshot(cwd: string): GitSnapshot | null {

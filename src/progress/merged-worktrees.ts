@@ -7,22 +7,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
-
-const GIT_TIMEOUT_MS = 1000;
+import { gitOutput as git } from "../core/git-probe";
 
 export interface MergedWorktree {
   path: string;
   branch: string;
-}
-
-// A timeout kill while git status refreshes the index leaves a stale index.lock; read-only probes take no lock (#509).
-function git(cwd: string, ...args: string[]): string | null {
-  const result = spawnSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
-    encoding: "utf-8",
-    timeout: GIT_TIMEOUT_MS,
-  });
-
-  return result.status === 0 ? result.stdout.trim() : null;
 }
 
 export function linkedWorktrees(cwd: string): MergedWorktree[] {

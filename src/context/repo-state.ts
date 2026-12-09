@@ -3,14 +3,12 @@
  * prompt — so the agent answers from the checkout, not from what it remembers.
  */
 
-import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
+import { gitOutput } from "../core/git-probe";
 import { isEnabled } from "../core/settings";
 import { mergedWorktrees } from "../progress/merged-worktrees";
 import { readAllProjects, resolveProjectFromCwd } from "../progress/projects";
-
-const GIT_TIMEOUT_MS = 1000;
 
 export interface ChangedFile {
   path: string;
@@ -26,18 +24,6 @@ export interface Status {
   behind: number;
   files: ChangedFile[];
 }
-
-export type Git = (cwd: string, ...args: string[]) => string | null;
-
-// A timeout kill while git status refreshes the index leaves a stale index.lock; read-only probes take no lock (#509).
-export const gitOutput: Git = (cwd, ...args) => {
-  const result = spawnSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
-    encoding: "utf-8",
-    timeout: GIT_TIMEOUT_MS,
-  });
-
-  return result.status === 0 ? result.stdout.trim() : null;
-};
 
 function header(lines: string[], key: string): string | null {
   const line = lines.find((l) => l.startsWith(`# branch.${key} `));

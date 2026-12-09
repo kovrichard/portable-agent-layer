@@ -6,18 +6,12 @@
 
 import { appendEvent, logQuietly } from "../bronze/events";
 import { normalizeToolUse } from "../core/agent";
+import { type Git, gitOutput } from "../core/git-probe";
 import { hookSessionId } from "../core/hook-payload";
 import { isEnabled } from "../core/settings";
 import { COMMAND_KEYS, stringIn } from "../usage/call-traits";
 import { chooseRepo, type RepoChoice, runsGit, runsGitCommit } from "./git-command-repo";
-import {
-  type ChangedFile,
-  count,
-  type Git,
-  gitOutput,
-  parseStatus,
-  repoStatusParts,
-} from "./repo-state";
+import { type ChangedFile, count, parseStatus, repoStatusParts } from "./repo-state";
 
 const MAX_FILES = 10;
 const MAX_SUBJECT = 72;

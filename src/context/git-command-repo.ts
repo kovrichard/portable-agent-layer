@@ -4,8 +4,8 @@
  * HEAD appeared during the call before the command text is parsed at all.
  */
 
+import type { Git } from "../core/git-probe";
 import { toPath } from "../core/paths";
-import type { Git } from "./repo-state";
 
 const COMMAND_START = String.raw`(?:^|[;&|(\s])`;
 const GIT_GLOBAL_OPTIONS = String.raw`(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*`;
