@@ -1,7 +1,8 @@
 /**
  * Property simulation of the membership log (plan T4): random members acting in
- * random order, racing admins, and an operator who cuts or swaps entries. After
- * every step the invariants below must hold for a fresh reader.
+ * random order, racing admins, machines that die just before or after a put, and
+ * an operator who cuts, swaps, reorders or forks entries. After every step the
+ * invariants below must hold for a fresh reader.
  */
 
 import { expect, test } from "bun:test";
@@ -11,6 +12,7 @@ import type { Identity } from "../src/team/identity";
 import {
   appendEntry,
   createTeam,
+  entryHash,
   type LogHead,
   logName,
   memberRecord,
@@ -69,18 +71,29 @@ async function checkInvariants(store: BlobStore, log: TeamLog): Promise<void> {
   expect(names).toEqual(names.map((_, n) => logName(n)));
 }
 
-/** Invariant: a reader who saw `pinned` refuses a log cut below it or swapped at it. */
+/** A second view of the store the operator can show someone: entry n of the view is entry order[n] of the store. */
+async function viewOf(
+  store: BlobStore,
+  name: string,
+  order: number[]
+): Promise<BlobStore> {
+  const view = directoryStore(`${(store as { root?: string }).root ?? ""}-${name}`);
+
+  for (const [n, from] of order.entries())
+    await view.put(logName(n), (await store.get(logName(from))) as Uint8Array);
+
+  return view;
+}
+
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+/** Invariant: a reader who saw `pinned` refuses a log cut below it, swapped at it, or with two entries reordered. */
 async function checkOperatorAttacks(store: BlobStore, log: TeamLog, pinned: LogHead) {
   if (log.head.n === 0) return;
   const lastName = logName(log.head.n);
   const last = (await store.get(lastName)) as Uint8Array;
 
-  const cut = directoryStore(
-    `${(store as { root?: string }).root ?? ""}-cut-${log.head.n}`
-  );
-
-  for (let n = 0; n < log.head.n; n++)
-    await cut.put(logName(n), (await store.get(logName(n))) as Uint8Array);
+  const cut = await viewOf(store, `cut-${log.head.n}`, upTo(log.head.n));
   await expect(readLog(cut, log.team, pinned)).rejects.toThrow(/rollback|fork/);
 
   const swapped = new Uint8Array(last);
@@ -88,6 +101,38 @@ async function checkOperatorAttacks(store: BlobStore, log: TeamLog, pinned: LogH
   await store.put(lastName, swapped);
   await expect(readLog(store, log.team, pinned)).rejects.toThrow();
   await store.put(lastName, last);
+
+  if (log.head.n < 2) return;
+  const order = upTo(log.head.n + 1);
+  [order[log.head.n - 1], order[log.head.n]] = [log.head.n, log.head.n - 1];
+  const reordered = await viewOf(store, `reordered-${log.head.n}`, order);
+  await expect(readLog(reordered, log.team)).rejects.toThrow(/does not follow/);
+}
+
+/**
+ * Invariant: when the operator ignores refuse-to-replace and shows two owners
+ * different entries at the same position, neither accepts the other's view,
+ * and a manifest signed on one names an entry hash the other does not hold.
+ */
+async function checkSplitView(store: BlobStore, log: TeamLog, people: Identity[]) {
+  const owners = people.filter((p) => log.state.members.get(p.member)?.role === "owner");
+  const [a, b] = [owners[0], owners.at(-1) as Identity];
+  const entries = upTo(log.head.n + 1);
+  const [viewA, viewB] = await Promise.all([
+    viewOf(store, `view-a-${log.head.n}`, entries),
+    viewOf(store, `view-b-${log.head.n}`, entries),
+  ]);
+  const forkBody = (permissions: Permission[]): EntryBody => ({
+    kind: "define-role",
+    role: "forked",
+    permissions,
+  });
+  const seenByA = await appendEntry(viewA, log, a, forkBody(["read"]));
+  const seenByB = await appendEntry(viewB, log, b, forkBody(["read", "write"]));
+
+  await expect(readLog(viewB, log.team, seenByA.head)).rejects.toThrow(/fork/);
+  await expect(readLog(viewA, log.team, seenByB.head)).rejects.toThrow(/fork/);
+  expect(entryHash(seenByA, seenByB.head.n)).not.toBe(seenByB.head.hash);
 }
 
 /** Mostly current members, sometimes anyone, so outsiders and the removed keep trying too. */
@@ -97,19 +142,51 @@ function pickActor(random: Random, people: Identity[], log: TeamLog): Identity {
   return pick(random, random() < 0.8 ? members : people);
 }
 
+class Crash extends Error {}
+
+/** The store as seen by a machine that may die just before or just after any put reaches it. */
+function crashing(
+  store: BlobStore,
+  random: Random,
+  written: { count: number }
+): BlobStore {
+  return {
+    get: (name) => store.get(name),
+    list: (prefix) => store.list(prefix),
+    async put(name, data, options) {
+      const roll = random();
+      if (roll < 0.1) throw new Crash(`died before ${name}`);
+      const stored = await store.put(name, data, options);
+      written.count += Number(stored);
+
+      if (roll < 0.2) throw new Crash(`died after ${name}`);
+
+      return stored;
+    },
+  };
+}
+
+const expected = (reason: unknown) =>
+  reason instanceof LogRuleError || reason instanceof Crash;
+
+/** Invariant: every entry that reached the store is in the log, once, and nothing else is. */
 async function step(store: BlobStore, log: TeamLog, random: Random, people: Identity[]) {
   const racing = random() < 0.2;
   const actor = () => pickActor(random, people, log);
   const actors = racing ? [actor(), actor()] : [actor()];
+  const written = { count: 0 };
+  const machine = crashing(store, random, written);
   const outcomes = await Promise.allSettled(
-    actors.map((actor) => appendEntry(store, log, actor, randomBody(random, people)))
+    actors.map((actor) => appendEntry(machine, log, actor, randomBody(random, people)))
   );
 
   for (const outcome of outcomes)
-    if (outcome.status === "rejected" && !(outcome.reason instanceof LogRuleError))
-      throw outcome.reason;
+    if (outcome.status === "rejected" && !expected(outcome.reason)) throw outcome.reason;
 
-  return readLog(store, log.team, log.head);
+  const after = await readLog(store, log.team, log.head);
+  expect(after.head.n).toBe(log.head.n + written.count);
+
+  return after;
 }
 
 for (const seed of SEEDS) {
@@ -126,6 +203,8 @@ for (const seed of SEEDS) {
       await checkInvariants(store, log);
 
       if (random() < 0.15) await checkOperatorAttacks(store, log, log.head);
+
+      if (random() < 0.1) await checkSplitView(store, log, people);
       expect(log.head.n).toBeGreaterThanOrEqual(pinned.n);
     }
 

@@ -208,6 +208,7 @@ async function fetchManifests(
     const bytes = await ctx.store.get(name);
     const parsed = bytes ? parseManifest(name, bytes) : null;
     if (parsed) fetched.push(parsed);
+    else if (bytes) result.rejected.push(`${name}: not a manifest`);
   }
 
   return fetched;
