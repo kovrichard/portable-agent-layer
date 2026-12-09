@@ -17,6 +17,7 @@ import { palInferenceTable } from "./pal-inference";
 import { projectActivityTable } from "./project-activity";
 import { projectChangesTable } from "./project-changes";
 import { questionAnswersTable } from "./question-answers";
+import { questionCallsTable } from "./question-calls";
 import { replyModesTable } from "./reply-modes";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
@@ -52,6 +53,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   projectActivityTable as SilverTable<unknown, unknown>,
   projectChangesTable as SilverTable<unknown, unknown>,
   questionAnswersTable as SilverTable<unknown, unknown>,
+  questionCallsTable as SilverTable<unknown, unknown>,
   replyModesTable as SilverTable<unknown, unknown>,
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
