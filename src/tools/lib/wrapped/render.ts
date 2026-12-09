@@ -86,6 +86,16 @@ export function habitsLines(habits: WrappedHabits): string[] {
   ];
 }
 
+/** The agent's multiple-choice questions that offered a recommended option, by how they were answered. */
+export function answersLines(answers: Tally[]): string[] {
+  const total = answers.reduce((sum, a) => sum + a.count, 0);
+  const rows = answers.map((a) =>
+    row(a.name, `${percent(a.count / total)}  (${count(a.count)} of ${count(total)})`)
+  );
+
+  return ["\n  Your answers\n", ...(rows.length > 0 ? rows : [row("questions", "none")])];
+}
+
 function neverUsedLines(never: SkillsNeverUsed | null): string[] {
   if (never === null) return [row("skills never used", "unknown")];
   const summary = `${count(never.names.length)} of ${count(never.installed)} since ${never.since}`;
