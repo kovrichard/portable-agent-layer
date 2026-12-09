@@ -87,6 +87,10 @@ describe("two machines", () => {
     expect(read("B", GOALS)).toBe("Ship sync.\n");
   });
 
+  test("a first run counts one upload per file, not the line it logs about itself", async () => {
+    expect((await sync("A")).pushed).toBe(2);
+  });
+
   test("settle: another run on either machine uploads and changes nothing", async () => {
     await converge();
     await converge();

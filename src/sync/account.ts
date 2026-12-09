@@ -161,13 +161,54 @@ type Carry = (
 
 const sameStore = (a: StoreConfig, b: StoreConfig) => storeWhere(a) === storeWhere(b);
 
-/** Where a rotation goes when none is named: a sibling of the current location, dated. */
-export function datedLocation(current: StoreConfig, now: Date = new Date()): StoreConfig {
-  const date = now.toISOString().slice(0, 10);
+const DATED_SUFFIX = /-\d{4}-\d{2}-\d{2}(-\d{2}){0,3}$/;
 
-  return current.kind === "dir"
-    ? { ...current, path: `${current.path.replace(/[\\/]+$/, "")}-${date}` }
-    : { ...current, prefix: `${current.prefix || "pal"}-${date}` };
+/** Today's date, then the hour, the minute and the second added: the second is the finest. */
+function dateSuffixes(now: Date): string[] {
+  const [date, time] = now.toISOString().split("T");
+  const [hour, minute, second] = (time ?? "").slice(0, 8).split(":");
+
+  return [
+    date,
+    `${date}-${hour}`,
+    `${date}-${hour}-${minute}`,
+    `${date}-${hour}-${minute}-${second}`,
+  ];
+}
+
+function withSuffix(current: StoreConfig, suffix: string): StoreConfig {
+  if (current.kind === "dir") {
+    const base = current.path.replace(/[\\/]+$/, "").replace(DATED_SUFFIX, "");
+
+    return { ...current, path: `${base}-${suffix}` };
+  }
+
+  return {
+    ...current,
+    prefix: `${(current.prefix || "pal").replace(DATED_SUFFIX, "")}-${suffix}`,
+  };
+}
+
+const holdsAccount = async (config: StoreConfig) =>
+  (await storeFor(config).get(CHECK_NAME)) !== null;
+
+/**
+ * Where a rotation goes when none is named: a sibling of the current location
+ * named with today's date, or the hour, minute or second when that name is taken.
+ */
+export async function datedLocation(
+  current: StoreConfig,
+  now: Date = new Date(),
+  taken: (config: StoreConfig) => Promise<boolean> = holdsAccount
+): Promise<StoreConfig> {
+  for (const suffix of dateSuffixes(now)) {
+    const candidate = withSuffix(current, suffix);
+    if (!(await taken(candidate))) return candidate;
+  }
+
+  throw new AccountError(
+    "every dated name up to the second is taken: name one with --store"
+  );
 }
 
 /**
