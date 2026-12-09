@@ -9,8 +9,8 @@ import {
   worktreePaths,
 } from "../src/context/git-command-repo";
 import { postGitInfoResponse } from "../src/context/post-git-info";
-import type { Git } from "../src/context/repo-state";
 import { parseStatus } from "../src/context/repo-state";
+import type { Git } from "../src/core/git-probe";
 import { reload } from "../src/core/settings";
 import { freshTestDir } from "./lib/test-home";
 

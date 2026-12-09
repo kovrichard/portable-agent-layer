@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -99,6 +105,16 @@ describe("a git checkout", () => {
     expect(await repoStateReminder(dir)).toBe(
       "<system-reminder>Repo: app on main · clean · pushed · at tag v1.0.0</system-reminder>"
     );
+  });
+
+  test("is read without rewriting the index, so a killed probe leaves no index.lock", async () => {
+    const dir = released();
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(resolve(dir, "a"), later, later);
+    const index = readFileSync(resolve(dir, ".git", "index"));
+
+    expect(await repoStateReminder(dir)).toContain("clean");
+    expect(readFileSync(resolve(dir, ".git", "index"))).toEqual(index);
   });
 
   test("counts the files not committed and the commits not pushed", async () => {
