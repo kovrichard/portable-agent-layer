@@ -190,16 +190,34 @@ function parseEvent(line: string): TeamEvent | null {
 /** A team event and its line number in its own stream, which a demotion snapshot counts in. */
 export type HeldEvent = TeamEvent & { line: number };
 
-/** Every team event this machine holds, of the given types or all, oldest first; a stable sort keeps a stream's own order on ties. */
-export function teamEvents(home: string, team: string, types?: string[]): HeldEvent[] {
-  return teamStreams(home, team)
-    .flatMap(({ file }) =>
-      readLines(file).flatMap((text, line) => {
-        const event = parseEvent(text);
-        const wanted = event && (!types || types.includes(event.type));
+export const RETRACTED = "retracted";
 
-        return wanted ? [{ ...event, line }] : [];
-      })
-    )
+/** The events their own author retracted, as `member:id`: someone else's retraction hides nothing. */
+export function retractedKeys(events: Pick<TeamEvent, "type" | "member" | "fields">[]) {
+  return new Set(
+    events
+      .filter((e) => e.type === RETRACTED && typeof e.fields?.event === "string")
+      .map((e) => `${e.member}:${e.fields.event}`)
+  );
+}
+
+/**
+ * Every team event this machine holds, of the given types or all, oldest first;
+ * a stable sort keeps a stream's own order on ties. An event its author
+ * retracted is left out; the line stays in bronze.
+ */
+export function teamEvents(home: string, team: string, types?: string[]): HeldEvent[] {
+  const held = teamStreams(home, team).flatMap(({ file }) =>
+    readLines(file).flatMap((text, line) => {
+      const event = parseEvent(text);
+
+      return event ? [{ ...event, line }] : [];
+    })
+  );
+  const hidden = retractedKeys(held);
+
+  return held
+    .filter((e) => !types || types.includes(e.type))
+    .filter((e) => !hidden.has(`${e.member}:${e.id}`))
     .sort((a, b) => a.ts.localeCompare(b.ts));
 }

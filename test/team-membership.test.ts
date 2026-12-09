@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
@@ -19,10 +19,17 @@ import {
   memberLines,
   myIdentity,
   repairHere,
+  retractHere,
   syncTeam,
 } from "../src/team/membership";
+import { RetractError } from "../src/team/retract";
 import { statusLines, teamStatus } from "../src/team/status";
-import { appendTeamEvent } from "../src/team/team-bronze";
+import {
+  appendTeamEvent,
+  retractedKeys,
+  streamFile,
+  teamEvents,
+} from "../src/team/team-bronze";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
@@ -479,5 +486,64 @@ describe("team status", () => {
     expect(statusLines(status)).toContain(
       "No team sync in the last 30 days (pal cli team sync)"
     );
+  });
+});
+
+describe("retracting a shared event", () => {
+  const ids = (home: string, team: string, type = "decision") =>
+    teamEvents(home, team, [type]).map((e) => e.id);
+
+  test("hides it from every member after their sync, keeps the line, and audits it", async () => {
+    const { alex, nora, team, noraId } = await teamWithNora();
+    const shared = appendTeamEvent(nora, { team, member: noraId }, "decision", {}, {});
+    await syncTeam(nora);
+    await syncTeam(alex);
+    expect(ids(alex, team)).toEqual([shared.id]);
+
+    await retractHere(nora, shared.id);
+    expect(ids(nora, team)).toEqual([]);
+    await syncTeam(nora);
+    await syncTeam(alex);
+
+    expect(ids(alex, team)).toEqual([]);
+    expect(teamEvents(alex, team, ["retracted"])).toEqual([
+      expect.objectContaining({
+        member: noraId,
+        fields: { event: shared.id, type: "decision" },
+      }),
+    ]);
+    const held = readFileSync(streamFile(alex, team, noraId, shared.stream), "utf-8");
+    expect(held).toContain(shared.id);
+    expect(eventsSince("team_retract", new Date(0)).at(-1)).toMatchObject({
+      team,
+      event: shared.id,
+      eventType: "decision",
+    });
+  });
+
+  test("only your own event, once, and never a join record or a team skill", async () => {
+    const { alex, nora, team, noraId } = await teamWithNora();
+    const alexId = (await myIdentity(alex)).member;
+    const hers = appendTeamEvent(nora, { team, member: noraId }, "decision", {}, {});
+    const invite = appendTeamEvent(alex, { team, member: alexId }, "invite_created", {});
+    const skill = appendTeamEvent(alex, { team, member: alexId }, "skill_published", {});
+    await syncTeam(nora);
+    await syncTeam(alex);
+
+    await expect(retractHere(alex, hers.id)).rejects.toThrow(
+      /No shared event .* of yours/
+    );
+    await expect(retractHere(alex, invite.id)).rejects.toThrow(/part of a join/);
+    await expect(retractHere(alex, skill.id)).rejects.toThrow(/team skill unpublish/);
+    await retractHere(nora, hers.id);
+    await expect(retractHere(nora, hers.id)).rejects.toThrow(RetractError);
+  });
+
+  test("someone else's retraction hides nothing", () => {
+    const decision = { type: "decision", member: "nora", fields: {} };
+    const forged = { type: "retracted", member: "alex", fields: { event: "e1" } };
+    const own = { type: "retracted", member: "nora", fields: { event: "e2" } };
+
+    expect([...retractedKeys([decision, forged, own])]).toEqual(["alex:e1", "nora:e2"]);
   });
 });

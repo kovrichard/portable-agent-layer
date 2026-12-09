@@ -34,8 +34,9 @@ import {
   type TeamState,
 } from "./log-rules";
 import { repairTeam } from "./repair";
+import { retractTeamEvent } from "./retract";
 import { type StreamsResult, streamPins, syncStreams, type TeamContext } from "./streams";
-import { recordLog, streamLengths } from "./team-bronze";
+import { recordLog, streamLengths, type TeamEvent } from "./team-bronze";
 
 export class TeamError extends Error {}
 
@@ -348,6 +349,20 @@ export async function repairHere(home: string): Promise<string[]> {
   appendEvent("team_sync", { team: config.team, repaired: restored.length });
 
   return restored;
+}
+
+/** Retracts one of this person's own shared events; the retraction lands in team bronze and the audit. */
+export async function retractHere(home: string, id: string): Promise<TeamEvent> {
+  const config = configOrRefuse(home);
+  const me = await myIdentity(home);
+  const retraction = retractTeamEvent(home, { team: config.team, member: me.member }, id);
+  appendEvent("team_retract", {
+    team: config.team,
+    event: id,
+    eventType: retraction.fields.type as string,
+  });
+
+  return retraction;
 }
 
 export function memberLines(state: TeamState, me: string): string[] {

@@ -31,6 +31,7 @@ import {
   memberLines,
   myIdentity,
   repairHere,
+  retractHere,
   syncTeam,
 } from "../team/membership";
 import { statusLines, teamStatus } from "../team/status";
@@ -372,11 +373,25 @@ const iamPolicyLeaf = leaf({
     "Print the bucket policy for members: read, list and write, and delete refused",
   details:
     "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy.",
-  run: () => {
+  run: async () => {
     const config = readTeamConfig(palHome());
     if (!config) throw new UsageError("This machine is in no team");
 
-    for (const line of iamPolicyLines(config.store)) console.log(line);
+    for (const line of await asUsage(() => iamPolicyLines(config.store)))
+      console.log(line);
+  },
+});
+
+const retractLeaf = leaf({
+  summary: "Hide one of your own shared events from the team",
+  details:
+    "Writes a retraction into your stream; every member stops seeing the event once they sync. Nothing is deleted: the sealed copy stays in the store and in team bronze.",
+  args: "<event-id>",
+  run: async ({ positionals }) => {
+    const [id = ""] = positionals;
+    if (!id) throw new UsageError("Pass the id of one of your own shared events");
+    await asUsage(() => retractHere(palHome(), id));
+    console.log(`Retracted ${id}; members stop seeing it at their next team sync`);
   },
 });
 
@@ -407,6 +422,7 @@ export const teamCommand = group({
     members: membersLeaf,
     status: statusLeaf,
     "iam-policy": iamPolicyLeaf,
+    retract: retractLeaf,
     sync: syncLeaf,
     repair: repairLeaf,
     skill: skillCommand,

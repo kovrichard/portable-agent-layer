@@ -592,6 +592,12 @@
           "details": "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy."
         },
         {
+          "name": "retract",
+          "summary": "Hide one of your own shared events from the team",
+          "details": "Writes a retraction into your stream; every member stops seeing the event once they sync. Nothing is deleted: the sealed copy stays in the store and in team bronze.",
+          "args": "<event-id>"
+        },
+        {
           "name": "sync",
           "summary": "Upload this machine's team events, take in every other writer's, then bring team skills up to date"
         },
