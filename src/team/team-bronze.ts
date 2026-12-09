@@ -4,15 +4,10 @@
  * Nothing here is edited or deleted.
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
+import { retractedKeys, teamDir, teamStreams } from "../bronze/team-streams";
 import { loadMachine } from "../core/machine";
 import { LogError, type TeamLog } from "./log";
 import { secretsIn } from "./secret-scan";
@@ -28,9 +23,6 @@ export interface TeamEvent {
 }
 
 export class TeamPublishError extends Error {}
-
-const teamDir = (home: string, team: string) =>
-  resolve(home, "records", "bronze", "team", team);
 
 export const streamFile = (home: string, team: string, member: string, stream: string) =>
   resolve(teamDir(home, team), "streams", member, `${stream}.jsonl`);
@@ -141,31 +133,6 @@ export function recordLog(home: string, log: TeamLog): void {
   );
 }
 
-interface StreamFile {
-  member: string;
-  stream: string;
-  file: string;
-}
-
-/** Every stream this machine holds for the team. */
-function teamStreams(home: string, team: string): StreamFile[] {
-  const root = resolve(teamDir(home, team), "streams");
-  if (!existsSync(root)) return [];
-
-  return readdirSync(root)
-    .sort()
-    .flatMap((member) =>
-      readdirSync(resolve(root, member))
-        .filter((f) => f.endsWith(".jsonl"))
-        .sort()
-        .map((f) => ({
-          member,
-          stream: f.slice(0, -".jsonl".length),
-          file: resolve(root, member, f),
-        }))
-    );
-}
-
 /** How many lines of each of a member's streams this machine holds. */
 export function streamLengths(
   home: string,
@@ -189,17 +156,6 @@ function parseEvent(line: string): TeamEvent | null {
 
 /** A team event and its line number in its own stream, which a demotion snapshot counts in. */
 export type HeldEvent = TeamEvent & { line: number };
-
-export const RETRACTED = "retracted";
-
-/** The events their own author retracted, as `member:id`: someone else's retraction hides nothing. */
-export function retractedKeys(events: Pick<TeamEvent, "type" | "member" | "fields">[]) {
-  return new Set(
-    events
-      .filter((e) => e.type === RETRACTED && typeof e.fields?.event === "string")
-      .map((e) => `${e.member}:${e.fields.event}`)
-  );
-}
 
 /**
  * Every team event this machine holds, of the given types or all, oldest first;

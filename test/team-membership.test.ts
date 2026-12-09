@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
+import { retractedKeys } from "../src/bronze/team-streams";
 import { reload } from "../src/core/settings";
 import {
   joinAccount,
@@ -24,12 +25,7 @@ import {
 } from "../src/team/membership";
 import { RetractError } from "../src/team/retract";
 import { statusLines, teamStatus } from "../src/team/status";
-import {
-  appendTeamEvent,
-  retractedKeys,
-  streamFile,
-  teamEvents,
-} from "../src/team/team-bronze";
+import { appendTeamEvent, streamFile, teamEvents } from "../src/team/team-bronze";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 

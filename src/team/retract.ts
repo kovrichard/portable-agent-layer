@@ -5,7 +5,8 @@
  * skills have their own way back and are refused here.
  */
 
-import { appendTeamEvent, RETRACTED, type TeamEvent, teamEvents } from "./team-bronze";
+import { RETRACTED } from "../bronze/team-streams";
+import { appendTeamEvent, type TeamEvent, teamEvents } from "./team-bronze";
 
 export class RetractError extends Error {}
 
