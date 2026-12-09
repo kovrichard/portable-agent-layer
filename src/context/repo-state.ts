@@ -29,8 +29,9 @@ export interface Status {
 
 export type Git = (cwd: string, ...args: string[]) => string | null;
 
+// A timeout kill while git status refreshes the index leaves a stale index.lock; read-only probes take no lock (#509).
 export const gitOutput: Git = (cwd, ...args) => {
-  const result = spawnSync("git", ["-C", cwd, ...args], {
+  const result = spawnSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
     encoding: "utf-8",
     timeout: GIT_TIMEOUT_MS,
   });
