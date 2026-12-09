@@ -181,15 +181,67 @@ describe("rotating the account key", () => {
 
     expect(rotated.code).toBe(0);
     expect(readAccount(homes.A)?.store).toEqual({ kind: "dir", path: dated });
-    expect(
-      datedLocation({ kind: "s3", bucket: "b", prefix: "pal" }, new Date("2026-12-09"))
-    ).toEqual({ kind: "s3", bucket: "b", prefix: "pal-2026-12-09" });
-    expect(
-      datedLocation({ kind: "s3", bucket: "b", prefix: "" }, new Date("2026-12-09"))
-    ).toEqual({ kind: "s3", bucket: "b", prefix: "pal-2026-12-09" });
-    expect(
-      datedLocation({ kind: "dir", path: "/x/sync/" }, new Date("2026-12-09"))
-    ).toEqual({ kind: "dir", path: "/x/sync-2026-12-09" });
+  });
+
+  describe("the dated name", () => {
+    const now = new Date("2026-12-09T15:31:07Z");
+    const free = async () => false;
+    const s3 = (prefix: string) => ({ kind: "s3" as const, bucket: "b", prefix });
+    const takenUpTo = (count: number) => {
+      let asked = 0;
+
+      return async () => asked++ < count;
+    };
+
+    test("is today's date on the current location, for a prefix, no prefix or a folder", async () => {
+      expect(await datedLocation(s3("pal"), now, free)).toEqual(s3("pal-2026-12-09"));
+      expect(await datedLocation(s3(""), now, free)).toEqual(s3("pal-2026-12-09"));
+      expect(await datedLocation({ kind: "dir", path: "/x/sync/" }, now, free)).toEqual({
+        kind: "dir",
+        path: "/x/sync-2026-12-09",
+      });
+    });
+
+    test("adds the hour, then the minute, then the second while the name is taken", async () => {
+      expect(await datedLocation(s3("pal"), now, takenUpTo(1))).toEqual(
+        s3("pal-2026-12-09-15")
+      );
+      expect(await datedLocation(s3("pal"), now, takenUpTo(2))).toEqual(
+        s3("pal-2026-12-09-15-31")
+      );
+      expect(await datedLocation(s3("pal"), now, takenUpTo(3))).toEqual(
+        s3("pal-2026-12-09-15-31-07")
+      );
+      await expect(datedLocation(s3("pal"), now, takenUpTo(4))).rejects.toThrow(
+        "up to the second"
+      );
+    });
+
+    test("replaces an earlier rotation's date instead of stacking a second one", async () => {
+      expect(await datedLocation(s3("pal-2026-12-01"), now, free)).toEqual(
+        s3("pal-2026-12-09")
+      );
+      expect(await datedLocation(s3("pal-2026-12-09"), now, takenUpTo(1))).toEqual(
+        s3("pal-2026-12-09-15")
+      );
+      expect(await datedLocation(s3("pal-2026-12-09-15-31"), now, free)).toEqual(
+        s3("pal-2026-12-09")
+      );
+    });
+  });
+
+  test("a second rotation the same day lands on the hour, checked against the real store", async () => {
+    await setUpA();
+    const day = `${bucket}-${new Date().toISOString().slice(0, 10)}`;
+    await cli("A", ["rotate"], "", runSync, ["y", day]);
+    const hour = await datedLocation(
+      readAccount(homes.A)?.store ?? { kind: "dir", path: "" }
+    );
+
+    expect(hour).toEqual({
+      kind: "dir",
+      path: `${day}-${new Date().toISOString().slice(11, 13)}`,
+    });
   });
 
   test("keeps the same team member under the new key", async () => {

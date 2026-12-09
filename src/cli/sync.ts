@@ -210,7 +210,7 @@ function rotateLeaf(deps: SyncDeps): Leaf {
         throw new UsageError("Sync is not set up on this machine: pal cli sync setup");
       const store = values.store
         ? await failsAsUsage(async () => storeOf(values.store))
-        : datedLocation(current.store);
+        : await failsAsUsage(() => datedLocation(current.store));
       const where = storeWhere(store);
       const { files, bytes } = uploadSize(deps.home());
       console.log(
