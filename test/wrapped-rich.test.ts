@@ -71,6 +71,11 @@ function wrapped(): Wrapped {
       ],
       costs: [],
     },
+    answers: [
+      { name: "the recommended one", count: 3 },
+      { name: "another option", count: 0 },
+      { name: "your own words", count: 1 },
+    ],
     pal: {
       skillsUsed: [
         { name: "think", count: 4 },
@@ -144,6 +149,12 @@ describe("PAL Wrapped in a terminal", () => {
       "    Claude Code  ████████████████████████  100%  300",
       "    Codex        ▏                          <1%  1",
       "",
+      "  ✦ Your answers  to questions where the agent recommended an option",
+      "",
+      "    the recommended one  ████████████████████████   75%  3",
+      "    another option                                   0%  0",
+      "    your own words       ████████                   25%  1",
+      "",
       "  ✦ Your machines  sessions and API-equivalent cost",
       "",
       "    desk    ████████████████████████   9,000  $900.00",
@@ -194,6 +205,7 @@ describe("PAL Wrapped in a terminal", () => {
       months: [],
     };
     quiet.agents.messages = [];
+    quiet.answers = [];
     quiet.machines = quiet.machines.slice(0, 1);
     quiet.pal = { ...quiet.pal, skillsUsed: [], skillGroups: [] };
     const text = richWrappedLines(style, quiet).join("\n");
@@ -203,6 +215,7 @@ describe("PAL Wrapped in a terminal", () => {
       "When you work",
       "Records",
       "Your agents",
+      "Your answers",
       "Your machines",
       "top skills",
     ])
@@ -282,6 +295,33 @@ describe("pal cli wrapped", () => {
     expect(wrappedLines(style, 2026)[1]).toBe("  PAL Wrapped 2026");
     expect(wrappedLines(plain, 2026)[0]).toBe("\n  PAL Wrapped 2026");
     expect(wrappedLines(plain, 2026)).toContain("\n  Totals\n");
+  });
+
+  test("the year's answers to the agent's questions come from bronze, and no other year's", () => {
+    appendEvent("commit", {}, { ts: "2026-03-02T10:00:00.000Z", project: "p" });
+    const askOn = (ts: string) =>
+      appendEvent(
+        "tool_call",
+        { tool: "AskUserQuestion" },
+        {
+          ts,
+          content: {
+            tool: "AskUserQuestion",
+            input: {
+              questions: [
+                { question: "Ship?", options: [{ label: "Yes (Recommended)" }] },
+              ],
+              answers: { "Ship?": "Yes (Recommended)" },
+            },
+          },
+        }
+      );
+    askOn("2026-03-02T11:00:00.000Z");
+    askOn("2025-06-02T11:00:00.000Z");
+
+    expect(wrappedLines(plain, 2026)).toContain(
+      "    the recommended one  100%  (1 of 1)"
+    );
   });
 
   test("a year with nothing logged says so", () => {

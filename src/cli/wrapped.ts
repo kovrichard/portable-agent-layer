@@ -3,12 +3,14 @@ import { shippedSkillNames } from "../context/skill-origin";
 import { knownMachines, machineNameAt } from "../silver/machines";
 import { leaf, UsageError } from "../tools/lib/command";
 import { wrappedAgents } from "../tools/lib/wrapped/agents";
+import { wrappedAnswers } from "../tools/lib/wrapped/answers";
 import { wrappedHabits } from "../tools/lib/wrapped/habits";
 import { wrappedMachines } from "../tools/lib/wrapped/machines";
 import { wrappedPal } from "../tools/lib/wrapped/pal";
 import { wrappedRecords } from "../tools/lib/wrapped/records";
 import {
   agentsLines,
+  answersLines,
   habitsLines,
   machinesLines,
   palLines,
@@ -39,6 +41,7 @@ function plainLines(w: Wrapped): string[] {
     ...recordsLines(w.records),
     ...habitsLines(w.habits),
     ...agentsLines(w.agents),
+    ...answersLines(w.answers),
     ...machinesLines(w.machines),
     ...palLines(w.pal),
   ];
@@ -49,7 +52,7 @@ export function wrappedLines(style: Style, year: number, machineName?: string): 
   const machine = machineOption(machineName, machines);
   const label = machine && machineNameAt(machines, machine, new Date().toISOString());
   const all = yearOf(year);
-  const { events, hours, turns } = machine ? onlyMachine(all, machine) : all;
+  const { events, hours, turns, questions } = machine ? onlyMachine(all, machine) : all;
 
   if (events.length === 0)
     return [`\n  ${titleOf(year, label)}`, `\n  No events logged in ${year}\n`];
@@ -62,6 +65,7 @@ export function wrappedLines(style: Style, year: number, machineName?: string): 
     records: wrappedRecords(events, turns),
     habits: wrappedHabits(events),
     agents: wrappedAgents(events, hours),
+    answers: wrappedAnswers(questions),
     pal: wrappedPal(events, readSkillIndex(), shippedSkillNames()),
   };
 

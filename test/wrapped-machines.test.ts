@@ -25,6 +25,7 @@ const yearIn = (events: LoggedEvent[]) => ({
   events,
   hours: hoursIn(events),
   turns: turnsIn(events),
+  questions: [],
 });
 
 describe("machines", () => {
@@ -73,5 +74,20 @@ describe("one machine's year", () => {
     expect(year.events.map((e) => e.id)).not.toContain("turn-b");
     expect(year.hours.map((h) => [h.machine, h.calls])).toEqual([["m-a", 1]]);
     expect(year.turns.map((t) => t.id)).toEqual(["turn-a"]);
+  });
+
+  test("keeps every question, since a question names no machine", () => {
+    const asked = {
+      id: "q:0",
+      ts: "2026-03-01T10:00:00.000Z",
+      question: "Ship?",
+      recommended: "Yes (Recommended)",
+      answer: "Yes (Recommended)",
+      choice: "recommended" as const,
+    };
+
+    expect(onlyMachine({ ...yearIn([]), questions: [asked] }, "m-a").questions).toEqual([
+      asked,
+    ]);
   });
 });

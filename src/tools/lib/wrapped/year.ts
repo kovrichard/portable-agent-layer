@@ -2,6 +2,10 @@ import type { EventType } from "../../../bronze/event-fields";
 import type { LoggedEvent } from "../../../bronze/events";
 import { localDay } from "../../../core/wall-clock";
 import { type ModelCallHour, modelCallHours } from "../../../silver/model-calls";
+import {
+  type QuestionAnswer,
+  questionAnswersSince,
+} from "../../../silver/question-answers";
 import { type TurnCalls, turnCalls } from "../../../silver/turn-costs";
 import { wrappedEvents } from "../../../silver/wrapped-events";
 import { hourStart } from "../silver-usage";
@@ -59,26 +63,30 @@ function inYear(year: number): (ts: string) => boolean {
   return (ts) => surelyInYear(ts) || localDay(new Date(ts)).startsWith(`${year}-`);
 }
 
-/** The year's events, its model calls by the hour and its turns, each from its own silver table. */
+/** The year's events, model calls by the hour, turns and questions asked, each from its own silver table. */
 export interface WrappedYear {
   events: LoggedEvent[];
   hours: ModelCallHour[];
   turns: TurnCalls[];
+  questions: QuestionAnswer[];
 }
 
 export function yearOf(year: number): WrappedYear {
   const isIn = inYear(year);
+  const lastDayBefore = new Date(Date.UTC(year - 1, 11, 31));
 
   return {
-    events: wrappedEvents(new Date(Date.UTC(year - 1, 11, 31))).filter((e) => isIn(e.ts)),
+    events: wrappedEvents(lastDayBefore).filter((e) => isIn(e.ts)),
     hours: modelCallHours().filter((h) => isIn(hourStart(h.hour))),
     turns: turnCalls().filter((t) => isIn(t.ts)),
+    questions: questionAnswersSince(lastDayBefore).filter((q) => isIn(q.ts)),
   };
 }
 
-/** The year on one machine; commits stay, since every machine reads the same repos. */
+/** The year on one machine; commits stay, since every machine reads the same repos, and so do questions, which name no machine. */
 export const onlyMachine = (year: WrappedYear, machine: string): WrappedYear => ({
   events: year.events.filter((e) => e.type === "commit" || e.machine === machine),
   hours: year.hours.filter((h) => h.machine === machine),
   turns: year.turns.filter((t) => t.machine === machine),
+  questions: year.questions,
 });
