@@ -1,3 +1,19 @@
+# [0.120.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.119.0...v0.120.0) (2026-12-09)
+
+### Bug Fixes
+
+* a broken Claude login warns in the session and fails the doctor ([8412542](https://github.com/kovrichard/portable-agent-layer/commit/84125425f01c5e9e4c9d8bc8b270bbfa11da439e)), closes [#506](https://github.com/kovrichard/portable-agent-layer/issues/506)
+* git status probes in hooks never leave a stale index.lock ([7ebacd7](https://github.com/kovrichard/portable-agent-layer/commit/7ebacd74e6167f16da4da505d9c57a95a847ba10)), closes [#509](https://github.com/kovrichard/portable-agent-layer/issues/509)
+* joining a team syncs it right away ([47b44f3](https://github.com/kovrichard/portable-agent-layer/commit/47b44f375c6dd523f181d53b2ea6a059fd45da52))
+
+### Features
+
+* answers in your own words are labelled with what you meant ([6df8627](https://github.com/kovrichard/portable-agent-layer/commit/6df8627981021bb64f93ae00d22073bfb8d22e51))
+* each asked question carries its session, project and wait time ([c9446c1](https://github.com/kovrichard/portable-agent-layer/commit/c9446c1f37081afb20ae458df741f0f0579e3f9b))
+* each asked question points at the prompt that led to it ([9a19fce](https://github.com/kovrichard/portable-agent-layer/commit/9a19fce9b0138cc1ca490e950bf82a59bc04abaa))
+* pal cli wrapped shows how often you take the recommended answer ([77c113a](https://github.com/kovrichard/portable-agent-layer/commit/77c113ac19567dc72bb0eff31dbd6e998110f57b))
+* question answers keep every option, its position and the picks ([824f9fd](https://github.com/kovrichard/portable-agent-layer/commit/824f9fd9fb4eb3f596f379499a27a1dc9fa649dd))
+
 # [0.119.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.118.0...v0.119.0) (2026-12-08)
 
 ### Bug Fixes
