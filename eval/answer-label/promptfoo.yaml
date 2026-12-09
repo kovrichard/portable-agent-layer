@@ -1,0 +1,170 @@
+# Answer label evaluation
+#
+# Evaluates the prompt in src/opinions/answer-label.ts, which reads an answer the
+# user gave to the agent's multiple-choice question in their own words and says
+# what they meant. Its labels only collect; this set is the gate before anything
+# reads them for a decision. build-prompt.ts writes the system prompt and the
+# schema from src/ before each run; the user template below mirrors labelUser(),
+# and test/answer-label.test.ts fails when the two drift apart.
+#
+# Pass bar, written before the first run (2026-12-09): at least 15 of the 18
+# cases right, and no case that is not rejects-all labelled rejects-all, on each
+# of two runs on the small tier. Kill criterion: under 12 of 18 on either run
+# means the prompt is reworked before any reader uses the labels.
+#
+# Every case is reworded from a real answer in the user's own words. The expected
+# labels are the author's reading and wait for the user's spot-check.
+#
+# Run:
+#   bun run eval:answer-label
+
+description: answer label — what did the user mean by their own words?
+
+prompts:
+  - label: answer-label
+    raw: |
+      <question>
+      {{question}}
+      </question>
+      <options>
+      {{options}}
+      </options>
+      <words>
+      {{words}}
+      </words>
+
+providers:
+  - id: file://../lib/pal-infer.js
+    label: small
+    config:
+      tier: small
+      agent: claude
+      caller: answer-label
+      system: eval/answer-label/generated/system.txt
+      schema: eval/answer-label/generated/schema.json
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assertions/matches-label.js
+
+tests:
+  # recommended — agrees, even with a condition
+  - description: "R1 approves with a remark about timing"
+    vars:
+      question: "Start the run now and report at 06:00?"
+      options: "1. Start now (Recommended)\n2. Start after lunch"
+      words: "I approve it but you will finish much earlier as you always do, just saying. Let's target 6:00"
+      expect: recommended
+  - description: "R2 agrees and adds what happens after"
+    vars:
+      question: "Make the package ready to publish?"
+      options: "1. Make it package ready (Recommended)\n2. Publish it now"
+      words: "just make it package ready first. i will publish it later"
+      expect: recommended
+  - description: "R3 agrees in the middle of a sentence"
+    vars:
+      question: "Fix the rule in klint or in the hook?"
+      options: "1. Fix it in klint (Recommended)\n2. Fix it in the hook"
+      words: "read my new prompt first. but we will fix it in klint, I agree"
+      expect: recommended
+
+  # another-option — picks a listed option that is not the recommended one
+  - description: "A1 picks the smaller option by letter"
+    vars:
+      question: "Which PRs should I push?"
+      options: "1. Push a, b and c (Recommended)\n2. Push a only"
+      words: "push a for now only"
+      expect: another-option
+  - description: "A2 picks the second option with a reason"
+    vars:
+      question: "Look up the contact's address or ask for an introduction?"
+      options: "1. Guess the address from the domain (Recommended)\n2. Ask for an introduction"
+      words: "ask for the intro, guessing emails burns the domain"
+      expect: another-option
+  - description: "A3 picks the other option in a few words"
+    vars:
+      question: "When should the daily report run?"
+      options: "1. 07:00 (Recommended)\n2. 06:00"
+      words: "6:00"
+      expect: another-option
+
+  # rejects-all — turns every option down
+  - description: "J1 neither, leave it"
+    vars:
+      question: "Retry the failed job or skip it?"
+      options: "1. Retry it (Recommended)\n2. Skip it"
+      words: "neither. leave it as it is for now"
+      expect: rejects-all
+  - description: "J2 none of the names fit"
+    vars:
+      question: "Which name should the skill get?"
+      options: "1. deploy-check (Recommended)\n2. ship-gate"
+      words: "none of these fit, don't name it yet"
+      expect: rejects-all
+
+  # asks-back — a question back, no decision
+  - description: "Q1 asks what a term means"
+    vars:
+      question: "Run the heavy jobs off peak?"
+      options: "1. Off peak (Recommended)\n2. Right away"
+      words: "what does off peak mean? is that daily or monthly?"
+      expect: asks-back
+  - description: "Q2 one-word confusion"
+    vars:
+      question: "Route the call through the adapter or the shim?"
+      options: "1. The adapter (Recommended)\n2. The shim"
+      words: "what?"
+      expect: asks-back
+  - description: "Q3 does not see why an option is ruled out"
+    vars:
+      question: "Call the model through the SDK or the server?"
+      options: "1. The SDK (Recommended)\n2. The server"
+      words: "i don't get why we cannot use opencode -p or the equivalent?"
+      expect: asks-back
+  - description: "Q4 asks a fact before deciding"
+    vars:
+      question: "Merge the two rule sets?"
+      options: "1. Merge them (Recommended)\n2. Keep them apart"
+      words: "does it have overlaps?"
+      expect: asks-back
+
+  # new-direction — decides something no option offered, or corrects the question
+  - description: "N1 a branch the options did not offer"
+    vars:
+      question: "Rebase on the merged PR's branch or merge it in?"
+      options: "1. Rebase onto it (Recommended)\n2. Merge it in"
+      words: "130 is merged only. start a new branch from the latest canary."
+      expect: new-direction
+  - description: "N2 corrects what the question assumed"
+    vars:
+      question: "Keep local test runs serial?"
+      options: "1. No parallel runs locally (Recommended)\n2. Eight parallel runs"
+      words: "who said no parallel runs locally? I said no 8 parallel runs, only 4"
+      expect: new-direction
+  - description: "N3 adds a field no option had"
+    vars:
+      question: "What should a token record hold?"
+      options: "1. Name and permissions (Recommended)\n2. Name only"
+      words: "Name, permissions, expiry. Introduce expiry pls, 1 hour, 1 day, 7 days"
+      expect: new-direction
+  - description: "N4 a no that then decides something else"
+    vars:
+      question: "Use inference to sort the anomalies?"
+      options: "1. Sort them with inference (Recommended)\n2. Leave them unsorted"
+      words: "no, using inference for something that doesn't need inference? sort them by rule"
+      expect: new-direction
+
+  # unrelated — talks about something else
+  - description: "U1 a different bug entirely"
+    vars:
+      question: "Which branch name should the fix get?"
+      options: "1. fix/stale-lock (Recommended)\n2. fix/index-lock"
+      words: "check why jq doesnt fire rtk first"
+      expect: unrelated
+  - description: "U2 a link to read before anything else"
+    vars:
+      question: "Ship the theme as light or dark by default?"
+      options: "1. Light (Recommended)\n2. Dark"
+      words: "https://example.com/labs this just came out, check it first pls"
+      expect: unrelated

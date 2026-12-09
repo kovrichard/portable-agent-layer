@@ -59,7 +59,7 @@ const LABEL_LINES = Object.entries(LABELS)
   .map(([label, meaning]) => `- ${label}: ${meaning}.`)
   .join("\n");
 
-const LABEL_SYSTEM = `An AI assistant asked the user a multiple-choice question; the user answered in their own words. Pick the one label that says what the user meant:
+export const LABEL_SYSTEM = `An AI assistant asked the user a multiple-choice question; the user answered in their own words. Pick the one label that says what the user meant:
 ${LABEL_LINES}
 A "no" that corrects a detail and then decides something is new-direction, not rejects-all.
 Answer with JSON only.`;
@@ -71,6 +71,8 @@ const LABEL_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export const labelSchema = () => LABEL_SCHEMA;
+
 const optionLines = (asked: AnsweredQuestion) =>
   asked.options.map((label, i) => `${i + 1}. ${label}`).join("\n");
 
@@ -78,7 +80,8 @@ function labelState(asked: AnsweredQuestion): Record<string, string> {
   return { question: asked.question, options: optionLines(asked), words: asked.words };
 }
 
-const labelUser = (asked: AnsweredQuestion) =>
+/** The user message; eval/answer-label's prompt template mirrors it with the options already numbered. */
+export const labelUser = (asked: AnsweredQuestion) =>
   `<question>\n${asked.question}\n</question>\n<options>\n${optionLines(asked)}\n</options>\n<words>\n${asked.words}\n</words>`;
 
 export const asAnswerLabel = (value: unknown): AnswerLabel | null =>

@@ -1,0 +1,11 @@
+/**
+ * Writes the answer-label system prompt and schema straight from src/, so the
+ * eval always measures the prompt that ships.
+ */
+import { mkdir } from "node:fs/promises";
+import { LABEL_SYSTEM, labelSchema } from "../../src/opinions/answer-label";
+
+const generated = new URL("generated/", import.meta.url).pathname;
+await mkdir(generated, { recursive: true });
+await Bun.write(`${generated}system.txt`, LABEL_SYSTEM);
+await Bun.write(`${generated}schema.json`, `${JSON.stringify(labelSchema(), null, 2)}\n`);

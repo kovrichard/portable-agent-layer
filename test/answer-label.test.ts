@@ -12,7 +12,12 @@ import {
   sortAnswers,
 } from "../src/hooks/handlers/answer-label";
 import type { inference } from "../src/inference/inference";
-import { parseAnswerLabel, ruleLabel } from "../src/opinions/answer-label";
+import {
+  labelSchema,
+  labelUser,
+  parseAnswerLabel,
+  ruleLabel,
+} from "../src/opinions/answer-label";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -190,6 +195,40 @@ describe("after a question is answered", () => {
     expect(existsSync(resolve(paths.state(), "answer-label-pending-s1.json"))).toBe(
       false
     );
+  });
+});
+
+describe("the eval", () => {
+  const config = async () =>
+    Bun.YAML.parse(
+      await Bun.file(
+        resolve(import.meta.dir, "../eval/answer-label/promptfoo.yaml")
+      ).text()
+    ) as { prompts: { raw: string }[]; tests: { vars: { expect: string } }[] };
+
+  test("sends the user message labelUser builds", async () => {
+    const raw = (await config()).prompts[0].raw;
+    const asked = {
+      toolUseId: "t",
+      index: 0,
+      question: "Ship?",
+      options: ["Yes (Recommended)", "No"],
+      recommended: "Yes (Recommended)",
+      words: "maybe",
+      source: "answer" as const,
+    };
+    const filled = raw
+      .replace("{{question}}", "Ship?")
+      .replace("{{options}}", "1. Yes (Recommended)\n2. No")
+      .replace("{{words}}", "maybe");
+
+    expect(filled.trimEnd()).toBe(labelUser(asked));
+  });
+
+  test("covers every label with only labels the prompt knows", async () => {
+    const expected = new Set((await config()).tests.map((t) => t.vars.expect));
+
+    expect([...expected].sort()).toEqual([...labelSchema().properties.label.enum].sort());
   });
 });
 
