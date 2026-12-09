@@ -287,6 +287,7 @@ describe("pal cli silver", () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
         "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
+        "answer-labels — What the user meant by each answer in their own words: agreed, picked another option, rejected all, asked back, a new direction or unrelated (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
         "compaction-near — Every time the shadow rule judged a compaction close, with the window it used (all of bronze)",
@@ -340,6 +341,7 @@ describe("pal cli silver", () => {
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
         "algorithm-runs",
+        "answer-labels",
         "bug-signals",
         "calibration-labels",
         "compaction-near",

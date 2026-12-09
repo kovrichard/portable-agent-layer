@@ -72,11 +72,18 @@ function changedRanges(diff: string, filter: MutateFilter): string[] {
   return ranges;
 }
 
+// 2026-12-09: local runs replay unchanged mutants from reports/stryker-incremental.json; CI (GitHub sets CI=true) runs every one. https://stryker-mutator.io/docs/stryker-js/incremental/
+const INCREMENTAL = process.env.CI ? [] : ["--incremental"];
+
 function runStryker(ranges: string[], tests: string[]): number {
-  const r = spawnSync("bunx", ["stryker", "run", "--mutate", ranges.join(",")], {
-    stdio: "inherit",
-    env: { ...process.env, STRYKER_TEST_FILES: JSON.stringify(tests) },
-  });
+  const r = spawnSync(
+    "bunx",
+    ["stryker", "run", "--mutate", ranges.join(","), ...INCREMENTAL],
+    {
+      stdio: "inherit",
+      env: { ...process.env, STRYKER_TEST_FILES: JSON.stringify(tests) },
+    }
+  );
   return r.status ?? 1;
 }
 

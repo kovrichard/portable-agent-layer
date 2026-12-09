@@ -1,4 +1,5 @@
 import type { LoggedEvent } from "../bronze/events";
+import { answerLabelsSince } from "./answer-labels";
 import { type QuestionAnswer, questionAnswersSince } from "./question-answers";
 import { questionCallsSince } from "./question-calls";
 import { measuredTurns } from "./turns";
@@ -15,6 +16,9 @@ interface CallContext {
 export interface AskedQuestion extends QuestionAnswer, CallContext {
   /** The id of the user's last prompt in the session before the question; its text is that turn's event text in bronze. */
   promptTurn: string | null;
+  /** What an answer in the user's own words meant, and whether a rule or the judge said so. */
+  label: string | null;
+  labelledBy: string | null;
 }
 
 /** A turn can sit in the month before the question it led to. */
@@ -61,16 +65,22 @@ function contextOf(call: LoggedEvent | undefined): CallContext {
 export function askedQuestionsSince(since: Date): AskedQuestion[] {
   const calls = new Map(questionCallsSince(since).map((call) => [call.id, call]));
   const turns = turnsBySession(since);
+  const labels = answerLabelsSince(since);
 
   return questionAnswersSince(since).map((question) => {
-    const context = contextOf(calls.get(callIdOf(question.id)));
+    const call = calls.get(callIdOf(question.id));
+    const context = contextOf(call);
     const sessionTurns =
       context.session === null ? undefined : turns.get(context.session);
+    const place = question.id.slice(question.id.lastIndexOf(":") + 1);
+    const label = labels.get(`${call?.toolUseId}:${place}`);
 
     return {
       ...question,
       ...context,
       promptTurn: lastTurnBefore(sessionTurns, question.ts),
+      label: label?.label ?? null,
+      labelledBy: label?.by ?? null,
     };
   });
 }
