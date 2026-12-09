@@ -88,6 +88,25 @@ describe("asked questions", () => {
     ]);
   });
 
+  test("each question points at the user's last prompt in its own session before it", () => {
+    const turn = (id: string, ts: string, session: string) =>
+      appendEvent("turn", {}, { id, ts, session });
+    turn("t-old", "2026-10-31T23:50:00.000Z", "s2");
+    turn("t1", "2026-11-02T09:00:00.000Z", "s1");
+    turn("t2", "2026-11-02T09:55:00.000Z", "s1");
+    turn("other", "2026-11-02T09:59:00.000Z", "s3");
+    turn("t3", "2026-11-02T10:30:00.000Z", "s1");
+    ask("q1", "2026-11-02T10:00:00.000Z", { outcome: "ok" });
+    ask("q2", "2026-11-01T00:05:00.000Z", { outcome: "ok" }, "s2");
+    ask("q3", "2026-11-02T10:00:00.000Z", { outcome: "ok" }, "no-turns");
+
+    expect(askedQuestionsSince(SINCE).map((q) => [q.id, q.promptTurn])).toEqual([
+      ["q1:0", "t2"],
+      ["q2:0", "t-old"],
+      ["q3:0", null],
+    ]);
+  });
+
   test("a question's call id is everything before its place in the call", () => {
     expect(callIdOf("0ea44bf7-514b:3")).toBe("0ea44bf7-514b");
   });
