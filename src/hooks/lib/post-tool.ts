@@ -26,6 +26,7 @@ import { queueInjectionScreen } from "../../safety/injection-screen";
 import { recordSecretGuard } from "../../safety/secret-guard-shadow";
 import { recordSlurpCheck } from "../../safety/slurp-check";
 import { logToolCall } from "../../usage/tool-events";
+import { queueAnswerLabels } from "../handlers/answer-label";
 
 type Payload = Record<string, unknown>;
 
@@ -56,6 +57,7 @@ function recordInLedger(payload: Payload): void {
 
 function logToolCallEvents(payload: Payload): void {
   logToolCall(payload);
+  queueAnswerLabels(payload);
   recordSlurpCheck(payload);
   queueInjectionScreen(payload);
   recordSecretGuard(payload);

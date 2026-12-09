@@ -116,8 +116,22 @@ describe("the login cache", () => {
     expect(readdirSync(paths.cache())).toEqual(["claude-login.json"]);
   });
 
+  test("a refused status is cached as a broken login, which every start checks again", () => {
+    writeCache(JSON.stringify(cachedLogin({ checkedAt: hoursBefore(30) })));
+    const read = refreshLogin("claude", fakeRunner({ code: 1, stdout: "" }).run, NOW);
+    const cached = JSON.parse(readFileSync(loginCacheFile(), "utf-8"));
+
+    expect(read.kind).toBe("failed");
+    expect(cached).toMatchObject({
+      checkedAt: NOW.toISOString(),
+      loggedIn: false,
+      expiresAtEpoch: null,
+      failure: "claude auth status exited with 1",
+    });
+    expect(isLoginCacheStale(cached, NOW)).toBe(true);
+  });
+
   test.each([
-    ["a non-zero exit", { code: 1, stdout: statusJson() }, "exited with 1"],
     ["a timeout", { code: null, stdout: "", timedOut: true }, "timed out"],
     ["output that is not JSON", { stdout: "Logged in" }, "did not print the expected"],
   ])("%s leaves the cache untouched and fails", (_name, reply, reason) => {

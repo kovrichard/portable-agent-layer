@@ -287,6 +287,7 @@ describe("pal cli silver", () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
         "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
+        "answer-labels — What the user meant by each answer in their own words: agreed, picked another option, rejected all, asked back, a new direction or unrelated (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
         "compaction-near — Every time the shadow rule judged a compaction close, with the window it used (all of bronze)",
@@ -304,6 +305,8 @@ describe("pal cli silver", () => {
         "pal-inference — PAL's own inference and System One calls, with only what usage reads (all of bronze)",
         "project-activity — The user's own turns and commits that landed in a project, and each minute their model calls did (all of bronze)",
         "project-changes — Every project bound, unbound or changed, and on which machine (all of bronze)",
+        "question-answers — Every multiple-choice question the agent asked, its options in order, the recommended one and what the user picked (all of bronze)",
+        "question-calls — Each multiple-choice question call's session, project, agent, machine, how long the user took and how it ended (all of bronze)",
         "reply-modes — Which mode each reply answered its turn in (all of bronze)",
         "run-activity — The last 30 days of turns, tool calls, edits, commits and compactions, with session, machine and folder (last 30 days)",
         "session-starts — When each session started (all of bronze)",
@@ -338,6 +341,7 @@ describe("pal cli silver", () => {
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
         "algorithm-runs",
+        "answer-labels",
         "bug-signals",
         "calibration-labels",
         "compaction-near",
@@ -355,6 +359,8 @@ describe("pal cli silver", () => {
         "pal-inference",
         "project-activity",
         "project-changes",
+        "question-answers",
+        "question-calls",
         "reply-modes",
         "run-activity",
         "session-starts",

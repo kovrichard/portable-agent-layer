@@ -35,15 +35,32 @@ function writeLoginCache(login: AgentLogin): void {
   renameSync(partial, file);
 }
 
+/** A broken login is checked again at every start, so the warning clears as soon as it is fixed. */
 export function isLoginCacheStale(login: AgentLogin | null, now: Date): boolean {
+  if (login?.loggedIn === false) return true;
   const age = login ? now.getTime() - Date.parse(login.checkedAt) : Number.NaN;
 
   return !(age <= STALE_AFTER_MS);
 }
 
+/** `claude auth status` ran and refused; a timeout or a missing binary says nothing about the login. */
+const loginRefused = (reason: string) => reason.startsWith("claude auth status exited");
+
+const brokenLogin = (now: Date, failure: string): AgentLogin => ({
+  checkedAt: now.toISOString(),
+  loggedIn: false,
+  authMethod: null,
+  expiresAt: null,
+  expiresAtEpoch: null,
+  failure,
+});
+
 export function refreshLogin(agent: AgentType, run: CommandRunner, now: Date): LoginRead {
   const read = readAgentLogin(agent, run, now);
   if (read.kind === "known") writeLoginCache(read.login);
+
+  if (read.kind === "failed" && loginRefused(read.reason))
+    writeLoginCache(brokenLogin(now, read.reason));
 
   return read;
 }

@@ -24,6 +24,7 @@ export interface Wrapped {
   records: WrappedRecords;
   habits: WrappedHabits;
   agents: WrappedAgents;
+  answers: Tally[];
   pal: WrappedPal;
 }
 
@@ -223,6 +224,19 @@ function agentsSection(style: Style, agents: WrappedAgents): string[] {
   ];
 }
 
+function answersSection(style: Style, answers: Tally[]): string[] {
+  if (answers.length === 0) return [];
+
+  return [
+    ...heading(
+      style,
+      "Your answers",
+      "to questions where the agent recommended an option"
+    ),
+    ...shareRows(style, answers, (name) => name),
+  ];
+}
+
 function machinesSection(style: Style, machines: MachineYear[]): string[] {
   if (machines.length < 2) return [];
   const max = machines[0]?.sessions ?? 0;
@@ -351,6 +365,7 @@ export function richWrappedLines(style: Style, w: Wrapped): string[] {
     ...rhythmSection(style, w.habits),
     ...recordsSection(style, w.records),
     ...agentsSection(style, w.agents),
+    ...answersSection(style, w.answers),
     ...machinesSection(style, w.machines),
     ...skillsSection(style, w.pal),
     ...closingCard(style, w),

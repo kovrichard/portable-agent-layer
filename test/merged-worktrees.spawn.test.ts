@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -155,6 +156,20 @@ describe("a worktree whose branch was merged and deleted on the remote", () => {
     expect(prunedEvents()).toEqual([
       expect.objectContaining({ branch: "feat/done", cwd: dir }),
     ]);
+  });
+
+  test("is checked for leftover work without rewriting its index", async () => {
+    const dir = checkout();
+    const path = pushedWorktree(dir, "feat/done");
+    mergeAndDeleteOnRemote(dir, "feat/done");
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(resolve(path, "feat-done.txt"), later, later);
+    const indexPath = resolve(dir, ".git", "worktrees", "feat-done", "index");
+    const index = readFileSync(indexPath);
+    const { mergedWorktrees } = await lib();
+
+    expect(mergedWorktrees(dir)).toEqual([{ path, branch: "feat/done" }]);
+    expect(readFileSync(indexPath)).toEqual(index);
   });
 
   test("a second prune removes and logs nothing", async () => {

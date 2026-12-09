@@ -29,6 +29,7 @@ import { finishJoinLine } from "../team/awaiting";
 import { joinFromPersonalSync } from "../team/membership";
 import { group, type Leaf, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
+import { syncTeamHere } from "./team";
 import { LiveRail } from "./ui/live";
 import { createStyle } from "./ui/style";
 
@@ -39,16 +40,23 @@ export interface SyncDeps {
 }
 
 /** A machine new to this person joins their team from the personal sync; a failure never fails the sync. */
-async function joinSyncedTeam(home: string): Promise<string | null> {
+async function joinSyncedTeam(home: string): Promise<void> {
   try {
     const synced = await joinFromPersonalSync(home);
-    if (!synced) return null;
+    if (!synced) return;
 
-    return "needsKeys" in synced
-      ? finishJoinLine(synced.needsKeys)
-      : `Joined team ${synced.joined.state.name} from your personal sync`;
+    if ("needsKeys" in synced) {
+      console.log(finishJoinLine(synced.needsKeys));
+
+      return;
+    }
+
+    console.log(`Joined team ${synced.joined.state.name} from your personal sync`);
+    await syncTeamHere();
   } catch (err) {
-    return `Could not join your team from the personal sync: ${(err as Error).message}`;
+    console.log(
+      `Could not join your team from the personal sync: ${(err as Error).message}`
+    );
   }
 }
 
@@ -56,9 +64,7 @@ async function syncThenJoinTeam(deps: SyncDeps, phase?: PhaseRunner): Promise<nu
   const run = await deps.sync(deps.home(), phase);
   const code = printRun(run);
 
-  if (run.outcome !== "synced") return code;
-  const line = await joinSyncedTeam(deps.home());
-  if (line) console.log(line);
+  if (run.outcome === "synced") await joinSyncedTeam(deps.home());
 
   return code;
 }

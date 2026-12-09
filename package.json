@@ -87,6 +87,7 @@
     "eval:rule-drafter:test": "bun eval/rule-drafter/test-set.ts",
     "eval:pareto-analyze": "bun eval/pareto-analyze/build-prompt.ts && bun eval/run.ts pareto-analyze",
     "eval:pal-bug": "bun eval/pal-bug/build-prompt.ts && bun eval/run.ts pal-bug",
+    "eval:answer-label": "bun eval/answer-label/build-prompt.ts && bun eval/run.ts answer-label",
     "eval:team-skill-change": "bun eval/team-skill-change/build-prompt.ts && bun eval/run.ts team-skill-change"
   },
   "devDependencies": {

@@ -5,11 +5,12 @@
  */
 
 import { logError } from "../../core/log";
+import { labelPendingAnswers } from "../handlers/answer-label";
 import { capturePalBugSignal } from "../handlers/pal-bug";
 import { captureRating } from "../handlers/rating";
 import { captureSessionName } from "../handlers/session-name";
 
-const HANDLER_NAMES = ["rating", "session-name", "pal-bug"];
+const HANDLER_NAMES = ["rating", "session-name", "pal-bug", "answer-label"];
 
 export async function capturePrompt(
   prompt: string,
@@ -21,6 +22,7 @@ export async function capturePrompt(
     captureRating(prompt, sessionId, sentAt),
     captureSessionName(prompt, sessionId ?? ""),
     capturePalBugSignal(prompt, sessionId),
+    labelPendingAnswers(prompt, sessionId),
   ]);
   results.forEach((result, i) => {
     if (result.status === "rejected") {
