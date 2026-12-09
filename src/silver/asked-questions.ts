@@ -20,16 +20,11 @@ export interface AskedQuestion extends QuestionAnswer, CallContext {
 /** A turn can sit in the month before the question it led to. */
 const MONTH_MS = 31 * 86_400_000;
 
-function turnsBySession(since: Date): Map<string, LoggedEvent[]> {
-  const bySession = new Map<string, LoggedEvent[]>();
-
-  for (const turn of measuredTurns(new Date(since.getTime() - MONTH_MS))) {
-    if (typeof turn.session !== "string") continue;
-    bySession.set(turn.session, [...(bySession.get(turn.session) ?? []), turn]);
-  }
-
-  return bySession;
-}
+const turnsBySession = (since: Date) =>
+  Map.groupBy(
+    measuredTurns(new Date(since.getTime() - MONTH_MS)),
+    (turn) => turn.session
+  );
 
 const lastTurnBefore = (turns: LoggedEvent[] | undefined, ts: string) =>
   turns?.filter((turn) => turn.ts <= ts).at(-1)?.id ?? null;
@@ -38,16 +33,27 @@ const lastTurnBefore = (turns: LoggedEvent[] | undefined, ts: string) =>
 export const callIdOf = (questionId: string) =>
   questionId.slice(0, questionId.lastIndexOf(":"));
 
-const textOr = (value: unknown) => (typeof value === "string" ? value : null);
+const NO_CALL: CallContext = {
+  session: null,
+  project: null,
+  runtime: null,
+  machine: null,
+  promptWaitSec: null,
+  outcome: null,
+};
 
+/** The call's own fields; question-calls kept only these. */
 function contextOf(call: LoggedEvent | undefined): CallContext {
+  if (!call) return NO_CALL;
+  const field = (name: keyof CallContext) => call[name] ?? null;
+
   return {
-    session: textOr(call?.session),
-    project: textOr(call?.project),
-    runtime: textOr(call?.runtime),
-    machine: textOr(call?.machine),
-    promptWaitSec: typeof call?.promptWaitSec === "number" ? call.promptWaitSec : null,
-    outcome: textOr(call?.outcome),
+    session: field("session") as string | null,
+    project: field("project") as string | null,
+    runtime: field("runtime") as string | null,
+    machine: field("machine") as string | null,
+    promptWaitSec: field("promptWaitSec") as number | null,
+    outcome: field("outcome") as string | null,
   };
 }
 

@@ -128,8 +128,36 @@ describe("question answers", () => {
       ],
       { Q1: "my way", Q3: "Wait, something else" }
     );
+    ask(
+      "b",
+      "2026-11-02T11:00:00.000Z",
+      [
+        { question: "Q4", options: OPTIONS },
+        { question: "Q5", options: OPTIONS, multiSelect: true },
+      ],
+      { Q4: "Ship it (Recommended), Wait" }
+    );
 
-    expect(questionAnswersSince(SINCE).map((q) => q.picked)).toEqual([[], [], []]);
+    expect(questionAnswersSince(SINCE).map((q) => q.picked)).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  test("an option without a label is left out", () => {
+    ask("a", "2026-11-02T10:00:00.000Z", [
+      {
+        question: "Q1",
+        options: [{ label: "A" }, { description: "no label" }, null] as Asked["options"],
+      },
+    ]);
+
+    expect(questionAnswersSince(SINCE)[0].options).toEqual([
+      { label: "A", description: null },
+    ]);
   });
 
   test("an answer written after a read joins the kept month, which matches a full rebuild", () => {

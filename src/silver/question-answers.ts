@@ -52,24 +52,17 @@ function pickedOf(
   multiSelect: boolean
 ): number[] {
   if (answer === null) return [];
-  const whole = labels.indexOf(answer);
-  if (whole >= 0) return [whole];
+  const parts = multiSelect ? answer.split(", ") : [answer];
+  const picked = parts.map((part) => labels.indexOf(part));
 
-  if (!multiSelect) return [];
-  const parts = answer.split(", ").map((part) => labels.indexOf(part));
-
-  return parts.includes(-1) ? [] : parts;
+  return picked.includes(-1) ? [] : picked;
 }
 
 const RECOMMENDED = /\(recommended\)/i;
 
-const labelsOf = (asked: AskedQuestion): string[] =>
-  (asked.options ?? [])
-    .map((o) => o?.label)
-    .filter((l): l is string => typeof l === "string");
-
 function choiceOf(
   asked: AskedQuestion,
+  labels: string[],
   recommended: string | null,
   answer: string | null
 ): AnswerChoice {
@@ -81,7 +74,7 @@ function choiceOf(
 
   if (answer === recommended) return "recommended";
 
-  return labelsOf(asked).includes(answer) ? "other-option" : "custom";
+  return labels.includes(answer) ? "other-option" : "custom";
 }
 
 /** One row per question of an AskUserQuestion call, with how the user answered it. */
@@ -107,7 +100,7 @@ function answersOf(row: LoggedEvent): QuestionAnswer[] {
         recommended,
         answer,
         picked: pickedOf(labels, answer, asked.multiSelect === true),
-        choice: choiceOf(asked, recommended, answer),
+        choice: choiceOf(asked, labels, recommended, answer),
       },
     ];
   });

@@ -57,12 +57,48 @@ describe("question calls", () => {
       project: "pal",
       promptWaitSec: 12.5,
     });
-    expect(call).not.toHaveProperty("inputChars");
+    expect(Object.keys(call).sort()).toEqual([
+      "id",
+      "machine",
+      "outcome",
+      "project",
+      "promptWaitSec",
+      "runtime",
+      "session",
+      "ts",
+    ]);
+    expect(call.ts).toBe("2026-11-02T10:00:00.000Z");
+  });
+
+  test("a call written after a read joins the kept month, which matches a full rebuild; older months stay unread", () => {
+    ask("q0", "2026-10-02T10:00:00.000Z", { outcome: "ok" });
+    ask("q1", "2026-11-02T10:00:00.000Z", { outcome: "ok" });
+    questionCallsSince(SINCE);
+    ask("q2", "2026-11-03T10:00:00.000Z", { outcome: "ok" });
+
+    expect(questionCallsSince(SINCE).map((c) => c.id)).toEqual(["q1", "q2"]);
     expect(verifySilver(questionCallsTable)).toEqual([
+      { month: "2026-10", matches: true },
       { month: "2026-11", matches: true },
     ]);
   });
 });
+
+/** A question whose call event names another tool: its text is a question, its call is not. */
+function askWithoutCall(id: string, ts: string) {
+  appendEvent(
+    "tool_call",
+    { tool: "Other" },
+    {
+      id,
+      ts,
+      content: {
+        tool: "AskUserQuestion",
+        input: { questions: [QUESTION], answers: { "Ship?": "Yes (Recommended)" } },
+      },
+    }
+  );
+}
 
 describe("asked questions", () => {
   test("each question carries its call's session, project, wait and outcome", () => {
@@ -86,6 +122,27 @@ describe("asked questions", () => {
       ["q1:0", "s1", "pal", 12.5, "ok"],
       ["q2:0", "s2", "pal", null, "denied"],
     ]);
+    expect(askedQuestionsSince(SINCE)[0]).toMatchObject({
+      runtime: expect.any(String),
+      machine: expect.any(String),
+    });
+  });
+
+  test("a question with no call row has no context", () => {
+    askWithoutCall("q1", "2026-11-02T10:00:00.000Z");
+
+    expect(askedQuestionsSince(SINCE)).toMatchObject([
+      {
+        id: "q1:0",
+        session: null,
+        project: null,
+        runtime: null,
+        machine: null,
+        promptWaitSec: null,
+        outcome: null,
+        promptTurn: null,
+      },
+    ]);
   });
 
   test("each question points at the user's last prompt in its own session before it", () => {
@@ -99,11 +156,18 @@ describe("asked questions", () => {
     ask("q1", "2026-11-02T10:00:00.000Z", { outcome: "ok" });
     ask("q2", "2026-11-01T00:05:00.000Z", { outcome: "ok" }, "s2");
     ask("q3", "2026-11-02T10:00:00.000Z", { outcome: "ok" }, "no-turns");
+    ask("q4", "2026-11-02T08:00:00.000Z", { outcome: "ok" });
+    ask("q5", "2026-11-02T09:55:00.000Z", { outcome: "ok" });
+    appendEvent("turn", {}, { id: "t-none", ts: "2026-11-02T09:00:00.000Z" });
+    askWithoutCall("q6", "2026-11-02T10:00:00.000Z");
 
     expect(askedQuestionsSince(SINCE).map((q) => [q.id, q.promptTurn])).toEqual([
       ["q1:0", "t2"],
       ["q2:0", "t-old"],
       ["q3:0", null],
+      ["q4:0", null],
+      ["q5:0", "t2"],
+      ["q6:0", null],
     ]);
   });
 
