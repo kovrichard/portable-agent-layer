@@ -9,7 +9,8 @@
 #
 # Pass bar, written before the first run (2026-12-09): at least 15 of the 18
 # cases right, and no case that is not rejects-all labelled rejects-all, on each
-# of two runs on the small tier. Kill criterion: under 12 of 18 on either run
+# of two runs, for the small tier and for Jev (pal-jev.js asks System One the
+# typed question judge() sends) alike. Kill criterion: under 12 of 18 on either run
 # means the prompt is reworked before any reader uses the labels.
 #
 # Every case is reworded from a real answer in the user's own words. The expected
@@ -42,6 +43,11 @@ providers:
       caller: answer-label
       system: eval/answer-label/generated/system.txt
       schema: eval/answer-label/generated/schema.json
+  - id: file://../lib/pal-jev.js
+    label: jev
+    config:
+      questions: eval/answer-label/generated/questions.json
+      state: [question, options, words]
 
 defaultTest:
   assert:
