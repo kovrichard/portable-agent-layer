@@ -32,6 +32,7 @@ import {
   repairHere,
   syncTeam,
 } from "../team/membership";
+import { statusLines, teamStatus } from "../team/status";
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
@@ -365,6 +366,16 @@ const membersLeaf = leaf({
   },
 });
 
+const statusLeaf = leaf({
+  summary:
+    "The team key, members by role, and what the last sync refused or found missing",
+  run: async () => {
+    const log = await asUsage(() => currentLog(palHome()));
+
+    for (const line of statusLines(teamStatus(log))) console.log(line);
+  },
+});
+
 export const teamCommand = group({
   summary: "End-to-end encrypted, post-quantum team memory",
   commands: {
@@ -380,6 +391,7 @@ export const teamCommand = group({
     role: roleLeaf,
     "define-role": defineRoleLeaf,
     members: membersLeaf,
+    status: statusLeaf,
     sync: syncLeaf,
     repair: repairLeaf,
     skill: skillCommand,

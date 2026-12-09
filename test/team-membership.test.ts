@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { eventsSince } from "../src/bronze/events";
+import { appendEvent, eventsSince } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
 import {
   joinAccount,
@@ -21,7 +21,9 @@ import {
   repairHere,
   syncTeam,
 } from "../src/team/membership";
+import { statusLines, teamStatus } from "../src/team/status";
 import { appendTeamEvent } from "../src/team/team-bronze";
+import { removeOnceReleased } from "./lib/remove-once-released";
 import { freshTestDir } from "./lib/test-home";
 
 let dir: string;
@@ -405,5 +407,77 @@ describe("reading and repairing", () => {
       `${alexId}  owner`,
       `${noraId}  reader  (you)`,
     ]);
+  });
+});
+
+describe("team status", () => {
+  test("shows the key, members by role, and each item the last sync refused or found missing", async () => {
+    const { alex, nora, team, noraId } = await teamWithNora();
+    appendTeamEvent(nora, { team, member: noraId }, "note", {}, { text: "mine" });
+    await syncTeam(nora);
+    const store = storeFor(teamStore);
+    const [segment] = (await store.list(`seg/${noraId}/`)).filter(
+      (n) => !n.endsWith("/manifest")
+    );
+    removeOnceReleased(
+      resolve(teamStore.kind === "dir" ? teamStore.path : "", ...segment.split("/"))
+    );
+    await store.put("seg/rogue/stream/manifest", new TextEncoder().encode("{}"));
+    const otherStream = `seg/${noraId}/${"0".repeat(32)}/manifest`;
+    await store.put(otherStream, new TextEncoder().encode("not json"));
+
+    await syncTeam(alex);
+    const log = await currentLog(alex);
+    const status = teamStatus(log);
+
+    expect(status).toMatchObject({
+      team,
+      entry: log.head.n,
+      epoch: log.state.epochs.at(-1)?.eid,
+      roles: { owner: 1, writer: 1 },
+      splitView: [],
+    });
+    expect(status.lastSync?.refused.sort()).toEqual(
+      [
+        `${otherStream}: not a manifest`,
+        "seg/rogue/stream/manifest: not a stream id",
+      ].sort()
+    );
+    expect(status.lastSync?.missing).toEqual([expect.stringContaining(segment)]);
+    expect(statusLines(status)).toEqual(
+      expect.arrayContaining([
+        "Members: 1 owner, 1 writer",
+        "  refused seg/rogue/stream/manifest: not a stream id",
+        expect.stringMatching(/^ {2}missing .*\(pal cli team repair\)$/),
+      ])
+    );
+  });
+
+  test("a refusal that names a fork of the log raises the split-view alarm", async () => {
+    const { alex, team } = await teamWithNora();
+    appendEvent(
+      "team_sync",
+      { team, pushed: 0, pulled: 0, rejected: 1, gaps: 0 },
+      {
+        content: {
+          refused: ["seg/a/b/manifest: signed on a fork of the log"],
+          missing: [],
+        },
+      }
+    );
+    const status = teamStatus(await currentLog(alex));
+
+    expect(status.splitView).toEqual(["seg/a/b/manifest: signed on a fork of the log"]);
+    expect(statusLines(status)).toContainEqual(expect.stringMatching(/^Split view/));
+  });
+
+  test("without a sync in the last 30 days it says how to run one", async () => {
+    const { alex } = await teamWithNora();
+    const status = teamStatus(await currentLog(alex));
+
+    expect(status.lastSync).toBeNull();
+    expect(statusLines(status)).toContain(
+      "No team sync in the last 30 days (pal cli team sync)"
+    );
   });
 });

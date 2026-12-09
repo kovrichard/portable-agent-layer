@@ -327,13 +327,17 @@ export async function syncTeam(home: string): Promise<StreamsResult> {
   if (log !== found.log) pinHead(home, configOrRefuse(home), log);
   const ctx = { ...found, log };
   const result = await syncStreams(ctx);
-  appendEvent("team_sync", {
-    team: ctx.log.team,
-    pushed: result.pushed,
-    pulled: result.pulled,
-    rejected: result.rejected.length,
-    gaps: result.gaps.length,
-  });
+  appendEvent(
+    "team_sync",
+    {
+      team: ctx.log.team,
+      pushed: result.pushed,
+      pulled: result.pulled,
+      rejected: result.rejected.length,
+      gaps: result.gaps.length,
+    },
+    { content: { refused: result.rejected, missing: result.gaps } }
+  );
 
   return result;
 }

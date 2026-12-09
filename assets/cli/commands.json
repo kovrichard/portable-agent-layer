@@ -583,6 +583,10 @@
           "summary": "List the members and their roles, from the verified log"
         },
         {
+          "name": "status",
+          "summary": "The team key, members by role, and what the last sync refused or found missing"
+        },
+        {
           "name": "sync",
           "summary": "Upload this machine's team events, take in every other writer's, then bring team skills up to date"
         },
