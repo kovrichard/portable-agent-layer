@@ -10,30 +10,59 @@ type AnswerChoice =
   | "multi-select"
   | "dismissed";
 
+interface Option {
+  label: string;
+  description: string | null;
+}
+
 export interface QuestionAnswer {
   id: string;
   ts: string;
   question: string;
+  header: string | null;
+  /** In the order the agent offered them; a position is an index into this list. */
+  options: Option[];
   recommended: string | null;
   answer: string | null;
+  /** The positions of the options picked; empty for own words or no answer. */
+  picked: number[];
   choice: AnswerChoice;
 }
 
 interface AskedQuestion {
   question?: unknown;
-  options?: { label?: unknown }[];
+  header?: unknown;
+  options?: { label?: unknown; description?: unknown }[];
   multiSelect?: unknown;
+}
+
+const textOr = (value: unknown) => (typeof value === "string" ? value : null);
+
+const optionsOf = (asked: AskedQuestion): Option[] =>
+  (asked.options ?? []).flatMap((o) =>
+    typeof o?.label === "string"
+      ? [{ label: o.label, description: textOr(o.description) }]
+      : []
+  );
+
+/** A multi-select answer joins the picked labels with ", ". */
+function pickedOf(
+  labels: string[],
+  answer: string | null,
+  multiSelect: boolean
+): number[] {
+  if (answer === null) return [];
+  const parts = multiSelect ? answer.split(", ") : [answer];
+  const picked = parts.map((part) => labels.indexOf(part));
+
+  return picked.includes(-1) ? [] : picked;
 }
 
 const RECOMMENDED = /\(recommended\)/i;
 
-const labelsOf = (asked: AskedQuestion): string[] =>
-  (asked.options ?? [])
-    .map((o) => o?.label)
-    .filter((l): l is string => typeof l === "string");
-
 function choiceOf(
   asked: AskedQuestion,
+  labels: string[],
   recommended: string | null,
   answer: string | null
 ): AnswerChoice {
@@ -45,7 +74,7 @@ function choiceOf(
 
   if (answer === recommended) return "recommended";
 
-  return labelsOf(asked).includes(answer) ? "other-option" : "custom";
+  return labels.includes(answer) ? "other-option" : "custom";
 }
 
 /** One row per question of an AskUserQuestion call, with how the user answered it. */
@@ -56,18 +85,22 @@ function answersOf(row: LoggedEvent): QuestionAnswer[] {
 
   return (input.questions ?? []).flatMap((asked, index) => {
     if (typeof asked?.question !== "string") return [];
-    const recommended = labelsOf(asked).find((label) => RECOMMENDED.test(label)) ?? null;
-    const given = answers[asked.question];
-    const answer = typeof given === "string" ? given : null;
+    const options = optionsOf(asked);
+    const labels = options.map((o) => o.label);
+    const recommended = labels.find((label) => RECOMMENDED.test(label)) ?? null;
+    const answer = textOr(answers[asked.question]);
 
     return [
       {
         id: `${row.id}:${index}`,
         ts: row.ts,
         question: asked.question,
+        header: textOr(asked.header),
+        options,
         recommended,
         answer,
-        choice: choiceOf(asked, recommended, answer),
+        picked: pickedOf(labels, answer, asked.multiSelect === true),
+        choice: choiceOf(asked, labels, recommended, answer),
       },
     ];
   });
@@ -76,8 +109,8 @@ function answersOf(row: LoggedEvent): QuestionAnswer[] {
 export const questionAnswersTable: SilverTable<QuestionAnswer[], QuestionAnswer[]> = {
   name: "question-answers",
   summary:
-    "Every multiple-choice question the agent asked, its recommended option and what the user picked",
-  version: 1,
+    "Every multiple-choice question the agent asked, its options in order, the recommended one and what the user picked",
+  version: 2,
   window: "all",
   source: "event-text",
   types: ["tool_call"],
