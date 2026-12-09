@@ -587,6 +587,11 @@
           "summary": "The team key, members by role, and what the last sync refused or found missing"
         },
         {
+          "name": "iam-policy",
+          "summary": "Print the bucket policy for members: read, list and write, and delete refused",
+          "details": "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy."
+        },
+        {
           "name": "sync",
           "summary": "Upload this machine's team events, take in every other writer's, then bring team skills up to date"
         },

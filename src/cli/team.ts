@@ -9,6 +9,7 @@ import { type StoreConfig, storeConfigOf, storeWhere } from "../sync/account";
 import { ensureS3Credentials } from "../sync/credential-setup";
 import { finishJoinLine } from "../team/awaiting";
 import { readTeamConfig } from "../team/config";
+import { iamPolicyLines } from "../team/iam-policy";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
 import {
   approveByPin,
@@ -366,6 +367,19 @@ const membersLeaf = leaf({
   },
 });
 
+const iamPolicyLeaf = leaf({
+  summary:
+    "Print the bucket policy for members: read, list and write, and delete refused",
+  details:
+    "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy.",
+  run: () => {
+    const config = readTeamConfig(palHome());
+    if (!config) throw new UsageError("This machine is in no team");
+
+    for (const line of iamPolicyLines(config.store)) console.log(line);
+  },
+});
+
 const statusLeaf = leaf({
   summary:
     "The team key, members by role, and what the last sync refused or found missing",
@@ -392,6 +406,7 @@ export const teamCommand = group({
     "define-role": defineRoleLeaf,
     members: membersLeaf,
     status: statusLeaf,
+    "iam-policy": iamPolicyLeaf,
     sync: syncLeaf,
     repair: repairLeaf,
     skill: skillCommand,
