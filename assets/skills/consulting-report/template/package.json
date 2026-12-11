@@ -9,12 +9,12 @@
     "type-check": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "next": "16.4.6",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "lucide-react": "1.85.0",
+    "lucide-react": "1.89.0",
     "clsx": "2.1.1",
-    "tailwind-merge": "3.7.2"
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
