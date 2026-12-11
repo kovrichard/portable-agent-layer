@@ -225,6 +225,59 @@ describe("collecting Claude Code's model calls", () => {
   });
 });
 
+describe("a message that consulted the advisor", () => {
+  function advised(): string {
+    const line = JSON.parse(block("msg_1", 476));
+    line.message.usage.iterations = [
+      { type: "message", input_tokens: 2, output_tokens: 220 },
+      {
+        type: "advisor_message",
+        model: "claude-fable-5-2",
+        input_tokens: 71555,
+        output_tokens: 1918,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+      },
+      { type: "message", input_tokens: 2, output_tokens: 256 },
+    ];
+
+    return JSON.stringify(line);
+  }
+
+  test("logs the advisor's tokens as their own call on the advisor's model", async () => {
+    write(advised());
+
+    await collectClaude(projects, LATER);
+
+    expect(
+      streamed().map(({ model, inputTokens, outputTokens, advisor }) => ({
+        model,
+        inputTokens,
+        outputTokens,
+        advisor,
+      }))
+    ).toEqual([
+      { model: "claude-opus-5-5", inputTokens: 4, outputTokens: 476, advisor: undefined },
+      {
+        model: "claude-fable-5-2",
+        inputTokens: 71555,
+        outputTokens: 1918,
+        advisor: true,
+      },
+    ]);
+  });
+
+  test("logs the advisor's call once across runs", async () => {
+    write(advised());
+    await collectClaude(projects, LATER);
+    writeCursor("claude", {});
+
+    await collectClaude(projects, LATER);
+
+    expect(streamed()).toHaveLength(2);
+  });
+});
+
 describe("collecting every source", () => {
   test("a source that fails is reported and the others still collect", async () => {
     const overrides = [...agentDirOverrides().map(({ env }) => env), "XDG_DATA_HOME"];

@@ -125,6 +125,26 @@ function modelCallFields(line: ClaudeLine, billing: Billing) {
   };
 }
 
+function advisorCallFields(line: ClaudeLine, billing: Billing) {
+  return (line.message?.usage?.iterations ?? [])
+    .filter((step) => step.type === "advisor_message" && !!step.model)
+    .map((step) => ({
+      ...billing,
+      model: step.model,
+      advisor: true,
+      inputTokens: step.input_tokens,
+      outputTokens: step.output_tokens,
+      ...cacheWritesOf(step),
+      cacheRead: step.cache_read_input_tokens,
+      entrypoint: line.entrypoint,
+      sidechain: line.isSidechain,
+    }));
+}
+
+function callsOf(line: ClaudeLine, billing: Billing): Record<string, unknown>[] {
+  return [modelCallFields(line, billing), ...advisorCallFields(line, billing)];
+}
+
 function emitModelCall(line: ModelCallLine, fields: Record<string, unknown>): void {
   appendEvent("model_call", fields, {
     ts: line.timestamp,
@@ -132,6 +152,22 @@ function emitModelCall(line: ModelCallLine, fields: Record<string, unknown>): vo
     runtime: "claude",
     cwd: line.cwd,
   });
+}
+
+async function logNewCalls(
+  line: ModelCallLine,
+  billing: Billing,
+  alreadyLogged: ReturnType<typeof alreadyLoggedCheck>
+): Promise<number> {
+  let logged = 0;
+
+  for (const fields of callsOf(line, billing)) {
+    if (await alreadyLogged({ ...fields, ts: line.timestamp })) continue;
+    emitModelCall(line, fields);
+    logged += 1;
+  }
+
+  return logged;
 }
 
 function isSettled(filepath: string, now: Date): boolean {
@@ -205,10 +241,7 @@ export async function collectClaude(
     if (read.resumeAt === offset) continue;
 
     for (const line of read.messages) {
-      const fields = modelCallFields(line, billingAt(line.timestamp));
-      if (await alreadyLogged({ ...fields, ts: line.timestamp })) continue;
-      emitModelCall(line, fields);
-      emitted += 1;
+      emitted += await logNewCalls(line, billingAt(line.timestamp), alreadyLogged);
     }
 
     cursor[transcript.key] = read.resumeAt;
