@@ -20,6 +20,13 @@ export interface TranscriptUsage {
   server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number };
   service_tier?: string;
   speed?: string;
+  iterations?: UsageIteration[];
+}
+
+/** One request inside a message; an advisor consultation is one on its own model, outside the message's totals. */
+interface UsageIteration extends TranscriptUsage {
+  type?: string;
+  model?: string;
 }
 
 /**

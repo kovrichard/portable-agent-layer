@@ -151,6 +151,7 @@ export const EVENT_FIELDS = {
     "stopReason",
     "entrypoint",
     "sidechain",
+    "advisor",
     "costUsd",
     "agent",
     "mode",
