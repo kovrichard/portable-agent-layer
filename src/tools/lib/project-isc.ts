@@ -122,8 +122,7 @@ export interface IscSections {
 }
 
 export type IscMove =
-  | ({ ok: true; already: boolean } & IscSections)
-  | { ok: false; reason: string };
+  ({ ok: true; already: boolean } & IscSections) | { ok: false; reason: string };
 
 /**
  * Closing an ISC moves its line out of Criteria and files it under a dated

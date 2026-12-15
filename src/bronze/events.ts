@@ -31,12 +31,7 @@ const MAX_ARRAY = 50;
 // answers keep their probabilities: question → answer → probabilities
 const NESTING_DEPTH: Partial<Record<EventType, number>> = { judge_call: 2 };
 type EventValue =
-  | string
-  | number
-  | boolean
-  | null
-  | EventValue[]
-  | { [k: string]: EventValue };
+  string | number | boolean | null | EventValue[] | { [k: string]: EventValue };
 
 interface EventEnvelope {
   v: number;

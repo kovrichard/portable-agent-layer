@@ -17,12 +17,7 @@ import {
 } from "./team-skills";
 
 export type SkillState =
-  | "installed"
-  | "off"
-  | "not added"
-  | "awaiting approval"
-  | "pinned"
-  | "withdrawn";
+  "installed" | "off" | "not added" | "awaiting approval" | "pinned" | "withdrawn";
 
 export interface Choices {
   on: Map<string, boolean>;

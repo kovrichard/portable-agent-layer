@@ -16,15 +16,7 @@ import { readAllProjects, resolveProjectFromCwd } from "./projects";
 export type NodeStatus = "active" | "parked" | "waiting" | "done";
 
 export type ArtifactKind =
-  | "commit"
-  | "branch"
-  | "pr"
-  | "artifact"
-  | "file"
-  | "run"
-  | "link"
-  | "worktree"
-  | "isc";
+  "commit" | "branch" | "pr" | "artifact" | "file" | "run" | "link" | "worktree" | "isc";
 
 export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
   "commit",

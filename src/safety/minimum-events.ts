@@ -8,12 +8,7 @@ import { appendEvent, logQuietly } from "../bronze/events";
 import { minutesLeft, type Run } from "./run-mode";
 
 export type MinimumChange =
-  | "started"
-  | "round"
-  | "blocked"
-  | "floor"
-  | "capped"
-  | "ended";
+  "started" | "round" | "blocked" | "floor" | "capped" | "ended";
 
 interface MinimumEventDetail {
   lens?: string | null;
