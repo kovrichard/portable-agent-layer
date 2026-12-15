@@ -155,6 +155,34 @@
         "noticeShown": { "type": "boolean", "default": false, "description": "Set once the one-time telemetry notice was shown." }
       }
     },
+    "retention": {
+      "type": "object",
+      "description": "How many of its own copies PAL keeps, and for how long. Absent keeps everything; each deletion is an event in the event log.",
+      "additionalProperties": false,
+      "properties": {
+        "weeklyBackups": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "examples": [4],
+          "description": "How many of the weekly pal-backup-*.zip files to keep, newest first."
+        },
+        "migrationBackups": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "examples": [0],
+          "description": "How many of the migrations' data-*.tar safety copies to keep, newest first. Undo reads only the manifests, which are always kept, so 0 is safe once a migration is verified."
+        },
+        "rawDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36500,
+          "examples": [90],
+          "description": "Days PAL keeps its copy of an agent's transcript. Only a copy the event log has fully read is deleted; other files in the archive stay."
+        }
+      }
+    },
     "ledger": {
       "type": "object",
       "description": "The action ledger, which records what each tool call changed.",

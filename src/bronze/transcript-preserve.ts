@@ -294,17 +294,43 @@ function takeLock(path: string, now = Date.now()): boolean {
   }
 }
 
-export async function preserveTranscriptsOnce(
+export interface CopiedOriginal {
+  bytes: number;
+  changedAt: number;
+}
+
+/** The size and time of each copied transcript's original when it was copied, by key. */
+export function copiedOriginals(
   at: PreserveLocations = defaultLocations()
-): Promise<PreserveResult | null> {
+): Map<string, CopiedOriginal> {
+  const manifest = readManifest(at.manifest);
+
+  return new Map(
+    Object.entries(manifest).map(([key, version]) => [
+      key,
+      { bytes: Number(version.split(":")[0]), changedAt: mtimeOf(version) },
+    ])
+  );
+}
+
+/** Runs `work` while no copy is being written; null when another run holds the lock. */
+export async function whileNoCopyIsWritten<T>(
+  work: () => Promise<T> | T
+): Promise<T | null> {
   const lock = lockPath();
   if (!takeLock(lock)) return null;
 
   try {
-    return await preserveTranscripts(at);
+    return await work();
   } finally {
     await rm(lock, { force: true });
   }
+}
+
+export function preserveTranscriptsOnce(
+  at: PreserveLocations = defaultLocations()
+): Promise<PreserveResult | null> {
+  return whileNoCopyIsWritten(() => preserveTranscripts(at));
 }
 
 export function spawnTranscriptPreserve(): void {
