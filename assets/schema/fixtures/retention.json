@@ -1,5 +1,6 @@
 {
   "retention": {
-    "backups": 4
+    "backups": 4,
+    "rawDays": 90
   }
 }

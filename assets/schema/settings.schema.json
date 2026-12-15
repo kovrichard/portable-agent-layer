@@ -157,7 +157,7 @@
     },
     "retention": {
       "type": "object",
-      "description": "How many of its own copies PAL keeps. Absent keeps everything; each deletion is an event in the event log.",
+      "description": "How many of its own copies PAL keeps, and for how long. Absent keeps everything; each deletion is an event in the event log.",
       "additionalProperties": false,
       "properties": {
         "backups": {
@@ -166,6 +166,13 @@
           "maximum": 1000,
           "examples": [4],
           "description": "How many backups of each kind to keep, newest first: the weekly pal-backup-*.zip files and the migrations' data-*.tar files, counted apart. Their manifests are always kept."
+        },
+        "rawDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36500,
+          "examples": [90],
+          "description": "Days PAL keeps its copy of an agent's transcript. Only a copy the event log has fully read is deleted; other files in the archive stay."
         }
       }
     },

@@ -14,7 +14,7 @@ import {
 } from "../legacy-opinions";
 import { retiredKeysIn } from "../migrations/v7-retired-settings-keys";
 import { type Finding, failing, optional, passed, warning } from "./finding";
-import { backupSizeFindings } from "./storage";
+import { backupSizeFindings, rawSizeFindings } from "./storage";
 
 export interface SchemaNode {
   type?: string;
@@ -388,6 +388,7 @@ export function stateFindings(): Finding[] {
     ...bindingFindings(),
     ...syncQuarantineFindings(home),
     ...backupSizeFindings(home),
+    ...rawSizeFindings(home),
     ...legacyOpinionsFindings(readLegacyOpinions()),
     dependencyFinding(),
   ];
