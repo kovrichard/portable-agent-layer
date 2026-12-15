@@ -155,6 +155,20 @@
         "noticeShown": { "type": "boolean", "default": false, "description": "Set once the one-time telemetry notice was shown." }
       }
     },
+    "retention": {
+      "type": "object",
+      "description": "How many of its own copies PAL keeps. Absent keeps everything; each deletion is an event in the event log.",
+      "additionalProperties": false,
+      "properties": {
+        "backups": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "examples": [4],
+          "description": "How many backups of each kind to keep, newest first: the weekly pal-backup-*.zip files and the migrations' data-*.tar files, counted apart. Their manifests are always kept."
+        }
+      }
+    },
     "ledger": {
       "type": "object",
       "description": "The action ledger, which records what each tool call changed.",

@@ -1,0 +1,5 @@
+{
+  "retention": {
+    "backups": 4
+  }
+}

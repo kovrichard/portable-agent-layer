@@ -847,6 +847,39 @@
       "summary": "How you work across projects, read from the event log"
     },
     {
+      "name": "backups",
+      "summary": "PAL's backups: the weekly zips and the migrations' data archives",
+      "details": "Backups live in ~/.pal/backups. Every one stays unless retention.backups is set; then the stop hook keeps that many of each kind, newest first. Manifests, which undo reads, are never deleted.",
+      "commands": [
+        {
+          "name": "list",
+          "summary": "List every backup, newest first, with its size"
+        },
+        {
+          "name": "prune",
+          "summary": "Delete the backups beyond the newest N of each kind; asks first",
+          "options": [
+            {
+              "name": "keep",
+              "type": "string",
+              "value": "N",
+              "description": "Keep this many of each kind (default: retention.backups)"
+            },
+            {
+              "name": "dry-run",
+              "type": "boolean",
+              "description": "Show what would be deleted, delete nothing"
+            },
+            {
+              "name": "yes",
+              "type": "boolean",
+              "description": "Delete without asking"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "content",
       "summary": "PAL's local content store (never exported)",
       "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it.",

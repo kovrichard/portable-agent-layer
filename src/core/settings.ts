@@ -34,6 +34,8 @@ export interface PalSettingsData {
    * paths whose contents are never stored; it cannot shrink it.
    */
   ledger?: { redactPaths?: string[] };
+  /** How many backups PAL keeps. Absent keeps everything. */
+  retention?: { backups?: number };
   /** Daily anonymous heartbeat that counts installs. On unless disabled. */
   telemetry?: { enabled?: boolean; noticeShown?: boolean };
   /** Control-room ranking knobs and attention sources — see src/tools/control-room/prefs.ts. */
@@ -160,6 +162,10 @@ export function isOptedIn(key: string): boolean {
 
 export function telemetryEnabled(): boolean {
   return load().telemetry?.enabled !== false;
+}
+
+export function retentionSettings(): NonNullable<PalSettingsData["retention"]> {
+  return load().retention ?? {};
 }
 
 export function systemOneSettings(): PalSettingsData["systemOne"] {
