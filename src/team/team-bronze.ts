@@ -4,15 +4,10 @@
  * Nothing here is edited or deleted.
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
+import { retractedKeys, teamDir, teamStreams } from "../bronze/team-streams";
 import { loadMachine } from "../core/machine";
 import { LogError, type TeamLog } from "./log";
 import { secretsIn } from "./secret-scan";
@@ -28,9 +23,6 @@ export interface TeamEvent {
 }
 
 export class TeamPublishError extends Error {}
-
-const teamDir = (home: string, team: string) =>
-  resolve(home, "records", "bronze", "team", team);
 
 export const streamFile = (home: string, team: string, member: string, stream: string) =>
   resolve(teamDir(home, team), "streams", member, `${stream}.jsonl`);
@@ -141,31 +133,6 @@ export function recordLog(home: string, log: TeamLog): void {
   );
 }
 
-interface StreamFile {
-  member: string;
-  stream: string;
-  file: string;
-}
-
-/** Every stream this machine holds for the team. */
-function teamStreams(home: string, team: string): StreamFile[] {
-  const root = resolve(teamDir(home, team), "streams");
-  if (!existsSync(root)) return [];
-
-  return readdirSync(root)
-    .sort()
-    .flatMap((member) =>
-      readdirSync(resolve(root, member))
-        .filter((f) => f.endsWith(".jsonl"))
-        .sort()
-        .map((f) => ({
-          member,
-          stream: f.slice(0, -".jsonl".length),
-          file: resolve(root, member, f),
-        }))
-    );
-}
-
 /** How many lines of each of a member's streams this machine holds. */
 export function streamLengths(
   home: string,
@@ -190,16 +157,23 @@ function parseEvent(line: string): TeamEvent | null {
 /** A team event and its line number in its own stream, which a demotion snapshot counts in. */
 export type HeldEvent = TeamEvent & { line: number };
 
-/** Every team event this machine holds, of the given types or all, oldest first; a stable sort keeps a stream's own order on ties. */
+/**
+ * Every team event this machine holds, of the given types or all, oldest first;
+ * a stable sort keeps a stream's own order on ties. An event its author
+ * retracted is left out; the line stays in bronze.
+ */
 export function teamEvents(home: string, team: string, types?: string[]): HeldEvent[] {
-  return teamStreams(home, team)
-    .flatMap(({ file }) =>
-      readLines(file).flatMap((text, line) => {
-        const event = parseEvent(text);
-        const wanted = event && (!types || types.includes(event.type));
+  const held = teamStreams(home, team).flatMap(({ file }) =>
+    readLines(file).flatMap((text, line) => {
+      const event = parseEvent(text);
 
-        return wanted ? [{ ...event, line }] : [];
-      })
-    )
+      return event ? [{ ...event, line }] : [];
+    })
+  );
+  const hidden = retractedKeys(held);
+
+  return held
+    .filter((e) => !types || types.includes(e.type))
+    .filter((e) => !hidden.has(`${e.member}:${e.id}`))
     .sort((a, b) => a.ts.localeCompare(b.ts));
 }

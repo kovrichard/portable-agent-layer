@@ -13,7 +13,15 @@ import { eventsSince } from "../src/bronze/events";
 import { syncCommandWith } from "../src/cli/sync";
 import { palPkg } from "../src/core/paths";
 import { type SyncMoment, startSyncIfDue } from "../src/hooks/lib/sync-trigger";
-import { accountKeyFile, readAccount, storeConfigOf } from "../src/sync/account";
+import {
+  accountKeyFile,
+  datedLocation,
+  readAccount,
+  rotateAccount,
+  type StoreConfig,
+  storeConfigOf,
+  storeFor,
+} from "../src/sync/account";
 import type { SyncResult } from "../src/sync/context";
 import { randomKey } from "../src/sync/crypto";
 import { formatRecoveryKey } from "../src/sync/recovery-key";
@@ -21,6 +29,7 @@ import { runSync, type SyncRun } from "../src/sync/run";
 import { hostedFiles } from "../src/sync/scope";
 import { syncStateDir } from "../src/sync/state";
 import { pendingJoinFile, saveTeamConfig } from "../src/team/config";
+import { carryIdentity, memberIdentity } from "../src/team/identity";
 import { runCommand } from "../src/tools/lib/command";
 import { freshTestDir } from "./lib/test-home";
 
@@ -49,7 +58,8 @@ async function cli(
   machine: Machine,
   args: string[],
   recoveryKey: string | Error = "",
-  sync: (home: string) => Promise<SyncRun> = runSync
+  sync: (home: string) => Promise<SyncRun> = runSync,
+  answers?: string[]
 ) {
   process.env.PAL_HOME = homes[machine];
   const lines: string[] = [];
@@ -68,6 +78,8 @@ async function cli(
         return recoveryKey;
       },
       sync,
+      isTerminal: () => answers !== undefined,
+      ask: async () => answers?.shift() ?? "",
     });
     const code = await runCommand(command, args, ["pal", "cli", "sync"]);
 
@@ -113,6 +125,136 @@ async function setUpA() {
 
   return keyIn(setup.out);
 }
+
+describe("rotating the account key", () => {
+  const rotate = (to: string, answers?: string[]) =>
+    cli("A", ["rotate", "--store", to], "", runSync, answers);
+
+  test("moves sync to a fresh location under a new key; others join it with the new key only", async () => {
+    put("A", GOALS, "Ship sync.\n");
+    const oldKey = await setUpA();
+    await cli("A", []);
+    const fresh = resolve(dir, "fresh");
+    const rotated = await rotate(fresh, ["y", fresh]);
+    const newKey = keyIn(rotated.out);
+
+    expect(rotated.code).toBe(0);
+    expect(rotated.out).toMatch(/^This uploads \d+ file\(s\), \d+\.\d MB, to /);
+    expect(newKey).not.toBe(oldKey);
+    expect(readAccount(homes.A)?.store).toEqual({ kind: "dir", path: fresh });
+    expect(existsSync(resolve(bucket, "account", "check"))).toBe(true);
+    expect((await cli("B", ["join", "--store", fresh], oldKey)).out).toContain(
+      "does not open"
+    );
+    expect((await cli("B", ["join", "--store", fresh], newKey)).code).toBe(0);
+    expect(readFileSync(resolve(homes.B, GOALS), "utf-8")).toBe("Ship sync.\n");
+    expect(eventsSince("sync_account", new Date(0)).at(-1)).toMatchObject({
+      action: "rotate",
+    });
+  });
+
+  test("runs only in a terminal, after a yes and the location typed back", async () => {
+    await setUpA();
+    const fresh = resolve(dir, "fresh");
+    const before = readAccount(homes.A);
+
+    expect((await rotate(fresh)).out).toContain("run it in a terminal");
+    expect((await rotate(fresh, ["n"])).out).toContain("Kept the current key");
+    expect((await rotate(fresh, ["y", "elsewhere"])).out).toContain("did not match");
+    expect(readAccount(homes.A)).toEqual(before);
+    expect(existsSync(fresh)).toBe(false);
+  });
+
+  test("refuses the store in use and a location that holds an account", async () => {
+    await setUpA();
+    const other = resolve(dir, "other");
+    await cli("B", ["setup", "--store", other]);
+
+    expect((await rotate(bucket, ["y", bucket])).out).toContain("fresh location");
+    expect((await rotate(other, ["y", other])).out).toContain("already holds an account");
+  });
+
+  test("without --store it goes next to the current location, named with today's date", async () => {
+    await setUpA();
+    const dated = `${bucket}-${new Date().toISOString().slice(0, 10)}`;
+    const rotated = await cli("A", ["rotate"], "", runSync, ["y", dated]);
+
+    expect(rotated.code).toBe(0);
+    expect(readAccount(homes.A)?.store).toEqual({ kind: "dir", path: dated });
+  });
+
+  describe("the dated name", () => {
+    const now = new Date("2026-12-09T15:31:07Z");
+    const free = async () => false;
+    const s3 = (prefix: string) => ({ kind: "s3" as const, bucket: "b", prefix });
+    const takenUpTo = (count: number) => {
+      let asked = 0;
+
+      return async () => asked++ < count;
+    };
+
+    test("is today's date on the current location, for a prefix, no prefix or a folder", async () => {
+      expect(await datedLocation(s3("pal"), now, free)).toEqual(s3("pal-2026-12-09"));
+      expect(await datedLocation(s3(""), now, free)).toEqual(s3("pal-2026-12-09"));
+      expect(await datedLocation({ kind: "dir", path: "/x/sync/" }, now, free)).toEqual({
+        kind: "dir",
+        path: "/x/sync-2026-12-09",
+      });
+    });
+
+    test("adds the hour, then the minute, then the second while the name is taken", async () => {
+      expect(await datedLocation(s3("pal"), now, takenUpTo(1))).toEqual(
+        s3("pal-2026-12-09-15")
+      );
+      expect(await datedLocation(s3("pal"), now, takenUpTo(2))).toEqual(
+        s3("pal-2026-12-09-15-31")
+      );
+      expect(await datedLocation(s3("pal"), now, takenUpTo(3))).toEqual(
+        s3("pal-2026-12-09-15-31-07")
+      );
+      await expect(datedLocation(s3("pal"), now, takenUpTo(4))).rejects.toThrow(
+        "up to the second"
+      );
+    });
+
+    test("replaces an earlier rotation's date instead of stacking a second one", async () => {
+      expect(await datedLocation(s3("pal-2026-12-01"), now, free)).toEqual(
+        s3("pal-2026-12-09")
+      );
+      expect(await datedLocation(s3("pal-2026-12-09"), now, takenUpTo(1))).toEqual(
+        s3("pal-2026-12-09-15")
+      );
+      expect(await datedLocation(s3("pal-2026-12-09-15-31"), now, free)).toEqual(
+        s3("pal-2026-12-09")
+      );
+    });
+  });
+
+  test("a second rotation the same day lands on the hour, checked against the real store", async () => {
+    await setUpA();
+    const day = `${bucket}-${new Date().toISOString().slice(0, 10)}`;
+    await cli("A", ["rotate"], "", runSync, ["y", day]);
+    const hour = await datedLocation(
+      readAccount(homes.A)?.store ?? { kind: "dir", path: "" }
+    );
+
+    expect(hour).toEqual({
+      kind: "dir",
+      path: `${day}-${new Date().toISOString().slice(11, 13)}`,
+    });
+  });
+
+  test("keeps the same team member under the new key", async () => {
+    await setUpA();
+    const old = readAccount(homes.A);
+    if (!old) throw new Error("no account");
+    const member = (await memberIdentity(storeFor(old.store), old.key)).member;
+    const fresh: StoreConfig = { kind: "dir", path: resolve(dir, "fresh") };
+    const key = await rotateAccount(homes.A, fresh, carryIdentity);
+
+    expect((await memberIdentity(storeFor(fresh), key)).member).toBe(member);
+  });
+});
 
 describe("setup and join", () => {
   test("a second machine joins with the recovery key and ends with the first one's memory", async () => {

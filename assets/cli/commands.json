@@ -462,6 +462,19 @@
         {
           "name": "recovery-key",
           "summary": "Print this account's recovery key again"
+        },
+        {
+          "name": "rotate",
+          "summary": "Move sync to a new account key in a fresh location and upload everything again",
+          "details": "For a lost or stolen machine: the old key keeps opening the old location and nothing written after. Nothing is deleted there. Without --store it goes next to the current location, named with today's date. Asks twice and runs only in a terminal; afterwards every other machine joins the new location with the new recovery key.",
+          "options": [
+            {
+              "name": "store",
+              "type": "string",
+              "value": "<where>",
+              "description": "Where both machines sync through: a folder they can both reach, or s3://<bucket>/<prefix>?profile=<aws profile>"
+            }
+          ]
         }
       ]
     },
@@ -581,6 +594,21 @@
         {
           "name": "members",
           "summary": "List the members and their roles, from the verified log"
+        },
+        {
+          "name": "status",
+          "summary": "The team key, members by role, and what the last sync refused or found missing"
+        },
+        {
+          "name": "iam-policy",
+          "summary": "Print the bucket policy for members: read, list and write, and delete refused",
+          "details": "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy."
+        },
+        {
+          "name": "retract",
+          "summary": "Hide one of your own shared events from the team",
+          "details": "Writes a retraction into your stream; every member stops seeing the event once they sync. Nothing is deleted: the sealed copy stays in the store and in team bronze.",
+          "args": "<event-id>"
         },
         {
           "name": "sync",
@@ -819,13 +847,74 @@
       "summary": "How you work across projects, read from the event log"
     },
     {
+      "name": "backups",
+      "summary": "PAL's backups: the weekly zips and the migrations' data archives",
+      "details": "Backups live in ~/.pal/backups. Every one stays unless retention.weeklyBackups or retention.migrationBackups is set; then the stop hook keeps that many of the kind, newest first. Manifests, which undo reads, are never deleted.",
+      "commands": [
+        {
+          "name": "list",
+          "summary": "List every backup, newest first, with its size"
+        },
+        {
+          "name": "prune",
+          "summary": "Delete the backups beyond the newest N of a kind; asks first",
+          "options": [
+            {
+              "name": "weekly",
+              "type": "string",
+              "value": "N",
+              "description": "Keep this many weekly zips (default: retention.weeklyBackups)"
+            },
+            {
+              "name": "migration",
+              "type": "string",
+              "value": "N",
+              "description": "Keep this many migration data archives, 0 for none (default: retention.migrationBackups)"
+            },
+            {
+              "name": "dry-run",
+              "type": "boolean",
+              "description": "Show what would be deleted, delete nothing"
+            },
+            {
+              "name": "yes",
+              "type": "boolean",
+              "description": "Delete without asking"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "content",
       "summary": "PAL's local content store (never exported)",
-      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it.",
+      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the copies older than that which the event log has read to the end.",
       "commands": [
         {
           "name": "preserve",
           "summary": "Copy Claude Code transcripts, gzipped, before Claude Code deletes them"
+        },
+        {
+          "name": "prune",
+          "summary": "Delete transcript copies older than N days that the event log fully read; asks first",
+          "options": [
+            {
+              "name": "older-than",
+              "type": "string",
+              "value": "DAYS",
+              "description": "Age in days (default: retention.rawDays)"
+            },
+            {
+              "name": "dry-run",
+              "type": "boolean",
+              "description": "Show how much would be deleted, delete nothing"
+            },
+            {
+              "name": "yes",
+              "type": "boolean",
+              "description": "Delete without asking"
+            }
+          ]
         }
       ]
     },

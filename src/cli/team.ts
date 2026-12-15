@@ -9,6 +9,7 @@ import { type StoreConfig, storeConfigOf, storeWhere } from "../sync/account";
 import { ensureS3Credentials } from "../sync/credential-setup";
 import { finishJoinLine } from "../team/awaiting";
 import { readTeamConfig } from "../team/config";
+import { iamPolicyLines } from "../team/iam-policy";
 import { type PublicIdentity, publicIdentity } from "../team/identity";
 import {
   approveByPin,
@@ -30,8 +31,10 @@ import {
   memberLines,
   myIdentity,
   repairHere,
+  retractHere,
   syncTeam,
 } from "../team/membership";
+import { statusLines, teamStatus } from "../team/status";
 import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
@@ -365,6 +368,43 @@ const membersLeaf = leaf({
   },
 });
 
+const iamPolicyLeaf = leaf({
+  summary:
+    "Print the bucket policy for members: read, list and write, and delete refused",
+  details:
+    "PAL never deletes from a team store, so refusing delete costs a member nothing and stops a rogue member or a leaked key from wiping the log, a stream or a team key. PAL changes no IAM; the bucket admin applies the policy.",
+  run: async () => {
+    const config = readTeamConfig(palHome());
+    if (!config) throw new UsageError("This machine is in no team");
+
+    for (const line of await asUsage(() => iamPolicyLines(config.store)))
+      console.log(line);
+  },
+});
+
+const retractLeaf = leaf({
+  summary: "Hide one of your own shared events from the team",
+  details:
+    "Writes a retraction into your stream; every member stops seeing the event once they sync. Nothing is deleted: the sealed copy stays in the store and in team bronze.",
+  args: "<event-id>",
+  run: async ({ positionals }) => {
+    const [id = ""] = positionals;
+    if (!id) throw new UsageError("Pass the id of one of your own shared events");
+    await asUsage(() => retractHere(palHome(), id));
+    console.log(`Retracted ${id}; members stop seeing it at their next team sync`);
+  },
+});
+
+const statusLeaf = leaf({
+  summary:
+    "The team key, members by role, and what the last sync refused or found missing",
+  run: async () => {
+    const log = await asUsage(() => currentLog(palHome()));
+
+    for (const line of statusLines(teamStatus(log))) console.log(line);
+  },
+});
+
 export const teamCommand = group({
   summary: "End-to-end encrypted, post-quantum team memory",
   commands: {
@@ -380,6 +420,9 @@ export const teamCommand = group({
     role: roleLeaf,
     "define-role": defineRoleLeaf,
     members: membersLeaf,
+    status: statusLeaf,
+    "iam-policy": iamPolicyLeaf,
+    retract: retractLeaf,
     sync: syncLeaf,
     repair: repairLeaf,
     skill: skillCommand,

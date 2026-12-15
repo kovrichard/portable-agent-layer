@@ -22,6 +22,9 @@ export interface SyncState {
 
 const EMPTY: SyncState = { counter: 0, pushed: {}, applied: {}, seen: {}, whole: {} };
 
+/** A state that remembers nothing, so the next sync treats every file as new. */
+export const emptySyncState = (): SyncState => structuredClone(EMPTY);
+
 /** This install's sync folder, in whichever state folder it still uses before the v17 move. */
 export const syncStateDir = (home: string) => resolve(stateDir(home), "sync");
 

@@ -4,7 +4,7 @@
  * machine-local state never leave the machine.
  */
 
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { bronzeStores, storesOutsideBronze } from "../bronze/bronze";
 import { EXPORT_DIRS } from "../core/export-dirs";
@@ -73,6 +73,14 @@ function filesUnder(home: string, dir: string): string[] {
 }
 
 /** Every file under the hosted roots that travels, with how it travels. */
+/** How many files a full upload sends, and their bytes: what a key rotation costs. */
+export function uploadSize(home: string = palHome()): { files: number; bytes: number } {
+  const files = hostedFiles(home);
+  const bytes = files.reduce((sum, f) => sum + statSync(resolve(home, f.path)).size, 0);
+
+  return { files: files.length, bytes };
+}
+
 export function hostedFiles(home: string = palHome()): HostedFile[] {
   return EXPORT_DIRS.flatMap((root) => filesUnder(home, root)).flatMap((path) => {
     const kind = syncKindOf(path);

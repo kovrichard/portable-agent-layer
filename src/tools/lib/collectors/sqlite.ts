@@ -53,6 +53,18 @@ function allowedColumns(allowList: AllowList, table: string, columns: readonly s
   if (stray) throw new Error(`column ${table}.${stray} is not on the allow-list`);
 }
 
+export function hasTable(dbPath: string, table: string): boolean {
+  const db = openWithoutWriting(dbPath);
+
+  try {
+    return !!db
+      .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")
+      .get(table);
+  } finally {
+    db.close();
+  }
+}
+
 export function selectAllowed<Row>(
   dbPath: string,
   allowList: AllowList,

@@ -44,16 +44,41 @@ export const terminalAsker = (): Asker => ({
   hidden: askHidden,
 });
 
+/** Lines that arrived with an earlier answer, as when two answers are pasted at once. */
+const pasted: string[] = [];
+
 /** One line from the person at the terminal, or all of stdin when it is piped. */
 export async function askLine(question: string): Promise<string> {
   if (!process.stdin.isTTY) return await Bun.stdin.text();
-  const { createInterface } = await import("node:readline");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
 
-  return new Promise((done) =>
-    rl.question(question, (answer) => {
-      rl.close();
-      done(answer);
-    })
-  );
+  return askLineOn(process.stdin, process.stdout, question);
+}
+
+export async function askLineOn(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  question: string
+): Promise<string> {
+  const early = pasted.shift();
+
+  if (early !== undefined) {
+    output.write(`${question}${early}\n`);
+
+    return early;
+  }
+
+  const { createInterface } = await import("node:readline");
+  const rl = createInterface({ input, output });
+
+  return new Promise((done) => {
+    let answer: string | undefined;
+    rl.on("line", (line) => {
+      if (answer !== undefined) return void pasted.push(line);
+      answer = line;
+      setImmediate(() => rl.close());
+    });
+    rl.on("close", () => done(answer ?? ""));
+    rl.setPrompt(question);
+    rl.prompt();
+  });
 }

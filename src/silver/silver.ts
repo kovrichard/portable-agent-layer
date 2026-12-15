@@ -24,6 +24,7 @@ import {
   type LoggedEvent,
 } from "../bronze/events";
 import { monthFingerprint, scanMonth } from "../bronze/month-tail";
+import { type TeamEventType, teamStreamParts } from "../bronze/team-streams";
 import { palHome } from "../core/paths";
 
 export type SilverWindow = "all" | { days: number };
@@ -34,10 +35,15 @@ export interface SilverTable<Part, Table> {
   /** Raised whenever fromMonth changes, so every stored month is built again. */
   version: number;
   window: SilverWindow;
-  /** Built from the event text months instead of the event log months. */
-  source?: "event-text";
-  types: readonly EventType[];
-  fromMonth(events: LoggedEvent[]): Part;
+  /**
+   * Built from the event text months, or from team bronze, instead of the event
+   * log months. For team bronze each part is one writer stream, named
+   * `team.<team>.<member>.<stream>`, and the types are team event types.
+   */
+  source?: "event-text" | "team";
+  types: readonly (EventType | TeamEventType)[];
+  /** `month` names the part: a month, or a team stream. */
+  fromMonth(events: LoggedEvent[], month?: string): Part;
   combine(parts: Part[]): Table;
   /**
    * Set only when merge(fromMonth(a), fromMonth(b)) equals fromMonth(a ++ b):
@@ -139,7 +145,7 @@ function scanFor(lagging: Behind[], bronze: BronzeMonth): number {
 }
 
 function stored(b: Behind, bronze: BronzeMonth, end: number, tail: string) {
-  const added = b.table.fromMonth(b.events);
+  const added = b.table.fromMonth(b.events, bronze.month);
   const part = b.extends && b.table.merge ? b.table.merge(b.extends.part, added) : added;
   const { size, mtimeMs } = statSync(bronze.file);
   const read = b.table.merge ? { read: end, tail } : {};
@@ -191,7 +197,8 @@ function monthAsOf<Part>(
   asOf: string
 ): Part {
   return table.fromMonth(
-    eventsFor(table as AnyTable, bronze).filter((e) => e.ts <= asOf)
+    eventsFor(table as AnyTable, bronze).filter((e) => e.ts <= asOf),
+    bronze.month
   );
 }
 
@@ -208,8 +215,13 @@ function monthsRead(
   );
 }
 
-const monthsOf = (source: AnyTable["source"]) =>
-  source === "event-text" ? eventTextMonths() : bronzeMonths();
+const MONTHS_OF = {
+  log: bronzeMonths,
+  "event-text": eventTextMonths,
+  team: () => teamStreamParts(palHome()),
+};
+
+const monthsOf = (source: AnyTable["source"]) => MONTHS_OF[source ?? "log"]();
 
 export interface MonthCheck {
   month: string;
@@ -226,7 +238,7 @@ export function verifySilver<Part>(table: SilverTable<Part, unknown>): MonthChec
     month: bronze.month,
     matches: Bun.deepEquals(
       builtMonth(table, bronze),
-      table.fromMonth(eventsFor(table as AnyTable, bronze))
+      table.fromMonth(eventsFor(table as AnyTable, bronze), bronze.month)
     ),
   }));
 }
@@ -257,7 +269,7 @@ export function readSilver<Part, Table>(
 export function refreshTables(tables: readonly AnyTable[]): void {
   const now = new Date();
 
-  for (const source of [undefined, "event-text"] as const) {
+  for (const source of [undefined, "event-text", "team"] as const) {
     const fromSource = tables.filter((t) => t.source === source);
     if (fromSource.length === 0) continue;
 

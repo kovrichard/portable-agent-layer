@@ -14,7 +14,7 @@ import { AwsCredentialsError, awsCredentials } from "./aws-credentials";
 import { type BlobStore, directoryStore } from "./blob-store";
 import { randomKey, unwrapDataKey, wrapDataKey } from "./crypto";
 import { s3Store } from "./s3-store";
-import { syncStateDir } from "./state";
+import { emptySyncState, syncStateDir, writeSyncState } from "./state";
 
 /** Names where the credentials live, never the credentials themselves. */
 export type StoreConfig =
@@ -152,6 +152,99 @@ export async function setupAccount(
   throw new AccountError(
     "this store already holds an account: join it with its recovery key (pal cli sync join)"
   );
+}
+
+type Carry = (
+  from: { store: BlobStore; account: Uint8Array<ArrayBuffer> },
+  to: { store: BlobStore; account: Uint8Array<ArrayBuffer> }
+) => Promise<unknown>;
+
+const sameStore = (a: StoreConfig, b: StoreConfig) => storeWhere(a) === storeWhere(b);
+
+const DATED_SUFFIX = /-\d{4}-\d{2}-\d{2}(-\d{2}){0,3}$/;
+
+/** Today's date, then the hour, the minute and the second added: the second is the finest. */
+function dateSuffixes(now: Date): string[] {
+  const [date, time] = now.toISOString().split("T");
+  const [hour, minute, second] = (time ?? "").slice(0, 8).split(":");
+
+  return [
+    date,
+    `${date}-${hour}`,
+    `${date}-${hour}-${minute}`,
+    `${date}-${hour}-${minute}-${second}`,
+  ];
+}
+
+function withSuffix(current: StoreConfig, suffix: string): StoreConfig {
+  if (current.kind === "dir") {
+    const base = current.path.replace(/[\\/]+$/, "").replace(DATED_SUFFIX, "");
+
+    return { ...current, path: `${base}-${suffix}` };
+  }
+
+  return {
+    ...current,
+    prefix: `${(current.prefix || "pal").replace(DATED_SUFFIX, "")}-${suffix}`,
+  };
+}
+
+const holdsAccount = async (config: StoreConfig) =>
+  (await storeFor(config).get(CHECK_NAME)) !== null;
+
+/**
+ * Where a rotation goes when none is named: a sibling of the current location
+ * named with today's date, or the hour, minute or second when that name is taken.
+ */
+export async function datedLocation(
+  current: StoreConfig,
+  now: Date = new Date(),
+  taken: (config: StoreConfig) => Promise<boolean> = holdsAccount
+): Promise<StoreConfig> {
+  for (const suffix of dateSuffixes(now)) {
+    const candidate = withSuffix(current, suffix);
+    if (!(await taken(candidate))) return candidate;
+  }
+
+  throw new AccountError(
+    "every dated name up to the second is taken: name one with --store"
+  );
+}
+
+/**
+ * Moves this machine's account to a new key in a fresh, empty location; what
+ * `carry` moves (the team identity) goes with it. The old location is left as it
+ * is, readable with the old key only. Sync state starts over, so the next sync
+ * uploads every file again under new ids and data keys.
+ */
+export async function rotateAccount(
+  home: string,
+  to: StoreConfig,
+  carry: Carry,
+  stores: { from?: BlobStore; to?: BlobStore } = {}
+): Promise<Uint8Array<ArrayBuffer>> {
+  const old = readAccount(home);
+  if (!old)
+    throw new AccountError("sync is not set up on this machine: pal cli sync setup");
+
+  if (sameStore(old.store, to))
+    throw new AccountError("rotate into a fresh location, not the store in use now");
+
+  const target = stores.to ?? storeFor(to);
+  const key = randomKey();
+  const check = await wrapDataKey(key, randomKey(), CHECK_ID);
+  if (!(await target.put(CHECK_NAME, check, { ifAbsent: true })))
+    throw new AccountError("that location already holds an account: pick an empty one");
+
+  await carry(
+    { store: stores.from ?? storeFor(old.store), account: old.key },
+    { store: target, account: key }
+  );
+  saveAccount(home, { store: to, key });
+  writeSyncState(home, emptySyncState());
+  appendEvent("sync_account", { action: "rotate", store: to.kind });
+
+  return key;
 }
 
 function forgetAccount(home: string): void {

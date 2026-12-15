@@ -28,7 +28,9 @@ import { pruneSilver, refreshTables, type SilverTable } from "./silver";
 import { skillHintsTable } from "./skill-hints";
 import { skillUsesTable } from "./skill-uses";
 import { syncsTable } from "./syncs";
+import { teamEventsTable } from "./team-events";
 import { teamSkillDecisionsTable } from "./team-skill-decisions";
+import { teamSyncsTable, teamSyncTextsTable } from "./team-syncs";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
 import { workDoneTable } from "./work-done";
@@ -64,7 +66,10 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   skillHintsTable as SilverTable<unknown, unknown>,
   skillUsesTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,
+  teamEventsTable as SilverTable<unknown, unknown>,
   teamSkillDecisionsTable as SilverTable<unknown, unknown>,
+  teamSyncsTable as SilverTable<unknown, unknown>,
+  teamSyncTextsTable as SilverTable<unknown, unknown>,
   turnCostsTable as SilverTable<unknown, unknown>,
   turnsTable as SilverTable<unknown, unknown>,
   workDoneTable as SilverTable<unknown, unknown>,

@@ -86,6 +86,13 @@ async function exchange(ctx: SyncContext, phase: PhaseRunner): Promise<void> {
   );
 }
 
+/** Uploads the line this run just logged; it is not counted, so the result matches what the log says. */
+async function pushOwnLogLine(ctx: SyncContext): Promise<void> {
+  const counted = ctx.result.pushed;
+  await pushSegments(ctx, pathsOf(ctx, "segments"));
+  ctx.result.pushed = counted;
+}
+
 function logRun(result: SyncResult): void {
   appendEvent("sync", {
     pushed: result.pushed,
@@ -111,7 +118,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
 
   if (changedAnything(ctx.result)) {
     logRun(ctx.result);
-    await pushSegments(ctx, pathsOf(ctx, "segments"));
+    await pushOwnLogLine(ctx);
     await writeManifest(ctx);
   }
 
