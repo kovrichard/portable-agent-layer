@@ -15,11 +15,7 @@ export type InferenceTier = (typeof INFERENCE_TIERS)[number];
 type ReasoningEffort = "low" | "medium" | "high";
 
 export type FixedModelRoute =
-  | "claude-spawn"
-  | "anthropic-api"
-  | "codex-spawn"
-  | "openai-api"
-  | "antigravity-spawn";
+  "claude-spawn" | "anthropic-api" | "codex-spawn" | "openai-api" | "antigravity-spawn";
 
 type RouteModels = Record<"small" | "medium" | "large", string> & { flagship?: string };
 

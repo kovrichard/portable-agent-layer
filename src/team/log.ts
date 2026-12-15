@@ -50,11 +50,7 @@ export interface TeamLog {
 }
 
 export type LogFailure =
-  | "tampered"
-  | "bad-signature"
-  | "rollback"
-  | "fork"
-  | "wrong-team";
+  "tampered" | "bad-signature" | "rollback" | "fork" | "wrong-team";
 
 export class LogError extends Error {
   constructor(
