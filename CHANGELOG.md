@@ -1,3 +1,23 @@
+# [0.121.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.120.0...v0.121.0) (2026-12-15)
+
+### Bug Fixes
+
+* collect opencode 2.x model calls from session_message ([ad6a063](https://github.com/kovrichard/portable-agent-layer/commit/ad6a063d29942695305fb9b41de56f87ebb4608c))
+* sync rotate takes pasted answers, counts uploads right and dates names to the second ([c83fc99](https://github.com/kovrichard/portable-agent-layer/commit/c83fc998aa209328bf93af7a64a056d4e3c64fbb))
+
+### Features
+
+* a retention window per backup kind, exact transcript sizes, terminal-only prune ([93e25bd](https://github.com/kovrichard/portable-agent-layer/commit/93e25bd9fefbc1dbbc8c3ea2f369f261056ea7c7)), closes [#521](https://github.com/kovrichard/portable-agent-layer/issues/521)
+* keep a user-set number of backups, with pal cli backups list and prune ([7a12b68](https://github.com/kovrichard/portable-agent-layer/commit/7a12b68adcc37edbccae7a402eda53bd9ee15b16)), closes [#521](https://github.com/kovrichard/portable-agent-layer/issues/521)
+* log each advisor consultation as its own model_call on the advisor's model ([de04c87](https://github.com/kovrichard/portable-agent-layer/commit/de04c874badace360f3357a6974feda51bcfbd5d))
+* opt-in retention window for raw transcript copies ([55fdbf6](https://github.com/kovrichard/portable-agent-layer/commit/55fdbf624bb30c426c60a0bae08e2b0133ed5b8d)), closes [#521](https://github.com/kovrichard/portable-agent-layer/issues/521)
+* pal cli sync rotate moves sync to a new account key in a fresh location ([5c6ec38](https://github.com/kovrichard/portable-agent-layer/commit/5c6ec3844876053f3f54b04f37d59332679fee1b))
+* pal cli team iam-policy prints a member policy that refuses delete ([a98610f](https://github.com/kovrichard/portable-agent-layer/commit/a98610f9778e47a85d471815b253bbb3ad1019ff))
+* pal cli team retract hides one of your own shared events from the team ([1171e7f](https://github.com/kovrichard/portable-agent-layer/commit/1171e7fe47ad0aaf9619fca35e9ce948ce7b34bb))
+* pal cli team status shows the team key, roles and what the last sync refused ([941146b](https://github.com/kovrichard/portable-agent-layer/commit/941146bd8993608a5136ccccd63f05f1168430fd))
+* sync rotate defaults to a dated sibling of the current location ([1bd4068](https://github.com/kovrichard/portable-agent-layer/commit/1bd4068f859623cd8d1999d63ae2c5b606cd5790))
+* team silver: a silver table over team bronze, shown in team status ([3b9489e](https://github.com/kovrichard/portable-agent-layer/commit/3b9489e8430d36c2344cbafa01c641f53c9dbdfb))
+
 # [0.120.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.119.0...v0.120.0) (2026-12-09)
 
 ### Bug Fixes
