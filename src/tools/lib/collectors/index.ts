@@ -19,6 +19,7 @@ import { collectCodex } from "./codex";
 import { collectCopilot, copilotDatabase } from "./copilot";
 import { collectMachineNames } from "./machines";
 import { collectOpencode } from "./opencode";
+import { pruneRawBySetting } from "./raw-retention";
 
 const LOCK_STALE_MS = 10 * 60_000;
 
@@ -84,6 +85,15 @@ async function runCollectors(): Promise<Record<string, number | "failed">> {
   return emitted;
 }
 
+/** Runs right after the collectors moved their cursors, so a copy read this run counts as read. */
+async function pruneRawAfterCollect(): Promise<void> {
+  try {
+    await pruneRawBySetting();
+  } catch (err) {
+    logError("collect:raw-retention", err);
+  }
+}
+
 /** Null while another collect holds the lock. */
 export async function collectEvents(
   now: number = Date.now()
@@ -92,8 +102,10 @@ export async function collectEvents(
 
   try {
     markCollected(now);
+    const emitted = await runCollectors();
+    await pruneRawAfterCollect();
 
-    return await runCollectors();
+    return emitted;
   } finally {
     rmSync(lockPath(), { force: true });
   }

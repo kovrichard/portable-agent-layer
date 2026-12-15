@@ -7,6 +7,8 @@ export const MANAGING_COMMANDS: readonly { under: string; command: string }[] = 
   { under: "work/projects/", command: "pal cli project" },
   { under: "memory/projects/", command: "pal cli project" },
   { under: "state/sync/", command: "pal cli sync" },
+  { under: "backups/", command: "pal cli backups prune" },
+  { under: "records/raw/", command: "pal cli content prune" },
 ];
 
 /** The command for a path below the PAL home, or null when none manages it. */

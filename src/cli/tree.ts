@@ -15,6 +15,7 @@ import {
 } from "../tools/lib/command";
 import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
+import { backupsCommand } from "./backups";
 import { builtinTools } from "./builtin-tools";
 import { calibrateCommand } from "./calibrate";
 import { compactionCommand } from "./compaction";
@@ -258,6 +259,12 @@ const sharingCommands = {
   team: teamCommand,
 };
 
+/** What PAL keeps on this machine alone: its backups and the agents' raw transcripts. */
+const localStoreCommands = {
+  backups: backupsCommand,
+  content: contentCommand,
+};
+
 export function cliTree(admin: AdminHandlers): Group {
   return group({
     summary: "Admin commands for the Portable Agent Layer",
@@ -271,7 +278,7 @@ export function cliTree(admin: AdminHandlers): Group {
       ...sharingCommands,
       auth: authCommand,
       patterns: patternsCommand,
-      content: contentCommand,
+      ...localStoreCommands,
       events: eventsCommand,
       silver: silverCommand,
       evidence: evidenceCommand,
