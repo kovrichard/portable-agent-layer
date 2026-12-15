@@ -19,6 +19,8 @@ describe("a refused write names the command that manages the path", () => {
     ["memory/knowledge/People/ada.md", "pal cli knowledge add"],
     ["work/projects/demo/ISA.md", "pal cli project"],
     ["state/sync/account.key", "pal cli sync"],
+    ["backups/pal-backup-20260728050227.zip", "pal cli backups prune"],
+    ["records/raw/claude/project/session.jsonl.gz", "pal cli content prune"],
   ])("~/.pal/%s, spelled as the user spelled it", (below, command) => {
     expect(checkFilePath(pal(...below.split("/")))).toBe(
       `~/.pal/${below} is protected — manage it with \`${command}\``

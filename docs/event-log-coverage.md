@@ -63,6 +63,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | `pal_heartbeat` | The daily heartbeat is sent, fails or is skipped, with the exact payload sent |
 | `migration_run` | A migration runs from install or `pal cli migrate`, a dry run or `--undo` included: its id, `done` or `failed`, and its migrated and skipped counts; the result lines go to the content store |
 | `memory_move` | Recorded data is backed up, moved, rolled back, refused, undone or swept by a migration: counts, hash total and the manifest or archive name; the paths go to the content store |
+| `prune` | A backup or a raw transcript copy is deleted under `retention`, by the stop hook, a collect, `pal cli backups prune` or `pal cli content prune`: its store, size, outcome and the window applied; the path goes to the content store |
 | `commitment` | An ISC is kept, dropped, reopened or snoozed, from the CLI or the control room |
 | `entity_first_seen` | A person, company, idea or research topic first enters the knowledge store |
 | `discord_nag` | The Discord bot reports a nag or its answer through `pal cli events discord-nag` |

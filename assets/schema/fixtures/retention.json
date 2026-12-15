@@ -1,0 +1,7 @@
+{
+  "retention": {
+    "weeklyBackups": 4,
+    "migrationBackups": 0,
+    "rawDays": 90
+  }
+}
