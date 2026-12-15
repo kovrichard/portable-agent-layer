@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 import { backupSizeFindings } from "../src/cli/doctor/storage";
 import { reload, write } from "../src/core/settings";
 import { autoBackup } from "../src/hooks/handlers/backup";
-import { backupsBeyond, pruneBackups } from "../src/hooks/lib/backup-retention";
+import {
+  backupsBeyond,
+  deleteBackups,
+  pruneBackups,
+} from "../src/hooks/lib/backup-retention";
 import { freshTestDir } from "./lib/test-home";
 
 const WEEKLY = [
@@ -49,8 +53,8 @@ function pruneEvents(): Record<string, unknown>[] {
     .filter((event) => event.type === "prune");
 }
 
-function keepBackups(keep: number | undefined): void {
-  write(keep === undefined ? {} : { retention: { backups: keep } });
+function setRetention(retention: Record<string, number> | undefined): void {
+  write(retention === undefined ? {} : { retention });
   reload();
 }
 
@@ -60,11 +64,11 @@ beforeEach(() => {
   backups = resolve(home, "backups");
   mkdirSync(backups, { recursive: true });
   seedBackups();
-  keepBackups(undefined);
+  setRetention(undefined);
 });
 
 describe("pruning backups", () => {
-  test("with no retention.backups set, the stop hook deletes nothing", async () => {
+  test("with no retention set, the stop hook deletes nothing", async () => {
     await autoBackup();
 
     for (const name of [...WEEKLY, ...MIGRATION, ...NEVER_PRUNED])
@@ -72,26 +76,35 @@ describe("pruning backups", () => {
     expect(pruneEvents()).toEqual([]);
   });
 
-  test("the stop hook keeps the newest N of each kind apart", async () => {
-    keepBackups(1);
+  test("the stop hook keeps each kind's own count", async () => {
+    setRetention({ weeklyBackups: 1, migrationBackups: 0 });
     await autoBackup();
     const left = readdirSync(backups);
     expect(left).toContain(WEEKLY[3]);
-    expect(left).toContain(MIGRATION[1]);
 
-    for (const name of [...WEEKLY.slice(0, 3), MIGRATION[0]])
+    for (const name of [...WEEKLY.slice(0, 3), ...MIGRATION])
       expect(left).not.toContain(name);
   });
 
+  test("a kind with no count keeps every backup", async () => {
+    setRetention({ migrationBackups: 0 });
+    await autoBackup();
+    const left = readdirSync(backups);
+
+    for (const name of WEEKLY) expect(left).toContain(name);
+
+    for (const name of MIGRATION) expect(left).not.toContain(name);
+  });
+
   test("manifests, foreign files and folders are never pruned", () => {
-    pruneBackups(1, "command", backups);
+    pruneBackups({ weekly: 1, migration: 0 }, "command", backups);
 
     for (const name of [...NEVER_PRUNED, ...NEVER_PRUNED_FOLDERS])
       expect(existsSync(resolve(backups, name))).toBe(true);
   });
 
   test("each deletion is an event, its path in the content store", () => {
-    const deleted = pruneBackups(3, "command", backups);
+    const deleted = pruneBackups({ weekly: 3 }, "command", backups);
     expect(deleted.map((b) => b.name)).toEqual([WEEKLY[0]]);
     const [event] = pruneEvents();
     expect(event).toMatchObject({
@@ -104,8 +117,15 @@ describe("pruning backups", () => {
     expect(JSON.stringify(event)).not.toContain(WEEKLY[0]);
   });
 
+  test("a backup another run deleted first is neither an error nor a second event", () => {
+    const doomed = backupsBeyond({ weekly: 3 }, backups);
+    expect(pruneBackups({ weekly: 3 }, "setting", backups)).toHaveLength(1);
+    expect(deleteBackups(doomed, { weekly: 3 }, "setting", backups)).toEqual([]);
+    expect(pruneEvents()).toHaveLength(1);
+  });
+
   test("keeping more than there are deletes nothing", () => {
-    expect(backupsBeyond(10, backups)).toEqual([]);
+    expect(backupsBeyond({ weekly: 10, migration: 10 }, backups)).toEqual([]);
   });
 });
 
@@ -118,8 +138,9 @@ describe("the doctor on backup size", () => {
     expect(backupSizeFindings(home, 1000)).toEqual([]);
   });
 
-  test("is quiet once the user set retention.backups", () => {
-    keepBackups(4);
-    expect(backupSizeFindings(home, 50)).toEqual([]);
+  test("counts only the kinds no window bounds", () => {
+    setRetention({ weeklyBackups: 4 });
+    expect(backupSizeFindings(home, 30)).toEqual([]);
+    expect(backupSizeFindings(home, 20).map((f) => f.id)).toEqual(["storage.backups"]);
   });
 });

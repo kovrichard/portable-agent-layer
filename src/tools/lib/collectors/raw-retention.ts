@@ -10,7 +10,8 @@ import { resolve, sep } from "node:path";
 import { appendEvent } from "../../../bronze/events";
 import { transcriptBytes } from "../../../bronze/transcript-lines";
 import {
-  originalTimesOfCopies,
+  type CopiedOriginal,
+  copiedOriginals,
   transcriptArchive,
   whileNoCopyIsWritten,
 } from "../../../bronze/transcript-preserve";
@@ -20,7 +21,7 @@ import { readCursor, type SourceCursor } from "./cursors";
 
 const DAY_MS = 24 * 60 * 60_000;
 const RAW_READERS = ["claude", "claude-denials"] as const;
-/** A gzip trailer holds the size modulo 4 GiB, so past this a copy's full size is unknown. */
+/** A gzip trailer holds the size modulo 4 GiB, so past this compressed size it is no proof. */
 const TRUSTED_SIZE_BYTES = 200 * 1024 ** 2;
 
 export type RawPruneTrigger = "setting" | "command";
@@ -31,33 +32,32 @@ export interface RawCopy {
   bytes: number;
 }
 
-function readByEveryCollector(
-  key: string,
-  path: string,
-  cursors: SourceCursor[]
-): boolean {
-  const size = transcriptBytes(path);
-
-  return cursors.every((cursor) => Number(cursor[key] ?? 0) >= size);
-}
-
 interface Expiry {
   cutoff: number;
   cursors: SourceCursor[];
-  /** The original's own time, so a copy's age is the session's, not when PAL copied it. */
-  originalTimes: Map<string, number>;
+  /** From the preserve manifest: a copy's age is its session's, and its size exact. */
+  originals: Map<string, CopiedOriginal>;
+}
+
+/** The manifest's size when it has one; else the gzip trailer, while it can be trusted. */
+function inflatedSize(path: string, compressed: number, original?: CopiedOriginal) {
+  if (original) return original.bytes;
+
+  return compressed > TRUSTED_SIZE_BYTES ? null : transcriptBytes(path);
 }
 
 function copyIfExpired(copiesDir: string, file: string, expiry: Expiry): RawCopy[] {
   const path = resolve(copiesDir, file);
   const key = file.slice(0, -".gz".length);
+  const original = expiry.originals.get(key);
   const { mtimeMs, size } = statSync(path);
-  const changedAt = expiry.originalTimes.get(key) ?? mtimeMs;
-  if (changedAt > expiry.cutoff || size > TRUSTED_SIZE_BYTES) return [];
+  if ((original?.changedAt ?? mtimeMs) > expiry.cutoff) return [];
+  const inflated = inflatedSize(path, size, original);
+  const fullyRead =
+    inflated !== null &&
+    expiry.cursors.every((cursor) => Number(cursor[key] ?? 0) >= inflated);
 
-  return readByEveryCollector(key, path, expiry.cursors)
-    ? [{ key, path, bytes: size }]
-    : [];
+  return fullyRead ? [{ key, path, bytes: size }] : [];
 }
 
 export function expiredRawCopies(
@@ -69,7 +69,7 @@ export function expiredRawCopies(
   const expiry = {
     cutoff: now - olderThanDays * DAY_MS,
     cursors: RAW_READERS.map((reader) => readCursor(reader)),
-    originalTimes: originalTimesOfCopies(),
+    originals: copiedOriginals(),
   };
 
   return readdirSync(copiesDir, { recursive: true, encoding: "utf-8" })

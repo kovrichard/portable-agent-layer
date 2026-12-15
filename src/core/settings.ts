@@ -35,7 +35,7 @@ export interface PalSettingsData {
    */
   ledger?: { redactPaths?: string[] };
   /** How many backups and how many days of raw transcripts PAL keeps. Absent keeps everything. */
-  retention?: { backups?: number; rawDays?: number };
+  retention?: { weeklyBackups?: number; migrationBackups?: number; rawDays?: number };
   /** Daily anonymous heartbeat that counts installs. On unless disabled. */
   telemetry?: { enabled?: boolean; noticeShown?: boolean };
   /** Control-room ranking knobs and attention sources — see src/tools/control-room/prefs.ts. */

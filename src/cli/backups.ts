@@ -1,13 +1,19 @@
 import { paths } from "../core/paths";
-import { retentionSettings } from "../core/settings";
 import {
   type BackupFile,
+  type BackupWindow,
   backupsBeyond,
+  deleteBackups,
   listBackups,
-  pruneBackups,
+  windowFromSettings,
 } from "../hooks/lib/backup-retention";
 import { group, leaf, UsageError } from "../tools/lib/command";
-import { confirmedDeletion, positiveInteger, sizeLabel } from "./prune-prompt";
+import {
+  confirmedDeletion,
+  positiveInteger,
+  sizeLabel,
+  wholeNumber,
+} from "./prune-prompt";
 
 const total = (backups: BackupFile[]) => backups.reduce((sum, b) => sum + b.bytes, 0);
 
@@ -19,40 +25,50 @@ function printBackups(backups: BackupFile[]): void {
   }
 }
 
-function keepFrom(flag: string | undefined): number {
-  if (flag !== undefined) return positiveInteger(flag, "--keep");
-  const keep = retentionSettings().backups;
-  if (!keep)
-    throw new UsageError(
-      "No retention.backups set: pass --keep N, or set it with pal cli settings set retention.backups N"
-    );
-
-  return keep;
-}
-
-async function prune(values: {
-  keep?: string;
+interface PruneFlags {
+  weekly?: string;
+  migration?: string;
   "dry-run"?: boolean;
   yes?: boolean;
-}): Promise<void> {
-  const keep = keepFrom(values.keep);
-  const doomed = backupsBeyond(keep);
-  if (doomed.length === 0)
-    return void console.log(`Nothing beyond the newest ${keep} of each kind`);
+}
+
+/** A flag overrides its kind's setting; a kind with neither keeps every backup. */
+function windowFrom(flags: PruneFlags): BackupWindow {
+  const set = windowFromSettings();
+  const window: BackupWindow = {
+    weekly:
+      flags.weekly === undefined ? set.weekly : positiveInteger(flags.weekly, "--weekly"),
+    migration:
+      flags.migration === undefined
+        ? set.migration
+        : wholeNumber(flags.migration, "--migration"),
+  };
+  if (window.weekly === undefined && window.migration === undefined)
+    throw new UsageError(
+      "Nothing to prune by: pass --weekly N or --migration N, or set retention.weeklyBackups or retention.migrationBackups"
+    );
+
+  return window;
+}
+
+async function prune(flags: PruneFlags): Promise<void> {
+  const window = windowFrom(flags);
+  const doomed = backupsBeyond(window);
+  if (doomed.length === 0) return void console.log("Nothing beyond the window");
   printBackups(doomed);
 
-  if (values["dry-run"]) return;
+  if (flags["dry-run"]) return;
 
-  if (!(await confirmedDeletion(doomed.length, total(doomed), values.yes)))
+  if (!(await confirmedDeletion(doomed.length, total(doomed), flags.yes)))
     return void console.log("Nothing deleted");
-  const deleted = pruneBackups(keep, "command");
+  const deleted = deleteBackups(doomed, window, "command");
   console.log(`Deleted ${deleted.length} backup(s), ${sizeLabel(total(deleted))}`);
 }
 
 export const backupsCommand = group({
   summary: "PAL's backups: the weekly zips and the migrations' data archives",
   details:
-    "Backups live in ~/.pal/backups. Every one stays unless retention.backups is set; then the stop hook keeps that many of each kind, newest first. Manifests, which undo reads, are never deleted.",
+    "Backups live in ~/.pal/backups. Every one stays unless retention.weeklyBackups or retention.migrationBackups is set; then the stop hook keeps that many of the kind, newest first. Manifests, which undo reads, are never deleted.",
   commands: {
     list: leaf({
       summary: "List every backup, newest first, with its size",
@@ -63,12 +79,18 @@ export const backupsCommand = group({
       },
     }),
     prune: leaf({
-      summary: "Delete the backups beyond the newest N of each kind; asks first",
+      summary: "Delete the backups beyond the newest N of a kind; asks first",
       options: {
-        keep: {
+        weekly: {
           type: "string",
           value: "N",
-          description: "Keep this many of each kind (default: retention.backups)",
+          description: "Keep this many weekly zips (default: retention.weeklyBackups)",
+        },
+        migration: {
+          type: "string",
+          value: "N",
+          description:
+            "Keep this many migration data archives, 0 for none (default: retention.migrationBackups)",
         },
         "dry-run": {
           type: "boolean",

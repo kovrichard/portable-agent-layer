@@ -849,7 +849,7 @@
     {
       "name": "backups",
       "summary": "PAL's backups: the weekly zips and the migrations' data archives",
-      "details": "Backups live in ~/.pal/backups. Every one stays unless retention.backups is set; then the stop hook keeps that many of each kind, newest first. Manifests, which undo reads, are never deleted.",
+      "details": "Backups live in ~/.pal/backups. Every one stays unless retention.weeklyBackups or retention.migrationBackups is set; then the stop hook keeps that many of the kind, newest first. Manifests, which undo reads, are never deleted.",
       "commands": [
         {
           "name": "list",
@@ -857,13 +857,19 @@
         },
         {
           "name": "prune",
-          "summary": "Delete the backups beyond the newest N of each kind; asks first",
+          "summary": "Delete the backups beyond the newest N of a kind; asks first",
           "options": [
             {
-              "name": "keep",
+              "name": "weekly",
               "type": "string",
               "value": "N",
-              "description": "Keep this many of each kind (default: retention.backups)"
+              "description": "Keep this many weekly zips (default: retention.weeklyBackups)"
+            },
+            {
+              "name": "migration",
+              "type": "string",
+              "value": "N",
+              "description": "Keep this many migration data archives, 0 for none (default: retention.migrationBackups)"
             },
             {
               "name": "dry-run",

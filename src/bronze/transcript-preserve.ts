@@ -294,14 +294,22 @@ function takeLock(path: string, now = Date.now()): boolean {
   }
 }
 
-/** When each copied transcript last changed in its original, by key. */
-export function originalTimesOfCopies(
+export interface CopiedOriginal {
+  bytes: number;
+  changedAt: number;
+}
+
+/** The size and time of each copied transcript's original when it was copied, by key. */
+export function copiedOriginals(
   at: PreserveLocations = defaultLocations()
-): Map<string, number> {
+): Map<string, CopiedOriginal> {
   const manifest = readManifest(at.manifest);
 
   return new Map(
-    Object.entries(manifest).map(([key, version]) => [key, mtimeOf(version)])
+    Object.entries(manifest).map(([key, version]) => [
+      key,
+      { bytes: Number(version.split(":")[0]), changedAt: mtimeOf(version) },
+    ])
   );
 }
 

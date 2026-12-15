@@ -9,9 +9,11 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { storeLocation } from "../src/bronze/bronze";
+import { preserveTranscripts } from "../src/bronze/transcript-preserve";
 import { rawSizeFindings } from "../src/cli/doctor/storage";
-import { paths } from "../src/core/paths";
+import { agentDirOverrides, paths } from "../src/core/paths";
 import { reload, write } from "../src/core/settings";
+import { collectEvents } from "../src/tools/lib/collectors";
 import { writeCursor } from "../src/tools/lib/collectors/cursors";
 import {
   expiredRawCopies,
@@ -40,6 +42,12 @@ function copy(key: string, ageDays: number, text = TRANSCRIPT): string {
 function readTo(key: string, claude: number, denials: number = claude): void {
   writeCursor("claude", { [key]: claude });
   writeCursor("claude-denials", { [key]: denials });
+}
+
+const manifestPath = () => resolve(paths.state(), "transcript-copies.json");
+
+function writeManifest(entries: Record<string, string>): void {
+  writeFileSync(manifestPath(), JSON.stringify(entries));
 }
 
 function pruneEvents(): Record<string, unknown>[] {
@@ -76,13 +84,17 @@ describe("which transcript copies retention may delete", () => {
     expect(expiredRawCopies(archive, 30, NOW)).toEqual([]);
   });
 
+  test("the manifest's exact size, not the gzip trailer, decides what is fully read", () => {
+    copy(`${KEY}.gz`, 40);
+    readTo(KEY, TRANSCRIPT.length);
+    writeManifest({ [KEY]: `${TRANSCRIPT.length + 10}:${NOW - 40 * DAY}` });
+    expect(expiredRawCopies(archive, 30, NOW)).toEqual([]);
+  });
+
   test("a copy's age is its session's, not when PAL copied it", () => {
     copy(`${KEY}.gz`, 1);
     readTo(KEY, TRANSCRIPT.length);
-    writeFileSync(
-      resolve(paths.state(), "transcript-copies.json"),
-      JSON.stringify({ [KEY]: `${TRANSCRIPT.length}:${NOW - 40 * DAY}` })
-    );
+    writeManifest({ [KEY]: `${TRANSCRIPT.length}:${NOW - 40 * DAY}` });
     expect(expiredRawCopies(archive, 30, NOW).map((c) => c.key)).toEqual([KEY]);
   });
 
@@ -131,6 +143,33 @@ describe("pruning transcript copies", () => {
     writeFileSync(resolve(paths.state(), "transcript-preserve.lock"), "");
     expect(await pruneRawCopies(30, "command", archive, NOW)).toBeNull();
     expect(existsSync(path)).toBe(true);
+  });
+
+  test("a pruned copy is not copied again while its original is unchanged", async () => {
+    const source = resolve(home, "projects");
+    const original = resolve(source, KEY);
+    mkdirSync(dirname(original), { recursive: true });
+    writeFileSync(original, TRANSCRIPT);
+    const old = new Date(Date.now() - 40 * DAY);
+    utimesSync(original, old, old);
+    const at = { source, target: archive, manifest: manifestPath() };
+    await preserveTranscripts(at);
+    readTo(KEY, TRANSCRIPT.length);
+    expect(await pruneRawCopies(30, "command", archive)).toHaveLength(1);
+    expect(await preserveTranscripts(at)).toMatchObject({ copied: 0, unchanged: 1 });
+    expect(existsSync(resolve(archive, `${KEY}.gz`))).toBe(false);
+  });
+
+  test("a collect prunes by the setting once its collectors have run", async () => {
+    for (const { env } of agentDirOverrides()) process.env[env] = resolve(home, env);
+    process.env.XDG_DATA_HOME = resolve(home, "data");
+    const path = copy(`${KEY}.gz`, 0);
+    writeManifest({ [KEY]: `${TRANSCRIPT.length}:${Date.now() - 400 * DAY}` });
+    readTo(KEY, TRANSCRIPT.length);
+    write({ retention: { rawDays: 30 } });
+    reload();
+    await collectEvents();
+    expect(existsSync(path)).toBe(false);
   });
 });
 
