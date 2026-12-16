@@ -194,6 +194,7 @@ describe("inference dispatcher — claude spawn integration (fake binary)", () =
       try {
         const result = await inference({ user: "ignored", timeout: 5000 });
         expect(result.output).toBe("memory-off=[1]");
+        expect(process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe(userValue);
       } finally {
         delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
       }
