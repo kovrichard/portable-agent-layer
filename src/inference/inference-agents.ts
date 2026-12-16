@@ -54,6 +54,8 @@ export function buildClaudeArgs(
 ): string[] {
   const args = [
     "--print",
+    // 2026-12-16: a hook call must leave no transcript in ~/.claude/projects (#525); https://code.claude.com/docs/en/cli-reference
+    "--no-session-persistence",
     "--model",
     modelFor("claude-spawn", opts),
     ...claudeTools(opts),
