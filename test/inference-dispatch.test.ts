@@ -66,6 +66,15 @@ describe("buildClaudeArgs", () => {
   test("never includes --bare (PAI billing trap)", () => {
     expect(buildClaudeArgs({ user: "hi" })).not.toContain("--bare");
   });
+
+  test.each([
+    ["plain", { user: "hi" }, undefined],
+    ["with a system prompt file", { user: "hi", system: "be helpful" }, "/tmp/s.md"],
+    ["with web tools", { user: "hi", web: true }, undefined],
+    ["on the flagship tier", { user: "hi", tier: "flagship" as const }, undefined],
+  ])("never saves the session to disk (%s)", (_, opts, file) => {
+    expect(buildClaudeArgs(opts, file)).toContain("--no-session-persistence");
+  });
 });
 
 describe("injectJsonSchemaInstruction", () => {

@@ -54,6 +54,8 @@ export function buildClaudeArgs(
 ): string[] {
   const args = [
     "--print",
+    // 2026-12-16: a hook call must leave no transcript in ~/.claude/projects (#525); https://code.claude.com/docs/en/cli-reference
+    "--no-session-persistence",
     "--model",
     modelFor("claude-spawn", opts),
     ...claudeTools(opts),
@@ -96,6 +98,13 @@ function credentialOverridesFor(mode: ClaudeAuthMode) {
   return mode === "token" ? WITHOUT_KEYS_OUTRANKING_TOKEN : {};
 }
 
+// 2026-12-16: --setting-sources "" drops PAL's autoMemoryEnabled: false, so this keeps it off (#525); https://code.claude.com/docs/en/env-vars
+const WITHOUT_AUTO_MEMORY = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+
+function claudeSpawnEnv(mode: ClaudeAuthMode) {
+  return { ...credentialOverridesFor(mode), ...WITHOUT_AUTO_MEMORY };
+}
+
 /**
  * Claude keeps a real system prompt, unlike the other agents, so the system text
  * reaches it through --system-prompt-file rather than --system-prompt. Only the
@@ -112,7 +121,7 @@ export async function inferenceViaClaudeSpawn(
   const mode = claudeAuthMode();
   const spawnClaude = (args: string[]) =>
     inferenceViaCliSpawn(bin, args, opts.user, opts, CLAUDE_REPLY, {
-      env: credentialOverridesFor(mode),
+      env: claudeSpawnEnv(mode),
       logTag: `auth=${mode}`,
       claudeAuth: mode,
     });
