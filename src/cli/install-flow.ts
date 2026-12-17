@@ -21,7 +21,13 @@ import { doctorReport } from "./doctor/run";
 import { banner } from "./ui/banner";
 import { type Done, LiveRail, type Note } from "./ui/live";
 import { box, healthBadge, mark, railEnd, railGap, railNote, railTop } from "./ui/rail";
-import { createStyle, homeShortened, PALETTE, type Style } from "./ui/style";
+import {
+  createStyle,
+  homeShortened,
+  PALETTE,
+  type Style,
+  visibleWidth,
+} from "./ui/style";
 import { whatsNew } from "./whats-new";
 
 type InstallKind = "init" | "install" | "update";
@@ -266,13 +272,10 @@ async function showWhatsNew(rail: LiveRail, style: Style, from: string, to: stri
 
   for (const item of news.items)
     rail.line(
-      railNote(
-        style,
-        `${style.paint(PALETTE.violet, style.glyph.sparkle)} ${truncated(item, width)}`
-      )
+      railNote(style, `${style.soft(style.glyph.sparkle)} ${truncated(item, width)}`)
     );
   const lead = style.dim(`${style.glyph.arrow} ${label}`);
-  rail.line(railNote(style, `${lead} ${style.cmd(url)}`));
+  rail.line(railNote(style, `${lead} ${url}`));
 }
 
 function closeRail(rail: LiveRail, style: Style, report: DoctorReport | null): void {
@@ -315,11 +318,14 @@ function showNextSteps(rail: LiveRail, style: Style): void {
     return;
   }
 
-  const step = (n: string, command: string, what: string) =>
-    `${style.dim(n)}  ${style.cmd(command.padEnd(17))}${style.soft(what)}`;
+  const step = (n: string, command: string, what: string) => {
+    const chip = style.cmd(command);
+
+    return `${style.dim(n)}  ${chip}${" ".repeat(19 - visibleWidth(chip))}${style.soft(what)}`;
+  };
   const lines = box(style, [
     "",
-    style.bold(style.gradient(`You're set${name}. ${ai} is ready.`)),
+    style.bold(style.paint(PALETTE.ok, `You're set${name}. ${ai} is ready.`)),
     "",
     step("1", "pal", "start your agent"),
     step("2", '"onboard me"', "teach it your goals"),

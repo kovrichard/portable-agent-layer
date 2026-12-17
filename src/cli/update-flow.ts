@@ -21,15 +21,14 @@ function upToDate(style: Style, version: string): string {
   if (!style.term.rich) return `Already up to date: PAL ${version} is the latest`;
   const checked = `${style.glyph.dot} checked just now`;
 
-  return `  ${mark(style, "ok")} ${style.gradient("PAL")} ${style.bold(version)} ${style.soft("is the latest")} ${style.dim(checked)}`;
+  return `  ${mark(style, "ok")} ${style.bold("PAL")} ${style.bold(version)} ${style.soft("is the latest")} ${style.dim(checked)}`;
 }
 
 function versionJump(style: Style, from: string, to: string): string {
   if (!style.term.rich) return `PAL ${from} -> ${to}`;
   const arrow = style.dim(style.glyph.arrow);
-  const pal = `${style.glyph.ask} PAL`;
 
-  return `  ${style.gradient(pal)}  ${style.soft(from)} ${arrow} ${style.bold(style.gradient(to))}`;
+  return `  ${style.bold("PAL")}  ${style.soft(from)} ${arrow} ${style.bold(to)}`;
 }
 
 function majorWaits(style: Style, update: UpdateCache): string {

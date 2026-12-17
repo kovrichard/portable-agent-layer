@@ -115,7 +115,14 @@ describe("the doctor's report, at a terminal", () => {
     );
     const at = lines.findIndex((line) => line.includes("Something broke"));
 
-    expect(lines[at + 1].trim()).toBe("→ pal cli f");
+    expect(lines[at + 1].trim()).toMatch(/^→\s+pal cli f$/);
+  });
+
+  test("writes each fix command in bold mint, so it stands out from the problem", () => {
+    const text = renderReport({ ...base, findings: broken }, rich()).join("\n");
+
+    for (const command of ["pal cli f", "pal cli w"])
+      expect(text).toContain(`\x1b[1m\x1b[38;2;61;245;160m${command}\x1b[0m`);
   });
 
   test("ends with the count of checks and how long they took", () => {
@@ -138,6 +145,38 @@ describe("the doctor's report, at a terminal", () => {
 
     expect(text).toContain("Environment\n  ✓ Bun 1.4.0");
     expect(text).toMatch(/✓ Claude Code\s+13 hooks/);
+  });
+
+  const paintedIn = (lines: string[], rgb: string) =>
+    lines
+      .join("\n")
+      .split(`\x1b[38;2;${rgb}m`)
+      .slice(1)
+      .map((run) => run.slice(0, run.indexOf("\x1b[0m")));
+
+  test("paints the success colour only on what passed, never on a heading or a fix", () => {
+    const lines = renderReport(
+      { ...base, findings: broken },
+      { ...rich(), verbose: true }
+    );
+    const success = paintedIn(lines, "119;199;175");
+
+    expect(success.length).toBeGreaterThan(0);
+
+    for (const painted of success) expect(painted).toBe("✓");
+  });
+
+  test("paints the brand mint only on section marks and commands, never on a result", () => {
+    const lines = renderReport(
+      { ...base, findings: broken },
+      { ...rich(), verbose: true }
+    );
+    const mint = paintedIn(lines, "61;245;160");
+
+    expect(mint.length).toBeGreaterThan(0);
+
+    for (const painted of mint)
+      expect(["✦", "pal cli f", "pal cli w"]).toContain(painted);
   });
 
   test("no line is wider than the terminal", () => {
