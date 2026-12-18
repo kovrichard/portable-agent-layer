@@ -880,6 +880,25 @@
       ]
     },
     {
+      "name": "privacy",
+      "summary": "Keep personal names out of what you share",
+      "commands": [
+        {
+          "name": "check",
+          "summary": "Find personal names in files bound for a shared repository; blocks only with --enforce",
+          "details": "Names come from this machine: your PAL name, your git name and email, your teammates and the people in the knowledge store. Each part of four letters or more counts, accents and case set aside, in prose and in identifiers. A line of .privacy-allow names a context that may hold one, such as a repository URL. Without files it checks every tracked file.",
+          "args": "[file...]",
+          "options": [
+            {
+              "name": "enforce",
+              "type": "boolean",
+              "description": "Exit 1 when a name is found"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "auth",
       "summary": "When the active agent's login expires",
       "details": "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",
