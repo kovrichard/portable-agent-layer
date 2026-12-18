@@ -13,6 +13,7 @@ import {
   writeProject,
 } from "../src/progress/projects";
 import { shareTicketsFrom } from "../src/progress/shared-tickets";
+import { teamShareSwitches } from "../src/silver/team-share";
 import { joinAccount, setupAccount } from "../src/sync/account";
 import { runSync } from "../src/sync/run";
 import { awaitingNotice, readAwaiting } from "../src/team/awaiting";
@@ -276,6 +277,29 @@ describe("sharing tickets", () => {
 
     return enabled;
   }
+
+  test("a backfill is recorded with the day it starts from, and sharing stays on", async () => {
+    await alexWithTeam();
+    as("alex");
+    sharesAcme("Alex");
+    await team("sync");
+    await enableSharing();
+    spies.push(
+      spyOn(askModule, "terminalAsker").mockReturnValue({ interactive: true } as never),
+      spyOn(askModule, "askLine").mockResolvedValue("yes")
+    );
+    await team("share", "backfill", "--since", "2026-12-01");
+
+    for (const spy of spies.splice(-2)) spy.mockRestore();
+
+    expect(teamShareSwitches().map((e) => [e.action, e.since])).toEqual([
+      ["enabled", undefined],
+      ["backfill", "2026-12-01"],
+    ]);
+    expect((await team("share", "status")).out).toContain(
+      "Sharing tickets with the team since"
+    );
+  });
 
   test("a ticket goes to a teammate's project of the same repository, their close comes back, and a private project stays home", async () => {
     shareTicketsFrom((remote) => teamTicketsAt(process.env.PAL_HOME as string, remote));
