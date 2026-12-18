@@ -13,7 +13,7 @@ import { freshTestDir } from "./lib/test-home";
 
 const TEAM = "f".repeat(32);
 const ME = "a".repeat(32);
-const MATE = "b".repeat(32);
+const TEAMMATE = "b".repeat(32);
 const APP = "github.com/acme/app";
 let home: string;
 
@@ -27,7 +27,7 @@ const rules = { share: [{ remote: "github.com/acme/*" }], never: [] };
 
 const remotes: Record<string, string> = {
   app: "git@github.com:acme/app.git",
-  private: "github.com/rico/diary",
+  private: "github.com/alex/diary",
 };
 const remoteOf = (project: string) => remotes[project] ?? null;
 
@@ -110,16 +110,16 @@ describe("ticketsToShare", () => {
   });
 });
 
-function mateWrote(
+function teammateWrote(
   fields: Record<string, unknown>,
   content: Record<string, unknown>
 ): void {
-  const file = streamFile(home, TEAM, MATE, "m1");
+  const file = streamFile(home, TEAM, TEAMMATE, "m1");
   mkdirSync(dirname(file), { recursive: true });
   const ts = String(fields.at);
   writeFileSync(
     file,
-    `${JSON.stringify({ id: `${ts}-${fields.ticket}`, ts, type: "ticket", member: MATE, stream: "m1", fields, content })}\n`,
+    `${JSON.stringify({ id: `${ts}-${fields.ticket}`, ts, type: "ticket", member: TEAMMATE, stream: "m1", fields, content })}\n`,
     { flag: "a" }
   );
 }
@@ -144,9 +144,9 @@ describe("sharedTicketsFor", () => {
   };
 
   test("brings in a teammate's tickets of the same repository, however it was cloned, by name", () => {
-    named(MATE, "Nora");
-    mateWrote(opened, { text: "fix the deploy", title: "Deploy" });
-    mateWrote(
+    named(TEAMMATE, "Nora");
+    teammateWrote(opened, { text: "fix the deploy", title: "Deploy" });
+    teammateWrote(
       { ...opened, remote: "github.com/acme/other", ticket: "zzzzzzzz" },
       { text: "elsewhere" }
     );
@@ -183,7 +183,7 @@ describe("sharedTicketsFor", () => {
       { ...opened, ticket: "k9x4abcd", bronzeId: "e9" },
       { text: "mine" }
     );
-    mateWrote(
+    teammateWrote(
       { ...opened, ticket: "k9x4abcd", at: "2026-12-18T11:00:00.000Z", status: "done" },
       { text: "mine" }
     );
@@ -191,7 +191,7 @@ describe("sharedTicketsFor", () => {
     const shared = sharedTicketsFor(home, { team: TEAM, member: ME }, APP);
 
     expect(shared.states.map((s) => [s.state.ticket, s.by])).toEqual([
-      ["k9x4abcd", MATE.slice(0, 8)],
+      ["k9x4abcd", TEAMMATE.slice(0, 8)],
     ]);
     expect(shared.openedBy.size).toBe(0);
     expect(publishedTicketEvents(home, { team: TEAM, member: ME })).toEqual(

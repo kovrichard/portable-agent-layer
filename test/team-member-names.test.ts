@@ -13,7 +13,7 @@ import { freshTestDir } from "./lib/test-home";
 
 const TEAM = "f".repeat(32);
 const ME = "a".repeat(32);
-const MATE = "b".repeat(32);
+const TEAMMATE = "b".repeat(32);
 const where = { team: TEAM, member: ME };
 let home: string;
 
@@ -31,11 +31,11 @@ function principalIs(name: string): void {
 
 /** A teammate's stream as team sync leaves it on this machine. */
 function teammateNamed(name: string, ts: string, stream = "s1"): void {
-  const file = streamFile(home, TEAM, MATE, stream);
+  const file = streamFile(home, TEAM, TEAMMATE, stream);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    `${JSON.stringify({ id: ts, ts, type: "member_named", member: MATE, stream, fields: { name } })}\n`,
+    `${JSON.stringify({ id: ts, ts, type: "member_named", member: TEAMMATE, stream, fields: { name } })}\n`,
     { flag: "a" }
   );
 }
@@ -61,7 +61,7 @@ describe("memberNames", () => {
 
     expect(memberNames(home, TEAM)).toEqual(
       new Map([
-        [MATE, "Nóra"],
+        [TEAMMATE, "Nóra"],
         [ME, "Alex"],
       ])
     );
@@ -71,7 +71,7 @@ describe("memberNames", () => {
     teammateNamed("Nóra", "2026-12-18T11:00:00.000Z", "a-laptop");
     teammateNamed("Nora", "2026-12-18T10:00:00.000Z", "z-desktop");
 
-    expect(memberNames(home, TEAM).get(MATE)).toBe("Nóra");
+    expect(memberNames(home, TEAM).get(TEAMMATE)).toBe("Nóra");
   });
 });
 

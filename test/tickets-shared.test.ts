@@ -28,7 +28,9 @@ function owner(shared: SharedTickets) {
   return { name: "demo", created: "2026-12-01T00:00:00.000Z", shared };
 }
 
-const mateOpened = (...states: { state: TicketState; by: string }[]): SharedTickets => ({
+const teammateOpened = (
+  ...states: { state: TicketState; by: string }[]
+): SharedTickets => ({
   states,
   openedBy: new Map([[theirs.ticket, "Nora"]]),
 });
@@ -50,7 +52,7 @@ describe("teammates' tickets", () => {
     const dir = projectWith(mine);
     const read = readTicketSections(
       dir,
-      owner(mateOpened({ state: theirs, by: "Nora" })),
+      owner(teammateOpened({ state: theirs, by: "Nora" })),
       none
     );
 
@@ -64,7 +66,7 @@ describe("teammates' tickets", () => {
 
   test("a save that leaves them alone writes nothing for them", () => {
     const dir = projectWith(mine);
-    const shared = owner(mateOpened({ state: theirs, by: "Nora" }));
+    const shared = owner(teammateOpened({ state: theirs, by: "Nora" }));
     const read = readTicketSections(dir, shared, none).sections;
     const before = logLines(dir);
     writeTicketSections(
@@ -83,7 +85,7 @@ describe("teammates' tickets", () => {
 
   test("closing one writes one line of yours, without the by-line, and shows who closed it", () => {
     const dir = projectWith(mine);
-    const shared = owner(mateOpened({ state: theirs, by: "Nora" }));
+    const shared = owner(teammateOpened({ state: theirs, by: "Nora" }));
     const read = readTicketSections(dir, shared, none).sections;
     writeTicketSections(
       dir,
@@ -125,7 +127,7 @@ describe("teammates' tickets", () => {
 
   test("an old ISA.md that holds one of theirs imports it as nobody's", () => {
     const dir = projectWith(mine);
-    const shared = owner(mateOpened({ state: theirs, by: "Nora" }));
+    const shared = owner(teammateOpened({ state: theirs, by: "Nora" }));
     const stored = {
       criteria: "- [ ] ISC-q7w2abcd: fix the deploy · by Nora",
       changelog: "",
