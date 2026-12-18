@@ -113,7 +113,7 @@ export async function createTeamHere(
     home
   );
   const log = recorded(home, started);
-  pinHead(home, { team, store, head: log.head }, log);
+  pinHead(home, { team, store, head: log.head, member: me.member }, log);
   await rememberTeam(home, store, log);
   appendEvent("team_log", { action: "genesis", team, member: me.member, n: 0 });
 
@@ -133,7 +133,7 @@ export async function joinTeamHere(
     throw new TeamError(
       `You are not a member of ${team} yet. Send an admin your public keys: pal cli team identity --json`
     );
-  pinHead(home, { team, store, head: log.head }, log);
+  pinHead(home, { team, store, head: log.head, member: me.member }, log);
   await rememberTeam(home, store, log);
   appendEvent("team_log", { action: "join", team, member: me.member, n: log.head.n });
 
@@ -325,7 +325,9 @@ async function teamContext(home: string): Promise<TeamContext> {
 export async function syncTeam(home: string): Promise<StreamsResult> {
   const found = await teamContext(home);
   const log = await rotateIfNeeded(home, found, found.log);
-  if (log !== found.log) pinHead(home, configOrRefuse(home), log);
+  const config = configOrRefuse(home);
+  if (log !== found.log || config.member !== found.me.member)
+    pinHead(home, { ...config, member: found.me.member }, log);
   const ctx = { ...found, log };
   const result = await syncStreams(ctx);
   appendEvent(

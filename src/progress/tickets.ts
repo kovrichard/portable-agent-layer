@@ -391,6 +391,8 @@ function oldNumbersOf(tickets: TicketState[]): Record<string, string[]> {
 export interface TicketView {
   sections: TicketSections;
   oldNumbers: Record<string, string[]>;
+  /** Who opened or closed each ticket a teammate touched. */
+  bylines: Record<string, string>;
 }
 
 /** The sections as read: the log, plus any ticket line ISA.md still holds. */
@@ -401,10 +403,12 @@ export function readTicketSections(
 ): TicketView {
   const log = readLog(ticketLogIn(projectDir));
   const tickets = currentTickets(log, pendingImports(log, owner, stored), owner);
+  const bylines = bylinesOf(tickets, owner.shared);
 
   return {
-    sections: renderTickets(tickets, stripped(stored), bylinesOf(tickets, owner.shared)),
+    sections: renderTickets(tickets, stripped(stored), bylines),
     oldNumbers: oldNumbersOf(tickets),
+    bylines: Object.fromEntries(bylines),
   };
 }
 

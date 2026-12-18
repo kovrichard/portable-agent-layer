@@ -31,6 +31,7 @@ import { detectRemote } from "../core/remote";
 import { writeBinding, writeBindings } from "./bindings";
 import { buildBody, extractSections, type IsaSections } from "./isa-body";
 import { lastActivity, recordProjectTouch } from "./project-activity";
+import { sharedTicketsAt } from "./shared-tickets";
 import {
   readTicketSections,
   type TicketOwner,
@@ -65,6 +66,8 @@ export interface ProjectProgress extends IsaSections {
   placed_by?: ServesAuthority;
   /** Read-only: each old ticket number to the ids it imported as. */
   oldIscNumbers?: Record<string, string[]>;
+  /** Read-only: who opened or closed each ticket a teammate touched. */
+  ticketBylines?: Record<string, string>;
 }
 
 export const PROJECT_STALE_DAYS_DEFAULT = 14;
@@ -110,13 +113,19 @@ function ticketsAsRead(
   stored: IsaSections
 ): Partial<ProjectProgress> {
   const dir = resolve(projectsDir(), owner.name);
-  const { sections, oldNumbers } = readTicketSections(dir, owner, sectionsOf(stored));
+  const { sections, oldNumbers, bylines } = readTicketSections(
+    dir,
+    owner,
+    sectionsOf(stored)
+  );
   const renamed = Object.keys(oldNumbers).length > 0;
+  const shared = Object.keys(bylines).length > 0;
 
   return {
     criteria: sections.criteria || undefined,
     changelog: sections.changelog || undefined,
     ...(renamed && { oldIscNumbers: oldNumbers }),
+    ...(shared && { ticketBylines: bylines }),
   };
 }
 
@@ -128,7 +137,7 @@ function storedSections(slug: string): TicketSections {
 }
 
 function logTickets(p: ProjectProgress, at: Date = new Date()): TicketSections {
-  const owner = { name: p.name, created: p.created };
+  const owner = { name: p.name, created: p.created, shared: sharedTicketsAt(p.remote) };
   const dir = resolve(projectsDir(), p.name);
 
   return writeTicketSections(dir, owner, sectionsOf(p), () => storedSections(p.name), at);
@@ -221,7 +230,7 @@ export function readProject(
     const updated = lastActivity(meta.name, meta.updated);
     const sections = extractSections(body);
 
-    const owner = { name, created: meta.created };
+    const owner = { name, created: meta.created, shared: sharedTicketsAt(meta.remote) };
 
     return { ...kept, updated, path, ...sections, ...ticketsAsRead(owner, sections) };
   } catch {

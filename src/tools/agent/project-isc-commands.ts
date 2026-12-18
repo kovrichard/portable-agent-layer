@@ -156,7 +156,11 @@ function cmdListIsc(name: string, flags: Set<string>): undefined {
   const p = requireProject(name);
   const tickets = ticketsOf(p);
   const shown = shortTicketIds(tickets.map((isc) => isc.id));
-  const all = tickets.map((isc) => ({ ...isc, shown: shown.get(isc.id) ?? isc.id }));
+  const all = tickets.map((isc) => ({
+    ...isc,
+    shown: shown.get(isc.id) ?? isc.id,
+    ...(p.ticketBylines?.[isc.id] && { by: p.ticketBylines[isc.id] }),
+  }));
   const open = all.filter((i) => i.status === "open");
   const done = all.filter((i) => i.status === "done");
   const retired = all.filter((i) => i.status === "retired");
