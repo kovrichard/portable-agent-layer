@@ -154,6 +154,13 @@ function remoteAt(cwd: string): string | null {
   return remoteByCwd.get(cwd) ?? null;
 }
 
+/** The folder belongs to another project, so its remote says nothing about this event. */
+function boundElsewhere(head: EventEnvelope): boolean {
+  const folderProject = head.cwd ? projectOf(head.cwd) : null;
+
+  return folderProject !== null && folderProject !== head.project;
+}
+
 /**
  * Stamped when a team share rule takes the event as it is written. Only
  * ticket, decision and project events are looked at, so every other append
@@ -166,7 +173,7 @@ function shareStamp(type: EventType, head: EventEnvelope): { share?: true } {
     const settings = shareSettingsOf(readSettings().team);
     if (settings.share.length === 0) return {};
 
-    const remote = head.cwd ? remoteAt(head.cwd) : null;
+    const remote = head.cwd && !boundElsewhere(head) ? remoteAt(head.cwd) : null;
 
     return sharingRule({ type, project: head.project }, remote, settings) === null
       ? {}

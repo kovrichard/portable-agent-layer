@@ -563,9 +563,10 @@ describe("share preview", () => {
   test("says when there are no rules and refuses a bad window", async () => {
     await person("alex");
 
-    expect((await team("preview")).out).toBe(
-      "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
+    expect((await team("preview")).out).toContain(
+      "No share rules on this machine, so nothing is shared."
     );
+    expect((await team("preview")).out).toContain("pal cli settings set team.share '[{");
     expect((await team("preview", "--days", "0")).err).toContain(
       "--days takes a whole number of days"
     );

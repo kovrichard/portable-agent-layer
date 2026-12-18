@@ -22,7 +22,7 @@ import {
 } from "../team/team-tickets";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
-import { previewLeaf, remotes, showPreview } from "./team-share";
+import { noShareRulesHelp, previewLeaf, remotes, showPreview } from "./team-share";
 
 const PREVIEW_DAYS = 30;
 
@@ -93,6 +93,8 @@ const statusLeaf = leaf({
     for (const [i, rule] of rules.share.entries())
       console.log(`  ${i + 1}. ${ruleText(rule)}`);
 
+    if (rules.share.length === 0) console.log(noShareRulesHelp());
+
     console.log(
       `Ticket events you have shared: ${publishedTicketEvents(palHome(), where).size}`
     );
@@ -105,10 +107,7 @@ const enableLeaf = leaf({
   run: async () => {
     const where = here();
 
-    if (settings().share.length === 0)
-      throw new UsageError(
-        "No share rules: add one under team.share in settings.json first"
-      );
+    if (settings().share.length === 0) throw new UsageError(noShareRulesHelp());
     showPreview(PREVIEW_DAYS);
     const yes = await personSaysYes(
       "Share the tickets these rules name with the team from now on? (y/N) "
