@@ -324,6 +324,22 @@ describe("sharing tickets", () => {
       "Ticket events you have shared: 1"
     );
   });
+
+  test("duplicates lists likely pairs and how to merge them, and names a missing project", async () => {
+    await person("alex");
+    fileTicket("app", ACME, "- [ ] ISC-k7m2abcd: **Fix deploy** the deploy breaks");
+    fileTicket("app", ACME, "- [ ] ISC-q9w3abcd: **fix  DEPLOY** it fails on push");
+
+    expect((await team("share", "duplicates", "app")).out.split("\n")).toEqual([
+      "ISC-k7m2 and ISC-q9w3: same title",
+      "  ISC-k7m2 Fix deploy",
+      "  ISC-q9w3 fix  DEPLOY",
+      "Merge one in two steps:",
+      '  pal cli project edit-isc app <keep> "<both texts>"',
+      "  pal cli project retire-isc app <drop> --by <keep>",
+    ]);
+    expect((await team("share", "duplicates", "nope")).err).toContain("No project nope");
+  });
 });
 
 describe("joining by invite", () => {

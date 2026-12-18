@@ -8,6 +8,10 @@ import { appendEvent } from "../bronze/events";
 import { palHome } from "../core/paths";
 import { raw as readSettings } from "../core/settings";
 import { shareSettingsOf } from "../core/share-rules";
+import { parseIscs, withByline } from "../progress/isc-line";
+import { readProject } from "../progress/projects";
+import { duplicateTickets } from "../progress/ticket-duplicates";
+import { shortTicketIds } from "../progress/ticket-ids";
 import { teamShareSwitches } from "../silver/team-share";
 import { readTeamConfig } from "../team/config";
 import {
@@ -164,6 +168,52 @@ const backfillLeaf = leaf({
   },
 });
 
+const mergeHint = (project: string) => [
+  "Merge one in two steps:",
+  `  pal cli project edit-isc ${project} <keep> "<both texts>"`,
+  `  pal cli project retire-isc ${project} <drop> --by <keep>`,
+];
+
+const duplicatesLeaf = leaf({
+  summary:
+    "List open tickets of a project that likely say the same thing; merging stays yours",
+  args: "<project>",
+  run: ({ positionals }) => {
+    const [name = ""] = positionals;
+    const project = readProject(name);
+    if (!project) throw new UsageError(`No project ${name}`);
+    const tickets = [
+      ...parseIscs(project.criteria ?? ""),
+      ...parseIscs(project.changelog ?? ""),
+    ];
+    const shown = shortTicketIds(tickets.map((t) => t.id));
+    const byId = new Map(tickets.map((t) => [t.id, t]));
+    const line = (id: string) => {
+      const isc = byId.get(id);
+      const label = `  ISC-${shown.get(id) ?? id} ${isc?.title ?? isc?.text.slice(0, 80)}`;
+
+      return withByline(label, project.ticketBylines?.[id]);
+    };
+    const pairs = duplicateTickets(tickets);
+
+    if (pairs.length === 0) {
+      console.log(`No likely duplicates among the open tickets of ${name}`);
+
+      return;
+    }
+
+    for (const { keep, drop, why } of pairs) {
+      console.log(
+        `ISC-${shown.get(keep) ?? keep} and ISC-${shown.get(drop) ?? drop}: ${why}`
+      );
+      console.log(line(keep));
+      console.log(line(drop));
+    }
+
+    for (const hint of mergeHint(name)) console.log(hint);
+  },
+});
+
 export const shareCommand = group({
   summary: "Share tickets with the team: rules in settings, turned on and off here",
   commands: {
@@ -172,5 +222,6 @@ export const shareCommand = group({
     enable: enableLeaf,
     disable: disableLeaf,
     backfill: backfillLeaf,
+    duplicates: duplicatesLeaf,
   },
 });

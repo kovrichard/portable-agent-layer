@@ -869,6 +869,11 @@
                   "description": "The earliest day to share, e.g. 2026-12-01"
                 }
               ]
+            },
+            {
+              "name": "duplicates",
+              "summary": "List open tickets of a project that likely say the same thing; merging stays yours",
+              "args": "<project>"
             }
           ]
         }
