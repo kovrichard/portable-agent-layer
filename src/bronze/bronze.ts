@@ -6,6 +6,7 @@ export type StoreGroup = "raw" | "bronze" | "outside";
 
 export type StoreName =
   | "transcripts"
+  | "cursor-transcripts"
   | "events"
   | "event-text"
   | "tool-output"
@@ -55,6 +56,14 @@ const STORES: readonly RecordedStore[] = [
     location: "records/raw/claude",
     formerLocation: "memory/content/claude",
     files: "<project>/**/<file>.gz",
+    appendOnly: false,
+    alsoInEventLog: false,
+  },
+  {
+    name: "cursor-transcripts",
+    group: "raw",
+    location: "records/raw/cursor",
+    files: "<project>/agent-transcripts/**/<file>.gz",
     appendOnly: false,
     alsoInEventLog: false,
   },

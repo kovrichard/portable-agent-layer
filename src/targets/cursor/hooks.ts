@@ -42,7 +42,10 @@ export function mergeCursorHooks(
   if (template.hooks) {
     result.hooks ??= {};
     const palCanonical = canonicalTemplateCommands(template.hooks);
-    stripOutdatedPalHooks(result.hooks, palCanonical);
+    dropEntries(
+      result.hooks,
+      (command) => isOutdatedPalHook(command, palCanonical) || isRetiredPalHook(command)
+    );
     appendTemplateHooks(result.hooks, template.hooks);
   }
 
@@ -50,6 +53,23 @@ export function mergeCursorHooks(
 }
 
 type CursorHookMap = NonNullable<CursorHooks["hooks"]>;
+
+const RETIRED_PAL_HOOKS: readonly string[] = [
+  // 2026-12-18: Cursor runs sessionEnd after its shell host is gone, so every command fails; https://forum.cursor.com/t/165492
+  // Re-add it once Cursor fixes this, so Cursor sessions log session_end to bronze again (ISC z21c).
+  "bun run src/hooks/SessionClose.ts",
+];
+
+const isRetiredPalHook = (command: string) =>
+  RETIRED_PAL_HOOKS.includes(canonicalPalCmd(command));
+
+function dropEntries(hooks: CursorHookMap, drop: (command: string) => boolean): void {
+  for (const [event, entries] of Object.entries(hooks)) {
+    hooks[event] = entries.filter((e) => !drop(e.command));
+
+    if (hooks[event].length === 0) delete hooks[event];
+  }
+}
 
 function canonicalTemplateCommands(templateHooks: CursorHookMap): Set<string> {
   const palCanonical = new Set<string>();
@@ -59,14 +79,6 @@ function canonicalTemplateCommands(templateHooks: CursorHookMap): Set<string> {
   }
 
   return palCanonical;
-}
-
-function stripOutdatedPalHooks(hooks: CursorHookMap, palCanonical: Set<string>): void {
-  for (const [event, entries] of Object.entries(hooks)) {
-    hooks[event] = entries.filter((e) => !isOutdatedPalHook(e.command, palCanonical));
-
-    if (hooks[event].length === 0) delete hooks[event];
-  }
 }
 
 function appendTemplateHooks(hooks: CursorHookMap, templateHooks: CursorHookMap): void {
@@ -97,11 +109,10 @@ export function unmergeCursorHooks(
       }
     }
 
-    for (const [event, entries] of Object.entries(result.hooks)) {
-      result.hooks[event] = entries.filter((e) => !palCommands.has(e.command));
-
-      if (result.hooks[event].length === 0) delete result.hooks[event];
-    }
+    dropEntries(
+      result.hooks,
+      (command) => palCommands.has(command) || isRetiredPalHook(command)
+    );
 
     if (Object.keys(result.hooks).length === 0) delete result.hooks;
   }
