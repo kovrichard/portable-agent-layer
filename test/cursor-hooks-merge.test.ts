@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { mergeCursorHooks, unmergeCursorHooks } from "../src/targets/cursor/hooks";
+
+/** A script that exists, so only the retirement can remove the hook that runs it. */
+const INSTALLED_SESSION_CLOSE = resolve(import.meta.dir, "../src/hooks/SessionClose.ts");
 
 const TEMPLATE = {
   version: 1,
@@ -69,6 +73,24 @@ describe("mergeCursorHooks", () => {
 
     expect(mergeCursorHooks(existing, {}).hooks).toEqual(existing.hooks);
   });
+
+  test("drops the sessionEnd hook PAL no longer installs, keeping the user's own", () => {
+    const existing = {
+      hooks: {
+        sessionEnd: [
+          { type: "command", command: "echo mine" },
+          {
+            type: "command",
+            command: `bun run ${INSTALLED_SESSION_CLOSE} --agent=cursor`,
+          },
+        ],
+      },
+    };
+
+    expect(mergeCursorHooks(existing, TEMPLATE).hooks?.sessionEnd).toEqual([
+      { type: "command", command: "echo mine" },
+    ]);
+  });
 });
 
 describe("unmergeCursorHooks", () => {
@@ -118,6 +140,21 @@ describe("unmergeCursorHooks", () => {
     };
 
     expect(unmergeCursorHooks(existing, TEMPLATE).hooks?.stop).toHaveLength(1);
+  });
+
+  test("removes the sessionEnd hook PAL no longer installs", () => {
+    const existing = {
+      hooks: {
+        sessionEnd: [
+          {
+            type: "command",
+            command: "bun run /pkg/src/hooks/SessionClose.ts --agent=cursor",
+          },
+        ],
+      },
+    };
+
+    expect(unmergeCursorHooks(existing, TEMPLATE).hooks).toBeUndefined();
   });
 
   test("leaves hooks alone when the template has none", () => {

@@ -7,7 +7,10 @@ import { appendImportLog } from "../src/bronze/import-log";
 import { recordAction } from "../src/bronze/ledger";
 import { emitRating } from "../src/bronze/signals";
 import { appendToolOutput } from "../src/bronze/tool-output";
-import { preserveTranscriptsOnce } from "../src/bronze/transcript-preserve";
+import {
+  preserveTranscriptsOnce,
+  transcriptSources,
+} from "../src/bronze/transcript-preserve";
 import { palHome } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { queueForReview } from "../src/knowledge/entity-extraction";
@@ -40,6 +43,7 @@ beforeEach(() => {
 
 const LOCATION_TODAY: Record<StoreName, string> = {
   transcripts: "records/raw/claude",
+  "cursor-transcripts": "records/raw/cursor",
   events: "records/bronze/events",
   "event-text": "records/bronze/event-text",
   "tool-output": "records/bronze/tool-output",
@@ -100,6 +104,21 @@ async function preserveOneTranscript(): Promise<void> {
   }
 }
 
+async function preserveOneCursorTranscript(): Promise<void> {
+  const cursorDir = resolve(HOME, "cursor-config");
+  const sessions = resolve(cursorDir, "projects", "work-app", "agent-transcripts", "c1");
+  mkdirSync(sessions, { recursive: true });
+  writeFileSync(resolve(sessions, "c1.jsonl"), `${JSON.stringify({ role: "user" })}\n`);
+  const previous = process.env.PAL_CURSOR_DIR;
+  process.env.PAL_CURSOR_DIR = cursorDir;
+
+  try {
+    await preserveTranscriptsOnce(transcriptSources(["cursor"]));
+  } finally {
+    process.env.PAL_CURSOR_DIR = previous;
+  }
+}
+
 function stopWithAClaim(): void {
   const transcript = resolve(HOME, "transcript.jsonl");
   writeFileSync(
@@ -144,6 +163,7 @@ const historyEntry = { date: "2026-11-15", title: "t", summary: "s", insights: "
 
 const WRITE_ONE: Record<StoreName, () => unknown> = {
   transcripts: preserveOneTranscript,
+  "cursor-transcripts": preserveOneCursorTranscript,
   events: () => appendEvent("turn", { words: 1 }, { cwd: HOME }),
   "event-text": () =>
     appendEvent("turn", { words: 1 }, { cwd: HOME, content: { prompt: "hello" } }),
