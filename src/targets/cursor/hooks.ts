@@ -56,6 +56,7 @@ type CursorHookMap = NonNullable<CursorHooks["hooks"]>;
 
 const RETIRED_PAL_HOOKS: readonly string[] = [
   // 2026-12-18: Cursor runs sessionEnd after its shell host is gone, so every command fails; https://forum.cursor.com/t/165492
+  // Re-add it once Cursor fixes this, so Cursor sessions log session_end to bronze again (ISC z21c).
   "bun run src/hooks/SessionClose.ts",
 ];
 
