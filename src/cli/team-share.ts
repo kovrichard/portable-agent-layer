@@ -32,7 +32,7 @@ function previewEvent(e: LoggedEvent): PreviewEvent {
   };
 }
 
-function remotes(): (project: string) => string | null {
+export function remotes(): (project: string) => string | null {
   const byName = new Map(readAllProjects().map((p) => [p.name, p.remote ?? null]));
 
   return (project) => byName.get(project) ?? null;
@@ -100,28 +100,32 @@ export const previewLeaf = leaf({
     const days = Number(values.days ?? 30);
     if (!Number.isInteger(days) || days < 1)
       throw new UsageError("--days takes a whole number of days");
-
-    const settings = shareSettingsOf(readSettings().team);
-    if (settings.share.length === 0) {
-      console.log(
-        "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
-      );
-
-      return;
-    }
-
-    const since = new Date(Date.now() - days * DAY_MS);
-    const logged = shareCandidates(since);
-    const texts = shareTexts(since);
-    const events = logged.map(previewEvent);
-    printPreview(
-      previewShare(events, (id) => texts.get(id) ?? "", remotes(), settings),
-      settings,
-      days
-    );
-    const stamped = logged.filter((e) => e.share === true).length;
-    console.log(
-      `Stamped for the team when written: ${stamped} (advisory; nothing uploads yet)`
-    );
+    showPreview(days);
   },
 });
+
+/** Prints what the rules would give the team over the last `days` days. */
+export function showPreview(days: number): void {
+  const settings = shareSettingsOf(readSettings().team);
+  if (settings.share.length === 0) {
+    console.log(
+      "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
+    );
+
+    return;
+  }
+
+  const since = new Date(Date.now() - days * DAY_MS);
+  const logged = shareCandidates(since);
+  const texts = shareTexts(since);
+  const events = logged.map(previewEvent);
+  printPreview(
+    previewShare(events, (id) => texts.get(id) ?? "", remotes(), settings),
+    settings,
+    days
+  );
+  const stamped = logged.filter((e) => e.share === true).length;
+  console.log(
+    `Stamped for the team when written: ${stamped} (advisory; only tickets upload, once sharing is on)`
+  );
+}

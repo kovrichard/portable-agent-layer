@@ -9,9 +9,16 @@ import type { LoggedEvent } from "../bronze/events";
 import { logError } from "../core/log";
 import { normalizeRemote } from "../core/remote";
 import { type ShareSettings, sharingRule } from "../core/share-rules";
+import { shareCandidates } from "../silver/share-candidates";
+import { shareTexts } from "../silver/share-texts";
 import { readTeamConfig } from "./config";
 import { memberNames } from "./member-names";
-import { type HeldEvent, teamEvents } from "./team-bronze";
+import {
+  appendTeamEvent,
+  type HeldEvent,
+  TeamPublishError,
+  teamEvents,
+} from "./team-bronze";
 
 const TICKET = "ticket";
 
@@ -95,6 +102,52 @@ export function ticketsToShare(
 }
 
 const ticketEventsOf = (home: string, team: string) => teamEvents(home, team, [TICKET]);
+
+/** When publishing to `team` was last turned on, or null while it is off. */
+export function publishingSince(switches: LoggedEvent[], team: string): Date | null {
+  const last = switches.filter((e) => e.team === team).at(-1);
+
+  return last?.action === "enabled" ? new Date(last.ts) : null;
+}
+
+export interface Published {
+  published: number;
+  refused: number;
+}
+
+/**
+ * Copies this person's ticket events written since `since` into their team
+ * stream, each once. One holding a credential is refused, and the refusal is audited.
+ */
+export function publishTickets(
+  home: string,
+  where: Where,
+  since: Date,
+  settings: ShareSettings,
+  remoteOf: (project: string) => string | null
+): Published {
+  const due = ticketsToShare(
+    shareCandidates(since),
+    shareTexts(since),
+    settings,
+    remoteOf,
+    publishedTicketEvents(home, where)
+  );
+  const refused = due.filter((ticket) => !published(home, where, ticket)).length;
+
+  return { published: due.length - refused, refused };
+}
+
+function published(home: string, where: Where, ticket: TicketToShare): boolean {
+  try {
+    appendTeamEvent(home, where, TICKET, ticket.fields, ticket.content);
+
+    return true;
+  } catch (err) {
+    if (err instanceof TeamPublishError) return false;
+    throw err;
+  }
+}
 
 /** The bronze ids of the ticket events this person already published, from any machine. */
 export function publishedTicketEvents(home: string, where: Where): Set<string> {
