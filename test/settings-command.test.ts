@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { contentDir, eventsSince } from "../src/bronze/events";
-import { setSetting, valueAt, withValueAt } from "../src/cli/settings-command";
+import {
+  setSetting,
+  shownSetting,
+  valueAt,
+  withValueAt,
+} from "../src/cli/settings-command";
 import { raw, reload, settingsPath } from "../src/core/settings";
 import { freshTestDir } from "./lib/test-home";
 
@@ -53,9 +58,40 @@ describe("pal cli settings set", () => {
     expect(valueAt(raw(), "updateChannel")).toBe("canary");
   });
 
+  test("a wrong type is explained with the key's description and a runnable example", () => {
+    expect(() => setSetting("team.share", '"acme"')).toThrow(
+      /team\.share must be array[\s\S]*Rules that share events[\s\S]*Example: pal cli settings set team\.share '\[\{"remote"/
+    );
+  });
+
+  test("JSON whose quotes the shell removed is named as such, not as a wrong type", () => {
+    expect(() => setSetting("team.share", "[acme]")).toThrow(
+      /\[acme\] is not JSON[\s\S]*single quotes[\s\S]*Example: pal cli settings set team\.share/
+    );
+    expect(raw()).toEqual({ telemetry: { enabled: true } });
+  });
+
   test("a value that is not JSON is kept as text", () => {
     setSetting("updateChannel", "canary");
     expect(valueAt(raw(), "updateChannel")).toBe("canary");
+  });
+});
+
+describe("pal cli settings get", () => {
+  test("prints a set value as JSON", () => {
+    expect(shownSetting("telemetry.enabled")).toBe("true");
+  });
+
+  test("explains an unset key by its description, default and example", () => {
+    expect(shownSetting("team.share")).toMatch(
+      /team\.share is not set[\s\S]*Rules that share events[\s\S]*Default: \[\][\s\S]*Example: pal cli settings set team\.share/
+    );
+  });
+
+  test("lists an unset group's keys", () => {
+    expect(shownSetting("team")).toMatch(
+      /team is not set[\s\S]*team\.share: [\s\S]*team\.never: /
+    );
   });
 });
 
