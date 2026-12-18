@@ -163,6 +163,11 @@ const backfillLeaf = leaf({
       return;
     }
 
+    appendEvent("team_share", {
+      team: where.team,
+      action: "backfill",
+      since: values.since,
+    });
     printPublished(publishTickets(palHome(), where, since, settings(), remotes()));
   },
 });
