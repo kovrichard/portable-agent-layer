@@ -45,6 +45,8 @@ export interface PalSettingsData {
     disable?: string[];
     rules?: Array<{ tag: string; pattern: string; snippet: string }>;
   };
+  /** The names pal cli privacy check looks for, besides or instead of the built-in ones. */
+  privacy?: { names?: string[]; builtInNames?: boolean };
   /** What this machine shares with the team; default deny. */
   team?: {
     share?: Array<{ remote?: string; project?: string; events?: string[] }>;

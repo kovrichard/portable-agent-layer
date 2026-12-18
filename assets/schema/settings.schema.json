@@ -197,6 +197,25 @@
         }
       }
     },
+    "privacy": {
+      "type": "object",
+      "description": "The personal names pal cli privacy check looks for.",
+      "additionalProperties": false,
+      "properties": {
+        "names": {
+          "type": "array",
+          "description": "Names to look for besides the built-in ones: clients, companies, nicknames. Each part of four letters or more counts.",
+          "default": [],
+          "examples": [["Acme Industries", "Bobby"]],
+          "items": { "type": "string", "description": "One name." }
+        },
+        "builtInNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also look for your PAL name, your git name and email, your teammates and the people in the knowledge store. Off leaves only privacy.names."
+        }
+      }
+    },
     "controlRoom": {
       "type": "object",
       "description": "How the control room ranks projects and what rings its bell. Set from the control room's preferences.",

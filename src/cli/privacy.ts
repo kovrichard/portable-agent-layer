@@ -1,28 +1,34 @@
 /**
- * pal cli privacy check — finds personal names in files bound for a shared
- * repository: yours, your teammates' and the people PAL knows. It starts in
- * shadow: it reports and logs, and blocks only with --enforce.
+ * pal cli privacy check — finds personal names in files, folders and
+ * repositories before they are shared: yours, your teammates', the people PAL
+ * knows and any names you configure. It reports and logs, and blocks only
+ * with --enforce.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { appendEvent } from "../bronze/events";
 import { gitOutput } from "../core/git-probe";
 import { palHome } from "../core/paths";
-import { identity } from "../core/settings";
+import { identity, raw as readSettings } from "../core/settings";
 import { loadKnownEntities } from "../knowledge/entity-cards";
 import { nameTerms, type PrivacyHit, privacyHits } from "../safety/private-names";
 import { readTeamConfig } from "../team/config";
 import { memberNames } from "../team/member-names";
-import { leaf } from "../tools/lib/command";
+import { leaf, UsageError } from "../tools/lib/command";
 
 const ALLOW_FILE = ".privacy-allow";
 const LARGEST_FILE = 1_000_000;
+const MOST_FILES = 20_000;
 const INSTALL_DEFAULT_NAME = "User";
+/** Folders a plain walk never enters: tooling, dependencies, third-party code. */
+const SKIPPED_FOLDERS = new Set([".git", "node_modules", "vendor"]);
 
 export interface PrivacyDeps {
-  names: () => string[];
-  files: (cwd: string) => string[];
+  /** The names PAL knows on this machine. */
+  builtInNames: (cwd: string) => string[];
+  /** A folder's tracked files, relative to it, or null outside a git repository. */
+  tracked: (dir: string) => string[] | null;
 }
 
 function frontmatterNames(
@@ -40,7 +46,6 @@ function teammates(): string[] {
   return config ? [...memberNames(palHome(), config.team).values()] : [];
 }
 
-/** Everyone whose name must stay out of a shared repository, read from this machine. */
 function knownPersonalNames(cwd: string): string[] {
   const principal = identity().principal.name;
   const people = loadKnownEntities().filter((e) => e.domain === "People");
@@ -54,13 +59,41 @@ function knownPersonalNames(cwd: string): string[] {
   ].filter(Boolean);
 }
 
-/** Third-party code kept in the repository: not ours to rename. */
+/** The configured names, with the built-in ones unless privacy.builtInNames is off. */
+function namesToFind(deps: PrivacyDeps, cwd: string): string[] {
+  const { names = [], builtInNames = true } = readSettings().privacy ?? {};
+
+  return [...names, ...(builtInNames ? deps.builtInNames(cwd) : [])];
+}
+
+/** Every file under a folder outside git, skipping tooling, dependencies and vendored code. */
+function walk(dir: string, base = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory())
+      return SKIPPED_FOLDERS.has(entry.name) ? [] : walk(resolve(dir, entry.name), base);
+
+    return entry.isFile() ? [relative(base, resolve(dir, entry.name))] : [];
+  });
+}
+
 const isVendored = (file: string) => file.split("/").includes("vendor");
 
-const trackedFiles = (cwd: string) =>
-  (gitOutput(cwd, "ls-files") ?? "")
-    .split("\n")
-    .filter((file) => file && !isVendored(file));
+interface Target {
+  /** The folder holding the files, where .privacy-allow is read. */
+  root: string;
+  /** Files relative to the root. */
+  files: string[];
+}
+
+function targetOf(path: string, deps: PrivacyDeps): Target {
+  if (!existsSync(path)) throw new UsageError(`No such file or folder: ${path}`);
+
+  if (!statSync(path).isDirectory()) return { root: process.cwd(), files: [path] };
+
+  const files = (deps.tracked(path) ?? walk(path)).filter((file) => !isVendored(file));
+
+  return { root: path, files };
+}
 
 function textOf(file: string): string | null {
   if (!existsSync(file)) return null;
@@ -71,8 +104,8 @@ function textOf(file: string): string | null {
   return text.includes("\0") ? null : text;
 }
 
-function allowedContexts(cwd: string): string[] {
-  const file = resolve(cwd, ALLOW_FILE);
+function allowedContexts(root: string): string[] {
+  const file = resolve(root, ALLOW_FILE);
   if (!existsSync(file)) return [];
 
   return readFileSync(file, "utf-8")
@@ -81,39 +114,22 @@ function allowedContexts(cwd: string): string[] {
     .filter((line) => line && !line.startsWith("#"));
 }
 
-export function privacyCheckWith(deps: PrivacyDeps) {
-  return leaf({
-    summary:
-      "Find personal names in files bound for a shared repository; blocks only with --enforce",
-    details:
-      "Names come from this machine: your PAL name, your git name and email, your teammates and the people in the knowledge store. Each part of four letters or more counts, accents and case set aside, in prose and in identifiers. A line of .privacy-allow names a context that may hold one, such as a repository URL. Without files it checks every tracked file.",
-    args: "[file...]",
-    options: { enforce: { type: "boolean", description: "Exit 1 when a name is found" } },
-    run: ({ values, positionals }) => {
-      const cwd = process.cwd();
-      const terms = nameTerms(deps.names());
-      const allowed = allowedContexts(cwd);
-      const files = positionals.length > 0 ? positionals : deps.files(cwd);
-      const found = files.flatMap((file) => {
-        const text = textOf(resolve(cwd, file));
+type Found = PrivacyHit & { file: string };
 
-        return text
-          ? privacyHits(text, terms, allowed).map((hit) => ({ file, ...hit }))
-          : [];
-      });
-      report(found, values.enforce === true);
-      appendEvent("privacy_check", {
-        files: files.length,
-        hits: found.length,
-        enforced: values.enforce === true,
-      });
+function hitsIn(target: Target, terms: ReadonlySet<string>): Found[] {
+  const allowed = allowedContexts(target.root);
 
-      if (values.enforce && found.length > 0) process.exitCode = 1;
-    },
+  return target.files.flatMap((file) => {
+    const text = textOf(resolve(target.root, file));
+    const shown = relative(process.cwd(), resolve(target.root, file)) || file;
+
+    return text
+      ? privacyHits(text, terms, allowed).map((hit) => ({ file: shown, ...hit }))
+      : [];
   });
 }
 
-function report(found: (PrivacyHit & { file: string })[], enforced: boolean): void {
+function report(found: Found[], enforced: boolean): void {
   for (const { file, line, term } of found) console.error(`${file}:${line}: ${term}`);
 
   if (found.length === 0) return;
@@ -125,7 +141,54 @@ function report(found: (PrivacyHit & { file: string })[], enforced: boolean): vo
   );
 }
 
+export function privacyCheckWith(deps: PrivacyDeps) {
+  return leaf({
+    summary:
+      "Find personal names in files, folders or repositories; blocks only with --enforce",
+    details:
+      "A folder in a git repository is checked by its tracked files; any other folder by every file, skipping .git, node_modules and vendor. Without a path it checks the repository here. Names: privacy.names in settings, plus, unless privacy.builtInNames is off, your PAL name, your git name and email, your teammates and the people in the knowledge store. Each part of four letters or more counts, accents and case set aside, in prose and in identifiers. A line of .privacy-allow in the checked folder names a context that may hold one, such as a repository URL.",
+    args: "[path...]",
+    options: {
+      enforce: { type: "boolean", description: "Exit 1 when a name is found" },
+      "max-files": {
+        type: "string",
+        value: "<n>",
+        description: `Refuse a folder with more files than this (default ${MOST_FILES})`,
+      },
+    },
+    run: ({ values, positionals }) => {
+      const cwd = process.cwd();
+      const most = Number(values["max-files"] ?? MOST_FILES);
+      if (!Number.isInteger(most) || most < 1)
+        throw new UsageError("--max-files takes a whole number");
+      const targets = (positionals.length > 0 ? positionals : [cwd]).map((path) =>
+        targetOf(resolve(cwd, path), deps)
+      );
+      const files = targets.reduce((sum, t) => sum + t.files.length, 0);
+
+      if (files > most)
+        throw new UsageError(
+          `${files} files to check, over --max-files ${most}; narrow the path`
+        );
+
+      const terms = nameTerms(namesToFind(deps, cwd));
+      const found = targets.flatMap((target) => hitsIn(target, terms));
+      const enforced = values.enforce === true;
+      report(found, enforced);
+      appendEvent("privacy_check", { files, hits: found.length, enforced });
+
+      if (enforced && found.length > 0) process.exitCode = 1;
+    },
+  });
+}
+
+const trackedIn = (dir: string): string[] | null => {
+  const listed = gitOutput(dir, "ls-files");
+
+  return listed === null ? null : listed.split("\n").filter(Boolean);
+};
+
 export const privacyCheckLeaf = privacyCheckWith({
-  names: () => knownPersonalNames(process.cwd()),
-  files: trackedFiles,
+  builtInNames: knownPersonalNames,
+  tracked: trackedIn,
 });
