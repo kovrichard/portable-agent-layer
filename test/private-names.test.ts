@@ -1,16 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { nameTerms, privacyHits } from "../src/safety/private-names";
 
-const terms = nameTerms(["Nóra Szabó-Kertész", "Al", "nora.sz@example.com"]);
+const terms = nameTerms(["Nóra Szabó-Fehér", "Al", "nora.sz@example.com"]);
 
 describe("nameTerms", () => {
   test("keeps each name part of four letters or more, accents and case folded, and emails whole", () => {
-    expect([...terms].sort()).toEqual([
-      "kertesz",
-      "nora",
-      "nora.sz@example.com",
-      "szabo",
-    ]);
+    expect([...terms].sort()).toEqual(["feher", "nora", "nora.sz@example.com", "szabo"]);
   });
 });
 
