@@ -596,6 +596,12 @@
           "summary": "List the members and their roles, from the verified log"
         },
         {
+          "name": "name",
+          "summary": "Show or set the name your team sees you by",
+          "details": "The name travels with your team events, so shared tickets and skills show who made them. Team create and team sync ask for it once.",
+          "args": "[name...]"
+        },
+        {
           "name": "status",
           "summary": "The team key, members by role, and what the last sync refused or found missing"
         },

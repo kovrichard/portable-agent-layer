@@ -20,13 +20,16 @@ export function iscTitle(text: string): string {
   return clause.length > 80 ? `${clause.slice(0, 79).trimEnd()}…` : clause;
 }
 
-const ID_LENGTH = 4;
+// 2026-12-18: teammates' tickets meet in one project, so ids need 40 random bits; lists show the first 4 (Rico)
+const ID_LENGTH = 8;
+
+const SHOWN_START = 4;
 
 /**
- * Four random characters, never all digits so a new id is never read as an old
- * number. Two machines opening ISCs between syncs cannot both pick the next
- * number this way. Scans Criteria AND Changelog so an archived id is never
- * handed out again.
+ * Random characters whose shown start is never all digits, so it is never read
+ * as an old number. Two machines opening ISCs between syncs cannot both pick
+ * the next number this way. Scans Criteria AND Changelog so an archived id is
+ * never handed out again.
  */
 export function newIscId(
   criteria: string,
@@ -43,7 +46,7 @@ export function newIscId(
       () => ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)]
     ).join("");
 
-    if (!allDigits(id) && !taken.has(id)) return id;
+    if (!allDigits(id.slice(0, SHOWN_START)) && !taken.has(id)) return id;
   }
 }
 
@@ -101,12 +104,12 @@ export function archiveLine(
   return base ? `${base}\n\n${heading}\n${doneLine}` : `${heading}\n${doneLine}`;
 }
 
-export function selectIscs(
-  open: Isc[],
-  done: Isc[],
-  retired: Isc[],
+export function selectIscs<T extends Isc>(
+  open: T[],
+  done: T[],
+  retired: T[],
   flags: Set<string>
-): Isc[] {
+): T[] {
   if (flags.has("--all")) return [...open, ...done, ...retired];
 
   if (flags.has("--closed")) return done;

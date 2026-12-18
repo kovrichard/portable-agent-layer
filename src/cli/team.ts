@@ -21,6 +21,7 @@ import {
 } from "../team/invite";
 import { readKnownTeam } from "../team/known-team";
 import { type Member, memberId, PERMISSIONS, type Permission } from "../team/log-rules";
+import { memberNames } from "../team/member-names";
 import {
   changeTeam,
   createTeamHere,
@@ -39,6 +40,7 @@ import type { StreamsResult } from "../team/streams";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { askLine, terminalAsker } from "./ask-line";
 import { asUsage } from "./team-errors";
+import { ensureNameHere, nameLeaf } from "./team-name";
 import { previewLeaf } from "./team-share";
 import { agentCommand, printSkillRows, refreshSkills, skillCommand } from "./team-skill";
 
@@ -129,6 +131,7 @@ const createLeaf = leaf({
       )
     );
     console.log(`Team ${log.state.name} created: ${log.team}`);
+    await ensureNameHere();
     console.log("Invite someone with: pal cli team invite");
   },
 });
@@ -337,9 +340,14 @@ const syncLeaf = leaf({
   },
 });
 
-/** Uploads and takes in team events, then brings team skills up to date; also run right after a join. */
+/**
+ * Uploads and takes in team events, names a member who has no name yet once the
+ * pull shows their other machines named none, then brings team skills up to date.
+ */
 export async function syncTeamHere(): Promise<void> {
   printSync(await asUsage(() => syncTeam(palHome())));
+
+  if (await ensureNameHere()) printSync(await asUsage(() => syncTeam(palHome())));
   printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
 }
 
@@ -364,7 +372,9 @@ const membersLeaf = leaf({
     );
     console.log(`${log.state.name} (${log.team}), log entry ${log.head.n}`);
 
-    for (const line of memberLines(log.state, me.member)) console.log(`  ${line}`);
+    const names = memberNames(palHome(), log.team);
+
+    for (const line of memberLines(log.state, me.member, names)) console.log(`  ${line}`);
   },
 });
 
@@ -420,6 +430,7 @@ export const teamCommand = group({
     role: roleLeaf,
     "define-role": defineRoleLeaf,
     members: membersLeaf,
+    name: nameLeaf,
     status: statusLeaf,
     "iam-policy": iamPolicyLeaf,
     retract: retractLeaf,

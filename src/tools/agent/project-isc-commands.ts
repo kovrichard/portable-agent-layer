@@ -1,5 +1,5 @@
 import { logCommitment } from "../../progress/commitment-events";
-import { iscLine, parseIscs } from "../../progress/isc-line";
+import { type Isc, iscLine, parseIscs } from "../../progress/isc-line";
 import {
   attachOnce,
   findNode,
@@ -9,6 +9,7 @@ import {
 } from "../../progress/progress-tree";
 import { type ProjectProgress, readProject } from "../../progress/projects";
 import { nodesWorkingOn } from "../../progress/ticket-close-proposals";
+import { findTicketId, shortTicketIds } from "../../progress/ticket-ids";
 import { type Leaf, leaf, UsageError } from "../lib/command";
 import {
   archiveLine,
@@ -76,12 +77,13 @@ function cmdAddIsc(
   saveTicketsAndSync(p);
   logCommitment(name, id, "opened", "cli");
   attachOnce(name, node, { kind: "isc", ref: id });
+  const shown = shortTicketIds(ticketsOf(p).map((isc) => isc.id)).get(id) ?? id;
   ok({
     added: true,
     id,
     title,
     progressNode: nodeLabel(node.title, node.id),
-    announce: `🎟️ ISC #${id} — ${title}`,
+    announce: `🎟️ ISC #${shown} — ${title}`,
     reminder:
       "Surface the `announce` line to the user verbatim, on its own line. Every ISC you open MUST be announced with the 🎟️ ticket marker, in any response mode — omitting it is a defect.",
   });
@@ -152,8 +154,9 @@ function iscListFlag(flags: IscListFlags): Set<string> {
 
 function cmdListIsc(name: string, flags: Set<string>): undefined {
   const p = requireProject(name);
-  const criteria = parseIscs(p.criteria ?? "");
-  const all = [...criteria, ...parseIscs(p.changelog ?? "")];
+  const tickets = ticketsOf(p);
+  const shown = shortTicketIds(tickets.map((isc) => isc.id));
+  const all = tickets.map((isc) => ({ ...isc, shown: shown.get(isc.id) ?? isc.id }));
   const open = all.filter((i) => i.status === "open");
   const done = all.filter((i) => i.status === "done");
   const retired = all.filter((i) => i.status === "retired");
@@ -245,20 +248,45 @@ function cmdEditIsc(name: string, id: string, newText: string): undefined {
   });
 }
 
-/** An old number reaches the ticket it was imported as; one that names two is refused. */
+const ticketsOf = (p: ProjectProgress): Isc[] => [
+  ...parseIscs(p.criteria ?? ""),
+  ...parseIscs(p.changelog ?? ""),
+];
+
+function refuseAmbiguousStart(p: ProjectProgress, id: string, ids: string[]): never {
+  const tickets = ticketsOf(p);
+  const shown = shortTicketIds(tickets.map((isc) => isc.id));
+  const rows = ids.map((match) => {
+    const title = tickets.find((isc) => isc.id === match)?.title ?? "";
+
+    return `  ISC-${shown.get(match) ?? match} ${title}`.trimEnd();
+  });
+  fail(
+    [`ISC-${id} is the start of ${ids.length} tickets; use a longer one:`, ...rows].join(
+      "\n"
+    )
+  );
+}
+
+/** An id, an old number it was imported as, or the start of one id; a start or number naming two is refused. */
 function currentTicketId(p: ProjectProgress, id: string): string {
-  const known = [...parseIscs(p.criteria ?? ""), ...parseIscs(p.changelog ?? "")];
-  if (known.some((isc) => isc.id === id)) return id;
+  const ids = ticketsOf(p).map((isc) => isc.id);
+  if (ids.includes(id)) return id;
   const renamed = p.oldIscNumbers?.[id] ?? [];
 
   if (renamed.length > 1) {
-    const ids = renamed.map((ticket) => `ISC-${ticket}`).join(", ");
+    const named = renamed.map((ticket) => `ISC-${ticket}`).join(", ");
     fail(
-      `ISC-${id} named ${renamed.length} different tickets; they are now ${ids}. Use one of those.`
+      `ISC-${id} named ${renamed.length} different tickets; they are now ${named}. Use one of those.`
     );
   }
 
-  return renamed[0] ?? id;
+  if (renamed[0]) return renamed[0];
+  const found = findTicketId(ids, id);
+
+  if ("ambiguous" in found) refuseAmbiguousStart(p, id, found.ambiguous);
+
+  return "id" in found ? found.id : id;
 }
 
 function ticketArg(name: string, value: string | undefined, label: string): string {

@@ -471,12 +471,12 @@ describe("project CLI", () => {
     expect(closed.iscs[0].status).toBe("done");
   });
 
-  test("add-isc hands out a four-character id that is never all digits", async () => {
+  test("add-isc hands out an eight-character id whose shown start is never all digits", async () => {
     await runCli(["create", "newid", "--path", "/tmp/newid-fake"]);
     const id = await addIsc("newid", "ship it");
 
-    expect(id).toMatch(/^[0-9a-z]{4}$/);
-    expect(id).not.toMatch(/^\d+$/);
+    expect(id).toMatch(/^[0-9a-z]{8}$/);
+    expect(id.slice(0, 4)).not.toMatch(/^\d+$/);
     expect(section("newid", "Criteria")).toBe(`- [ ] ISC-${id}: **Test** ship it`);
   });
 

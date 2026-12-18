@@ -365,8 +365,14 @@ export async function retractHere(home: string, id: string): Promise<TeamEvent> 
   return retraction;
 }
 
-export function memberLines(state: TeamState, me: string): string[] {
-  return [...state.members.values()].map(
-    (m) => `${m.member}  ${m.role}${m.member === me ? "  (you)" : ""}`
+export function memberLines(
+  state: TeamState,
+  me: string,
+  names: ReadonlyMap<string, string> = new Map()
+): string[] {
+  return [...state.members.values()].map((m) =>
+    [m.member, m.role, names.get(m.member), m.member === me ? "(you)" : undefined]
+      .filter(Boolean)
+      .join("  ")
   );
 }

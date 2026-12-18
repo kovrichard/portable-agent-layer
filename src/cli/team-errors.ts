@@ -4,6 +4,7 @@ import { IamPolicyError } from "../team/iam-policy";
 import { IdentityClashError } from "../team/identity";
 import { LogError } from "../team/log";
 import { LogRuleError } from "../team/log-rules";
+import { MemberNameError } from "../team/member-names";
 import { TeamError } from "../team/membership";
 import { RetractError } from "../team/retract";
 import { TeamPublishError } from "../team/team-bronze";
@@ -21,6 +22,7 @@ const USER_FACING = [
   TeamSkillError,
   IamPolicyError,
   RetractError,
+  MemberNameError,
 ];
 
 /** Team failures are the user's to act on, so they print as usage errors, not stack traces. */

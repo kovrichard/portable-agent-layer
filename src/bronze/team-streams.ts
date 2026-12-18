@@ -11,7 +11,10 @@ import type { BronzeMonth } from "./events";
 export const RETRACTED = "retracted";
 
 /** Every type a team stream holds: membership and skill records, retractions, and the shareable personal types. */
+export const MEMBER_NAMED = "member_named";
+
 export const TEAM_EVENT_TYPES = [
+  MEMBER_NAMED,
   "invite_created",
   "join_approved",
   "skill_published",

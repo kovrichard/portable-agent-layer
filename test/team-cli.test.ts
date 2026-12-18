@@ -167,6 +167,73 @@ describe("create and join", () => {
   });
 });
 
+describe("names", () => {
+  function principalIs(name: string): void {
+    writeFileSync(settingsPath(), JSON.stringify({ identity: { principal: { name } } }));
+    reload();
+  }
+
+  test("create takes the name PAL knows, members show it, and a teammate sees it after sync", async () => {
+    await person("alex");
+    principalIs("Alex Doe");
+    const created = await team("create", "acmecorp", "--store", teamStore);
+    const id = created.out.match(/created: ([0-9a-f]{32})/)?.[1] as string;
+    expect(created.err).toBe("");
+    expect((await team("name")).out).toBe("You appear in the team as Alex Doe");
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file);
+    await team("sync");
+
+    as("nora");
+    await team("join", "--team", id, "--store", teamStore);
+    expect((await team("members")).out).toContain("  owner  Alex Doe");
+  });
+
+  test("with only the install default, a sync says how to set a name; team name sets it", async () => {
+    await alexWithTeam();
+    expect((await team("sync")).err).toContain(
+      "Set the name your team sees you by: pal cli team name <name>"
+    );
+    expect((await team("name")).out).toBe("No name yet: pal cli team name <name>");
+    expect((await team("name", "  Alex ", "Doe")).out).toBe(
+      "You appear in the team as Alex Doe; members see it after their next team sync"
+    );
+    expect((await team("sync")).err).not.toContain("pal cli team name");
+    expect((await team("members")).out).toContain("  owner  Alex Doe  (you)");
+    expect((await team("name", "x".repeat(61))).err).toContain(
+      "longer than 60 characters"
+    );
+  });
+
+  test("a second machine of a named member keeps the name typed on the first", async () => {
+    const personal = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const recovery = await setupAccount(as("alex"), personal);
+    await team("create", "acmecorp", "--store", teamStore);
+    await team("name", "Alex Typed");
+    await team("sync");
+    await joinAccount(resolve(dir, "laptop"), personal, recovery);
+    as("laptop");
+    principalIs("Laptop Principal");
+
+    expect((await team("sync")).out).not.toContain("Laptop Principal");
+    expect((await team("name")).out).toBe("You appear in the team as Alex Typed");
+  });
+
+  test("a reader, whose lines never leave the machine, is not asked and cannot set one", async () => {
+    const id = await alexWithTeam();
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file, "--role", "reader");
+
+    as("nora");
+    expect((await team("join", "--team", id, "--store", teamStore)).err).toBe("");
+    expect((await team("name", "Nora")).err).toContain(
+      "Your role cannot write, so the team would never see a name"
+    );
+  });
+});
+
 describe("joining by invite", () => {
   test("invite prints a runnable line; join shows a PIN; requests and approve admit by it; sync finishes", async () => {
     await alexWithTeam();
