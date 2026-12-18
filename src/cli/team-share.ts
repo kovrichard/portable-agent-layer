@@ -11,6 +11,7 @@ import { shareCandidates } from "../silver/share-candidates";
 import { shareTexts } from "../silver/share-texts";
 import { previewLines, previewTickets } from "../team/share-preview";
 import { leaf, UsageError } from "../tools/lib/command";
+import { createStyle } from "./ui/style";
 
 const DAY_MS = 86_400_000;
 
@@ -18,16 +19,17 @@ const ownerGlob = (remote: string | null) =>
   remote ? remote.replace(/\/[^/]+$/, "/*") : "github.com/<org>/*";
 
 /** Says what a share rule is and gives one to run, for this folder's owner when it has a remote. */
-export function noShareRulesHelp(dir = process.cwd()): string {
+export function noShareRulesHelp(dir = process.cwd(), style = createStyle()): string {
   const rule = JSON.stringify([
     { remote: ownerGlob(originRemoteFromConfig(dir)), events: ["ticket"] },
   ]);
+  const setRule = `pal cli settings set team.share '${rule}'`;
 
   return [
     "No share rules on this machine, so nothing is shared.",
     "A rule names the repositories whose tickets the team sees, by git remote; * matches within one path part:",
-    `  pal cli settings set team.share '${rule}'`,
-    "Then pal cli team share preview shows what it would share, and pal cli team share enable turns it on.",
+    `  ${style.cmd(setRule)}`,
+    `Then ${style.cmd("pal cli team share preview")} shows what it would share, and ${style.cmd("pal cli team share enable")} turns it on.`,
   ].join("\n");
 }
 
@@ -37,11 +39,12 @@ export function remotes(): (project: string) => string | null {
   return (project) => byName.get(project) ?? null;
 }
 
-const NEXT_STEPS = [
-  "",
-  "Nothing was uploaded. pal cli team share enable shares tickets from then on;",
-  "pal cli team share backfill --since <date> shares earlier ones.",
-];
+export const previewNextSteps = (style = createStyle()) =>
+  [
+    "",
+    `Nothing was uploaded. ${style.cmd("pal cli team share enable")} shares tickets from then on;`,
+    `${style.cmd("pal cli team share backfill --since <date>")} shares earlier ones.`,
+  ].join("\n");
 
 export const previewLeaf = leaf({
   summary:
@@ -60,7 +63,7 @@ export const previewLeaf = leaf({
     if (!Number.isInteger(days) || days < 1)
       throw new UsageError("--days takes a whole number of days");
 
-    if (showPreview(days)) console.log(NEXT_STEPS.join("\n"));
+    if (showPreview(days)) console.log(previewNextSteps());
   },
 });
 
