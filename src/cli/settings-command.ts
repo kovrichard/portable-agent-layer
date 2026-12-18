@@ -11,7 +11,7 @@ import {
 } from "../core/settings";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { readSettingsSchema, type SchemaNode, unknownSettingsKeys } from "./doctor/state";
-import { settingsValueProblems } from "./settings-values";
+import { schemaAt, settingsValueProblems } from "./settings-values";
 
 type Tree = Record<string, unknown>;
 
@@ -57,13 +57,59 @@ function newValueProblems(schema: SchemaNode, before: Tree, after: Tree): string
   return settingsValueProblems(after, schema).filter((problem) => !known.has(problem));
 }
 
-function refuseWhatTheSchemaRejects(before: Tree, after: Tree): void {
+/** What a key is for, its keys or default, and a command that sets it. */
+function settingHelp(key: string, node: SchemaNode): string[] {
+  const keys = Object.entries(node.properties ?? {}).map(
+    ([name, child]) => `  ${key}.${name}: ${child.description ?? ""}`
+  );
+  const example = node.examples?.[0];
+
+  return [
+    ...(node.description ? [node.description] : []),
+    ...(keys.length > 0 ? ["Keys:", ...keys] : []),
+    ...(node.default !== undefined ? [`Default: ${JSON.stringify(node.default)}`] : []),
+    ...(example !== undefined
+      ? [`Example: pal cli settings set ${key} '${JSON.stringify(example)}'`]
+      : []),
+  ];
+}
+
+function helpFor(key: string): string[] {
+  const schema = readSettingsSchema();
+  const node = schema && schemaAt(schema, key);
+
+  return node ? settingHelp(key, node) : [];
+}
+
+const looksLikeJson = (text: string) => /^\s*[[{]/.test(text);
+
+function refuseShellMangledJson(key: string, text: string, value: unknown): void {
+  if (typeof value !== "string" || !looksLikeJson(text)) return;
+
+  throw new UsageError(
+    [
+      `${text} is not JSON, so ${key} was not changed. The shell removes double quotes it is not told to keep: wrap the whole value in single quotes.`,
+      ...helpFor(key),
+    ].join("\n")
+  );
+}
+
+function refuseWhatTheSchemaRejects(key: string, before: Tree, after: Tree): void {
   const schema = readSettingsSchema();
   if (!schema) return;
   const unknown = newUnknownKeys(schema, before, after);
   if (unknown.length > 0) throw new UsageError(`unknown setting: ${unknown.join(", ")}`);
   const problems = newValueProblems(schema, before, after);
-  if (problems.length > 0) throw new UsageError(problems.join("; "));
+  if (problems.length > 0)
+    throw new UsageError([problems.join("; "), ...helpFor(key)].join("\n"));
+}
+
+/** A set key as JSON; an unset one explained, so `get` shows what to set. */
+export function shownSetting(key: string): string {
+  const value = valueAt(readSettings(), key);
+  if (value !== undefined) return JSON.stringify(value, null, 2);
+
+  return [`${key} is not set.`, ...helpFor(key)].join("\n");
 }
 
 export function setSetting(
@@ -72,8 +118,9 @@ export function setSetting(
 ): { previous: unknown; value: unknown } {
   const before = readSettings() as Tree;
   const value = parsedValue(text);
+  refuseShellMangledJson(key, text, value);
   const after = withValueAt(before, key, value);
-  refuseWhatTheSchemaRejects(before, after);
+  refuseWhatTheSchemaRejects(key, before, after);
   const previous = valueAt(before, key);
   writeSettings(after as PalSettingsData);
   appendEvent("setting", { key, change: "set" }, { content: { value, previous } });
@@ -90,9 +137,7 @@ export const settingsCommand = group({
       summary: "Print one setting by its dotted key, or all of them",
       args: "[key]",
       run: ({ positionals: [key] }) =>
-        console.log(
-          JSON.stringify(key ? valueAt(readSettings(), key) : readSettings(), null, 2)
-        ),
+        console.log(key ? shownSetting(key) : JSON.stringify(readSettings(), null, 2)),
     }),
     set: leaf({
       summary: "Set one setting by its dotted key; the value is JSON when it parses",

@@ -5,6 +5,7 @@
 
 import { EVENT_FIELDS, type EventType } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
+import { originRemoteFromConfig } from "../core/remote";
 import { raw as readSettings } from "../core/settings";
 import { type ShareSettings, shareSettingsOf } from "../core/share-rules";
 import { readAllProjects } from "../progress/projects";
@@ -30,6 +31,23 @@ function previewEvent(e: LoggedEvent): PreviewEvent {
     project: typeof e.project === "string" ? e.project : null,
     fields: Object.fromEntries(names.map((name) => [name, e[name]])),
   };
+}
+
+const ownerGlob = (remote: string | null) =>
+  remote ? remote.replace(/\/[^/]+$/, "/*") : "github.com/<org>/*";
+
+/** Says what a share rule is and gives one to run, for this folder's owner when it has a remote. */
+export function noShareRulesHelp(dir = process.cwd()): string {
+  const rule = JSON.stringify([
+    { remote: ownerGlob(originRemoteFromConfig(dir)), events: ["ticket"] },
+  ]);
+
+  return [
+    "No share rules on this machine, so nothing is shared.",
+    "A rule names the repositories whose tickets the team sees, by git remote; * matches within one path part:",
+    `  pal cli settings set team.share '${rule}'`,
+    "Then pal cli team share preview shows what it would share, and pal cli team share enable turns it on.",
+  ].join("\n");
 }
 
 export function remotes(): (project: string) => string | null {
@@ -108,9 +126,7 @@ export const previewLeaf = leaf({
 export function showPreview(days: number): void {
   const settings = shareSettingsOf(readSettings().team);
   if (settings.share.length === 0) {
-    console.log(
-      "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
-    );
+    console.log(noShareRulesHelp());
 
     return;
   }
