@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { noShareRulesHelp } from "../src/cli/team-share";
+import { noShareRulesHelp, previewNextSteps } from "../src/cli/team-share";
+import { createStyle } from "../src/cli/ui/style";
 import { freshTestDir } from "./lib/test-home";
 
 let dir: string;
@@ -19,6 +20,20 @@ test("with no rules, it prints a ready rule for the repositories of this folder'
 
   expect(noShareRulesHelp(dir)).toContain(
     `pal cli settings set team.share '[{"remote":"github.com/acme/*","events":["ticket"]}]'`
+  );
+});
+
+test("commands are painted the way doctor paints them, on a colour terminal", () => {
+  const style = createStyle({
+    rich: true,
+    color: "truecolor",
+    unicode: true,
+    width: 100,
+  });
+
+  expect(noShareRulesHelp(dir, style)).toContain(style.cmd("pal cli team share enable"));
+  expect(previewNextSteps(style)).toContain(
+    style.cmd("pal cli team share backfill --since <date>")
   );
 });
 
