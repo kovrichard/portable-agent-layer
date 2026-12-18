@@ -828,6 +828,54 @@
               "description": "How far back to look (default 30)"
             }
           ]
+        },
+        {
+          "name": "share",
+          "summary": "Share tickets with the team: rules in settings, turned on and off here",
+          "commands": [
+            {
+              "name": "status",
+              "summary": "Show the share rules, whether tickets go to the team, and how many have"
+            },
+            {
+              "name": "preview",
+              "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
+              "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+              "options": [
+                {
+                  "name": "days",
+                  "type": "string",
+                  "value": "<n>",
+                  "description": "How far back to look (default 30)"
+                }
+              ]
+            },
+            {
+              "name": "enable",
+              "summary": "Start sharing tickets the rules name, from now on; asks you in a terminal"
+            },
+            {
+              "name": "disable",
+              "summary": "Stop sharing new tickets; what was shared stays, and team retract hides it"
+            },
+            {
+              "name": "backfill",
+              "summary": "Share tickets the rules name from before sharing was turned on; asks you in a terminal",
+              "options": [
+                {
+                  "name": "since",
+                  "type": "string",
+                  "value": "<date>",
+                  "description": "The earliest day to share, e.g. 2026-12-01"
+                }
+              ]
+            },
+            {
+              "name": "duplicates",
+              "summary": "List open tickets of a project that likely say the same thing; merging stays yours",
+              "args": "<project>"
+            }
+          ]
         }
       ]
     },

@@ -19,6 +19,7 @@ import {
   iscLine,
   isIscLine,
   parseIscs,
+  withByline,
 } from "./isc-line";
 import { recordTicketLine } from "./ticket-events";
 
@@ -143,10 +144,19 @@ export function importedTicketId(project: string, was: string, text: string): st
   return windows.find((id) => !allDigits(id)) ?? `x${chars.slice(1, IMPORTED_ID_LENGTH)}`;
 }
 
+/** Teammates' states for a project's tickets, as team sync brought them in. */
+export interface SharedTickets {
+  /** Each with the name of the teammate who wrote it. */
+  states: { state: TicketState; by: string }[];
+  /** Who opened each ticket a teammate opened. */
+  openedBy: ReadonlyMap<string, string>;
+}
+
 export interface TicketOwner {
   name: string;
   /** Dates a closed ticket that sat in Criteria with no archive heading. */
   created: string;
+  shared?: SharedTickets;
 }
 
 /**
@@ -156,20 +166,24 @@ export interface TicketOwner {
  */
 function importedStates(owner: TicketOwner, stored: TicketSections): TicketState[] {
   const archivedOn = archiveDates(stored.changelog);
+  const theirs = new Set(owner.shared?.states.map(({ state }) => state.ticket));
+  const lines = [...parseIscs(stored.criteria), ...parseIscs(stored.changelog)];
 
-  return [...parseIscs(stored.criteria), ...parseIscs(stored.changelog)].map((isc) => {
-    const numbered = allDigits(isc.id);
-    const closedOn = archivedOn.get(isc.id) ?? owner.created.slice(0, 10);
+  return lines
+    .filter((isc) => !theirs.has(isc.id))
+    .map((isc) => {
+      const numbered = allDigits(isc.id);
+      const closedOn = archivedOn.get(isc.id) ?? owner.created.slice(0, 10);
 
-    return {
-      ticket: numbered ? importedTicketId(owner.name, isc.id, isc.text) : isc.id,
-      status: isc.status,
-      title: isc.title,
-      text: isc.text,
-      since: isc.status === "open" ? undefined : closedOn,
-      was: numbered ? isc.id : undefined,
-    };
-  });
+      return {
+        ticket: numbered ? importedTicketId(owner.name, isc.id, isc.text) : isc.id,
+        status: isc.status,
+        title: isc.title,
+        text: isc.text,
+        since: isc.status === "open" ? undefined : closedOn,
+        was: numbered ? isc.id : undefined,
+      };
+    });
 }
 
 function oldNumber(state: TicketState): number {
@@ -185,21 +199,26 @@ function byPlace(a: TicketState, b: TicketState): number {
   return a.ticket.localeCompare(b.ticket);
 }
 
-const lineOf = (state: TicketState) =>
-  iscLine({
-    id: state.ticket,
-    title: state.title,
-    text: state.text,
-    status: state.status,
-  });
+type Bylines = ReadonlyMap<string, string>;
 
-function archiveBlocks(closed: TicketState[]): string {
+const lineOf = (state: TicketState, bylines: Bylines) =>
+  withByline(
+    iscLine({
+      id: state.ticket,
+      title: state.title,
+      text: state.text,
+      status: state.status,
+    }),
+    bylines.get(state.ticket)
+  );
+
+function archiveBlocks(closed: TicketState[], bylines: Bylines): string {
   const blocks = new Map<string, string[]>();
 
   for (const state of closed) {
     const kind = state.status === "retired" ? "Retired" : "Archived";
     const heading = `### ${kind} ${(state.since ?? "").slice(0, 10)}`;
-    blocks.set(heading, [...(blocks.get(heading) ?? []), lineOf(state)]);
+    blocks.set(heading, [...(blocks.get(heading) ?? []), lineOf(state, bylines)]);
   }
 
   return [...blocks]
@@ -212,18 +231,56 @@ const joinParts = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
 /** Criteria and Changelog as they read: the ISA's own text, then the tickets. */
 export function renderTickets(
   tickets: TicketState[],
-  rest: TicketSections
+  rest: TicketSections,
+  bylines: Bylines = new Map()
 ): TicketSections {
   const placed = [...tickets].sort(byPlace);
-  const open = placed.filter((t) => t.status === "open").map(lineOf);
+  const open = placed.filter((t) => t.status === "open").map((t) => lineOf(t, bylines));
 
   return {
     criteria: joinParts(rest.criteria, open.join("\n")),
     changelog: joinParts(
       rest.changelog,
-      archiveBlocks(placed.filter((t) => t.status !== "open"))
+      archiveBlocks(
+        placed.filter((t) => t.status !== "open"),
+        bylines
+      )
     ),
   };
+}
+
+/** Who opened a ticket a teammate opened, and who closed one a teammate closed. */
+function bylinesOf(tickets: TicketState[], shared: SharedTickets | undefined): Bylines {
+  const bylines = new Map<string, string>();
+
+  if (!shared) return bylines;
+  const writerOf = new Map(
+    shared.states.map(({ state, by }) => [serializeTicket(state), by])
+  );
+
+  for (const ticket of tickets) {
+    const opener = shared.openedBy.get(ticket.ticket);
+    const closer =
+      ticket.status === "open" ? undefined : writerOf.get(serializeTicket(ticket));
+    const parts = [
+      opener ? `by ${opener}` : "",
+      closer && closer !== opener ? `closed by ${closer}` : "",
+    ].filter(Boolean);
+    if (parts.length > 0) bylines.set(ticket.ticket, parts.join(" · "));
+  }
+
+  return bylines;
+}
+
+/** Each ticket's newest state, yours and your teammates', whoever wrote it last. */
+function currentTickets(
+  log: string,
+  imports: string[],
+  owner: TicketOwner
+): TicketState[] {
+  const theirs = owner.shared?.states.map(({ state }) => serializeTicket(state)) ?? [];
+
+  return replayTickets([log, ...imports, ...theirs].join("\n"));
 }
 
 /** A section with its ticket lines and archive headings taken out. */
@@ -334,6 +391,8 @@ function oldNumbersOf(tickets: TicketState[]): Record<string, string[]> {
 export interface TicketView {
   sections: TicketSections;
   oldNumbers: Record<string, string[]>;
+  /** Who opened or closed each ticket a teammate touched. */
+  bylines: Record<string, string>;
 }
 
 /** The sections as read: the log, plus any ticket line ISA.md still holds. */
@@ -343,11 +402,13 @@ export function readTicketSections(
   stored: TicketSections
 ): TicketView {
   const log = readLog(ticketLogIn(projectDir));
-  const tickets = replayTickets([log, ...pendingImports(log, owner, stored)].join("\n"));
+  const tickets = currentTickets(log, pendingImports(log, owner, stored), owner);
+  const bylines = bylinesOf(tickets, owner.shared);
 
   return {
-    sections: renderTickets(tickets, stripped(stored)),
+    sections: renderTickets(tickets, stripped(stored), bylines),
     oldNumbers: oldNumbersOf(tickets),
+    bylines: Object.fromEntries(bylines),
   };
 }
 
@@ -362,7 +423,7 @@ export function writeTicketSections(
   const file = ticketLogIn(projectDir);
   const log = readLog(file);
   const imports = pendingImports(log, owner, stored());
-  const current = replayTickets([log, ...imports].join("\n"));
+  const current = currentTickets(log, imports, owner);
   const changes = ticketChanges(current, sections, now).map(serializeTicket);
   appendTicketLines(file, owner.name, [...imports, ...changes]);
 

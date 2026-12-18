@@ -7,12 +7,22 @@ import { syncCommandWith } from "../src/cli/sync";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
+import {
+  type ProjectProgress,
+  readProject,
+  saveProjectTickets,
+  writeProject,
+} from "../src/progress/projects";
+import { shareTicketsFrom } from "../src/progress/shared-tickets";
 import { joinAccount, setupAccount } from "../src/sync/account";
 import { runSync } from "../src/sync/run";
 import { awaitingNotice, readAwaiting } from "../src/team/awaiting";
 import { saveKnownTeam } from "../src/team/known-team";
 import { logName } from "../src/team/log";
+import { teamEvents } from "../src/team/team-bronze";
+import { teamTicketsAt } from "../src/team/team-tickets";
 import { runCommand } from "../src/tools/lib/command";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 const AGENT_VARS = [
@@ -231,6 +241,104 @@ describe("names", () => {
     expect((await team("name", "Nora")).err).toContain(
       "Your role cannot write, so the team would never see a name"
     );
+  });
+});
+
+describe("sharing tickets", () => {
+  const ACME = "github.com/acme/app";
+
+  /** A person's settings: their name, and share rules for acme's repositories. */
+  function sharesAcme(name: string): void {
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify({
+        identity: { principal: { name } },
+        team: { share: [{ remote: "github.com/acme/*" }] },
+      })
+    );
+    reload();
+  }
+
+  function fileTicket(slug: string, remote: string, line: string): void {
+    if (!readProject(slug)) writeProject(fakeProject({ name: slug, remote }));
+    const p = readProject(slug) as ProjectProgress;
+    p.criteria = [p.criteria, line].filter(Boolean).join("\n");
+    saveProjectTickets(p);
+  }
+
+  async function enableSharing() {
+    spies.push(
+      spyOn(askModule, "terminalAsker").mockReturnValue({ interactive: true } as never),
+      spyOn(askModule, "askLine").mockResolvedValue("yes")
+    );
+    const enabled = await team("share", "enable");
+
+    for (const spy of spies.splice(-2)) spy.mockRestore();
+
+    return enabled;
+  }
+
+  test("a ticket goes to a teammate's project of the same repository, their close comes back, and a private project stays home", async () => {
+    shareTicketsFrom((remote) => teamTicketsAt(process.env.PAL_HOME as string, remote));
+    const id = await alexWithTeam();
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file);
+    as("nora");
+    sharesAcme("Nora");
+    await team("join", "--team", id, "--store", teamStore);
+    expect((await enableSharing()).out).toContain("Sharing tickets from now on");
+
+    as("alex");
+    sharesAcme("Alex");
+    await team("sync");
+    expect((await team("share", "enable")).err).toContain("run it there yourself");
+    await enableSharing();
+    fileTicket(
+      "app",
+      `git@${ACME.replace("/", ":")}.git`,
+      "- [ ] ISC-k7m2abcd: fix the deploy"
+    );
+    fileTicket("diary", "github.com/alex/diary", "- [ ] ISC-d1aryabc: private thoughts");
+    expect((await team("sync")).out).toContain("Shared 1 ticket event(s) with the team");
+
+    as("nora");
+    writeProject(fakeProject({ name: "acme-app", remote: `https://${ACME}` }));
+    await team("sync");
+    const atNora = readProject("acme-app") as ProjectProgress;
+    expect(atNora.criteria).toBe("- [ ] ISC-k7m2abcd: fix the deploy · by Alex");
+    const held = JSON.stringify(teamEvents(process.env.PAL_HOME as string, id));
+    expect(held).toContain("fix the deploy");
+    expect(held).not.toContain("private thoughts");
+    atNora.criteria = "";
+    atNora.changelog = `### Archived ${new Date().toISOString().slice(0, 10)}\n- [x] ISC-k7m2abcd: fix the deploy`;
+    saveProjectTickets(atNora);
+    expect((await team("sync")).out).toContain("Shared 1 ticket event(s) with the team");
+
+    as("alex");
+    await team("sync");
+    expect(readProject("app")?.changelog).toContain(
+      "- [x] ISC-k7m2abcd: fix the deploy · closed by Nora"
+    );
+    expect((await team("share", "status")).out).toContain(
+      "Ticket events you have shared: 1"
+    );
+  });
+
+  test("duplicates lists likely pairs and how to merge them, and names a missing project", async () => {
+    await person("alex");
+    fileTicket("app", ACME, "- [ ] ISC-k7m2abcd: **Fix deploy** the deploy breaks");
+    fileTicket("app", ACME, "- [ ] ISC-q9w3abcd: **fix  DEPLOY** it fails on push");
+
+    expect((await team("share", "duplicates", "app")).out.split("\n")).toEqual([
+      "ISC-k7m2 and ISC-q9w3: same title",
+      "  ISC-k7m2 Fix deploy",
+      "  ISC-q9w3 fix  DEPLOY",
+      "Merge one in two steps:",
+      '  pal cli project edit-isc app <keep> "<both texts>"',
+      "  pal cli project retire-isc app <drop> --by <keep>",
+    ]);
+    expect((await team("share", "duplicates", "nope")).err).toContain("No project nope");
   });
 });
 
@@ -479,7 +587,7 @@ describe("share preview", () => {
     expect(report).toContain("Would share 0 event(s): none");
     expect(report).toContain("Withheld: nothing");
     expect(report.at(-1)).toBe(
-      "Stamped for the team when written: 0 (advisory; nothing uploads yet)"
+      "Stamped for the team when written: 0 (advisory; only tickets upload, once sharing is on)"
     );
   });
 
@@ -520,7 +628,7 @@ describe("share preview", () => {
         `  ${leaked} (ac-docs): npm token`,
         `  ${today} decision ac-docs: {"words":2} {"text":"use postgres"}`,
         `  ${today} decision ac-docs: (holds a credential; not shown)`,
-        "Stamped for the team when written: 2 (advisory; nothing uploads yet)",
+        "Stamped for the team when written: 2 (advisory; only tickets upload, once sharing is on)",
       ].join("\n")
     );
   });

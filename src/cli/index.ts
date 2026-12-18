@@ -23,7 +23,9 @@ import {
 } from "../core/agent-registry";
 import { palHome, palPkg, paths, platform } from "../core/paths";
 import { inference, previewInferenceRoute } from "../inference/inference";
+import { shareTicketsFrom } from "../progress/shared-tickets";
 import { log, narrateSteps } from "../targets/log";
+import { teamTicketsAt } from "../team/team-tickets";
 import { helpText, runCommand } from "../tools/lib/command";
 import { type DoctorResult, detectAgents } from "./doctor/agents";
 import { runDoctor } from "./doctor/run";
@@ -59,6 +61,7 @@ const tree = cliTree({
 // ── Route: pal cli <command> or pal [claude-args] ──
 
 if (allArgs[0] === "cli") {
+  shareTicketsFrom((remote) => teamTicketsAt(palHome(), remote));
   process.exitCode = await runCommand(tree, allArgs.slice(1), CLI_PATH);
 } else if (allArgs[0] === "--help" || allArgs[0] === "-h" || allArgs[0] === "help") {
   showHelp();
