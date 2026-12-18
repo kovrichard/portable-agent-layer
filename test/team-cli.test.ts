@@ -205,6 +205,19 @@ describe("names", () => {
       "longer than 60 characters"
     );
   });
+
+  test("a reader, whose lines never leave the machine, is not asked and cannot set one", async () => {
+    const id = await alexWithTeam();
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file, "--role", "reader");
+
+    as("nora");
+    expect((await team("join", "--team", id, "--store", teamStore)).err).toBe("");
+    expect((await team("name", "Nora")).err).toContain(
+      "Your role cannot write, so the team would never see a name"
+    );
+  });
 });
 
 describe("joining by invite", () => {
