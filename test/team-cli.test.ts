@@ -206,6 +206,20 @@ describe("names", () => {
     );
   });
 
+  test("a second machine of a named member keeps the name typed on the first", async () => {
+    const personal = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const recovery = await setupAccount(as("alex"), personal);
+    await team("create", "acmecorp", "--store", teamStore);
+    await team("name", "Alex Typed");
+    await team("sync");
+    await joinAccount(resolve(dir, "laptop"), personal, recovery);
+    as("laptop");
+    principalIs("Laptop Principal");
+
+    expect((await team("sync")).out).not.toContain("Laptop Principal");
+    expect((await team("name")).out).toBe("You appear in the team as Alex Typed");
+  });
+
   test("a reader, whose lines never leave the machine, is not asked and cannot set one", async () => {
     const id = await alexWithTeam();
     const nora = await keysOf("nora");

@@ -340,10 +340,14 @@ const syncLeaf = leaf({
   },
 });
 
-/** Uploads and takes in team events, then brings team skills up to date; also run right after a join. */
+/**
+ * Uploads and takes in team events, names a member who has no name yet once the
+ * pull shows their other machines named none, then brings team skills up to date.
+ */
 export async function syncTeamHere(): Promise<void> {
-  await ensureNameHere();
   printSync(await asUsage(() => syncTeam(palHome())));
+
+  if (await ensureNameHere()) printSync(await asUsage(() => syncTeam(palHome())));
   printSkillRows(await asUsage(refreshSkills), { changesOnly: true });
 }
 

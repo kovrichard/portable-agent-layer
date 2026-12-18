@@ -29,14 +29,16 @@ async function whereIAm(): Promise<Here | null> {
 }
 
 /** Gives a member without a name one: asked at a terminal, else the name PAL knows, else a hint. */
-export async function ensureNameHere(): Promise<void> {
+export async function ensureNameHere(): Promise<boolean> {
   const where = await asUsage(whereIAm);
-  if (!where?.canWrite) return;
+  if (!where?.canWrite) return false;
   const ask = terminalAsker().interactive ? askLine : null;
   const named = await asUsage(() => ensureMemberName(palHome(), where, ask));
   if (named) console.log(`You appear in the team as ${named}`);
   else if (!memberNames(palHome(), where.team).has(where.member))
     console.error(NAME_HINT);
+
+  return named !== null;
 }
 
 export const nameLeaf = leaf({

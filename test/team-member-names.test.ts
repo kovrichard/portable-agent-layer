@@ -30,12 +30,12 @@ function principalIs(name: string): void {
 }
 
 /** A teammate's stream as team sync leaves it on this machine. */
-function teammateNamed(name: string, ts: string): void {
-  const file = streamFile(home, TEAM, MATE, "s1");
+function teammateNamed(name: string, ts: string, stream = "s1"): void {
+  const file = streamFile(home, TEAM, MATE, stream);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    `${JSON.stringify({ id: ts, ts, type: "member_named", member: MATE, stream: "s1", fields: { name } })}\n`,
+    `${JSON.stringify({ id: ts, ts, type: "member_named", member: MATE, stream, fields: { name } })}\n`,
     { flag: "a" }
   );
 }
@@ -65,6 +65,13 @@ describe("memberNames", () => {
         [ME, "Rico"],
       ])
     );
+  });
+
+  test("across one member's machines the newest name counts, whichever stream is read first", () => {
+    teammateNamed("Máté", "2026-12-18T11:00:00.000Z", "a-laptop");
+    teammateNamed("Mate", "2026-12-18T10:00:00.000Z", "z-desktop");
+
+    expect(memberNames(home, TEAM).get(MATE)).toBe("Máté");
   });
 });
 
