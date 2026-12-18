@@ -21,14 +21,20 @@ import { leaf, UsageError } from "../tools/lib/command";
 const DAY_MS = 86_400_000;
 const SAMPLE = 10;
 
-function previewEvent(e: LoggedEvent): PreviewEvent {
+const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+
+/** A ticket's own project: older ticket events carry the folder's in `project`. */
+const projectOfEvent = (e: LoggedEvent) =>
+  (e.type === "ticket" ? textOrNull(e.iscProject) : null) ?? textOrNull(e.project);
+
+export function previewEvent(e: LoggedEvent): PreviewEvent {
   const names = EVENT_FIELDS[e.type as EventType] ?? [];
 
   return {
     id: e.id,
     ts: e.ts,
     type: e.type,
-    project: typeof e.project === "string" ? e.project : null,
+    project: projectOfEvent(e),
     fields: Object.fromEntries(names.map((name) => [name, e[name]])),
   };
 }
