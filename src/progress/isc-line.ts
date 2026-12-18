@@ -63,7 +63,7 @@ export function decodeIscText(stored: string): string {
 
 const ISC_LINE = /^-\s+\[( |x|~)\]\s+ISC-([0-9a-z]+):\s+(.+)$/i;
 
-/** " · by Máté · closed by Rico": who a teammate's ticket came from, never part of its text. */
+/** " · by Nora · closed by Alex": who a teammate's ticket came from, never part of its text. */
 const BYLINE = /(?: · (?:closed )?by [^·]+)+$/;
 
 export const withByline = (line: string, byline: string | undefined) =>

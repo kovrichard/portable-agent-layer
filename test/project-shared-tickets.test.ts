@@ -14,15 +14,15 @@ const theirs: SharedTickets = {
     {
       state: {
         at: "2026-12-18T09:00:00.000Z",
-        ticket: "m4t3abcd",
+        ticket: "q7w2abcd",
         status: "open",
         text: "fix the deploy",
         since: "2026-12-18T09:00:00.000Z",
       },
-      by: "Máté",
+      by: "Nora",
     },
   ],
-  openedBy: new Map([["m4t3abcd", "Máté"]]),
+  openedBy: new Map([["q7w2abcd", "Nora"]]),
 };
 
 beforeEach(() => shareTicketsFrom(() => undefined));
@@ -31,7 +31,7 @@ function seedSharedRepo(): void {
   seedProject(home(), { remote: APP });
   const p = readProject("demo");
   if (!p) throw new Error("demo missing");
-  p.criteria = "- [ ] ISC-r1c0abcd: write the docs";
+  p.criteria = "- [ ] ISC-k9x4abcd: write the docs";
   saveProjectTickets(p);
   shareTicketsFrom((remote) => (remote === APP ? theirs : undefined));
 }
@@ -49,21 +49,21 @@ describe("a project in a repository the team shares", () => {
     };
 
     expect(readProject("demo")?.criteria).toBe(
-      "- [ ] ISC-m4t3abcd: fix the deploy · by Máté\n- [ ] ISC-r1c0abcd: write the docs"
+      "- [ ] ISC-q7w2abcd: fix the deploy · by Nora\n- [ ] ISC-k9x4abcd: write the docs"
     );
     expect(listed.iscs.map((i) => [i.id, i.by])).toEqual([
-      ["m4t3abcd", "by Máté"],
-      ["r1c0abcd", undefined],
+      ["q7w2abcd", "by Nora"],
+      ["k9x4abcd", undefined],
     ]);
   });
 
   test("a ticket command on your own ticket leaves theirs out of your log", async () => {
     seedSharedRepo();
     const before = logLines();
-    await projectCliJson("complete-isc", "demo", "r1c0abcd");
+    await projectCliJson("complete-isc", "demo", "k9x4abcd");
 
     expect(logLines()).toHaveLength(before.length + 1);
-    expect(logLines().join("\n")).not.toContain("m4t3abcd");
+    expect(logLines().join("\n")).not.toContain("q7w2abcd");
   });
 
   test("another repository's project sees none of them", () => {

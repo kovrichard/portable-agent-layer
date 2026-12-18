@@ -55,29 +55,29 @@ const asked = (answer: string) => {
 
 describe("memberNames", () => {
   test("each member's newest name counts", () => {
-    teammateNamed("Mate", "2026-12-18T10:00:00.000Z");
-    teammateNamed("Máté", "2026-12-18T11:00:00.000Z");
-    nameMember(home, where, "Rico");
+    teammateNamed("Nora", "2026-12-18T10:00:00.000Z");
+    teammateNamed("Nóra", "2026-12-18T11:00:00.000Z");
+    nameMember(home, where, "Alex");
 
     expect(memberNames(home, TEAM)).toEqual(
       new Map([
-        [MATE, "Máté"],
-        [ME, "Rico"],
+        [MATE, "Nóra"],
+        [ME, "Alex"],
       ])
     );
   });
 
   test("across one member's machines the newest name counts, whichever stream is read first", () => {
-    teammateNamed("Máté", "2026-12-18T11:00:00.000Z", "a-laptop");
-    teammateNamed("Mate", "2026-12-18T10:00:00.000Z", "z-desktop");
+    teammateNamed("Nóra", "2026-12-18T11:00:00.000Z", "a-laptop");
+    teammateNamed("Nora", "2026-12-18T10:00:00.000Z", "z-desktop");
 
-    expect(memberNames(home, TEAM).get(MATE)).toBe("Máté");
+    expect(memberNames(home, TEAM).get(MATE)).toBe("Nóra");
   });
 });
 
 describe("nameMember", () => {
   test("keeps a name on one line, its spaces collapsed", () => {
-    expect(nameMember(home, where, "  Kovács   Richárd ")).toBe("Kovács Richárd");
+    expect(nameMember(home, where, "  José   María ")).toBe("José María");
   });
 
   test.each([
@@ -91,19 +91,19 @@ describe("nameMember", () => {
 
 describe("ensureMemberName", () => {
   test("asks once, offering the name PAL knows, and Enter keeps it", async () => {
-    principalIs("Rico");
+    principalIs("Alex");
     const terminal = asked("");
 
-    expect(await ensureMemberName(home, where, terminal.ask)).toBe("Rico");
+    expect(await ensureMemberName(home, where, terminal.ask)).toBe("Alex");
     expect(await ensureMemberName(home, where, terminal.ask)).toBeNull();
-    expect(terminal.questions).toEqual(["Your name for the team [Rico]: "]);
+    expect(terminal.questions).toEqual(["Your name for the team [Alex]: "]);
   });
 
   test("a typed answer wins over the name PAL knows", async () => {
-    principalIs("Rico");
+    principalIs("Alex");
 
-    expect(await ensureMemberName(home, where, asked("Richárd").ask)).toBe("Richárd");
-    expect(memberNames(home, TEAM).get(ME)).toBe("Richárd");
+    expect(await ensureMemberName(home, where, asked("Alexander").ask)).toBe("Alexander");
+    expect(memberNames(home, TEAM).get(ME)).toBe("Alexander");
   });
 
   test("the install default User is never offered, and Enter on it names nobody", async () => {
@@ -115,9 +115,9 @@ describe("ensureMemberName", () => {
   });
 
   test("without a terminal, the name PAL knows is taken as it is", async () => {
-    principalIs("Rico");
+    principalIs("Alex");
 
-    expect(await ensureMemberName(home, where, null)).toBe("Rico");
+    expect(await ensureMemberName(home, where, null)).toBe("Alex");
   });
 
   test("without a terminal and with only the default, nobody is named", async () => {

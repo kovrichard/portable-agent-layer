@@ -137,14 +137,14 @@ function named(member: string, name: string): void {
 describe("sharedTicketsFor", () => {
   const opened = {
     remote: APP,
-    ticket: "m4t3abcd",
+    ticket: "q7w2abcd",
     status: "open",
     at: "2026-12-18T09:00:00.000Z",
     since: "2026-12-18T09:00:00.000Z",
   };
 
   test("brings in a teammate's tickets of the same repository, however it was cloned, by name", () => {
-    named(MATE, "Máté");
+    named(MATE, "Nora");
     mateWrote(opened, { text: "fix the deploy", title: "Deploy" });
     mateWrote(
       { ...opened, remote: "github.com/acme/other", ticket: "zzzzzzzz" },
@@ -162,16 +162,16 @@ describe("sharedTicketsFor", () => {
         {
           state: {
             at: opened.at,
-            ticket: "m4t3abcd",
+            ticket: "q7w2abcd",
             status: "open",
             title: "Deploy",
             text: "fix the deploy",
             since: opened.since,
           },
-          by: "Máté",
+          by: "Nora",
         },
       ],
-      openedBy: new Map([["m4t3abcd", "Máté"]]),
+      openedBy: new Map([["q7w2abcd", "Nora"]]),
     });
   });
 
@@ -180,18 +180,18 @@ describe("sharedTicketsFor", () => {
       home,
       { team: TEAM, member: ME },
       "ticket",
-      { ...opened, ticket: "r1c0abcd", bronzeId: "e9" },
+      { ...opened, ticket: "k9x4abcd", bronzeId: "e9" },
       { text: "mine" }
     );
     mateWrote(
-      { ...opened, ticket: "r1c0abcd", at: "2026-12-18T11:00:00.000Z", status: "done" },
+      { ...opened, ticket: "k9x4abcd", at: "2026-12-18T11:00:00.000Z", status: "done" },
       { text: "mine" }
     );
 
     const shared = sharedTicketsFor(home, { team: TEAM, member: ME }, APP);
 
     expect(shared.states.map((s) => [s.state.ticket, s.by])).toEqual([
-      ["r1c0abcd", MATE.slice(0, 8)],
+      ["k9x4abcd", MATE.slice(0, 8)],
     ]);
     expect(shared.openedBy.size).toBe(0);
     expect(publishedTicketEvents(home, { team: TEAM, member: ME })).toEqual(
