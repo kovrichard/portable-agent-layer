@@ -818,8 +818,8 @@
         },
         {
           "name": "preview",
-          "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
-          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+          "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
           "options": [
             {
               "name": "days",
@@ -839,8 +839,8 @@
             },
             {
               "name": "preview",
-              "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
-              "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+              "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+              "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
               "options": [
                 {
                   "name": "days",

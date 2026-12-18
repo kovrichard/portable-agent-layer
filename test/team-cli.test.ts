@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { appendEvent } from "../src/bronze/events";
 import * as askModule from "../src/cli/ask-line";
 import { syncCommandWith } from "../src/cli/sync";
 import { teamCommand } from "../src/cli/team";
@@ -575,61 +574,22 @@ describe("share preview", () => {
     );
   });
 
-  test("with a rule, prints the shadow report for the window", async () => {
+  test("with a rule, says what the team would have received and what comes next", async () => {
     const home = await person("alex");
     writeFileSync(
       settingsPath(home),
-      JSON.stringify({ team: { share: [{ project: "ac-docs" }] } })
+      JSON.stringify({ team: { share: [{ remote: "github.com/acmecorp/*" }] } })
     );
     reload();
-    const report = (await team("preview", "--days", "7")).out.split("\n");
 
-    expect(report[0]).toBe("Shadow preview of the last 7 days: nothing uploads.");
-    expect(report).toContain("Would share 0 event(s): none");
-    expect(report).toContain("Withheld: nothing");
-    expect(report.at(-1)).toBe(
-      "Stamped for the team when written: 0 (advisory; only tickets upload, once sharing is on)"
-    );
-  });
-
-  test("counts per rule and project, withholds the rest and hides credentials", async () => {
-    const home = await person("alex");
-    writeFileSync(
-      settingsPath(home),
-      JSON.stringify({
-        team: {
-          share: [{ project: "ac-docs" }, { remote: "github.com/acmecorp/*" }],
-        },
-      })
-    );
-    reload();
-    const decide = (project: string | null, text: string, ts = new Date()) =>
-      appendEvent(
-        "decision",
-        { words: 2 },
-        { project, cwd: dir, ts: ts.toISOString(), content: { text } }
-      );
-    decide(null, "no project");
-    decide("home", "private one");
-    decide("home", "private two");
-    decide("ac-docs", "use postgres");
-    const key = `${"npm_"}${"a".repeat(36)}`;
-    const leaked = decide("ac-docs", `token ${key}`);
-    decide("ac-docs", "too old", new Date(Date.now() - 3 * 86_400_000));
-    const today = new Date().toISOString().slice(0, 10);
-
-    expect((await team("preview", "--days", "2")).out).toBe(
+    expect((await team("preview", "--days", "7")).out).toBe(
       [
-        "Shadow preview of the last 2 days: nothing uploads.",
-        "  Rule 1, project ac-docs: 2 event(s)",
-        "  Rule 2, remote github.com/acmecorp/*: 0 event(s)",
-        "Would share 2 event(s): ac-docs (2)",
-        "Withheld: home (2), (no project) (1)",
-        "Credentials found in 1 event(s); they would be refused:",
-        `  ${leaked} (ac-docs): npm token`,
-        `  ${today} decision ac-docs: {"words":2} {"text":"use postgres"}`,
-        `  ${today} decision ac-docs: (holds a credential; not shown)`,
-        "Stamped for the team when written: 2 (advisory; only tickets upload, once sharing is on)",
+        "If sharing had been on for the last 7 days, the team would have received no tickets.",
+        "",
+        "Passwords, API keys and tokens: none found. A ticket holding one is never uploaded.",
+        "",
+        "Nothing was uploaded. pal cli team share enable shares tickets from then on;",
+        "pal cli team share backfill --since <date> shares earlier ones.",
       ].join("\n")
     );
   });
