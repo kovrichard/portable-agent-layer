@@ -18,6 +18,7 @@ interface InferenceOutcome {
   success: boolean;
   output?: string;
   error?: string;
+  noReply?: true;
   usage?: InferenceUsage;
 }
 
@@ -37,7 +38,7 @@ function failureOf(outcome: InferenceOutcome, route: string): string | null {
 
   if (outcome.output) return "unparsable";
 
-  return outcome.error ? "error" : "no-reply";
+  return outcome.error && !outcome.noReply ? "error" : "no-reply";
 }
 
 export function logInferenceCall(
