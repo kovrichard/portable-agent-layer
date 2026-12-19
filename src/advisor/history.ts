@@ -21,7 +21,8 @@ export interface HistoryLimits {
 }
 
 const DEFAULT_LIMITS: HistoryLimits = {
-  budgetChars: 400_000,
+  // 2026-12-19: ~0.5 USD per 100k chars on Fable 5.2 (two live calls); 240k keeps a call under ~1.7 USD
+  budgetChars: 240_000,
   recentEntries: 40,
   recentEntryChars: 12_000,
   olderToolChars: 1_500,

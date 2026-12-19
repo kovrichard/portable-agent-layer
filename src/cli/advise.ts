@@ -3,25 +3,12 @@
  * where the work should go next.
  */
 
+import { adviceHeader } from "../advisor/advice-header";
 import { type AdviseDeps, type AdviseResult, advise } from "../advisor/advise";
-import type { FittedHistory } from "../advisor/history";
 import { leaf } from "../tools/lib/command";
 
-function cutNote(history: FittedHistory): string {
-  const cuts = [
-    history.trimmedEntries && `${history.trimmedEntries} shortened`,
-    history.omittedEntries && `${history.omittedEntries} omitted`,
-  ].filter(Boolean);
-
-  return cuts.length ? ` (${cuts.join(", ")})` : "";
-}
-
 function adviceReport(result: Extract<AdviseResult, { advice: string }>): string {
-  const { history } = result;
-  const model = result.model ? ` (${result.model})` : "";
-  const header = `Advisor${model} read ${history.entries} entries${cutNote(history)}:`;
-
-  return `${header}\n\n${result.advice}`;
+  return `${adviceHeader(result.history, result.model)}\n\n${result.advice}`;
 }
 
 export async function adviseFromCli(deps?: AdviseDeps): Promise<number> {

@@ -44,23 +44,23 @@ describe("claudeLineEntries", () => {
     ]);
   });
 
-  test("keeps an earlier pal cli advise result as advice", () => {
-    const calls = new CallNumbers();
-    claudeLineEntries(
-      assistant({
-        type: "tool_use",
-        id: "c",
-        name: "Bash",
-        input: { command: "pal cli advise" },
-      }),
-      calls
-    );
-    const [entry] = claudeLineEntries(
-      user([{ type: "tool_result", tool_use_id: "c", content: "do X" }]),
-      calls
-    );
+  const resultKind = (content: string) =>
+    claudeLineEntries(user([{ type: "tool_result", tool_use_id: "c", content }]))[0]
+      ?.kind;
 
-    expect(entry?.kind).toBe("advice");
+  test("an earlier advice is found by its printed header, whatever ran it", () => {
+    expect(resultKind("Advisor (m-1) read 115 entries (21 shortened):\n\ndo X")).toBe(
+      "advice"
+    );
+    expect(resultKind("Advisor read 3 entries:\n\ndo X\n\nreal\t0m31.1s\nexit=0")).toBe(
+      "advice"
+    );
+  });
+
+  test("output that only mentions pal cli advise is a plain result", () => {
+    expect(
+      resultKind("[feat/advisor 193f0d2] feat(advisor): pal cli advise reviews")
+    ).toBe("tool_result");
   });
 
   test("says the native advisor's encrypted result cannot be read", () => {

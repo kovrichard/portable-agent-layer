@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { isAdviceOutput } from "../../advisor/advice-header";
 import type { AdvisorEntry } from "../../advisor/history";
 import { shorten } from "../../advisor/history";
 import { transcriptLines } from "../../bronze/transcript-lines";
@@ -12,7 +13,6 @@ import { platform } from "../../core/paths";
 
 /** Bounds memory on a gigabyte transcript; history.ts cuts further. */
 const READ_CAP = 40_000;
-const ADVISE_COMMAND = /\bpal cli advise\b/;
 const NATIVE_ADVICE_HIDDEN =
   "[Claude Code stores this advice encrypted; it cannot be read]";
 
@@ -37,7 +37,7 @@ interface Block {
   text?: string;
   id?: string;
   name?: string;
-  input?: { command?: unknown };
+  input?: unknown;
   content?: unknown;
   tool_use_id?: string;
   is_error?: boolean;
@@ -51,13 +51,9 @@ interface Line {
   attachment?: { type?: string; content?: unknown; hookName?: string };
 }
 
-/**
- * Numbers each tool call so a result printed after parallel calls says which
- * call it answers, and remembers which calls asked the advisor.
- */
+/** Numbers each tool call so a result printed after parallel calls says which call it answers. */
 export class CallNumbers {
   private readonly numbers = new Map<string, number>();
-  private readonly adviceCalls = new Set<string>();
 
   number(id = ""): number {
     const known = this.numbers.get(id);
@@ -66,14 +62,6 @@ export class CallNumbers {
     this.numbers.set(id, next);
 
     return next;
-  }
-
-  markAdvice(id = ""): void {
-    this.adviceCalls.add(id);
-  }
-
-  isAdvice(id = ""): boolean {
-    return this.adviceCalls.has(id);
   }
 }
 
@@ -95,13 +83,7 @@ function textOf(content: unknown): string {
   return Array.isArray(content) ? content.map(partText).join("\n") : "";
 }
 
-const asksAdvisor = (block: Block) =>
-  block.name === "advisor" ||
-  (block.name === "Bash" && ADVISE_COMMAND.test(String(block.input?.command ?? "")));
-
 function callEntry(block: Block, calls: CallNumbers): AdvisorEntry {
-  if (asksAdvisor(block)) calls.markAdvice(block.id);
-
   return entry(
     "tool_call",
     `#${calls.number(block.id)} ${block.name} ${JSON.stringify(block.input ?? {})}`
@@ -111,9 +93,9 @@ function callEntry(block: Block, calls: CallNumbers): AdvisorEntry {
 function resultEntry(block: Block, calls: CallNumbers): AdvisorEntry {
   const failed = block.is_error ? " [error]" : "";
   const head = `of #${calls.number(block.tool_use_id)}${failed}`;
-  const body =
-    block.type === "advisor_tool_result" ? NATIVE_ADVICE_HIDDEN : textOf(block.content);
-  const kind = calls.isAdvice(block.tool_use_id) ? "advice" : "tool_result";
+  const native = block.type === "advisor_tool_result";
+  const body = native ? NATIVE_ADVICE_HIDDEN : textOf(block.content);
+  const kind = native || isAdviceOutput(body) ? "advice" : "tool_result";
 
   return entry(kind, `${head}\n${body}`);
 }
