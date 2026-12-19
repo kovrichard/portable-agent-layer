@@ -280,6 +280,21 @@
         }
       }
     },
+    "advisor": {
+      "type": "object",
+      "description": "The advisor (pal cli advise): a stronger model that reads the running session and advises the agent. Per agent: \"off\", a tier (small, medium, large, flagship) or a model id passed to the agent as it is. An agent with no entry is off. Only Claude Code is supported yet; the other agents accept a value and do nothing. pal cli advise status shows what each agent resolves to.",
+      "default": {},
+      "examples": [{ "claude": "flagship" }, { "claude": "claude-fable-5-2", "codex": "off" }],
+      "additionalProperties": false,
+      "properties": {
+        "claude": { "type": "string", "examples": ["flagship"], "description": "Claude Code's advisor: off, a tier or a Claude model id." },
+        "opencode": { "type": "string", "examples": ["off"], "description": "opencode's advisor; not supported yet." },
+        "cursor": { "type": "string", "examples": ["off"], "description": "Cursor's advisor; not supported yet." },
+        "copilot": { "type": "string", "examples": ["off"], "description": "Copilot's advisor; not supported yet." },
+        "codex": { "type": "string", "examples": ["off"], "description": "Codex's advisor; not supported yet." },
+        "antigravity": { "type": "string", "examples": ["off"], "description": "Antigravity's advisor; not supported yet." }
+      }
+    },
     "systemOne": {
       "type": "object",
       "description": "System One judgments: typed questions a dedicated model answers instead of the agent. Absent means every caller is off.",

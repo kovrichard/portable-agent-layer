@@ -52,6 +52,8 @@ export interface PalSettingsData {
     share?: Array<{ remote?: string; project?: string; events?: string[] }>;
     never?: Array<{ project: string }>;
   };
+  /** The advisor per agent: "off", a tier or a model id. An absent agent is off. */
+  advisor?: Record<string, string>;
   /** System One judgments: provider, pinned model and the callers in shadow or live. Absent means every caller is off. */
   systemOne?: {
     provider?: string;

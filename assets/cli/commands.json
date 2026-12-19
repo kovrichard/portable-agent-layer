@@ -1104,7 +1104,24 @@
     {
       "name": "advise",
       "summary": "Ask a stronger model to review this session and advise the next step",
-      "details": "Takes no arguments, like Claude Code's advisor tool: the running session's transcript is read from the agent's own file, cut to a budget (every user message and the recent tail kept whole), and sent to the flagship tier. The advice is printed and saved to the event log as advisor_call.\n\nCall it before committing to an approach, when stuck, and before declaring work done. Only Claude Code sessions are supported so far."
+      "details": "With no command, ask runs. The advisor is off for every agent until the advisor setting names a tier or a model for it: pal cli settings set advisor.claude flagship. Only Claude Code sessions are supported so far.",
+      "commands": [
+        {
+          "name": "ask",
+          "summary": "Read this session and print advice for its current moment",
+          "details": "Takes no arguments, like Claude Code's advisor tool: the running session's transcript is read from the agent's own file, cut to a budget (every user message and the recent tail kept whole), and sent to the tier or model the advisor setting names. The advice is printed and saved to the event log as advisor_call.\n\nCall it before committing to an approach, when stuck, and before declaring work done."
+        },
+        {
+          "name": "status",
+          "summary": "Show what each agent's advisor setting resolves to"
+        },
+        {
+          "name": "rate",
+          "summary": "List unrated advice, or record the user's verdict on one",
+          "details": "With no arguments, lists every advice not rated yet. With an id (or a unique prefix of it) and a verdict, records the user's verdict as an advisor_rating event. The verdict is the user's own: an agent passes only what the user said.",
+          "args": "[id] [useful|noise]"
+        }
+      ]
     },
     {
       "name": "infer",

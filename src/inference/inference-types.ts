@@ -1,3 +1,4 @@
+import { pinnedAdvisorModel } from "./advisor-model";
 import type { InferenceUsage } from "./inference-usage";
 import { type FixedModelRoute, type InferenceTier, inferenceModel } from "./models";
 
@@ -33,5 +34,8 @@ export interface InferenceResult {
 }
 
 export function modelFor(route: FixedModelRoute, opts: InferenceOptions): string {
-  return inferenceModel(route, opts.tier, opts.caller);
+  return (
+    pinnedAdvisorModel(route, opts.caller) ??
+    inferenceModel(route, opts.tier, opts.caller)
+  );
 }
