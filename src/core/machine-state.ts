@@ -7,6 +7,7 @@
 export const STATE_FILES = [
   "collector-cursors.json",
   "transcript-copies.json",
+  "cursor-transcript-copies.json",
   "antigravity-conversations.json",
   "auto-update.json",
   "auto-update.log",

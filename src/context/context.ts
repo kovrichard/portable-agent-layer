@@ -8,6 +8,7 @@ import type { AgentName } from "../core/agent-registry";
 import { palHome, toPath } from "../core/paths";
 import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
+import { localNowLine } from "../core/wall-clock";
 import { opinionsContext } from "../opinions/adaptation-rules";
 import {
   loadCompactedProgressContext,
@@ -56,9 +57,8 @@ function healthNoticeSection(): string {
 
 function wrapReminder(parts: string[]): string {
   if (parts.length === 0) return "";
-  const time = `**Current time:** ${new Date().toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
-  return ["<system-reminder>", time, ...parts, "</system-reminder>"].join("\n");
+  return ["<system-reminder>", localNowLine(), ...parts, "</system-reminder>"].join("\n");
 }
 
 /**

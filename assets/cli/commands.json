@@ -596,6 +596,12 @@
           "summary": "List the members and their roles, from the verified log"
         },
         {
+          "name": "name",
+          "summary": "Show or set the name your team sees you by",
+          "details": "The name travels with your team events, so shared tickets and skills show who made them. Team create and team sync ask for it once.",
+          "args": "[name...]"
+        },
+        {
           "name": "status",
           "summary": "The team key, members by role, and what the last sync refused or found missing"
         },
@@ -812,14 +818,62 @@
         },
         {
           "name": "preview",
-          "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
-          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+          "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
           "options": [
             {
               "name": "days",
               "type": "string",
               "value": "<n>",
               "description": "How far back to look (default 30)"
+            }
+          ]
+        },
+        {
+          "name": "share",
+          "summary": "Share tickets with the team: rules in settings, turned on and off here",
+          "commands": [
+            {
+              "name": "status",
+              "summary": "Show the share rules, whether tickets go to the team, and how many have"
+            },
+            {
+              "name": "preview",
+              "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+              "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
+              "options": [
+                {
+                  "name": "days",
+                  "type": "string",
+                  "value": "<n>",
+                  "description": "How far back to look (default 30)"
+                }
+              ]
+            },
+            {
+              "name": "enable",
+              "summary": "Start sharing tickets the rules name, from now on; asks you in a terminal"
+            },
+            {
+              "name": "disable",
+              "summary": "Stop sharing new tickets; what was shared stays, and team retract hides it"
+            },
+            {
+              "name": "backfill",
+              "summary": "Share tickets the rules name from before sharing was turned on; asks you in a terminal",
+              "options": [
+                {
+                  "name": "since",
+                  "type": "string",
+                  "value": "<date>",
+                  "description": "The earliest day to share, e.g. 2026-12-01"
+                }
+              ]
+            },
+            {
+              "name": "duplicates",
+              "summary": "List open tickets of a project that likely say the same thing; merging stays yours",
+              "args": "<project>"
             }
           ]
         }
@@ -888,11 +942,11 @@
     {
       "name": "content",
       "summary": "PAL's local content store (never exported)",
-      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the copies older than that which the event log has read to the end.",
+      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes; Cursor's agent transcripts go to records/raw/cursor/, copied after every Cursor turn. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the Claude copies older than that which the event log has read to the end.",
       "commands": [
         {
           "name": "preserve",
-          "summary": "Copy Claude Code transcripts, gzipped, before Claude Code deletes them"
+          "summary": "Copy Claude Code and Cursor transcripts, gzipped, before the agent deletes them"
         },
         {
           "name": "prune",

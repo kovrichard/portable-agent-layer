@@ -116,6 +116,10 @@ When SessionStart context flags the current cwd as unregistered (e.g. `💡 cwd 
 
 When the user describes next steps, blockers, or decisions during normal work, invoke the relevant subcommand to keep state current — that's the dynamism this system is built for. Don't invoke for fleeting comments, hypotheticals, or things the user is just thinking through. Wait for a clear declarative ("let's add X", "Z is blocking us"), not a question or musing.
 
+**ISC ids.** A new ISC gets an 8-character id, shown like a git hash: `list-isc` gives each ticket's whole `id` and the `shown` start (4 characters, more only when two tickets start alike). Show the user `shown`. Every command takes a whole id or a start of 4 characters or more; a start two tickets share is refused with both listed.
+
+**Teammates' tickets.** In a team that shares tickets, a project also lists the tickets teammates filed for the same repository. Their `list-isc` entries carry `by` (such as `by Nora` or `closed by Nora`); always show it. They can be edited and closed like your own.
+
 A new ISC is linked to the active progress node when it is filed. When work starts on an existing open ISC, link it to the active node with `pal cli progress attach isc <id>`. When that node is finished, the session context offers the ticket for closing; keep ISC ids out of commits and PRs, which other people read.
 
 ## Examples

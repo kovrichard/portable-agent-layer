@@ -51,6 +51,7 @@ import { captureWorkSession } from "../handlers/work-session";
 import { spawnCollectIfDue } from "./collect-trigger";
 import { fileFinalReply } from "./hook-turn";
 import { startSyncIfDue } from "./sync-trigger";
+import { preserveTranscriptsAfterTurn } from "./turn-transcripts";
 
 type Transcript = Message[];
 
@@ -217,6 +218,7 @@ export async function runStopHandlers(
     "desktop-notify": notifyDesktop(options.sessionId),
     "context-digests": Promise.resolve(writeContextDigests()),
     "collect-events": Promise.resolve(spawnCollectIfDue()),
+    transcripts: Promise.resolve(preserveTranscriptsAfterTurn()),
     sync: Promise.resolve(startSyncIfDue("turn")),
   };
   const names = Object.keys(handlers);

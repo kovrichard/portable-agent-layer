@@ -68,6 +68,17 @@ describe("the share stamp", () => {
     expect(written(ticket(resolve(dir, "home"), "notes"))?.share).toBeUndefined();
   });
 
+  test("a ticket of another project, written from a company repo bound to its own, stays unstamped", () => {
+    const company = repo("app", "git@github.com:acme/app.git");
+    writeFileSync(
+      resolve(dir, "home", "bindings.json"),
+      JSON.stringify({ app: company })
+    );
+
+    expect(written(ticket(company, "personal"))?.share).toBeUndefined();
+    expect(written(ticket(company, "app"))?.share).toBe(true);
+  });
+
   test("a project rule stamps without a remote; no rules stamp nothing", () => {
     const loose = resolve(dir, "loose");
     mkdirSync(loose, { recursive: true });

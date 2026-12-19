@@ -21,8 +21,10 @@ export function awsEndpoint(region: string): string {
   return `https://s3.${region}.amazonaws.com`;
 }
 
+const regionOf = (credentials: AwsCredentials) => credentials.region ?? "us-east-1";
+
 function clientFor(place: S3Place, credentials: AwsCredentials): S3Client {
-  const region = credentials.region ?? "us-east-1";
+  const region = regionOf(credentials);
 
   return new S3Client({
     bucket: place.bucket,
@@ -50,6 +52,34 @@ async function putIfAbsent(client: S3Client, key: string, data: Uint8Array) {
 
 const isMissing = (err: unknown) => (err as { code?: string }).code === "NoSuchKey";
 
+/** S3 refused a request; the message says what to change. */
+export class S3StoreError extends Error {}
+
+export function explainedS3Error(
+  err: unknown,
+  bucket: string,
+  region: string
+): S3StoreError {
+  const { code, message } = err as { code?: string; message?: string };
+  if (code === "PermanentRedirect")
+    return new S3StoreError(
+      `the bucket "${bucket}" is not in ${region}, the region PAL used for it.\nSet the bucket's region for its AWS profile: region = <region> under the profile's section in ~/.aws/config or ~/.aws/credentials`
+    );
+
+  return new S3StoreError(
+    `S3 refused bucket "${bucket}": ${code ?? "error"}: ${message}`
+  );
+}
+
+async function explained<T>(work: () => Promise<T>, place: S3Place, region: string) {
+  try {
+    return await work();
+  } catch (err) {
+    if (isMissing(err) || !(err as { code?: string }).code) throw err;
+    throw explainedS3Error(err, place.bucket, region);
+  }
+}
+
 async function keysUnder(client: S3Client, prefix: string): Promise<string[]> {
   const keys: string[] = [];
   let continuationToken: string | undefined;
@@ -66,24 +96,26 @@ async function keysUnder(client: S3Client, prefix: string): Promise<string[]> {
 export function s3Store(place: S3Place, credentials: AwsCredentials): BlobStore {
   const client = clientFor(place, credentials);
   const root = place.prefix ? `${place.prefix.replace(/\/+$/, "")}/` : "";
+  const asked = <T>(work: () => Promise<T>) =>
+    explained(work, place, regionOf(credentials));
 
   return {
     async put(name, data, options = {}) {
       if (options.ifAbsent) return putIfAbsent(client, root + name, data);
-      await client.write(root + name, data);
+      await asked(() => client.write(root + name, data));
 
       return true;
     },
     async get(name) {
       try {
-        return new Uint8Array(await client.file(root + name).arrayBuffer());
+        return new Uint8Array(await asked(() => client.file(root + name).arrayBuffer()));
       } catch (err) {
         if (isMissing(err)) return null;
         throw err;
       }
     },
     async list(prefix) {
-      const keys = await keysUnder(client, root + prefix);
+      const keys = await asked(() => keysUnder(client, root + prefix));
 
       return keys.map((key) => key.slice(root.length)).sort();
     },

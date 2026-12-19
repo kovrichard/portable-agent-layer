@@ -1,18 +1,27 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { appendEvent } from "../src/bronze/events";
 import * as askModule from "../src/cli/ask-line";
 import { syncCommandWith } from "../src/cli/sync";
 import { teamCommand } from "../src/cli/team";
 import { reload, settingsPath } from "../src/core/settings";
 import * as judgeModule from "../src/inference/judge";
+import {
+  type ProjectProgress,
+  readProject,
+  saveProjectTickets,
+  writeProject,
+} from "../src/progress/projects";
+import { shareTicketsFrom } from "../src/progress/shared-tickets";
 import { joinAccount, setupAccount } from "../src/sync/account";
 import { runSync } from "../src/sync/run";
 import { awaitingNotice, readAwaiting } from "../src/team/awaiting";
 import { saveKnownTeam } from "../src/team/known-team";
 import { logName } from "../src/team/log";
+import { teamEvents } from "../src/team/team-bronze";
+import { teamTicketsAt } from "../src/team/team-tickets";
 import { runCommand } from "../src/tools/lib/command";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 const AGENT_VARS = [
@@ -164,6 +173,171 @@ describe("create and join", () => {
     expect((await team("join", "--team", id, "--store", teamStore)).out).toBe(
       "Joined acmecorp (2 members)\nUploaded 0 event(s), took in 0"
     );
+  });
+});
+
+describe("names", () => {
+  function principalIs(name: string): void {
+    writeFileSync(settingsPath(), JSON.stringify({ identity: { principal: { name } } }));
+    reload();
+  }
+
+  test("create takes the name PAL knows, members show it, and a teammate sees it after sync", async () => {
+    await person("alex");
+    principalIs("Alex Doe");
+    const created = await team("create", "acmecorp", "--store", teamStore);
+    const id = created.out.match(/created: ([0-9a-f]{32})/)?.[1] as string;
+    expect(created.err).toBe("");
+    expect((await team("name")).out).toBe("You appear in the team as Alex Doe");
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file);
+    await team("sync");
+
+    as("nora");
+    await team("join", "--team", id, "--store", teamStore);
+    expect((await team("members")).out).toContain("  owner  Alex Doe");
+  });
+
+  test("with only the install default, a sync says how to set a name; team name sets it", async () => {
+    await alexWithTeam();
+    expect((await team("sync")).err).toContain(
+      "Set the name your team sees you by: pal cli team name <name>"
+    );
+    expect((await team("name")).out).toBe("No name yet: pal cli team name <name>");
+    expect((await team("name", "  Alex ", "Doe")).out).toBe(
+      "You appear in the team as Alex Doe; members see it after their next team sync"
+    );
+    expect((await team("sync")).err).not.toContain("pal cli team name");
+    expect((await team("members")).out).toContain("  owner  Alex Doe  (you)");
+    expect((await team("name", "x".repeat(61))).err).toContain(
+      "longer than 60 characters"
+    );
+  });
+
+  test("a second machine of a named member keeps the name typed on the first", async () => {
+    const personal = { kind: "dir" as const, path: resolve(dir, "alex-store") };
+    const recovery = await setupAccount(as("alex"), personal);
+    await team("create", "acmecorp", "--store", teamStore);
+    await team("name", "Alex Typed");
+    await team("sync");
+    await joinAccount(resolve(dir, "laptop"), personal, recovery);
+    as("laptop");
+    principalIs("Laptop Principal");
+
+    expect((await team("sync")).out).not.toContain("Laptop Principal");
+    expect((await team("name")).out).toBe("You appear in the team as Alex Typed");
+  });
+
+  test("a reader, whose lines never leave the machine, is not asked and cannot set one", async () => {
+    const id = await alexWithTeam();
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file, "--role", "reader");
+
+    as("nora");
+    expect((await team("join", "--team", id, "--store", teamStore)).err).toBe("");
+    expect((await team("name", "Nora")).err).toContain(
+      "Your role cannot write, so the team would never see a name"
+    );
+  });
+});
+
+describe("sharing tickets", () => {
+  const ACME = "github.com/acme/app";
+
+  /** A person's settings: their name, and share rules for acme's repositories. */
+  function sharesAcme(name: string): void {
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify({
+        identity: { principal: { name } },
+        team: { share: [{ remote: "github.com/acme/*" }] },
+      })
+    );
+    reload();
+  }
+
+  function fileTicket(slug: string, remote: string, line: string): void {
+    if (!readProject(slug)) writeProject(fakeProject({ name: slug, remote }));
+    const p = readProject(slug) as ProjectProgress;
+    p.criteria = [p.criteria, line].filter(Boolean).join("\n");
+    saveProjectTickets(p);
+  }
+
+  async function enableSharing() {
+    spies.push(
+      spyOn(askModule, "terminalAsker").mockReturnValue({ interactive: true } as never),
+      spyOn(askModule, "askLine").mockResolvedValue("yes")
+    );
+    const enabled = await team("share", "enable");
+
+    for (const spy of spies.splice(-2)) spy.mockRestore();
+
+    return enabled;
+  }
+
+  test("a ticket goes to a teammate's project of the same repository, their close comes back, and a private project stays home", async () => {
+    shareTicketsFrom((remote) => teamTicketsAt(process.env.PAL_HOME as string, remote));
+    const id = await alexWithTeam();
+    const nora = await keysOf("nora");
+    as("alex");
+    await team("add", nora.file);
+    as("nora");
+    sharesAcme("Nora");
+    await team("join", "--team", id, "--store", teamStore);
+    expect((await enableSharing()).out).toContain("Sharing tickets from now on");
+
+    as("alex");
+    sharesAcme("Alex");
+    await team("sync");
+    expect((await team("share", "enable")).err).toContain("run it there yourself");
+    await enableSharing();
+    fileTicket(
+      "app",
+      `git@${ACME.replace("/", ":")}.git`,
+      "- [ ] ISC-k7m2abcd: fix the deploy"
+    );
+    fileTicket("diary", "github.com/alex/diary", "- [ ] ISC-d1aryabc: private thoughts");
+    expect((await team("sync")).out).toContain("Shared 1 ticket event(s) with the team");
+
+    as("nora");
+    writeProject(fakeProject({ name: "acme-app", remote: `https://${ACME}` }));
+    await team("sync");
+    const atNora = readProject("acme-app") as ProjectProgress;
+    expect(atNora.criteria).toBe("- [ ] ISC-k7m2abcd: fix the deploy · by Alex");
+    const held = JSON.stringify(teamEvents(process.env.PAL_HOME as string, id));
+    expect(held).toContain("fix the deploy");
+    expect(held).not.toContain("private thoughts");
+    atNora.criteria = "";
+    atNora.changelog = `### Archived ${new Date().toISOString().slice(0, 10)}\n- [x] ISC-k7m2abcd: fix the deploy`;
+    saveProjectTickets(atNora);
+    expect((await team("sync")).out).toContain("Shared 1 ticket event(s) with the team");
+
+    as("alex");
+    await team("sync");
+    expect(readProject("app")?.changelog).toContain(
+      "- [x] ISC-k7m2abcd: fix the deploy · closed by Nora"
+    );
+    expect((await team("share", "status")).out).toContain(
+      "Ticket events you have shared: 1"
+    );
+  });
+
+  test("duplicates lists likely pairs and how to merge them, and names a missing project", async () => {
+    await person("alex");
+    fileTicket("app", ACME, "- [ ] ISC-k7m2abcd: **Fix deploy** the deploy breaks");
+    fileTicket("app", ACME, "- [ ] ISC-q9w3abcd: **fix  DEPLOY** it fails on push");
+
+    expect((await team("share", "duplicates", "app")).out.split("\n")).toEqual([
+      "ISC-k7m2 and ISC-q9w3: same title",
+      "  ISC-k7m2 Fix deploy",
+      "  ISC-q9w3 fix  DEPLOY",
+      "Merge one in two steps:",
+      '  pal cli project edit-isc app <keep> "<both texts>"',
+      "  pal cli project retire-isc app <drop> --by <keep>",
+    ]);
+    expect((await team("share", "duplicates", "nope")).err).toContain("No project nope");
   });
 });
 
@@ -388,9 +562,10 @@ describe("share preview", () => {
   test("says when there are no rules and refuses a bad window", async () => {
     await person("alex");
 
-    expect((await team("preview")).out).toBe(
-      "No share rules: nothing would be shared. Add one under team.share in settings.json (pal cli settings set)."
+    expect((await team("preview")).out).toContain(
+      "No share rules on this machine, so nothing is shared."
     );
+    expect((await team("preview")).out).toContain("pal cli settings set team.share '[{");
     expect((await team("preview", "--days", "0")).err).toContain(
       "--days takes a whole number of days"
     );
@@ -399,61 +574,22 @@ describe("share preview", () => {
     );
   });
 
-  test("with a rule, prints the shadow report for the window", async () => {
+  test("with a rule, says what the team would have received and what comes next", async () => {
     const home = await person("alex");
     writeFileSync(
       settingsPath(home),
-      JSON.stringify({ team: { share: [{ project: "ac-docs" }] } })
+      JSON.stringify({ team: { share: [{ remote: "github.com/acmecorp/*" }] } })
     );
     reload();
-    const report = (await team("preview", "--days", "7")).out.split("\n");
 
-    expect(report[0]).toBe("Shadow preview of the last 7 days: nothing uploads.");
-    expect(report).toContain("Would share 0 event(s): none");
-    expect(report).toContain("Withheld: nothing");
-    expect(report.at(-1)).toBe(
-      "Stamped for the team when written: 0 (advisory; nothing uploads yet)"
-    );
-  });
-
-  test("counts per rule and project, withholds the rest and hides credentials", async () => {
-    const home = await person("alex");
-    writeFileSync(
-      settingsPath(home),
-      JSON.stringify({
-        team: {
-          share: [{ project: "ac-docs" }, { remote: "github.com/acmecorp/*" }],
-        },
-      })
-    );
-    reload();
-    const decide = (project: string | null, text: string, ts = new Date()) =>
-      appendEvent(
-        "decision",
-        { words: 2 },
-        { project, cwd: dir, ts: ts.toISOString(), content: { text } }
-      );
-    decide(null, "no project");
-    decide("home", "private one");
-    decide("home", "private two");
-    decide("ac-docs", "use postgres");
-    const key = `${"npm_"}${"a".repeat(36)}`;
-    const leaked = decide("ac-docs", `token ${key}`);
-    decide("ac-docs", "too old", new Date(Date.now() - 3 * 86_400_000));
-    const today = new Date().toISOString().slice(0, 10);
-
-    expect((await team("preview", "--days", "2")).out).toBe(
+    expect((await team("preview", "--days", "7")).out).toBe(
       [
-        "Shadow preview of the last 2 days: nothing uploads.",
-        "  Rule 1, project ac-docs: 2 event(s)",
-        "  Rule 2, remote github.com/acmecorp/*: 0 event(s)",
-        "Would share 2 event(s): ac-docs (2)",
-        "Withheld: home (2), (no project) (1)",
-        "Credentials found in 1 event(s); they would be refused:",
-        `  ${leaked} (ac-docs): npm token`,
-        `  ${today} decision ac-docs: {"words":2} {"text":"use postgres"}`,
-        `  ${today} decision ac-docs: (holds a credential; not shown)`,
-        "Stamped for the team when written: 2 (advisory; nothing uploads yet)",
+        "If sharing had been on for the last 7 days, the team would have received no tickets.",
+        "",
+        "Passwords, API keys and tokens: none found. A ticket holding one is never uploaded.",
+        "",
+        "Nothing was uploaded. pal cli team share enable shares tickets from then on;",
+        "pal cli team share backfill --since <date> shares earlier ones.",
       ].join("\n")
     );
   });

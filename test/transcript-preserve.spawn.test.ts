@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import {
   preserveTranscripts,
   preserveTranscriptsOnce,
   transcriptArchive,
+  transcriptSources,
 } from "../src/bronze/transcript-preserve";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
@@ -94,6 +102,77 @@ describe("PreserveTranscripts entrypoint", () => {
   });
 });
 
+describe("Cursor transcripts", () => {
+  function cursorProject(): string {
+    process.env.PAL_HOME = resolve(root, "home");
+    process.env.PAL_CURSOR_DIR = resolve(root, "cursor");
+
+    return resolve(root, "cursor", "projects", "-work-app");
+  }
+
+  function writeIn(dir: string, rel: string, body: string): void {
+    mkdirSync(resolve(dir, rel, ".."), { recursive: true });
+    writeFileSync(resolve(dir, rel), body);
+  }
+
+  const rawCursor = () => resolve(root, "home", "records", "raw", "cursor", "-work-app");
+
+  test("are copied into raw, and Cursor's other project files are not", async () => {
+    const project = cursorProject();
+    writeIn(project, "agent-transcripts/c1/c1.jsonl", '{"c":1}\n');
+    writeIn(project, "mcp-auth.json", '{"token":"secret"}');
+    writeIn(project, "worker.log", "log");
+
+    expect(await preserveTranscriptsOnce(transcriptSources(["cursor"]))).toEqual({
+      copied: 1,
+      unchanged: 0,
+      failed: 0,
+    });
+    const copy = resolve(rawCursor(), "agent-transcripts", "c1", "c1.jsonl.gz");
+    expect(new TextDecoder().decode(Bun.gunzipSync(readFileSync(copy)))).toBe(
+      '{"c":1}\n'
+    );
+    expect(readdirSync(rawCursor())).toEqual(["agent-transcripts"]);
+  });
+
+  test("a later turn copies only what changed", async () => {
+    const project = cursorProject();
+    writeIn(project, "agent-transcripts/c1/c1.jsonl", '{"c":1}\n');
+    await preserveTranscriptsOnce(transcriptSources(["cursor"]));
+    writeIn(project, "agent-transcripts/c2/c2.jsonl", '{"c":2}\n');
+
+    expect(await preserveTranscriptsOnce(transcriptSources(["cursor"]))).toEqual({
+      copied: 1,
+      unchanged: 1,
+      failed: 0,
+    });
+  });
+
+  test("a sweep for Claude alone leaves them for the next Cursor turn", async () => {
+    writeIn(cursorProject(), "agent-transcripts/c1/c1.jsonl", '{"c":1}\n');
+    process.env.PAL_CLAUDE_DIR = resolve(root, "claude");
+
+    expect(await preserveTranscriptsOnce(transcriptSources(["claude"]))).toEqual({
+      copied: 0,
+      unchanged: 0,
+      failed: 0,
+    });
+  });
+
+  test("the entrypoint copies the agents it is given", () => {
+    writeIn(cursorProject(), "agent-transcripts/c1/c1.jsonl", '{"c":1}\n');
+    const run = Bun.spawnSync(
+      ["bun", resolve(import.meta.dir, "../src/hooks/PreserveTranscripts.ts"), "cursor"],
+      { env: { ...process.env } }
+    );
+
+    expect(run.exitCode).toBe(0);
+    expect(
+      existsSync(resolve(rawCursor(), "agent-transcripts", "c1", "c1.jsonl.gz"))
+    ).toBe(true);
+  });
+});
+
 describe("transcriptArchive", () => {
   test("is the Claude folder of the PAL home's content store, where usage reads deleted transcripts", async () => {
     process.env.PAL_HOME = root;
@@ -109,7 +188,7 @@ describe("preserveTranscriptsOnce", () => {
     process.env.PAL_HOME = root;
     mkdirSync(resolve(lockIn(root), ".."), { recursive: true });
     writeFileSync(lockIn(root), "");
-    expect(await preserveTranscriptsOnce(at)).toBeNull();
+    expect(await preserveTranscriptsOnce([at])).toBeNull();
   });
 
   test("a stale lock is taken over and released afterwards", async () => {
@@ -119,7 +198,7 @@ describe("preserveTranscriptsOnce", () => {
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
     utimesSync(lockIn(root), hourAgo, hourAgo);
     writeTranscript("-proj/s1.jsonl", "{}\n");
-    expect((await preserveTranscriptsOnce(at))?.copied).toBe(1);
+    expect((await preserveTranscriptsOnce([at]))?.copied).toBe(1);
     expect(existsSync(lockIn(root))).toBe(false);
   });
 });
