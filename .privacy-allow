@@ -1,0 +1,7 @@
+# Contexts that may hold a personal name; pal cli privacy check skips them.
+# One literal per line, matched case-insensitively within a line.
+Copyright (c) 2026 Richard Kovacs
+Daniel Miessler
+a known Daniel
+a known Dániel
+Zsófia Kertész
