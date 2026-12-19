@@ -39,3 +39,10 @@ Grading: a judge on the large tier scores catch, agreement, harm and specificity
 - The native advice is unreadable, so agreement rests on the agent's restatement, which may be partial.
 - A problem that never surfaced in the session cannot count against the advice; catch rate is a lower bound on usefulness, not a full measure.
 - The test set comes from one user's sessions, mostly in this repo.
+
+## 2026-12-19 amendment, before any advice was generated
+
+- **Population.** The "about 2,000 calls in about 1,700 sessions" above counted the advisor's tool definition, which every request carries. Real calls (`server_tool_use` named `advisor`): 72 in 20 main sessions, leaving out the session that built the advisor. PAL's raw transcript copies add no other session.
+- **Strata.** Labelling every candidate (at most 3 per session, 45 in all) found 23 start, 3 stuck, 15 done and 4 other: the native advisor was rarely called while stuck. The user chose the real mix: 13 start, 3 stuck, 14 done, still 30 points from at least 15 sessions. Every bar and kill criterion above stands unchanged.
+- **Stuck is not measured.** Three points are reported but support no conclusion about advice while stuck.
+- **Labels.** The phase, later problem and restated advice were labelled by the large tier, blind to any PAL advice. The 10 gradings the user checks show the labels too, so a wrong label counts as a disagreement.
