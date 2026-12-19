@@ -11,33 +11,37 @@ export function mark(style: Style, kind: Mark, frame = 0): string {
 
   switch (kind) {
     case "ok":
-      return paint(PALETTE.green, glyph.ok);
+      return paint(PALETTE.ok, glyph.ok);
     case "fail":
-      return paint(PALETTE.rose, glyph.fail);
+      return paint(PALETTE.fail, glyph.fail);
     case "warn":
-      return paint(PALETTE.amber, glyph.warn);
+      return paint(PALETTE.warn, glyph.warn);
     case "info":
-      return paint(PALETTE.indigo, glyph.info);
+      return style.soft(glyph.info);
     case "ask":
-      return paint(PALETTE.cyan, glyph.ask);
+      return style.bold(glyph.ask);
     case "todo":
       return style.dim(glyph.todo);
     case "spin":
-      return paint(PALETTE.violet, glyph.spinner[frame % glyph.spinner.length]);
+      return style.soft(glyph.spinner[frame % glyph.spinner.length]);
   }
 }
 
 const railGlyph = (style: Style, glyph: string) => style.paint(PALETTE.rail, glyph);
 
+const brandGlyph = (style: Style, glyph: string) => style.paint(PALETTE.brand, glyph);
+
+export const sectionMark = (style: Style) => brandGlyph(style, style.glyph.sparkle);
+
 export const railTop = (style: Style, title: string) =>
-  `${railGlyph(style, style.glyph.top)}  ${style.bold(title)}`;
+  `${brandGlyph(style, style.glyph.top)}  ${style.bold(title)}`;
 
 export const railGap = (style: Style) => railGlyph(style, style.glyph.rail);
 
 export const railNote = (style: Style, text: string) => `${railGap(style)}  ${text}`;
 
 export const railEnd = (style: Style, text: string) =>
-  `${railGlyph(style, style.glyph.end)}  ${text}`;
+  `${brandGlyph(style, style.glyph.end)}  ${text}`;
 
 function padBetween(left: string, right: string, width: number): string {
   const room = width - visibleWidth(left) - visibleWidth(right);
@@ -96,15 +100,15 @@ export function healthBadge(
   const { glyph } = style;
   const lead = (g: string) => (withGlyph ? `${g} ` : "");
 
-  if (fails > 0) return style.badge(PALETTE.rose, `${lead(glyph.fail)}${fails} FAILING`);
+  if (fails > 0) return style.badge(PALETTE.fail, `${lead(glyph.fail)}${fails} FAILING`);
 
   if (warns > 0)
     return style.badge(
-      PALETTE.amber,
+      PALETTE.warn,
       `${lead(glyph.warn)}${warns} WARNING${warns === 1 ? "" : "S"}`
     );
 
-  return style.badge(PALETTE.green, `${lead(glyph.healthy)}HEALTHY`);
+  return style.badge(PALETTE.ok, `${lead(glyph.healthy)}HEALTHY`);
 }
 
 /** A card when it fits; on a narrow terminal the same lines, unframed. */

@@ -18,7 +18,7 @@ describe("the style", () => {
   test("paints nothing without colour", () => {
     const s = style({ color: "none" });
 
-    expect(s.bold(s.gradient("PAL")) + s.cmd("pal") + s.dim("x")).toBe("PALpalx");
+    expect(s.bold("PAL") + s.cmd("pal") + s.dim("x")).toBe("PALpalx");
     expect(s.badge([0, 0, 0], "HEALTHY")).toBe("[HEALTHY]");
   });
 
@@ -68,12 +68,22 @@ describe("the banner", () => {
     for (const s of [style({ width: 63 }), style({ unicode: false })])
       expect(banner(s, "1.2.3")).toEqual(["", compactBanner(s, "1.2.3"), ""]);
     expect(Bun.stripANSI(compactBanner(style(), "1.2.3"))).toBe(
-      "◆ PAL 1.2.3 · Portable Agent Layer"
+      "PAL 1.2.3 · Portable Agent Layer"
     );
   });
 
+  test("draws the wordmark in the terminal's own text colour, never in a colour", () => {
+    const wordmark = banner(style(), "1.2.3")
+      .filter((line) => line.includes("█"))
+      .map((line) => line.replace(/[^▀-▟]*$/, ""));
+
+    expect(wordmark.length).toBe(6);
+
+    for (const line of wordmark) expect(line).not.toContain("\x1b[38;");
+  });
+
   test("never overflows the terminal", () => {
-    for (const width of [40, 63, 64, 100])
+    for (const width of [40, 63, 64, 66, 67, 100])
       for (const line of banner(style({ width }), "10.20.30"))
         expect(visibleWidth(line)).toBeLessThanOrEqual(width);
   });

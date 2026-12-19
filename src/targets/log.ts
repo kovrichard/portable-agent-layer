@@ -36,11 +36,11 @@ export async function capturingLog<T>(
 }
 
 const LEVEL_COLOR: Record<LogLevel, Rgb> = {
-  info: PALETTE.indigo,
-  success: PALETTE.green,
-  warn: PALETTE.amber,
-  error: PALETTE.rose,
-  detail: PALETTE.indigo,
+  info: PALETTE.soft,
+  success: PALETTE.ok,
+  warn: PALETTE.warn,
+  error: PALETTE.fail,
+  detail: PALETTE.soft,
 };
 
 function tagged(level: LogLevel, message: string): string {
