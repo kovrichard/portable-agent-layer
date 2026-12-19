@@ -13,6 +13,7 @@ import {
   type OptionSpec,
   type OptionSpecs,
 } from "../tools/lib/command";
+import { adviseCommand } from "./advise";
 import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
 import { backupsCommand } from "./backups";
@@ -248,6 +249,7 @@ const preferenceCommands = {
 
 /** Commands that ask a model for PAL or for programs outside it. */
 const modelCallCommands = {
+  advise: adviseCommand,
   infer: inferCommand,
   judge: judgeCommand,
   screen: screenCommand,
