@@ -63,6 +63,12 @@ export function decodeIscText(stored: string): string {
 
 const ISC_LINE = /^-\s+\[( |x|~)\]\s+ISC-([0-9a-z]+):\s+(.+)$/i;
 
+/** " · by Nora · closed by Alex": who a teammate's ticket came from, never part of its text. */
+const BYLINE = /(?: · (?:closed )?by [^·]+)+$/;
+
+export const withByline = (line: string, byline: string | undefined) =>
+  byline ? `${line} · ${byline}` : line;
+
 export function isIscLine(line: string): boolean {
   return ISC_LINE.test(line);
 }
@@ -75,7 +81,7 @@ export function parseIscs(criteria: string): Isc[] {
     if (m)
       out.push({
         id: m[2].toLowerCase(),
-        ...titleAndText(decodeIscText(m[3].trim())),
+        ...titleAndText(decodeIscText(m[3].replace(BYLINE, "").trim())),
         status: statusFromBox(m[1]),
       });
   }

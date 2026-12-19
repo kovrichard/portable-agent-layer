@@ -20,7 +20,7 @@ export function iscTitle(text: string): string {
   return clause.length > 80 ? `${clause.slice(0, 79).trimEnd()}…` : clause;
 }
 
-// 2026-12-18: teammates' tickets meet in one project, so ids need 40 random bits; lists show the first 4 (Rico)
+// 2026-12-18: teammates' tickets meet in one project, so ids need 40 random bits; lists show the first 4
 const ID_LENGTH = 8;
 
 const SHOWN_START = 4;

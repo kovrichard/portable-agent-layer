@@ -63,6 +63,7 @@ export const EVENT_FIELDS = {
   team_blocked: ["team", "eventType", "kinds"],
   team_sync: ["team", "pushed", "pulled", "rejected", "gaps", "repaired"],
   team_retract: ["team", "event", "eventType"],
+  team_share: ["team", "action", "since"],
   team_skill_choice: ["team", "kind", "name", "on"],
   team_skill_approved: ["team", "kind", "name", "version", "hash"],
   team_skill_pin: ["team", "kind", "name", "version"],

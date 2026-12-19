@@ -42,6 +42,7 @@ import { askLine, terminalAsker } from "./ask-line";
 import { asUsage } from "./team-errors";
 import { ensureNameHere, nameLeaf } from "./team-name";
 import { previewLeaf } from "./team-share";
+import { publishHere, shareCommand } from "./team-share-commands";
 import { agentCommand, printSkillRows, refreshSkills, skillCommand } from "./team-skill";
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
@@ -345,6 +346,7 @@ const syncLeaf = leaf({
  * pull shows their other machines named none, then brings team skills up to date.
  */
 export async function syncTeamHere(): Promise<void> {
+  publishHere();
   printSync(await asUsage(() => syncTeam(palHome())));
 
   if (await ensureNameHere()) printSync(await asUsage(() => syncTeam(palHome())));
@@ -439,5 +441,6 @@ export const teamCommand = group({
     skill: skillCommand,
     agent: agentCommand,
     preview: previewLeaf,
+    share: shareCommand,
   },
 });

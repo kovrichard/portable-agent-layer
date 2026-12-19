@@ -1,4 +1,6 @@
+import { AccountError } from "../sync/account";
 import { NeedsTerminalError } from "../sync/credential-setup";
+import { S3StoreError } from "../sync/s3-store";
 import { TeamKeyError } from "../team/epoch";
 import { IamPolicyError } from "../team/iam-policy";
 import { IdentityClashError } from "../team/identity";
@@ -12,6 +14,8 @@ import { TeamSkillError } from "../team/team-skills";
 import { UsageError } from "../tools/lib/command";
 
 const USER_FACING = [
+  AccountError,
+  S3StoreError,
   NeedsTerminalError,
   IdentityClashError,
   TeamError,
