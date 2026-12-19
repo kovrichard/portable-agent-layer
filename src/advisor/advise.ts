@@ -77,7 +77,7 @@ function failureMessage(agent: AgentType, error = "no reply"): string {
 }
 
 function logAdvisorCall(
-  sessionId: string | null,
+  sessionId: string,
   history: FittedHistory,
   result: InferenceResult
 ): void {
@@ -101,16 +101,16 @@ function logAdvisorCall(
 }
 
 export async function advise(deps: AdviseDeps = defaultDeps()): Promise<AdviseResult> {
+  const lookup = deps.lookup(deps.agent);
+  if ("missing" in lookup) return { error: lookup.missing };
+  const { sessionId, read } = lookup.found;
   const choice = deps.choice(deps.agent);
   if ("off" in choice) {
-    logAdvisorCall(null, EMPTY_HISTORY, { success: false, error: "off" });
+    logAdvisorCall(sessionId, EMPTY_HISTORY, { success: false, error: "off" });
 
     return { error: offMessage(deps.agent) };
   }
 
-  const lookup = deps.lookup(deps.agent);
-  if ("missing" in lookup) return { error: lookup.missing };
-  const { sessionId, read } = lookup.found;
   const history = fitHistory(await read());
   if (history.entries === 0) return { error: "The session transcript is empty." };
 

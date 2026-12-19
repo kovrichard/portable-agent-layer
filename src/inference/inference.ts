@@ -241,8 +241,15 @@ function logInferenceFailure(
   if (result.success || planned.route === "disabled") return;
   const where = `caller=${opts.caller ?? "anonymous"} sessionId=${opts.sessionId ?? "-"} route=${planned.route} model=${planned.model ?? "-"}`;
   const detail = result.detail ? ` | ${result.detail}` : "";
-  logError("inference", `${where} failed: ${result.error ?? "no reason given"}${detail}`);
+  const line = `${where} failed: ${result.error ?? "no reason given"}${detail}`;
+  const byDesign = result.error?.startsWith(NESTED_REFUSAL);
+
+  if (byDesign) logDebug("inference", line);
+  else logError("inference", line);
 }
+
+/** The spawn guard's refusal is by design, so it stays out of the doctor's error count. */
+const NESTED_REFUSAL = "refused: nested inference";
 
 export async function inference(opts: InferenceOptions): Promise<InferenceResult> {
   const planned = routeWithModel(opts);
@@ -354,7 +361,7 @@ async function routeInference(opts: InferenceOptions): Promise<InferenceResult> 
   if (depth >= SPAWN_GUARD_ENV.MAX_DEPTH)
     return {
       success: false,
-      error: `refused: nested inference depth ${depth} reached the limit of ${SPAWN_GUARD_ENV.MAX_DEPTH}`,
+      error: `${NESTED_REFUSAL} depth ${depth} reached the limit of ${SPAWN_GUARD_ENV.MAX_DEPTH}`,
     };
 
   const agent = getActiveAgent();

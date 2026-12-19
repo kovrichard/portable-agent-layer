@@ -33,6 +33,8 @@ describe("advisorChoice", () => {
     [undefined, { off: true }],
     ["", { off: true }],
     ["off", { off: true }],
+    ["OFF", { off: true }],
+    ["Flagship", { tier: "flagship" }],
     [3, { off: true }],
     [" flagship ", { tier: "flagship" }],
     ["small", { tier: "small" }],

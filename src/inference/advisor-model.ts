@@ -31,9 +31,10 @@ export function advisorChoice(
   value: unknown = readSettings().advisor?.[agent]
 ): AdvisorChoice {
   const text = typeof value === "string" ? value.trim() : "";
-  if (!text || text === OFF) return { off: true };
+  const word = text.toLowerCase();
+  if (!word || word === OFF) return { off: true };
 
-  return isTier(text) ? { tier: text } : { model: text };
+  return isTier(word) ? { tier: word } : { model: text };
 }
 
 export const advisorSupported = (agent: string): boolean =>
