@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { banner, compactBanner } from "../src/cli/ui/banner";
-import { box, healthBadge, railRow } from "../src/cli/ui/rail";
+import { box, healthBadge, mark, railEnd, railRow, railTop } from "../src/cli/ui/rail";
 import { createStyle, homeShortened, to256, visibleWidth } from "../src/cli/ui/style";
 import type { Terminal } from "../src/cli/ui/terminal";
 
@@ -82,10 +82,39 @@ describe("the banner", () => {
     for (const line of wordmark) expect(line).not.toContain("\x1b[38;");
   });
 
+  test("indents the wordmark and lines its side text up in one column", () => {
+    const lines = banner(style(), "1.2.3").map((line) => Bun.stripANSI(line));
+    const column = (needle: string) =>
+      lines.find((line) => line.includes(needle))?.indexOf(needle);
+
+    expect(lines[1]).toBe("  ████████▄     ▐███▌     ███");
+    expect([
+      column("Portable Agent Layer"),
+      column("v1.2.3"),
+      column("Your context"),
+    ]).toEqual([38, 38, 38]);
+  });
+
   test("never overflows the terminal", () => {
     for (const width of [40, 63, 64, 66, 67, 100])
       for (const line of banner(style({ width }), "10.20.30"))
         expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+  });
+});
+
+describe("the rail's ends", () => {
+  test("open with the title and close with the text, beside the brand glyph", () => {
+    const s = style();
+
+    expect(Bun.stripANSI(railTop(s, "Install"))).toBe(`${s.glyph.top}  Install`);
+    expect(Bun.stripANSI(railEnd(s, "Installed"))).toBe(`${s.glyph.end}  Installed`);
+  });
+
+  test("the spinner cycles through its frames", () => {
+    const s = style();
+    const frames = s.glyph.spinner.length;
+
+    expect(Bun.stripANSI(mark(s, "spin", frames + 1))).toBe(s.glyph.spinner[1]);
   });
 });
 
