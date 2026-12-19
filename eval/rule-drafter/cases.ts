@@ -14,7 +14,7 @@ interface CorrectionText {
   issue: string;
 }
 
-export type Expectation =
+type Expectation =
   | { recurring: false }
   | { recurring: true; mustCite: number[]; mustNotCite?: number[] }
   | { widens: string };
