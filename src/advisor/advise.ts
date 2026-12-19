@@ -32,7 +32,10 @@ const defaultDeps = (): AdviseDeps => ({
 export type AdviseResult =
   { advice: string; model?: string; history: FittedHistory } | { error: string };
 
-function advisorRequest(history: FittedHistory, sessionId: string): InferenceOptions {
+export function advisorRequest(
+  history: FittedHistory,
+  sessionId: string
+): InferenceOptions {
   return {
     system: ADVISOR_SYSTEM,
     user: `<transcript>\n${history.text}\n</transcript>\n\nGive your advice for the agent's current moment.`,
