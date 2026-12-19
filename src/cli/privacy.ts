@@ -76,7 +76,7 @@ function walk(dir: string, base = dir): string[] {
   });
 }
 
-const isVendored = (file: string) => file.split("/").includes("vendor");
+const isVendored = (file: string) => file.split(/[\\/]/).includes("vendor");
 
 interface Target {
   /** The folder holding the files, where .privacy-allow is read. */

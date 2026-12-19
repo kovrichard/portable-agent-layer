@@ -42,7 +42,9 @@ const check = (deps: PrivacyDeps, ...args: string[]) =>
   runCommand(privacyCheckWith(deps), args, ["pal", "cli", "privacy", "check"]);
 
 const hitFiles = () =>
-  err.filter((line) => !line.startsWith("Shadow")).map((line) => line.split(":")[0]);
+  err
+    .filter((line) => !line.startsWith("Shadow"))
+    .map((line) => line.replace(/:\d+: .*$/, "").replaceAll("\\", "/"));
 
 describe("privacy check", () => {
   test("in shadow it names each hit, blocks nothing and logs the counts", async () => {
@@ -95,6 +97,17 @@ describe("privacy check", () => {
     await check({ ...outsideGit, tracked: () => ["tracked.ts"] }, resolve(dir, "repo"));
 
     expect(hitFiles().map((f) => f.split("/repo/")[1])).toEqual(["tracked.ts"]);
+  });
+
+  test("vendored code is skipped in Windows paths too", async () => {
+    fileWith("win/lib\\vendor\\e.js", "Nora");
+    fileWith("win/a.ts", "Nora");
+    await check(
+      { ...outsideGit, tracked: () => ["lib\\vendor\\e.js", "a.ts"] },
+      resolve(dir, "win")
+    );
+
+    expect(hitFiles().map((f) => f.split("/win/")[1])).toEqual(["a.ts"]);
   });
 
   test("configured names add to the built-in ones, or replace them when those are off", async () => {
