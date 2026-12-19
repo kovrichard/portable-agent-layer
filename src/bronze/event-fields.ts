@@ -190,7 +190,7 @@ export const EVENT_FIELDS = {
   ],
   rating: ["rating", "source"],
   forgotten: ["target", "undone"],
-  project: ["change", "status"],
+  project: ["change", "status", "from"],
   machine_named: ["machineId", "label", "os"],
   setting: ["key", "change"],
   prune: ["store", "outcome", "bytes", "keep", "olderThanDays", "trigger"],

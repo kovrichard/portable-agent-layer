@@ -2736,6 +2736,11 @@
           "args": "<name> <section> <content...>"
         },
         {
+          "name": "rename",
+          "summary": "Rename a project; the old name stays as an alias",
+          "args": "<name> <new-name>"
+        },
+        {
           "name": "criteria",
           "summary": "Print the Criteria section",
           "args": "<name>"
