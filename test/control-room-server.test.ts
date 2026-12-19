@@ -363,12 +363,12 @@ describe("what the page may change", () => {
   test("settings read back what they were given, and refuse a bad timezone", async () => {
     const base = await listen();
     const saved = await post(base, "/api/settings", {
-      actor: "richard",
+      actor: "alex",
       timezone: "Europe/Budapest",
     });
-    expect(await saved.json()).toEqual({ actor: "richard", timezone: "Europe/Budapest" });
+    expect(await saved.json()).toEqual({ actor: "alex", timezone: "Europe/Budapest" });
     expect(await getJson<Record<string, string>>(`${base}/api/settings`)).toEqual({
-      actor: "richard",
+      actor: "alex",
       timezone: "Europe/Budapest",
     });
     expect(

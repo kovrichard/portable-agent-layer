@@ -35,6 +35,7 @@ import { ledgerCommand } from "./ledger-command";
 import { runMigrate } from "./migrate";
 import { patternsCommand } from "./patterns";
 import { telosCommand, timezoneCommand } from "./personal-context";
+import { privacyCheckLeaf } from "./privacy";
 import { progressCommand } from "./progress";
 import { reportCommand } from "./report";
 import { ruleCommand } from "./rule";
@@ -257,6 +258,10 @@ const modelCallCommands = {
 const sharingCommands = {
   sync: syncCommand,
   team: teamCommand,
+  privacy: group({
+    summary: "Keep personal names out of what you share",
+    commands: { check: privacyCheckLeaf },
+  }),
 };
 
 /** What PAL keeps on this machine alone: its backups and the agents' raw transcripts. */

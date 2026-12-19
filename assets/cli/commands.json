@@ -880,6 +880,31 @@
       ]
     },
     {
+      "name": "privacy",
+      "summary": "Keep personal names out of what you share",
+      "commands": [
+        {
+          "name": "check",
+          "summary": "Find personal names in files, folders or repositories; blocks only with --enforce",
+          "details": "A folder in a git repository is checked by its tracked files; any other folder by every file, skipping .git, node_modules and vendor. Without a path it checks the repository here. Names: privacy.names in settings, plus, unless privacy.builtInNames is off, your PAL name, your git name and email, your teammates and the people in the knowledge store. Each part of four letters or more counts, accents and case set aside, in prose and in identifiers. A line of .privacy-allow in the checked folder names a context that may hold one, such as a repository URL.",
+          "args": "[path...]",
+          "options": [
+            {
+              "name": "enforce",
+              "type": "boolean",
+              "description": "Exit 1 when a name is found"
+            },
+            {
+              "name": "max-files",
+              "type": "string",
+              "value": "<n>",
+              "description": "Refuse a folder with more files than this (default 20000)"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "auth",
       "summary": "When the active agent's login expires",
       "details": "Only Claude Code reports when its login expires; other agents do not. The answer is cached at session start, and --refresh asks the agent again.",
