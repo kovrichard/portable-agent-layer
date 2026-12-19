@@ -79,6 +79,16 @@ export const EVENT_FIELDS = {
   compaction: ["trigger", "withInstructions", "contextTokens"],
   context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],
   hook_timing: ["hook", "totalMs", "handlers"],
+  advisor_call: [
+    "promptVersion",
+    "model",
+    "entries",
+    "sentChars",
+    "trimmedEntries",
+    "omittedEntries",
+    "adviceChars",
+    "failure",
+  ],
   inference_call: [
     "caller",
     "route",
