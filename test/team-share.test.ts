@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { LoggedEvent } from "../src/bronze/events";
 import { shareSettingsOf, sharingRule } from "../src/core/share-rules";
-import { type PreviewEvent, previewShare } from "../src/team/share-preview";
+import { previewLines, previewTickets } from "../src/team/share-preview";
 
 const settings = shareSettingsOf({
   share: [
@@ -57,33 +58,91 @@ describe("share rules", () => {
 });
 
 describe("team preview", () => {
-  const event = (id: string, project: string | null, type = "ticket"): PreviewEvent => ({
-    id,
-    ts: "2026-12-01T10:00:00.000Z",
-    type,
-    project,
-    fields: { ticket: id },
-  });
+  const change = (
+    id: string,
+    iscProject: string,
+    ticket: string,
+    status: string,
+    day: number
+  ) =>
+    ({
+      id,
+      ts: `2026-12-0${day}T10:00:00.000Z`,
+      type: "ticket",
+      project: "where-it-was-typed",
+      iscProject,
+      ticket,
+      status,
+      at: `2026-12-0${day}T10:00:00.000Z`,
+      since: `2026-12-0${day}T10:00:00.000Z`,
+    }) as unknown as LoggedEvent;
   const remotes: Record<string, string> = {
-    pal: "github.com/acmecorp/pal",
+    app: "github.com/acmecorp/app",
+    api: "github.com/acmecorp/api",
     home: "github.com/alex/home",
   };
-
-  test("counts what each rule shares, names what is withheld, and finds credentials", () => {
-    const texts: Record<string, string> = { b: `token ${"ghp_"}${"a".repeat(36)}` };
-    const preview = previewShare(
-      [event("a", "pal"), event("b", "pal"), event("c", "home"), event("d", null)],
-      (id) => texts[id] ?? "",
-      (project) => remotes[project] ?? null,
-      settings
+  const text = (title: string, body = "") => JSON.stringify({ text: body, title });
+  const texts = new Map([
+    ["a1", text("Fix login")],
+    ["a2", text("Fix login")],
+    ["a3", text("Add export")],
+    ["b1", text("Rotate key", `token ${"ghp_"}${"a".repeat(36)}`)],
+    ["p1", text("Groceries")],
+    ["p2", text("Plan trip")],
+  ]);
+  const preview = () =>
+    previewTickets(
+      [
+        change("a1", "app", "t1", "open", 1),
+        change("a2", "app", "t1", "done", 2),
+        { ...change("a3", "app", "t2", "open", 3), at: undefined } as LoggedEvent,
+        change("b1", "api", "t3", "open", 4),
+        change("p1", "home", "t4", "open", 5),
+        change("p2", "notes", "t5", "open", 6),
+      ],
+      texts,
+      settings,
+      (project) => remotes[project] ?? null
     );
 
-    expect(preview.perRule).toEqual([2, 0, 0]);
-    expect(preview.shared.map((s) => s.event.id)).toEqual(["a", "b"]);
-    expect([...preview.withheld.entries()]).toEqual([
-      ["home", 1],
-      ["(no project)", 1],
+  test("counts tickets per project as publishing decides them, not changes or folders", () => {
+    expect(preview().shared).toEqual([{ project: "app", tickets: 2 }]);
+    expect(preview().kept).toEqual(["home", "notes"]);
+  });
+
+  test("names a ticket holding a credential, which is never uploaded", () => {
+    expect(preview().refused).toEqual([
+      { project: "api", ticket: "t3", title: "Rotate key", kinds: ["GitHub token"] },
     ]);
-    expect(preview.secrets.map((s) => s.id)).toEqual(["b"]);
+  });
+
+  test("prints sections a person can read, newest ticket first, each with its last state", () => {
+    expect(previewLines(preview(), 30)).toEqual([
+      "If sharing had been on for the last 30 days, the team would have received:",
+      "",
+      "  app  2 tickets",
+      "",
+      "Kept private: tickets of 2 other projects (home, notes).",
+      "",
+      "Passwords, API keys and tokens: found in 1 ticket, which is never uploaded:",
+      "  api t3 (GitHub token): Rotate key",
+      "",
+      "Latest tickets the team would have received:",
+      "  2026-12-03  app  t2  open  Add export",
+      "  2026-12-02  app  t1  done  Fix login",
+    ]);
+  });
+
+  test("an empty window says so in one line", () => {
+    expect(
+      previewLines(
+        previewTickets([], new Map(), settings, () => null),
+        7
+      )
+    ).toEqual([
+      "If sharing had been on for the last 7 days, the team would have received no tickets.",
+      "",
+      "Passwords, API keys and tokens: none found. A ticket holding one is never uploaded.",
+    ]);
   });
 });

@@ -105,7 +105,9 @@ const ticketEventsOf = (home: string, team: string) => teamEvents(home, team, [T
 
 /** When publishing to `team` was last turned on, or null while it is off. */
 export function publishingSince(switches: LoggedEvent[], team: string): Date | null {
-  const last = switches.filter((e) => e.team === team).at(-1);
+  const last = switches
+    .filter((e) => e.team === team && (e.action === "enabled" || e.action === "disabled"))
+    .at(-1);
 
   return last?.action === "enabled" ? new Date(last.ts) : null;
 }
