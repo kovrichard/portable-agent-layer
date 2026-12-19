@@ -18,7 +18,6 @@ import {
 } from "node:fs";
 import * as hostPath from "node:path";
 import { basename, resolve } from "node:path";
-import { storeDir } from "../bronze/bronze";
 import { parse, stringify } from "../core/frontmatter";
 import { palHome } from "../core/paths";
 import {
@@ -31,6 +30,7 @@ import { detectRemote } from "../core/remote";
 import { writeBinding, writeBindings } from "./bindings";
 import { buildBody, extractSections, type IsaSections } from "./isa-body";
 import { lastActivity, recordProjectTouch } from "./project-activity";
+import { boundUnderFormerName, projectAliases, projectsDir } from "./project-aliases";
 import { sharedTicketsAt } from "./shared-tickets";
 import {
   readTicketSections,
@@ -64,6 +64,8 @@ export interface ProjectProgress extends IsaSections {
   /** The user's own placement on the grid, which overrules both guesses. */
   placed?: string;
   placed_by?: ServesAuthority;
+  /** Names the project had before a rename; each still resolves to it. */
+  aliases?: string[];
   /** Read-only: each old ticket number to the ids it imported as. */
   oldIscNumbers?: Record<string, string[]>;
   /** Read-only: who opened or closed each ticket a teammate touched. */
@@ -95,9 +97,8 @@ type IsaMeta = {
   serves?: ServesKind;
   serves_note?: string;
   serves_by?: ServesAuthority;
+  aliases?: string[];
 };
-
-const projectsDir = () => storeDir("project-history");
 
 function isaFilePath(slug: string): string {
   return resolve(projectsDir(), slug, "ISA.md");
@@ -216,7 +217,7 @@ export function readProject(
   bindings: Bindings = readBindings()
 ): ProjectProgress | null {
   const file = isaFilePath(name);
-  if (!existsSync(file)) return null;
+  if (!existsSync(file)) return readRenamedProject(name, bindings);
 
   try {
     const content = readFileSync(file, "utf-8");
@@ -224,7 +225,8 @@ export function readProject(
     if (!meta?.name || !meta?.status) return null;
     // `path` is machine-local: the binding is the real source, and meta.path is
     // only still read so records written before this change keep resolving.
-    const bound = bindings[meta.name] ?? meta.path;
+    const bound =
+      bindings[meta.name] ?? boundUnderFormerName(meta.aliases, bindings) ?? meta.path;
     const path = bound ? resolve(bound) : undefined;
     const { handoff: _retired, ...kept } = meta;
     const updated = lastActivity(meta.name, meta.updated);
@@ -236,6 +238,12 @@ export function readProject(
   } catch {
     return null;
   }
+}
+
+function readRenamedProject(alias: string, bindings: Bindings): ProjectProgress | null {
+  const current = projectAliases().get(alias);
+
+  return current && current !== alias ? readProject(current, bindings) : null;
 }
 
 /**
@@ -277,6 +285,8 @@ export function writeProject(p: ProjectProgress): void {
   if (p.placed) meta.placed = p.placed;
 
   if (p.placed_by) meta.placed_by = p.placed_by;
+
+  if (p.aliases?.length) meta.aliases = p.aliases;
   const body = buildBody({ ...p, ...logTickets(p) });
   writeFileSync(ensureAndGetIsaFile(p.name), stringify(meta, body), "utf-8");
 
@@ -400,6 +410,8 @@ export function seedBindings(
     if (project.name in bindings) continue;
 
     if (!existsSync(project.path)) continue;
+
+    for (const alias of project.aliases ?? []) delete bindings[alias];
     bindings[project.name] = resolve(project.path);
     seeded.push(project.name);
   }

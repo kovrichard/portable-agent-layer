@@ -33,6 +33,7 @@ import { bindingCommands } from "./project-bindings";
 import { fail, joined, nonBlank, now, ok, requireProject } from "./project-io";
 import { iscCommands } from "./project-isc-commands";
 import { cmdMigrate } from "./project-migrate";
+import { renameCommands, resolvingFormerNames } from "./project-rename-commands";
 import { taskIsaCommands } from "./project-task-isa";
 import { ticketLogCommands } from "./project-ticket-log";
 
@@ -105,7 +106,14 @@ function cmdCreate(given: string | undefined, values: CreateValues): undefined {
   const serves =
     values.serves === undefined ? undefined : servesKind(values.serves, "--serves");
 
-  if (readProject(name)) {
+  const existing = readProject(name);
+  if (existing && existing.name !== name) {
+    fail(
+      `"${name}" is the former name of project "${existing.name}" and stays reserved.`
+    );
+  }
+
+  if (existing) {
     fail(
       `Project "${name}" already exists. Pick a different --name or run 'resume ${name}' to inspect.`
     );
@@ -363,7 +371,7 @@ function removeLeaf(summary: string, field: "next" | "blockers"): Leaf {
 
 export const command = group({
   summary: "Manage PAL project state (ISA.md backed)",
-  commands: {
+  commands: resolvingFormerNames({
     list: leaf({ summary: "Show all registered projects", run: cmdList }),
     create: leaf({
       summary: "Register a project",
@@ -443,6 +451,7 @@ export const command = group({
       run: ({ positionals: [name, section, ...content] }) =>
         cmdUpdateSection(name, section, joined(content)),
     }),
+    ...renameCommands,
     criteria: nameLeaf("Print the Criteria section", cmdCriteria),
     ...iscCommands,
     ...bindingCommands,
@@ -454,7 +463,7 @@ export const command = group({
       run: cmdMigrate,
     }),
     rm: nameLeaf("Delete the entire project", cmdRm),
-  },
+  }),
 });
 
 export function run(argv: string[] = scriptArgs()): Promise<number> {

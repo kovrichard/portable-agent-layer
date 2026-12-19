@@ -11,6 +11,7 @@ import { storeDir } from "../bronze/bronze";
 import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
+import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
 
 export type NodeStatus = "active" | "parked" | "waiting" | "done";
@@ -167,15 +168,28 @@ function parseLine(line: string): WorkEvent[] {
   }
 }
 
+/** A line keeps the scope it was written under; a renamed project reads it under its new name. */
+function underCurrentNames(events: WorkEvent[]): WorkEvent[] {
+  const aliases = projectAliases();
+  if (aliases.size === 0) return events;
+
+  return events.map((event) => {
+    const scope = aliases.get(event.scope);
+
+    return scope ? { ...event, scope } : event;
+  });
+}
+
 /** Ordered by time, so the union an import merges in replays the same as one machine's log. */
 export function readEvents(file: string = progressTreeFile()): WorkEvent[] {
   if (!existsSync(file)) return [];
-
-  return readFileSync(file, "utf-8")
+  const events = readFileSync(file, "utf-8")
     .split("\n")
     .filter((line) => line.trim())
     .flatMap(parseLine)
     .sort((a, b) => a.ts.localeCompare(b.ts));
+
+  return underCurrentNames(events);
 }
 
 export function appendEvent<T extends WorkEvent["type"]>(
