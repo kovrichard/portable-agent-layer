@@ -280,7 +280,7 @@ jobs:
           PAL_OPENCODE_DIR: ${{ runner.temp }}/pal-home/.opencode
           PAL_CURSOR_DIR: ${{ runner.temp }}/pal-home/.cursor
           PAL_AGENTS_DIR: ${{ runner.temp }}/pal-home/.agents
-          # 2026-12-20: init refuses a sandboxed PAL_HOME while any agent folder is still the real one
+          # 2026-12-20: every agent folder in the sandbox; PAL_HOME alone leaves the runner's real ones wired
           PAL_COPILOT_DIR: ${{ runner.temp }}/pal-home/.copilot
           PAL_CODEX_DIR: ${{ runner.temp }}/pal-home/.codex
           PAL_GEMINI_DIR: ${{ runner.temp }}/pal-home/.gemini

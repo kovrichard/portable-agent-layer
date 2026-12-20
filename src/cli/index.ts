@@ -31,36 +31,19 @@ import { type DoctorResult, detectAgents } from "./doctor/agents";
 import { runDoctor } from "./doctor/run";
 import { exportState, importState } from "./export-import";
 import type { InstallPlan } from "./install-flow";
-import { sandboxRefusal } from "./install-guard";
 import { findSessionAgent, NO_SESSION_AGENT_MESSAGE } from "./session-agent";
 import { summarizeLatestSession } from "./session-summary";
 import { cliTree, type DebugState } from "./tree";
 
 const allArgs = process.argv.slice(2);
 const CLI_PATH = ["pal", "cli"];
-function refuseSandboxedAgentWrites(argv: string[]): void {
-  const refusal = sandboxRefusal(argv);
-  if (!refusal) return;
-  console.error(refusal);
-  process.exit(1);
-}
-
 const tree = cliTree({
-  init: ({ argv }) => {
-    refuseSandboxedAgentWrites(argv);
-
-    return init(argv);
-  },
+  init: ({ argv }) => init(argv),
   install: async ({ argv }) => {
-    refuseSandboxedAgentWrites(argv);
     narrateSteps(argv.includes("--verbose"));
     process.exit(await install(resolveTargets(argv), argv));
   },
-  uninstall: ({ argv }) => {
-    refuseSandboxedAgentWrites(argv);
-
-    return uninstall(argv);
-  },
+  uninstall: ({ argv }) => uninstall(argv),
   update: ({ values }) =>
     update({
       canary: values.canary === true,
