@@ -1,5 +1,5 @@
 import { logCommitment } from "../../progress/commitment-events";
-import { type Isc, iscLine, parseIscs } from "../../progress/isc-line";
+import { type Isc, iscLine, iscLineStart, parseIscs } from "../../progress/isc-line";
 import {
   attachOnce,
   findNode,
@@ -17,6 +17,7 @@ import {
   type IscMove,
   type IscSections,
   newIscId,
+  promoteIsc,
   removeIscLine,
   reopenIsc,
   selectIscs,
@@ -60,11 +61,16 @@ function nodeToAttachTo(name: string, attachTo: unknown): WorkNode {
   return node;
 }
 
+function announcement(idea: boolean, shown: string, title: string): string {
+  return idea ? `💡 Idea #${shown} — ${title}` : `🎟️ ISC #${shown} — ${title}`;
+}
+
 function cmdAddIsc(
   name: string,
   rawTitle: unknown,
   text: string,
-  attachTo: unknown
+  attachTo: unknown,
+  idea: boolean
 ): undefined {
   const title = ticketTitle(rawTitle);
   const body = nonBlank(text, "<text...>");
@@ -72,21 +78,33 @@ function cmdAddIsc(
   const node = nodeToAttachTo(name, attachTo);
   const current = p.criteria ?? "";
   const id = newIscId(current, p.changelog ?? "");
-  const newLine = iscLine({ id, title, text: body, status: "open" });
+  const newLine = iscLine({ id, title, text: body, status: idea ? "idea" : "open" });
   p.criteria = current ? `${current.trimEnd()}\n${newLine}` : newLine;
   saveTicketsAndSync(p);
-  logCommitment(name, id, "opened", "cli");
+
+  if (!idea) logCommitment(name, id, "opened", "cli");
   attachOnce(name, node, { kind: "isc", ref: id });
   const shown = shortTicketIds(ticketsOf(p).map((isc) => isc.id)).get(id) ?? id;
   ok({
     added: true,
     id,
     title,
+    ...(idea && { idea: true }),
     progressNode: nodeLabel(node.title, node.id),
-    announce: `🎟️ ISC #${shown} — ${title}`,
+    announce: announcement(idea, shown, title),
     reminder:
-      "Surface the `announce` line to the user verbatim, on its own line. Every ISC you open MUST be announced with the 🎟️ ticket marker, in any response mode — omitting it is a defect.",
+      "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker, in any response mode — omitting it is a defect.",
   });
+}
+
+// An idea becomes an open ticket with the same id: the commitment starts here.
+function cmdPromoteIsc(name: string, id: string): undefined {
+  const p = requireProject(name);
+  const move = promoteIsc(sectionsOf(p), id);
+  if (!move.ok) fail(`${move.reason} in project "${name}"`);
+  applyIscMove(p, move);
+  logCommitment(name, id, "opened", "cli");
+  ok({ promoted: true, id });
 }
 
 // Completing an ISC moves its line out of Criteria and into the dated Changelog
@@ -139,6 +157,7 @@ interface IscListFlags {
   all?: boolean;
   closed?: boolean;
   retired?: boolean;
+  ideas?: boolean;
 }
 
 function iscListFlag(flags: IscListFlags): Set<string> {
@@ -161,16 +180,21 @@ function cmdListIsc(name: string, flags: Set<string>): undefined {
     shown: shown.get(isc.id) ?? isc.id,
     ...(p.ticketBylines?.[isc.id] && { by: p.ticketBylines[isc.id] }),
   }));
-  const open = all.filter((i) => i.status === "open");
-  const done = all.filter((i) => i.status === "done");
-  const retired = all.filter((i) => i.status === "retired");
+  const withStatus = (status: Isc["status"]) => all.filter((i) => i.status === status);
+  const [open, done, retired, ideas] = [
+    withStatus("open"),
+    withStatus("done"),
+    withStatus("retired"),
+    withStatus("idea"),
+  ];
   ok({
     name,
     total: open.length + done.length + retired.length,
     open: open.length,
     done: done.length,
     retired: retired.length,
-    iscs: selectIscs(open, done, retired, flags),
+    ideas: ideas.length,
+    iscs: selectIscs(open, done, retired, flags, ideas),
   });
 }
 
@@ -214,7 +238,7 @@ function cmdRetireIsc(name: string, id: string, by: string | null): undefined {
   p.criteria = rest;
   p.changelog = archiveLine(
     p.changelog,
-    `${line.replace(/\[[ x]\]/i, "[~]")}${suffix}`,
+    `${line.replace(/\[[ x?]\]/i, "[~]")}${suffix}`,
     "Retired"
   );
   saveTicketsAndSync(p);
@@ -230,14 +254,11 @@ function cmdEditIsc(name: string, id: string, newText: string): undefined {
   const isc = inCriteria ?? parseIscs(p.changelog ?? "").find((i) => i.id === id);
   if (!isc) fail(`ISC-${id} not found in project "${name}".`);
 
+  const start = iscLineStart(id);
   const rewrite = (section: string) =>
     section
       .split("\n")
-      .map((l) =>
-        new RegExp(String.raw`^-\s+\[[ x~]\]\s+ISC-${id}:`, "i").test(l)
-          ? iscLine({ ...isc, id, text })
-          : l
-      )
+      .map((l) => (start.test(l) ? iscLine({ ...isc, id, text }) : l))
       .join("\n");
 
   if (inCriteria) p.criteria = rewrite(p.criteria ?? "");
@@ -310,7 +331,7 @@ function iscLeaf(summary: string, act: (name: string, id: string) => undefined):
 
 export const iscCommands = {
   "add-isc": leaf({
-    summary: "Append a new open ISC to Criteria",
+    summary: "Append a new open ISC to Criteria, or an idea with --idea",
     args: "<name> <text...>",
     options: {
       title: {
@@ -322,24 +343,32 @@ export const iscCommands = {
         value: "<node>",
         description: "The progress node it belongs to (default: the active node)",
       },
+      idea: {
+        type: "boolean",
+        description:
+          "Note it as an idea: no done-when or commitment yet, so it stays out of open lists until promoted",
+      },
     },
     run: ({ positionals, values }) =>
       cmdAddIsc(
         positionals[0],
         values.title,
         joined(positionals.slice(1)),
-        values["attach-to"]
+        values["attach-to"],
+        values.idea === true
       ),
   }),
   "complete-isc": iscLeaf("Mark ISC-N as done", cmdCompleteIsc),
   "reopen-isc": iscLeaf("Reopen ISC-N (mark not done)", cmdReopenIsc),
+  "promote-isc": iscLeaf("Turn an idea into an open ISC, keeping its id", cmdPromoteIsc),
   "list-isc": leaf({
-    summary: "List open ISCs (default), or the closed or retired ones",
+    summary: "List open ISCs (default), or the closed, retired or idea ones",
     args: "<name>",
     options: {
-      all: { type: "boolean", description: "Open, done and retired" },
+      all: { type: "boolean", description: "Open, done, retired and ideas" },
       closed: { type: "boolean", description: "Done only" },
       retired: { type: "boolean", description: "Retired only" },
+      ideas: { type: "boolean", description: "Ideas only" },
     },
     run: ({ positionals, values }) => cmdListIsc(positionals[0], iscListFlag(values)),
   }),

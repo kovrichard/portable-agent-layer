@@ -257,9 +257,14 @@ Set `--scope task-specific` when the Q2 idea is bound to this one task (e.g. a c
 # Close completed ISCs:
 pal cli project complete-isc <project-name> <id>
 
-# Open new ISCs for unfinished work:
+# Open new ISCs for unfinished work you are committed to, with a done-when:
 pal cli project add-isc <project-name> --title "<at most 8 words>" "what remains"
+
+# Anything else worth keeping (an idea, a finding, a "not now") is an idea:
+pal cli project add-isc <project-name> --idea --title "<at most 8 words>" "the idea"
 ```
+
+When the user says "note this", it is an idea unless it has a done-when and a commitment. Ideas stay out of every open list until `promote-isc` makes them tickets.
 
 **Task ISA (one-shot work)** — mark complete when done:
 ```bash

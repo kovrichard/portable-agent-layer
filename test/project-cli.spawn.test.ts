@@ -548,13 +548,23 @@ describe("project CLI", () => {
     const open = await addIsc("lean", "first open thing");
     const closed = await addIsc("lean", "second thing");
     await runCli(["complete-isc", "lean", closed]);
+    await runCli([
+      "add-isc",
+      "lean",
+      "--idea",
+      "--title",
+      "Idea",
+      "--attach-to",
+      NODE,
+      "x",
+    ]);
     const project = JSON.parse((await runCli(["resume", "lean"])).stdout).project;
     // The raw blobs are dropped — that IS the projection.
     expect(project.criteria).toBeUndefined();
     expect(project.changelog).toBeUndefined();
-    // Open ISCs surface as {id, title}; closed ones only as a count.
+    // Open ISCs surface as {id, title}; closed ones and ideas only as a count.
     expect(project.open_iscs).toEqual([{ id: open, title: "Test" }]);
-    expect(project.isc_summary).toEqual({ open: 1, done: 1, retired: 0 });
+    expect(project.isc_summary).toEqual({ open: 1, done: 1, retired: 0, ideas: 1 });
   });
 
   test("resume names a ticket by its title, not its text", async () => {
@@ -771,7 +781,7 @@ describe("project CLI", () => {
     const got = JSON.parse((await runCli(["resume", "retres2"])).stdout);
 
     expect(got.project.open_iscs.map((i: { id: string }) => i.id)).toEqual([live]);
-    expect(got.project.isc_summary).toEqual({ open: 1, done: 0, retired: 1 });
+    expect(got.project.isc_summary).toEqual({ open: 1, done: 0, retired: 1, ideas: 0 });
   });
 
   test("list-isc --retired returns only retired, --all includes them", async () => {

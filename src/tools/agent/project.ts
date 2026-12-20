@@ -167,6 +167,7 @@ function cmdResume(name: string): undefined {
   const all = [...iscs, ...archived];
   const done = all.filter((i) => i.status === "done").length;
   const retired = all.filter((i) => i.status === "retired").length;
+  const ideas = iscs.filter((i) => i.status === "idea").length;
   const unlocatable = !project.path || !existsSync(project.path);
   const binding = unlocatable
     ? proposeBinding({ ...project, criteria, changelog })
@@ -176,7 +177,7 @@ function cmdResume(name: string): undefined {
     project: {
       ...project,
       open_iscs: openIscs.map((i) => ({ id: i.id, title: i.title ?? iscTitle(i.text) })),
-      isc_summary: { open: openIscs.length, done, retired },
+      isc_summary: { open: openIscs.length, done, retired, ideas },
     },
     ...(unlocatable
       ? { binding: binding ?? { state: "unbound", confidence: "none" } }

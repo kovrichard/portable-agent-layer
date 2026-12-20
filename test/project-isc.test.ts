@@ -10,9 +10,11 @@ import {
 } from "../src/progress/isc-line";
 import {
   archiveLine,
+  completeIsc,
   dropEmptyArchiveHeadings,
   iscTitle,
   newIscId,
+  promoteIsc,
   removeIscLine,
   selectIscs,
   taskSlug,
@@ -33,6 +35,7 @@ describe("statusFromBox", () => {
     expect(statusFromBox(" ")).toBe("open");
     expect(statusFromBox("x")).toBe("done");
     expect(statusFromBox("~")).toBe("retired");
+    expect(statusFromBox("?")).toBe("idea");
   });
 
   // The parser matches case-insensitively, so an [X] must read as done too.
@@ -41,14 +44,14 @@ describe("statusFromBox", () => {
   });
 
   test("anything unrecognised is open rather than an error", () => {
-    expect(statusFromBox("?")).toBe("open");
+    expect(statusFromBox("!")).toBe("open");
     expect(statusFromBox("")).toBe("open");
   });
 });
 
 describe("ISC_BOX", () => {
   test("every status has a distinct box", () => {
-    expect(new Set(Object.values(ISC_BOX)).size).toBe(3);
+    expect(new Set(Object.values(ISC_BOX)).size).toBe(4);
     expect(ISC_BOX.open).toBe("[ ]");
     expect(ISC_BOX.done).toBe("[x]");
     expect(ISC_BOX.retired).toBe("[~]");
@@ -395,6 +398,32 @@ describe("archiveLine", () => {
 
   test("archiving is the default kind", () => {
     expect(archiveLine(undefined, done, undefined, NOW)).toContain("### Archived");
+  });
+});
+
+describe("an idea", () => {
+  const sections = { criteria: "- [ ] ISC-a: task\n- [?] ISC-b: maybe", changelog: "" };
+
+  test("is promoted in place to an open line with the same id", () => {
+    expect(promoteIsc(sections, "b")).toEqual({
+      ok: true,
+      already: false,
+      criteria: "- [ ] ISC-a: task\n- [ ] ISC-b: maybe",
+      changelog: "",
+    });
+  });
+
+  test("is closed as done like any ticket, leaving no idea box behind", () => {
+    const move = completeIsc(sections, "b", NOW);
+
+    expect(move.ok && move.changelog).toBe("### Archived 2026-09-06\n- [x] ISC-b: maybe");
+  });
+
+  test("an open ticket cannot be promoted", () => {
+    expect(promoteIsc(sections, "a")).toEqual({
+      ok: false,
+      reason: "ISC-a is not an idea",
+    });
   });
 });
 

@@ -92,7 +92,7 @@ if ((Test-Path $projectsDir) -and (Test-Path $bindingsFile)) {
       # Replays tickets.jsonl as src/progress/tickets.ts does: newest line per ticket by at, then close over open, then line
       $ticketLog = Join-Path $projectsDir "$($project.Slug)\tickets.jsonl"
       if (Test-Path $ticketLog) {
-        $rank = @{ open = 0; done = 1; retired = 2 }
+        $rank = @{ idea = -1; open = 0; done = 1; retired = 2 }
         $newest = [System.Collections.Generic.Dictionary[string, object]]::new()
         foreach ($line in Get-Content $ticketLog -ErrorAction SilentlyContinue) {
           try { $t = $line | ConvertFrom-Json } catch { continue }

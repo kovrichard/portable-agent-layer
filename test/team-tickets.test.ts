@@ -83,6 +83,17 @@ describe("ticketsToShare", () => {
     ).toEqual([]);
   });
 
+  test("an idea stays private until it is promoted to an open ticket", () => {
+    const idea = { ...ticketEvent("e5", "app", "app"), status: "idea" } as LoggedEvent;
+    const promoted = { ...ticketEvent("e6", "app", "app"), ticket: "te5" } as LoggedEvent;
+
+    expect(
+      ticketsToShare([idea, promoted], texts("e5", "e6"), rules, remoteOf, new Set()).map(
+        (t) => [t.fields.bronzeId, t.fields.status]
+      )
+    ).toEqual([["e6", "open"]]);
+  });
+
   test("skips what is already published and projects without a remote", () => {
     const events = [
       ticketEvent("e3", "app", "app"),
