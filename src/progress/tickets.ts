@@ -67,7 +67,10 @@ interface LoggedState {
   line: string;
 }
 
-const STATUS_RANK: Record<IscStatus, number> = { open: 0, done: 1, retired: 2 };
+const STATUS_RANK: Record<IscStatus, number> = { idea: -1, open: 0, done: 1, retired: 2 };
+
+const isClosed = (state: { status: IscStatus }) =>
+  state.status === "done" || state.status === "retired";
 
 /**
  * Newer wins. Imported lines carry no time, so one ticket imported open on one
@@ -180,7 +183,7 @@ function importedStates(owner: TicketOwner, stored: TicketSections): TicketState
         status: isc.status,
         title: isc.title,
         text: isc.text,
-        since: isc.status === "open" ? undefined : closedOn,
+        since: isClosed(isc) ? closedOn : undefined,
         was: numbered ? isc.id : undefined,
       };
     });
@@ -235,17 +238,15 @@ export function renderTickets(
   bylines: Bylines = new Map()
 ): TicketSections {
   const placed = [...tickets].sort(byPlace);
-  const open = placed.filter((t) => t.status === "open").map((t) => lineOf(t, bylines));
+  const linesOf = (status: IscStatus) =>
+    placed.filter((t) => t.status === status).map((t) => lineOf(t, bylines));
 
   return {
-    criteria: joinParts(rest.criteria, open.join("\n")),
-    changelog: joinParts(
-      rest.changelog,
-      archiveBlocks(
-        placed.filter((t) => t.status !== "open"),
-        bylines
-      )
+    criteria: joinParts(
+      rest.criteria,
+      [...linesOf("open"), ...linesOf("idea")].join("\n")
     ),
+    changelog: joinParts(rest.changelog, archiveBlocks(placed.filter(isClosed), bylines)),
   };
 }
 
@@ -260,8 +261,7 @@ function bylinesOf(tickets: TicketState[], shared: SharedTickets | undefined): B
 
   for (const ticket of tickets) {
     const opener = shared.openedBy.get(ticket.ticket);
-    const closer =
-      ticket.status === "open" ? undefined : writerOf.get(serializeTicket(ticket));
+    const closer = isClosed(ticket) ? writerOf.get(serializeTicket(ticket)) : undefined;
     const parts = [
       opener ? `by ${opener}` : "",
       closer && closer !== opener ? `closed by ${closer}` : "",
@@ -312,7 +312,7 @@ function sinceFor(
 ): string | undefined {
   if (before) return before.status === isc.status ? before.since : at;
 
-  return isc.status === "open" ? at : (archivedOn ?? at);
+  return isClosed(isc) ? (archivedOn ?? at) : at;
 }
 
 function unchanged(before: TicketState | undefined, isc: Isc): boolean {

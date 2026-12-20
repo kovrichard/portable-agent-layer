@@ -64,7 +64,8 @@ function contentOf(stored: string | undefined): TicketToShare["content"] | null 
 
 /**
  * The ticket events the rules let go, decided by the ticket's own project and
- * its repository, not by the folder the ticket was filed from.
+ * its repository, not by the folder the ticket was filed from. An idea stays
+ * private: it goes to the team only once promoted to an open ticket.
  */
 export function ticketsToShare(
   events: LoggedEvent[],
@@ -75,8 +76,12 @@ export function ticketsToShare(
 ): TicketToShare[] {
   return events.flatMap((event) => {
     const project = event.iscProject;
-    if (event.type !== TICKET || typeof project !== "string" || published.has(event.id))
-      return [];
+    const shareable =
+      event.type === TICKET &&
+      typeof project === "string" &&
+      event.status !== "idea" &&
+      !published.has(event.id);
+    if (!shareable) return [];
     const raw = remoteOf(project);
     const remote = raw ? normalizeRemote(raw) : null;
     const content = contentOf(texts.get(event.id));

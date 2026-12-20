@@ -122,7 +122,7 @@ if [ -d "$PROJECTS_DIR" ] && [ -f "$BINDINGS" ]; then
   TICKETS="$PROJECTS_DIR/$PROJECT/tickets.jsonl"
   if [ -n "$PROJECT" ] && [ -f "$TICKETS" ]; then
     OPEN_ISCS=$(jq -R -n '
-      {"open":0,"done":1,"retired":2} as $rank
+      {"idea":-1,"open":0,"done":1,"retired":2} as $rank
       | [inputs as $line | ($line | try fromjson catch null)
          | select(type == "object" and (.ticket | type) == "string" and (.text | type) == "string" and $rank[.status | tostring] != null)
          | {ticket, status, key: [(.at // ""), $rank[.status], $line]}]

@@ -512,6 +512,18 @@ describe("keeping PAL up to date", () => {
   });
 });
 
+describe("ideas on the board", () => {
+  test("an idea never counts as an open criterion", async () => {
+    registerProject(
+      "demo",
+      "## Criteria\n\n- [ ] ISC-k7m2: one\n- [?] ISC-q9w3: maybe\n"
+    );
+    const base = await listen();
+
+    expect((await getJson<ProjectCard[]>(`${base}/api/board`))[0].openIscs).toBe(1);
+  });
+});
+
 describe("snoozing a criterion", () => {
   test("a snoozed ISC stops counting as open, and waking it restores the count", async () => {
     registerProject("demo", "## Criteria\n\n- [ ] ISC-k7m2: one\n- [ ] ISC-q9w3: two\n");

@@ -57,6 +57,16 @@ describe("replay", () => {
     expect(replayTickets(logOf(edited, imported))).toEqual([edited]);
   });
 
+  test("a promoted idea replays as open, keeping its id", () => {
+    const idea: TicketState = {
+      ...opened("k7m2", "maybe", "2026-11-27T10:00:00.000Z"),
+      status: "idea",
+    };
+    const promoted = opened("k7m2", "maybe", "2026-11-27T11:00:00.000Z");
+
+    expect(replayTickets(logOf(promoted, idea))).toEqual([promoted]);
+  });
+
   test("skips a line cut short or not a ticket", () => {
     const log = `${logOf(first)}\n{"ticket":"zz","status":"open"\n{"ticket":"q","status":"lost","text":"x"}`;
 
@@ -73,6 +83,19 @@ describe("render", () => {
       renderTickets([later, earlier], { criteria: "Intro.", changelog: "" })
     ).toEqual({
       criteria: "Intro.\n\n- [ ] ISC-a111: first\n- [ ] ISC-b222: second",
+      changelog: "",
+    });
+  });
+
+  test("lists ideas after the open tickets in Criteria, never in the Changelog", () => {
+    const open = opened("a111", "task", "2026-11-27T10:00:00.000Z");
+    const idea = {
+      ...opened("b222", "maybe", "2026-11-27T09:00:00.000Z"),
+      status: "idea" as const,
+    };
+
+    expect(renderTickets([idea, open], none)).toEqual({
+      criteria: "- [ ] ISC-a111: task\n- [?] ISC-b222: maybe",
       changelog: "",
     });
   });

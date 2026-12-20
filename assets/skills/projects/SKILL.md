@@ -49,8 +49,9 @@ Output is JSON.
 | `criteria <name>` | Print the Criteria section (verifiable success conditions) |
 | `set-path <name> <new-path>` | Update the registered path |
 | `rename <name> <new-name>` | Rename a project; the old name stays an alias that resolves to it and cannot be reused |
-| `add-isc <name> --title "<at most 8 words>" [--attach-to <node>] "text"` | Append a new open ISC to Criteria and link it to the active progress node, or the one `--attach-to` names; the title is required |
-| `list-isc <name> [--all \| --closed \| --retired]` | List open ISCs (default), or the archived/retired sets |
+| `add-isc <name> --title "<at most 8 words>" [--attach-to <node>] [--idea] "text"` | Append a new open ISC to Criteria and link it to the active progress node, or the one `--attach-to` names; the title is required. With `--idea` it is an idea: noted, not committed to, kept out of every open list |
+| `promote-isc <name> <id>` | Turn an idea into an open ISC with the same id |
+| `list-isc <name> [--all \| --closed \| --retired \| --ideas]` | List open ISCs (default), or the archived, retired or idea sets |
 | `show-isc <name> <id>` | Print one ISC: the progress node it belongs to first, then its title, full text and every node that worked on it |
 | `edit-isc <name> <id> "new text"` | Rewrite an ISC's wording, keeping its id and state |
 | `complete-isc \| reopen-isc <name> <id>` | Archive a finished ISC, or pull one back into the open set |
@@ -177,4 +178,5 @@ User: "mark <project> as complete"
 - Always check `list` (or `resume <name>`) before writing — match an existing project rather than spawning a near-duplicate.
 - Slugs are `[a-z0-9_-]+`. Rename a project only with `rename`, never by moving its folder or editing its ISA.md.
 - The Stop hook handles `updated` automatically when cwd matches `path` — no manual touch needed just to mark a project alive.
-- **Always announce a new ISC with the 🎟️ emoji — every single time, no exceptions.** Whenever you open an ISC (`add-isc`), report it back to the user on its own line prefixed with the ticket emoji and the ISC number, e.g. `🎟️ ISC #71 — <title>`. This holds in every response mode and context (ALGORITHM, NATIVE, or a bare reply); opening an ISC without the 🎟️ marker is a defect.
+- **Always announce a new ISC with the 🎟️ emoji — every single time, no exceptions.** Whenever you open an ISC (`add-isc`), report it back to the user on its own line prefixed with the ticket emoji and the ISC number, e.g. `🎟️ ISC #71 — <title>`. This holds in every response mode and context (ALGORITHM, NATIVE, or a bare reply); opening an ISC without the 🎟️ marker is a defect. An idea (`add-isc --idea`) is announced the same way with 💡, e.g. `💡 Idea #k7m2 — <title>`.
+- **Idea or ticket.** When the user says "note this", add an idea unless it has a done-when and a commitment; only those are tickets. Ideas never load into working context.

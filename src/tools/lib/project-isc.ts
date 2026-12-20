@@ -7,7 +7,13 @@
  * operates on, plus the clock it stamps with.
  */
 
-import { allDigits, ID_ALPHABET, type Isc, parseIscs } from "../../progress/isc-line";
+import {
+  allDigits,
+  ID_ALPHABET,
+  type Isc,
+  iscLineStart,
+  parseIscs,
+} from "../../progress/isc-line";
 
 /**
  * A full ISC line collapsed to a glanceable title for resume: cut at the first
@@ -55,9 +61,8 @@ export function removeIscLine(
   id: string
 ): { line: string | null; rest: string } {
   const lines = section.split("\n");
-  const idx = lines.findIndex((l) =>
-    new RegExp(String.raw`^-\s+\[[ x~]\]\s+ISC-${id}:`, "i").test(l)
-  );
+  const start = iscLineStart(id);
+  const idx = lines.findIndex((l) => start.test(l));
   if (idx === -1) return { line: null, rest: section };
   const [line] = lines.splice(idx, 1);
 
@@ -108,13 +113,16 @@ export function selectIscs<T extends Isc>(
   open: T[],
   done: T[],
   retired: T[],
-  flags: Set<string>
+  flags: Set<string>,
+  ideas: T[] = []
 ): T[] {
-  if (flags.has("--all")) return [...open, ...done, ...retired];
+  if (flags.has("--all")) return [...open, ...done, ...retired, ...ideas];
 
   if (flags.has("--closed")) return done;
 
   if (flags.has("--retired")) return retired;
+
+  if (flags.has("--ideas")) return ideas;
 
   return open;
 }
@@ -152,7 +160,7 @@ export function completeIsc(
     criteria: rest,
     changelog: archiveLine(
       sections.changelog,
-      line.replace("[ ]", "[x]"),
+      line.replace(/\[[ ?]\]/, "[x]"),
       "Archived",
       now
     ),
@@ -176,7 +184,7 @@ export function reopenIsc(sections: IscSections, id: string): IscMove {
   }
 
   if (!removed.line) return { ok: false, reason: `ISC-${id} not found` };
-  const openLine = removed.line.replace(/\[[x~]\]/i, "[ ]");
+  const openLine = removed.line.replace(/\[[x~?]\]/i, "[ ]");
 
   return {
     ok: true,
@@ -184,6 +192,19 @@ export function reopenIsc(sections: IscSections, id: string): IscMove {
     criteria: criteria ? `${criteria.trimEnd()}\n${openLine}` : openLine,
     changelog,
   };
+}
+
+/** An idea becomes an open ticket in place, keeping its id; any other ticket is refused. */
+export function promoteIsc(sections: IscSections, id: string): IscMove {
+  const isc = parseIscs(sections.criteria).find((i) => i.id === id);
+  if (isc?.status !== "idea") return { ok: false, reason: `ISC-${id} is not an idea` };
+  const start = iscLineStart(id);
+  const criteria = sections.criteria
+    .split("\n")
+    .map((line) => (start.test(line) ? line.replace("[?]", "[ ]") : line))
+    .join("\n");
+
+  return { ok: true, already: false, criteria, changelog: sections.changelog };
 }
 
 /** A filesystem-safe stem for a task's own ISA, kept unique by the clock. */
