@@ -1,3 +1,4 @@
+import { pinnedAdvisorModel } from "./advisor-model";
 import type { InferenceUsage } from "./inference-usage";
 import { type FixedModelRoute, type InferenceTier, inferenceModel } from "./models";
 
@@ -21,13 +22,20 @@ export interface InferenceOptions {
 export interface InferenceResult {
   success: boolean;
   output?: string;
-  /** First line of a failed CLI's error output. */
+  /** Why the call failed, in one line a person can act on. */
   error?: string;
+  /** What debug.log needs beyond `error` to diagnose it: argv, raw output. */
+  detail?: string;
+  /** The agent gave no answer at all: a timeout or empty output. */
+  noReply?: true;
   usage?: InferenceUsage;
   /** The model the route ran on, when PAL picked it. */
   model?: string;
 }
 
 export function modelFor(route: FixedModelRoute, opts: InferenceOptions): string {
-  return inferenceModel(route, opts.tier, opts.caller);
+  return (
+    pinnedAdvisorModel(route, opts.caller) ??
+    inferenceModel(route, opts.tier, opts.caller)
+  );
 }

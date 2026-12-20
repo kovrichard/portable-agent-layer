@@ -76,7 +76,6 @@ interface RouteCase {
   name: string;
   keyEnv: string;
   call: Route;
-  logSource: string;
   reply: (text: string, usage?: unknown) => unknown;
   malformed: unknown[];
 }
@@ -86,7 +85,6 @@ const ROUTES: RouteCase[] = [
     name: "anthropic",
     keyEnv: "PAL_ANTHROPIC_API_KEY",
     call: inferenceViaApi,
-    logSource: "inference",
     reply: (text, usage) => ({ content: [{ text }], usage }),
     malformed: [null, { content: [] }, { content: [{}] }],
   },
@@ -94,7 +92,6 @@ const ROUTES: RouteCase[] = [
     name: "openai",
     keyEnv: "PAL_OPENAI_API_KEY",
     call: inferenceViaOpenAiApi,
-    logSource: "inference:openai",
     reply: (text, usage) => ({ choices: [{ message: { content: text } }], usage }),
     malformed: [null, { choices: [] }, { choices: [{}] }, { choices: [{ message: {} }] }],
   },
@@ -107,7 +104,7 @@ describe.each(ROUTES)("$name route", (route) => {
   test("without a key it never calls out", async () => {
     const { result, sent } = await post(() => json({}), route.call, { user: "hi" });
 
-    expect(result).toStrictEqual({ success: false });
+    expect(result).toStrictEqual({ success: false, error: "no API key set" });
     expect(sent).toHaveLength(0);
   });
 
@@ -137,52 +134,54 @@ describe.each(ROUTES)("$name route", (route) => {
     expect(result.usage?.inputTokens).toBe(3);
   });
 
+  const noText: InferenceResult = {
+    success: false,
+    noReply: true,
+    error: "the API replied without answer text",
+    usage: undefined,
+  };
+
   test("a malformed reply fails without throwing", async () => {
     for (const body of route.malformed) {
       const { result } = await keyed(() => json(body));
 
-      expect(result).toStrictEqual({ success: false, usage: undefined });
+      expect(result).toStrictEqual(noText);
     }
-
-    expect(home.log()).not.toContain("ERROR");
   });
 
   test("a reply with no content fails", async () => {
     const { result } = await keyed(() => json({}));
 
-    expect(result).toStrictEqual({ success: false, usage: undefined });
+    expect(result).toStrictEqual(noText);
   });
 
-  test("an HTTP error logs the status and at most 200 characters of the body", async () => {
+  test("an HTTP error gives the status and at most 200 characters of the body", async () => {
     const { result } = await keyed(() => new Response("b".repeat(300), { status: 429 }));
 
-    expect(result).toStrictEqual({ success: false });
-    expect(home.log()).toContain(
-      `ERROR ${route.logSource}: HTTP 429: ${"b".repeat(200)}\n`
-    );
+    expect(result).toStrictEqual({
+      success: false,
+      error: `HTTP 429: ${"b".repeat(200)}`,
+    });
   });
 
-  test("an HTTP error with an unreadable body logs the status alone", async () => {
+  test("an HTTP error with an unreadable body gives the status alone", async () => {
     const { result } = await keyed(brokenErrorBody);
 
-    expect(result).toStrictEqual({ success: false });
-    expect(home.log()).toContain(`ERROR ${route.logSource}: HTTP 502: \n`);
+    expect(result).toStrictEqual({ success: false, error: "HTTP 502: " });
   });
 
-  test("a network failure is logged", async () => {
+  test("a network failure gives its message", async () => {
     const { result } = await keyed(() => {
       throw new Error("connection refused");
     });
 
-    expect(result).toStrictEqual({ success: false });
-    expect(home.log()).toContain(`ERROR ${route.logSource}: connection refused`);
+    expect(result).toStrictEqual({ success: false, error: "connection refused" });
   });
 
   test("the timeout aborts the request", async () => {
     const { result } = await keyed(waitForAbort, { user: "hi", timeout: 10 });
 
-    expect(result).toStrictEqual({ success: false });
-    expect(home.log()).toContain(`ERROR ${route.logSource}: aborted by timer`);
+    expect(result).toStrictEqual({ success: false, error: "aborted by timer" });
   });
 });
 

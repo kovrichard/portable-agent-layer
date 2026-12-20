@@ -1,13 +1,19 @@
 /**
  * advise(): the running session's transcript, fitted to a budget, read by the
- * flagship tier with the advisor prompt. Every call lands in bronze as an
- * advisor_call event with the advice as its text.
+ * tier or model the advisor setting names for the agent. Every call, and every
+ * refusal while it is off, lands in bronze as an advisor_call event.
  */
 
 import { appendEvent, logQuietly } from "../bronze/events";
 import { type AgentType, getActiveAgent } from "../core/agent";
+import {
+  ADVISOR_CALLER,
+  type AdvisorChoice,
+  advisorChoice,
+} from "../inference/advisor-model";
 import { inference } from "../inference/inference";
 import type { InferenceOptions, InferenceResult } from "../inference/inference-types";
+import type { InferenceTier } from "../inference/models";
 import {
   currentSessionTranscript,
   type TranscriptLookup,
@@ -19,12 +25,14 @@ const ADVISOR_TIMEOUT_MS = 300_000;
 
 export interface AdviseDeps {
   agent: AgentType;
+  choice: (agent: AgentType) => AdvisorChoice;
   lookup: (agent: AgentType) => TranscriptLookup;
   infer: (opts: InferenceOptions) => Promise<InferenceResult>;
 }
 
 const defaultDeps = (): AdviseDeps => ({
   agent: getActiveAgent(),
+  choice: (agent) => advisorChoice(agent),
   lookup: currentSessionTranscript,
   infer: inference,
 });
@@ -32,18 +40,40 @@ const defaultDeps = (): AdviseDeps => ({
 export type AdviseResult =
   { advice: string; model?: string; history: FittedHistory } | { error: string };
 
+/** A pinned model id rides on the flagship tier; modelFor swaps the id in. */
 export function advisorRequest(
   history: FittedHistory,
-  sessionId: string
+  sessionId: string,
+  tier: InferenceTier = "flagship"
 ): InferenceOptions {
   return {
     system: ADVISOR_SYSTEM,
     user: `<transcript>\n${history.text}\n</transcript>\n\nGive your advice for the agent's current moment.`,
-    tier: "flagship",
+    tier,
     timeout: ADVISOR_TIMEOUT_MS,
-    caller: "advisor",
+    caller: ADVISOR_CALLER,
     sessionId,
   };
+}
+
+const EMPTY_HISTORY: FittedHistory = {
+  text: "",
+  entries: 0,
+  sentChars: 0,
+  trimmedEntries: 0,
+  omittedEntries: 0,
+};
+
+function offMessage(agent: AgentType): string {
+  return `The advisor is off for ${agent}. Turn it on with: pal cli settings set advisor.${agent} flagship`;
+}
+
+function failureMessage(agent: AgentType, error = "no reply"): string {
+  const fix = error.startsWith("unknown model id")
+    ? ` Fix advisor.${agent} with pal cli settings set advisor.${agent} <tier or model id>.`
+    : "";
+
+  return `The advisor did not answer: ${error}.${fix}`;
 }
 
 function logAdvisorCall(
@@ -74,14 +104,22 @@ export async function advise(deps: AdviseDeps = defaultDeps()): Promise<AdviseRe
   const lookup = deps.lookup(deps.agent);
   if ("missing" in lookup) return { error: lookup.missing };
   const { sessionId, read } = lookup.found;
+  const choice = deps.choice(deps.agent);
+  if ("off" in choice) {
+    logAdvisorCall(sessionId, EMPTY_HISTORY, { success: false, error: "off" });
+
+    return { error: offMessage(deps.agent) };
+  }
+
   const history = fitHistory(await read());
   if (history.entries === 0) return { error: "The session transcript is empty." };
 
-  const result = await deps.infer(advisorRequest(history, sessionId));
+  const tier = "tier" in choice ? choice.tier : "flagship";
+  const result = await deps.infer(advisorRequest(history, sessionId, tier));
   logAdvisorCall(sessionId, history, result);
 
   if (!result.success || !result.output?.trim())
-    return { error: `The advisor did not answer: ${result.error ?? "no reply"}` };
+    return { error: failureMessage(deps.agent, result.error) };
 
   return { advice: result.output.trim(), model: result.model, history };
 }

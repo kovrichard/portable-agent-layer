@@ -2,17 +2,11 @@ import { basename } from "node:path";
 import { logDebug, logError } from "../core/log";
 import { withPalEnv } from "../core/pal-env";
 import { buildSpawnGuardEnv } from "../core/spawn-guard";
+import { spawnFailureReason } from "./failure-reason";
 import { agentFailureText, parseJsonFromOutput } from "./inference-prompt";
 import type { InferenceOptions, InferenceResult } from "./inference-types";
 import type { InferenceUsage } from "./inference-usage";
 import { type ClaudeAuthMode, noteClaudeLogin } from "./login-rejected";
-
-function firstLine(text: string): string | undefined {
-  return text
-    .split("\n")
-    .find((line) => line.trim())
-    ?.trim();
-}
 
 interface RawSpawnResult {
   code: number | null;
@@ -237,23 +231,21 @@ function attemptOutcome(
   reply: CliReply,
   log: SpawnLog
 ): InferenceResult {
-  if (attempt.timedOut) {
-    logError(
-      "inference:spawn",
-      `${log.tag} timeout binary=${log.binaryName} after ${log.timeout}ms`
-    );
-
-    return { success: false };
-  }
+  if (attempt.timedOut)
+    return {
+      success: false,
+      noReply: true,
+      error: `${log.binaryName} timed out after ${log.timeout}ms`,
+    };
 
   if (attempt.code !== 0) {
     const said = agentFailureText(attempt.stdout);
-    logError(
-      "inference:spawn",
-      `${log.tag} exited=${attempt.code} binary=${log.binaryName} argv=${JSON.stringify(log.args)} stderr(${attempt.stderr.length})=${attempt.stderr.slice(0, 300)} stdout(${attempt.stdout.length})=${said.slice(0, 300)}`
-    );
 
-    return { success: false, error: firstLine(attempt.stderr || said) };
+    return {
+      success: false,
+      error: spawnFailureReason(attempt.stdout, attempt.stderr, log.args, attempt.code),
+      detail: `${log.tag} exited=${attempt.code} binary=${log.binaryName} argv=${JSON.stringify(log.args)} stderr(${attempt.stderr.length})=${attempt.stderr.slice(0, 300)} stdout(${attempt.stdout.length})=${said.slice(0, 300)}`,
+    };
   }
 
   return replyOutcome(attempt.stdout, opts, reply, log);
@@ -266,23 +258,25 @@ function replyOutcome(
   log: SpawnLog
 ): InferenceResult {
   const rawText = stdout.trim();
-  if (!rawText) return { success: false };
+  if (!rawText)
+    return {
+      success: false,
+      noReply: true,
+      error: `${log.binaryName} exited 0 with no output`,
+    };
   const text = reply.text(rawText);
-  if (!text) {
-    // The binary succeeded but the extractor found no usable text, so the raw
-    // stdout is logged to show what was actually emitted.
-    logError(
-      "inference:spawn",
-      `${log.tag} extract-empty binary=${log.binaryName} rawStdout(${rawText.length})=${rawText.slice(0, 500)}`
-    );
-
-    return { success: false };
-  }
+  if (!text)
+    return {
+      success: false,
+      error: `${log.binaryName} replied, but no answer text was found in it`,
+      detail: `rawStdout(${rawText.length})=${rawText.slice(0, 500)}`,
+    };
 
   if (!opts.jsonSchema) return { success: true, output: text };
 
   const parsed = parseJsonFromOutput(text);
-  if (parsed === null) return { success: false, output: text };
+  if (parsed === null)
+    return { success: false, output: text, error: "the reply holds no JSON object" };
 
   return { success: true, output: JSON.stringify(parsed) };
 }

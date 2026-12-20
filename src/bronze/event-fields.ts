@@ -89,6 +89,7 @@ export const EVENT_FIELDS = {
     "adviceChars",
     "failure",
   ],
+  advisor_rating: ["adviceId", "verdict"],
   inference_call: [
     "caller",
     "route",

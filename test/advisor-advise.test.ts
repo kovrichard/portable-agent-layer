@@ -20,6 +20,7 @@ function deps(entries: AdvisorEntry[], reply: InferenceResult) {
   const calls: InferenceOptions[] = [];
   const built: AdviseDeps = {
     agent: "claude",
+    choice: () => ({ tier: "flagship" }),
     lookup: () => ({
       found: { sessionId: "s-1", path: "/x", read: async () => entries },
     }),
@@ -76,8 +77,50 @@ describe("advise", () => {
       error: "boom",
     });
 
-    expect(await advise(built)).toEqual({ error: "The advisor did not answer: boom" });
+    expect(await advise(built)).toEqual({ error: "The advisor did not answer: boom." });
     expect(loggedLines("events")[0]).toMatchObject({ failure: "boom", adviceChars: 0 });
+  });
+
+  test("while off it refuses, calls no model, and logs the refusal", async () => {
+    const { calls, built } = deps([{ kind: "user", text: "x" }], {
+      success: true,
+      output: "x",
+    });
+    built.choice = () => ({ off: true });
+
+    expect(await advise(built)).toEqual({
+      error:
+        "The advisor is off for claude. Turn it on with: pal cli settings set advisor.claude flagship",
+    });
+    expect(calls).toHaveLength(0);
+    expect(loggedLines("events")[0]).toMatchObject({ failure: "off", entries: 0 });
+  });
+
+  test("a tier in the setting is the tier asked for", async () => {
+    const { calls, built } = deps([{ kind: "user", text: "x" }], {
+      success: true,
+      output: "x",
+    });
+    built.choice = () => ({ tier: "large" });
+    await advise(built);
+
+    expect(calls[0]?.tier).toBe("large");
+  });
+
+  test("an unknown model id says which setting to fix", async () => {
+    const { built } = deps([{ kind: "user", text: "x" }], {
+      success: false,
+      error: 'unknown model id "claude-bogus-9": the agent does not know it',
+    });
+    built.choice = () => ({ model: "claude-bogus-9" });
+    const result = await advise(built);
+
+    expect("error" in result && result.error).toContain(
+      'unknown model id "claude-bogus-9"'
+    );
+    expect("error" in result && result.error).toContain(
+      "Fix advisor.claude with pal cli settings set advisor.claude"
+    );
   });
 
   test("an agent without a transcript reader says so and calls no model", async () => {

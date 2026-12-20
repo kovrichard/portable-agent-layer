@@ -21,6 +21,7 @@ import {
 import { lastSessionTitle } from "../progress/work-tracking";
 import { awaitingNotice } from "../team/awaiting";
 import { readHealthNotice } from "../usage/health-cache";
+import { advisorCallingRule } from "./advisor-rule";
 import { dueNudgeSections } from "./daily-nudge";
 import { honeytokenNote } from "./honeytoken-note";
 import { loadSteeringRules } from "./semi-static";
@@ -73,6 +74,7 @@ function compactedReminder(opts: { sessionId?: string }): string {
     healthNoticeSection(),
     loadCompactedProgressContext(sessionDir(), opts.sessionId),
     project,
+    advisorCallingRule(),
   ];
 
   return wrapReminder(parts.filter(Boolean));
@@ -130,6 +132,9 @@ export function buildSystemReminder(
   if (activeProjects) parts.push(activeProjects);
 
   if (steering) parts.push(steering);
+  const advisorRule = advisorCallingRule();
+
+  if (advisorRule) parts.push(advisorRule);
   const decoy = honeytokenNote();
 
   if (decoy) parts.push(decoy);
