@@ -64,6 +64,7 @@
     "madge": "madge --circular --extensions ts --ts-config tsconfig.json src",
     "lf": "bun .agents/scripts/check-lf.ts",
     "lf:fix": "bun .agents/scripts/check-lf.ts --fix",
+    "sandbox": "bun .agents/scripts/sandbox.ts",
     "exact-versions": "bun .agents/scripts/check-exact-versions.ts",
     "lock:check": "bun .agents/scripts/check-lock.ts",
     "secretlint": "secretlint \"**/*\"",

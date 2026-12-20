@@ -111,6 +111,11 @@ const VERBOSE: OptionSpec = {
   description: "Step-by-step log, and every passing doctor check",
 };
 const DRY_RUN: OptionSpec = { type: "boolean", description: "Show what would happen" };
+const INTO_REAL_AGENTS: OptionSpec = {
+  type: "boolean",
+  description:
+    "With PAL_HOME set elsewhere, still write your real agent folders; without it that is refused",
+};
 
 function debugCommand(admin: AdminHandlers): Group {
   const state = (s: DebugState, summary: string) =>
@@ -131,18 +136,29 @@ function lifecycleCommands(admin: AdminHandlers): Record<string, Leaf> {
   return {
     init: leaf({
       summary: "Scaffold PAL home and install (default: every installed agent)",
-      options: { ...agentOptions("Install into"), verbose: VERBOSE },
+      options: {
+        ...agentOptions("Install into"),
+        verbose: VERBOSE,
+        "into-real-agents": INTO_REAL_AGENTS,
+      },
       run: admin.init,
     }),
     install: leaf({
       summary:
         "Register hooks and skills (default: every installed agent), then run the doctor",
-      options: { ...agentOptions("Install into"), verbose: VERBOSE },
+      options: {
+        ...agentOptions("Install into"),
+        verbose: VERBOSE,
+        "into-real-agents": INTO_REAL_AGENTS,
+      },
       run: admin.install,
     }),
     uninstall: leaf({
       summary: "Remove hooks and skills (default: every agent)",
-      options: agentOptions("Uninstall from"),
+      options: {
+        ...agentOptions("Uninstall from"),
+        "into-real-agents": INTO_REAL_AGENTS,
+      },
       run: admin.uninstall,
     }),
     update: leaf({

@@ -50,6 +50,11 @@
           "name": "verbose",
           "type": "boolean",
           "description": "Step-by-step log, and every passing doctor check"
+        },
+        {
+          "name": "into-real-agents",
+          "type": "boolean",
+          "description": "With PAL_HOME set elsewhere, still write your real agent folders; without it that is refused"
         }
       ]
     },
@@ -96,6 +101,11 @@
           "name": "verbose",
           "type": "boolean",
           "description": "Step-by-step log, and every passing doctor check"
+        },
+        {
+          "name": "into-real-agents",
+          "type": "boolean",
+          "description": "With PAL_HOME set elsewhere, still write your real agent folders; without it that is refused"
         }
       ]
     },
@@ -137,6 +147,11 @@
           "name": "all",
           "type": "boolean",
           "description": "Uninstall from every supported agent"
+        },
+        {
+          "name": "into-real-agents",
+          "type": "boolean",
+          "description": "With PAL_HOME set elsewhere, still write your real agent folders; without it that is refused"
         }
       ]
     },
