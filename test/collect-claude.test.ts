@@ -46,6 +46,7 @@ function block(id: string, output: number, extra: Record<string, unknown> = {}) 
     isSidechain: false,
     effort: "medium",
     entrypoint: "cli",
+    version: "2.1.353",
     requestedModel: "claude-opus-5-5",
     thinkingDurationMs: 1200,
     message: {
@@ -170,6 +171,7 @@ describe("collecting Claude Code's model calls", () => {
       effort: "medium",
       stopReason: "tool_use",
       entrypoint: "cli",
+      agentVersion: "2.1.353",
       sidechain: false,
     });
   });
@@ -265,6 +267,14 @@ describe("a message that consulted the advisor", () => {
         advisor: true,
       },
     ]);
+  });
+
+  test("the advisor's call carries the agent version of the message that consulted it", async () => {
+    write(advised());
+
+    await collectClaude(projects, LATER);
+
+    expect(streamed().map((call) => call.agentVersion)).toEqual(["2.1.353", "2.1.353"]);
   });
 
   test("logs the advisor's call once across runs", async () => {
