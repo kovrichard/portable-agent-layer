@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Reviews a dark-factory branch against its spec and the repo's conventions before the user sees it.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 ---
 
 You review the full diff of the task branch against its base. You change no code.

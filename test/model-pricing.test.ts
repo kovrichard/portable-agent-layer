@@ -33,6 +33,11 @@ describe("model pricing table", () => {
     });
   });
 
+  test("Opus 5.6 and Sonnet 5.6 cost what their 5.5 versions do", () => {
+    expect(pricingFor("claude-opus-5-6")).toEqual(MODEL_PRICING["claude-opus-5-5"]);
+    expect(pricingFor("claude-sonnet-5-6")).toEqual(MODEL_PRICING["claude-sonnet-5-5"]);
+  });
+
   test("the point releases carry their own rates, not their base model's", () => {
     expect(pricingFor("claude-opus-5-5")).toEqual({
       input: 4,

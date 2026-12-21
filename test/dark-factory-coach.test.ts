@@ -230,7 +230,7 @@ describe("agents/coach.md (criteria 3, 5, 13)", () => {
 
   test("it is an opus agent named coach", () => {
     expect(prompt).toContain("name: coach");
-    expect(prompt).toContain("model: claude-opus-5-5");
+    expect(prompt).toContain("model: claude-opus-5-6");
   });
 
   test.each([

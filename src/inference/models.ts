@@ -6,8 +6,8 @@ import type { AgentType } from "../core/agent";
 
 export const HAIKU_MODEL = "claude-haiku-4-5-20251001";
 export const HAIKU_5_5_MODEL = "claude-haiku-5-5";
-export const SONNET_MODEL = "claude-sonnet-5-5";
-export const OPUS_MODEL = "claude-opus-5-5";
+export const SONNET_MODEL = "claude-sonnet-5-6";
+export const OPUS_MODEL = "claude-opus-5-6";
 export const FABLE_MODEL = "claude-fable-5-2";
 
 export const INFERENCE_TIERS = ["small", "medium", "large", "flagship"] as const;
@@ -246,6 +246,13 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     cacheWrite1h: 20,
     cacheRead: 1,
   },
+  "claude-opus-5-6": {
+    input: 4,
+    output: 20,
+    cacheWrite5m: 5,
+    cacheWrite1h: 8,
+    cacheRead: 0.2,
+  },
   "claude-opus-5-5": {
     input: 4,
     output: 20,
@@ -287,6 +294,13 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     cacheWrite5m: 6.25,
     cacheWrite1h: 10,
     cacheRead: 0.5,
+  },
+  "claude-sonnet-5-6": {
+    input: 2,
+    output: 10,
+    cacheWrite5m: 2.5,
+    cacheWrite1h: 4,
+    cacheRead: 0.1,
   },
   "claude-sonnet-5-5": {
     input: 2,

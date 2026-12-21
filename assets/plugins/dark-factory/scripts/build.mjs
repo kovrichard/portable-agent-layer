@@ -46,8 +46,8 @@ const REAL_EFFECTS = {
 
 export const TIER_MODELS = {
   small: "claude-haiku-5-5",
-  medium: "claude-sonnet-5-5",
-  large: "claude-opus-5-5",
+  medium: "claude-sonnet-5-6",
+  large: "claude-opus-5-6",
 };
 
 const CODE_LADDER = [
