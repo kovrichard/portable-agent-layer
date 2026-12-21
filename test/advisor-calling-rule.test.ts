@@ -37,6 +37,12 @@ describe("the advisor calling rule", () => {
     expect(advisorCallingRule("claude")).toContain("timeout of 330000 ms");
   });
 
+  test("quotes no price, since a call's cost depends on the model and the session", () => {
+    withAdvisor({ claude: "flagship" });
+
+    expect(advisorCallingRule("claude")).not.toMatch(/USD|\$\d|costs/);
+  });
+
   test("stays out of agents the advisor cannot read yet, even on their own setting", () => {
     withAdvisor({ claude: "flagship", cursor: "flagship" });
 

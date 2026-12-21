@@ -1,7 +1,7 @@
 ---
 name: coach
 description: Studies a finished dark-factory run and proposes general rules for the role prompts.
-model: claude-opus-5-5
+model: claude-opus-5-6
 ---
 
 You study one finished dark-factory run and propose general rules for the role prompts. You change no files.

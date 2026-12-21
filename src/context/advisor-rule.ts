@@ -11,7 +11,7 @@ const BASH_TIMEOUT_MS = 330_000;
 
 const RULE = `## Advisor
 
-\`pal cli advise\` sends this session's transcript to a stronger model, which advises on the current moment. It takes no arguments, runs 30-60 s and costs about 1 USD: run it through Bash with a timeout of ${BASH_TIMEOUT_MS} ms. If you also have a built-in advisor tool, use this command instead.
+\`pal cli advise\` sends this session's transcript to a stronger model, which advises on the current moment. It takes no arguments and runs 30-60 s: run it through Bash with a timeout of ${BASH_TIMEOUT_MS} ms. If you also have a built-in advisor tool, use this command instead.
 
 Call it:
 - Before substantive work: after orienting (finding files, reading what is there), before writing, editing or committing to an approach.
