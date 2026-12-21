@@ -79,6 +79,16 @@ describe("the usage report", () => {
   test("on a terminal, it opens with the total and the agents that made a call", () => {
     const lines = unstyled(renderUsage(createStyle(tty), data()));
     expect(lines[1]).toMatch(/PAL usage {2}\$\d+\.\d{2} {2}Claude Code$/);
+    expect(lines[1]).toStartWith(`  ${createStyle(tty).glyph.ask} PAL usage`);
+  });
+
+  test("on a terminal, a priced cost is not faded", () => {
+    const lines = renderUsage(createStyle(tty), data());
+    const total = lines.find((line) =>
+      Bun.stripANSI(line).trimStart().startsWith("Total")
+    );
+
+    expect(total).toEndWith(" $5.00");
   });
 
   test("on a terminal, a window without calls fades whole", () => {

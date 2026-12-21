@@ -46,7 +46,7 @@ function row(style: Style, label: string, b: Bucket, width = LABEL_WIDTH): strin
     return style.dim(
       `${cells.label}${cells.tokens} tok${cells.calls} calls${cells.cost}`
     );
-  const cost = b.unpriced === b.calls ? style.dim(cells.cost) : style.cmd(cells.cost);
+  const cost = b.unpriced === b.calls ? style.dim(cells.cost) : cells.cost;
 
   return [
     cells.label,
@@ -58,7 +58,7 @@ function row(style: Style, label: string, b: Bucket, width = LABEL_WIDTH): strin
   ].join("");
 }
 
-const heading = (style: Style, text: string) => `  ${style.bold(style.gradient(text))}`;
+const heading = (style: Style, text: string) => `  ${style.bold(text)}`;
 
 const subtle = (style: Style, title: string, rest: string) =>
   heading(style, title) + style.dim(` ${style.glyph.dot} ${rest}`);
@@ -165,9 +165,9 @@ function noteLines(style: Style, data: UsageData): string[] {
 function headline(style: Style, data: UsageData): string {
   const agents = usedAgents(data.agents).map((agent) => agent.label);
   const names = agents.length > 0 ? agents.join(` ${style.glyph.dot} `) : "no agent";
-  const total = style.bold(style.cmd(fmtCost(grandBucket(data).cost)));
+  const total = style.bold(fmtCost(grandBucket(data).cost));
 
-  return `  ${mark(style, "ask")} ${style.gradient("PAL usage")}  ${total}  ${style.soft(names)}`;
+  return `  ${mark(style, "ask")} ${style.bold("PAL usage")}  ${total}  ${style.soft(names)}`;
 }
 
 function richLines(style: Style, data: UsageData): string[] {
