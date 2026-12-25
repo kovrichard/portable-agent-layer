@@ -11,18 +11,18 @@
   "dependencies": {
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "radix-ui": "1.8.4",
+    "radix-ui": "1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.4",
+    "react-router": "8.5.5",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-react": "6.4.0",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.4"
+    "vite": "8.4.5"
   }
 }
