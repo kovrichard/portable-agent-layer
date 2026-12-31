@@ -28,7 +28,7 @@ function workListedIn({ id, ts, reply }: LoggedEvent): UnaskedWork[] {
 export const unaskedWorkTable: SilverTable<UnaskedWork[], UnaskedWork[]> = {
   name: "unasked-work",
   summary: "What each reply lists as done without being asked, with the commits it names",
-  version: 1,
+  version: 2,
   window: "all",
   source: "event-text",
   types: ["reply"],

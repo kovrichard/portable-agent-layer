@@ -34,6 +34,10 @@ const FENCE = /^\s*(?:```|~~~)/;
 const COMMIT = /(?:`|\bgit revert |\bcommit )([0-9a-f]{7,40})\b(?!\.\w)/g;
 const SAYS_NOTHING = /^\W*(?:nothing|none|n\/a)\b/i;
 const LEADS_INTO_A_LIST = /(?:^|[:)])[\s*_]*$/;
+const IS_BARE = /^[\s*_:]*$/;
+const OTHER_HEADING = /^\s*(?:#|\*\*[^*]+\*\*:?\s*$)/;
+const TABLE_ROW = /^(?<indent>\s*)\|(?<cells>.*)$/;
+const TABLE_RULE = /^\s*\|[\s:|]*-{2,}[\s:|-]*$/;
 
 const isBlank = (line: string | undefined) => line === undefined || line.trim() === "";
 const indentOf = (line: string) => line.length - line.trimStart().length;
@@ -66,7 +70,26 @@ function commitsIn(text: string): string[] {
   return [...new Set(Array.from(text.matchAll(COMMIT), (match) => match[1]))];
 }
 
+const namesACommit = (text: string) => commitsIn(text).length > 0;
+
 const firstWritten = (lines: string[]) => lines.findIndex((line) => !isBlank(line));
+
+function rowAsBullet(line: string): string {
+  const row = TABLE_ROW.exec(line)?.groups;
+  if (!row) return line;
+  const cells = row.cells.split("|").map((cell) => cell.trim());
+
+  return `${row.indent}- ${cells.filter(Boolean).join(" · ")}`;
+}
+
+/** Tables without their header, one bullet per row, so they read as lists. */
+function rowsAsBullets(lines: string[]): string[] {
+  const isRule = (line = "") => TABLE_RULE.test(line);
+
+  return lines
+    .filter((line, at) => !isRule(line) && !isRule(lines[at + 1]))
+    .map(rowAsBullet);
+}
 
 /** The heading's list, when one belongs to it: right below it, or after a gap it leads into. */
 function listBelow(heading: Heading, below: string[]): string[] | null {
@@ -98,10 +121,15 @@ function itemsOf(list: string[]): string[] {
   return items;
 }
 
+function splitAfterParagraph(lines: string[]): [paragraph: string[], after: string[]] {
+  const end = lines.findIndex((line) => isBlank(line) || bulletOf(line) !== null);
+
+  return end === -1 ? [lines, []] : [lines.slice(0, end), lines.slice(end)];
+}
+
 /** The sentence after the heading, to the end of its paragraph. */
 function sentenceOf(heading: Heading, below: string[]): string {
-  const end = below.findIndex((line) => isBlank(line) || bulletOf(line) !== null);
-  const wrapped = below.slice(0, end === -1 ? below.length : end);
+  const [wrapped] = splitAfterParagraph(below);
 
   return [heading.rest, ...wrapped]
     .join(" ")
@@ -109,12 +137,30 @@ function sentenceOf(heading: Heading, below: string[]): string {
     .trim();
 }
 
-function sectionItems(heading: Heading, below: string[]): UnaskedItem[] {
+/** What a paragraph under a bare heading holds: the item itself when it names a commit, else the list it introduces. */
+function textsOfParagraph(heading: Heading, below: string[]): string[] {
+  const [paragraph, after] = splitAfterParagraph(below.slice(firstWritten(below)));
+  const isAnotherSection = paragraph.length === 0 || OTHER_HEADING.test(paragraph[0]);
+  if (!IS_BARE.test(heading.rest) || isAnotherSection) return [];
+  const text = paragraph.map((line) => line.trim()).join(" ");
+  if (namesACommit(text) || SAYS_NOTHING.test(text)) return [text];
+  const items = itemsOf(listBelow(heading, after) ?? []);
+
+  return items.some(namesACommit) ? items : [];
+}
+
+function textsOf(heading: Heading, below: string[]): string[] {
   const list = listBelow(heading, below);
-  const texts = list ? itemsOf(list) : [sentenceOf(heading, below)];
+  if (list) return itemsOf(list);
+  const texts = textsOfParagraph(heading, below);
+
+  return texts.length > 0 ? texts : [sentenceOf(heading, below)];
+}
+
+function sectionItems(heading: Heading, below: string[]): UnaskedItem[] {
   const shared = commitsIn(heading.rest);
 
-  return texts
+  return textsOf(heading, below)
     .filter((text) => text !== "" && !SAYS_NOTHING.test(text))
     .map((text) => {
       const own = commitsIn(text);
@@ -129,6 +175,6 @@ export function unaskedItems(reply: string): UnaskedItem[] {
   return lines.flatMap((line, at) => {
     const heading = headingOf(line);
 
-    return heading ? sectionItems(heading, lines.slice(at + 1)) : [];
+    return heading ? sectionItems(heading, rowsAsBullets(lines.slice(at + 1))) : [];
   });
 }
