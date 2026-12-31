@@ -11,7 +11,7 @@ import { readTurns, type Turn } from "../opinions/adaptation-turns";
 import type { CorrectionKindName } from "../opinions/correction-kind";
 import { type OpinionEffect, opinionEffect } from "../opinions/correction-rates";
 import type { Reaction } from "../opinions/interaction-reaction";
-import { type FinishedRun, finishedRunsSince } from "../silver/deadline-runs";
+import { type UnattendedRun, unattendedRunsSince } from "../silver/deadline-runs";
 import { replyModesSince } from "../silver/reply-modes";
 import { loggedReverts, type Revert } from "../silver/reverts";
 import { settingChanges } from "../silver/setting-changes";
@@ -19,6 +19,7 @@ import { measuredTurns } from "../silver/turns";
 import { type UnaskedWork, unaskedWorkSince } from "../silver/unasked-work";
 import { actsUnasked } from "./mode";
 
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const BASELINE_DAYS = 30;
 const NOT_WHAT_WAS_ASKED: CorrectionKindName = "off-instruction";
@@ -59,10 +60,13 @@ type KeptVerdict = "too-early" | "met" | "under-bar" | "stop";
 type CorrectionsVerdict = "too-early" | "met" | "above-bar";
 type UnusedVerdict = "too-early" | "met" | "above-bar";
 
+/** Over the runs that were marked done. */
 export interface RunTime {
   runs: number;
   plannedMinutes: number;
   unusedMinutes: number;
+  /** Past their deadline and never marked done: the agent crashed or gave up, or the user ended them. */
+  neverDone: number;
 }
 
 export interface UnaskedReport {
@@ -227,29 +231,44 @@ export function unusedVerdictOf({
   return unusedMinutes < plannedMinutes * BARS.unusedUnder ? "met" : "above-bar";
 }
 
-function runTimeOf(runs: FinishedRun[]): RunTime {
-  const total = (minutes: (run: FinishedRun) => number) =>
-    runs.reduce((sum, run) => sum + minutes(run), 0);
+const isPastDeadline = ({ startedAt, plannedMinutes }: UnattendedRun, now: Date) =>
+  Date.parse(startedAt) + plannedMinutes * MINUTE_MS < now.getTime();
+
+function runTimeOf(runs: UnattendedRun[], now: Date): RunTime {
+  const done = runs.filter((run) => run.unusedMinutes !== null);
+  const neverDone = runs.filter(
+    (run) => run.unusedMinutes === null && isPastDeadline(run, now)
+  );
+  const total = (minutes: (run: UnattendedRun) => number | null) =>
+    done.reduce((sum, run) => sum + (minutes(run) ?? 0), 0);
 
   return {
-    runs: runs.length,
+    runs: done.length,
     plannedMinutes: total((run) => run.plannedMinutes),
     unusedMinutes: total((run) => run.unusedMinutes),
+    neverDone: neverDone.length,
   };
 }
 
 function unattendedTime(
   project: string,
   since: Date,
-  end: string
+  end: string,
+  now: Date
 ): Pick<UnaskedReport, "listOnlyRuns" | "pickingRuns" | "unusedVerdict"> {
-  const runs = finishedRunsSince(project, since).filter(
+  const runs = unattendedRunsSince(project, since).filter(
     (run) => run.plannedMinutes >= RUN_MINUTES_AT_LEAST && run.startedAt <= end
   );
-  const pickingRuns = runTimeOf(runs.filter((run) => run.picksTasks));
+  const pickingRuns = runTimeOf(
+    runs.filter((run) => run.picksTasks),
+    now
+  );
 
   return {
-    listOnlyRuns: runTimeOf(runs.filter((run) => !run.picksTasks)),
+    listOnlyRuns: runTimeOf(
+      runs.filter((run) => !run.picksTasks),
+      now
+    ),
     pickingRuns,
     unusedVerdict: unusedVerdictOf(pickingRuns),
   };
@@ -329,6 +348,6 @@ export function unaskedReport(
     keptVerdict: keptVerdictOf(kept, judged),
     corrections,
     correctionsVerdict: correctionsVerdictOf(corrections),
-    ...unattendedTime(project, baseline, end),
+    ...unattendedTime(project, baseline, end, now),
   };
 }

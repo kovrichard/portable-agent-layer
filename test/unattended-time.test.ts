@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { allEventsSince, appendEvent } from "../src/bronze/events";
+import { formatReport } from "../src/cli/mode";
 import { unaskedReport } from "../src/context/unasked-report";
 import { reload } from "../src/core/settings";
 import { type DeadlineChange, logDeadlineRun } from "../src/safety/deadline-events";
 import { newRun, type Run, type RunKind } from "../src/safety/run-mode";
-import { deadlineRunsTable, finishedRunsSince } from "../src/silver/deadline-runs";
+import { deadlineRunsTable } from "../src/silver/deadline-runs";
 import { verifySilver } from "../src/silver/silver";
 import { freshTestDir } from "./lib/test-home";
 
@@ -82,23 +83,37 @@ describe("the unused time of unattended runs", () => {
     night({ day: "12-15", doneAfter: 1 });
 
     const { listOnlyRuns } = report("2026-12-12T09:00:00.000Z");
-    expect(listOnlyRuns).toEqual({ runs: 0, plannedMinutes: 0, unusedMinutes: 0 });
+    expect(listOnlyRuns).toEqual({
+      runs: 0,
+      plannedMinutes: 0,
+      unusedMinutes: 0,
+      neverDone: 1,
+    });
   });
 
-  test("a run that was never marked done does not take the next one's", () => {
+  test("a run never marked done is counted apart, and does not take the next one's", () => {
     night({ day: "12-01" });
     night({ day: "12-02", doneAfter: 300 });
+    night({ day: "12-11", picksTasks: true });
+    night({ day: "12-12", picksTasks: true });
 
-    expect(finishedRunsSince("shop", new Date(SWITCH.replace("12-10", "11-20")))).toEqual(
-      [
-        {
-          startedAt: "2026-12-02T21:00:00.000Z",
-          plannedMinutes: 400,
-          unusedMinutes: 100,
-          picksTasks: false,
-        },
-      ]
+    const { listOnlyRuns, pickingRuns } = report();
+    expect(listOnlyRuns).toEqual({
+      runs: 1,
+      plannedMinutes: 400,
+      unusedMinutes: 100,
+      neverDone: 1,
+    });
+    expect(pickingRuns).toMatchObject({ runs: 0, neverDone: 2 });
+    expect(formatReport(report())[4]).toBe(
+      "Unattended time left unused, approved list only: 25% (100 of 400 min, 1 run, 1 never marked done); own tasks after it: no finished run yet, 2 never marked done"
     );
+  });
+
+  test("a run still before its deadline is not one that was never marked done", () => {
+    night({ day: "12-19", minutes: 800, picksTasks: true });
+
+    expect(report().pickingRuns.neverDone).toBe(0);
   });
 
   test("a run of exactly an hour counts, also when it started as the period ended", () => {
@@ -108,6 +123,7 @@ describe("the unused time of unattended runs", () => {
       runs: 1,
       plannedMinutes: 60,
       unusedMinutes: 15,
+      neverDone: 0,
     });
   });
 
@@ -131,6 +147,7 @@ describe("the unused time of unattended runs", () => {
       runs: 2,
       plannedMinutes: 300,
       unusedMinutes: 120,
+      neverDone: 0,
     });
   });
 

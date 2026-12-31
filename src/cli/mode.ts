@@ -70,14 +70,21 @@ function correctionsLine({ corrections: { before, after } }: UnaskedReport): str
   return `Corrected for not doing what you asked, per 100 messages: ${before.per100} before (${before.count} in ${before.turns}), ${after.per100} since (${after.count} in ${after.turns})`;
 }
 
-function unusedShare({ runs, plannedMinutes, unusedMinutes }: RunTime): string {
-  if (runs === 0) return "no run yet";
+function unusedShare({ runs, plannedMinutes, unusedMinutes, neverDone }: RunTime) {
+  const leftOut = neverDone > 0 ? [`${neverDone} never marked done`] : [];
 
-  return `${percent(unusedMinutes / plannedMinutes)} (${unusedMinutes} of ${plannedMinutes} min, ${runs} ${runs === 1 ? "run" : "runs"})`;
+  if (runs === 0) return ["no finished run yet", ...leftOut].join(", ");
+  const facts = [
+    `${unusedMinutes} of ${plannedMinutes} min`,
+    `${runs} ${runs === 1 ? "run" : "runs"}`,
+    ...leftOut,
+  ];
+
+  return `${percent(unusedMinutes / plannedMinutes)} (${facts.join(", ")})`;
 }
 
 function unusedLine({ listOnlyRuns, pickingRuns }: UnaskedReport): string {
-  return `Unattended time left unused: ${unusedShare(listOnlyRuns)} with the approved list only, ${unusedShare(pickingRuns)} with own tasks after it`;
+  return `Unattended time left unused, approved list only: ${unusedShare(listOnlyRuns)}; own tasks after it: ${unusedShare(pickingRuns)}`;
 }
 
 const KEPT_VERDICTS: Record<UnaskedReport["keptVerdict"], string> = {
@@ -159,7 +166,7 @@ export const modeCommand = group({
       summary: "How much of the work done without being asked you kept",
       args: "[project]",
       details:
-        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.\n\nUnused time is the approved time that was left when an unattended run was marked done, over the runs of an hour or more since 30 days before the switch. Runs you ended before they were done are left out. It says how long a run worked, not whether the work was worth it: that is bar 1.',
+        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.\n\nUnused time is the approved time that was left when an unattended run was marked done, over the runs of an hour or more since 30 days before the switch. Runs that were never marked done, because you ended them, the agent crashed or it gave up, are only counted. It says how long a run worked, not whether the work was worth it: that is bar 1.',
       options: {
         json: { type: "boolean", description: "Machine-readable output" },
       },

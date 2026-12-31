@@ -250,7 +250,7 @@ describe("the bars", () => {
 
   test("less than a quarter of the approved time may stay unused, over at least 8 runs", () => {
     const unused = (runs: number, unusedMinutes: number) =>
-      unusedVerdictOf({ runs, plannedMinutes: 1000, unusedMinutes });
+      unusedVerdictOf({ runs, plannedMinutes: 1000, unusedMinutes, neverDone: 0 });
 
     expect(unused(7, 0)).toBe("too-early");
     expect(unused(8, 249)).toBe("met");
@@ -340,7 +340,7 @@ describe("the report over the event log", () => {
       "Kept: 1 of 2 unasked commits (50%), 0 reverted, 1 corrected in your next message",
       "Left out: 1 waiting for your next message, 0 answered by a message PAL did not label, 0 no longer on any branch, 1 listed without a commit",
       "Corrected for not doing what you asked, per 100 messages: 100 before (1 in 1), 50 since (1 in 2)",
-      "Unattended time left unused: no run yet with the approved list only, no run yet with own tasks after it",
+      "Unattended time left unused, approved list only: no finished run yet; own tasks after it: no finished run yet",
       "Bar 1, at least 70% kept: too early, 2 of 30 commits",
       "Bar 2, those corrections at most 20% up: too early, there are too few messages or corrections to compare",
       "Bar 3, under 25% unused with own tasks: too early, 0 of 8 runs",
@@ -372,7 +372,7 @@ describe("the report over the event log", () => {
     const met = lines({
       keptVerdict: "met",
       correctionsVerdict: "met",
-      pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 249 },
+      pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 249, neverDone: 0 },
       unusedVerdict: "met",
       commits: [
         { ...commit, commit: "aaaaaaa", outcome: "reverted" },
@@ -386,7 +386,7 @@ describe("the report over the event log", () => {
       "Left out: 0 waiting for your next message, 1 answered by a message PAL did not label, 2 no longer on any branch, 0 listed without a commit",
     ]);
     expect(met.slice(4)).toEqual([
-      "Unattended time left unused: no run yet with the approved list only, 25% (249 of 1000 min, 8 runs) with own tasks after it",
+      "Unattended time left unused, approved list only: no finished run yet; own tasks after it: 25% (249 of 1000 min, 8 runs)",
       "Bar 1, at least 70% kept: met",
       "Bar 2, those corrections at most 20% up: met",
       "Bar 3, under 25% unused with own tasks: met",
@@ -397,12 +397,12 @@ describe("the report over the event log", () => {
       lines({
         keptVerdict: "under-bar",
         correctionsVerdict: "above-bar",
-        listOnlyRuns: { runs: 1, plannedMinutes: 100, unusedMinutes: 88 },
-        pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 250 },
+        listOnlyRuns: { runs: 1, plannedMinutes: 100, unusedMinutes: 88, neverDone: 0 },
+        pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 250, neverDone: 0 },
         unusedVerdict: "above-bar",
       }).slice(4)
     ).toEqual([
-      "Unattended time left unused: 88% (88 of 100 min, 1 run) with the approved list only, 25% (250 of 1000 min, 8 runs) with own tasks after it",
+      "Unattended time left unused, approved list only: 88% (88 of 100 min, 1 run); own tasks after it: 25% (250 of 1000 min, 8 runs)",
       "Bar 1, at least 70% kept: not met",
       "Bar 2, those corrections at most 20% up: not met",
       "Bar 3, under 25% unused with own tasks: not met",
