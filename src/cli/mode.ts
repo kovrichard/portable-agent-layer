@@ -9,6 +9,7 @@ import {
   BARS,
   type JudgedCommit,
   lastUnaskedPeriod,
+  type RunTime,
   type UnaskedReport,
   unaskedReport,
 } from "../context/unasked-report";
@@ -69,6 +70,16 @@ function correctionsLine({ corrections: { before, after } }: UnaskedReport): str
   return `Corrected for not doing what you asked, per 100 messages: ${before.per100} before (${before.count} in ${before.turns}), ${after.per100} since (${after.count} in ${after.turns})`;
 }
 
+function unusedShare({ runs, plannedMinutes, unusedMinutes }: RunTime): string {
+  if (runs === 0) return "no run yet";
+
+  return `${percent(unusedMinutes / plannedMinutes)} (${unusedMinutes} of ${plannedMinutes} min, ${runs} ${runs === 1 ? "run" : "runs"})`;
+}
+
+function unusedLine({ listOnlyRuns, pickingRuns }: UnaskedReport): string {
+  return `Unattended time left unused: ${unusedShare(listOnlyRuns)} with the approved list only, ${unusedShare(pickingRuns)} with own tasks after it`;
+}
+
 const KEPT_VERDICTS: Record<UnaskedReport["keptVerdict"], string> = {
   "too-early": "too early",
   met: "met",
@@ -78,6 +89,12 @@ const KEPT_VERDICTS: Record<UnaskedReport["keptVerdict"], string> = {
 
 const CORRECTIONS_VERDICTS: Record<UnaskedReport["correctionsVerdict"], string> = {
   "too-early": "too early, there are too few messages or corrections to compare",
+  met: "met",
+  "above-bar": "not met",
+};
+
+const UNUSED_VERDICTS: Record<UnaskedReport["unusedVerdict"], string> = {
+  "too-early": "too early",
   met: "met",
   "above-bar": "not met",
 };
@@ -104,16 +121,20 @@ function rejectedLines({ commits }: UnaskedReport): string[] {
 
 export function formatReport(report: UnaskedReport): string[] {
   const { project, period, judged } = report;
+  const { runs } = report.pickingRuns;
   const until = period.to ? ` until ${minute(period.to)}` : "";
   const missing = judged < BARS.judged ? `, ${judged} of ${BARS.judged} commits` : "";
+  const missingRuns = runs < BARS.runs ? `, ${runs} of ${BARS.runs} runs` : "";
 
   return [
     `${project}: proactive since ${minute(period.from)}${until} (UTC)`,
     keptLine(report),
     leftOutLine(report),
     correctionsLine(report),
+    unusedLine(report),
     `Bar 1, at least ${percent(BARS.kept)} kept: ${KEPT_VERDICTS[report.keptVerdict]}${missing}`,
     `Bar 2, those corrections at most ${percent(BARS.correctionsAtMost - 1)} up: ${CORRECTIONS_VERDICTS[report.correctionsVerdict]}`,
+    `Bar 3, under ${percent(BARS.unusedUnder)} unused with own tasks: ${UNUSED_VERDICTS[report.unusedVerdict]}${missingRuns}`,
     ...rejectedLines(report),
   ];
 }
@@ -138,7 +159,7 @@ export const modeCommand = group({
       summary: "How much of the work done without being asked you kept",
       args: "[project]",
       details:
-        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.',
+        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.\n\nUnused time is the approved time that was left when an unattended run was marked done, over the runs of an hour or more since 30 days before the switch. Runs you ended before they were done are left out. It says how long a run worked, not whether the work was worth it: that is bar 1.',
       options: {
         json: { type: "boolean", description: "Machine-readable output" },
       },

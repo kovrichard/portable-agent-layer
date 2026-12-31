@@ -5,6 +5,7 @@
  * content store, so the run file is only a cache once the run ends.
  */
 
+import { isAbsolute } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
 import { minutesLeft, type Run } from "./run-mode";
 
@@ -29,10 +30,13 @@ export function logDeadlineRun(
         done: run.done,
         picksTasks: run.picksTasks === true,
       },
-      { ts: now.toISOString(), ...(content && { content }) }
+      { ts: now.toISOString(), project: projectOf(run), ...(content && { content }) }
     )
   );
 }
+
+/** Taken from the run, because a linked worktree's folder is bound to no project. */
+const projectOf = ({ scope }: Run): string | null => (isAbsolute(scope) ? null : scope);
 
 export function logRunStarted(run: Run, now: Date = new Date()): void {
   const { task, report, tasks, fallbacks, rules, until } = run;
