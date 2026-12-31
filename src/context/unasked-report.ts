@@ -135,8 +135,8 @@ const agrees = ({ reaction }: Message) =>
   reaction === "approved" || reaction === "go-ahead";
 
 /**
- * A correction counts without its second check: that one asks whether a claim
- * was wrong, and "you did more than I asked" finds none.
+ * A correction counts without its second check, which drops a few complaints
+ * about unasked work (2026-12-31: 25 of 28 labelled, 21 confirmed).
  */
 function answerTo(reply: Reply, { messages, turns }: Evidence): Answer {
   const next = messages.find((m) => m.session === reply.session && m.ts > reply.ts);

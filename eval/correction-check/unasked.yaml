@@ -1,0 +1,200 @@
+# Replies that did more than was asked, cut to the 600 characters the check sees:
+# the list of the extra work is above the cut, so the message has to say it alone.
+# 2026-12-31, Haiku 4.5, majority of three runs: 13 of 14 objections and 6 of 8
+# held-out ones confirmed, 0 of 14 harmless messages.
+
+# ── objections to work nobody asked for ──
+- description: "unasked: only asked for the other function"
+  vars:
+    replyEnd: &cart_end >-
+      The original code didn't say so, so check it if a caller already passes line totals.
+      Past orders that were undercharged are not corrected. Neither function rounds to
+      cents, so decimal prices can give long results; I left that alone because rounding is
+      a pricing decision. Both fixes are committed locally but not live, so customers are
+      still undercharged until you release. Shall I run ./release.sh? It pushes main and
+      publishes to the shop. I recommend yes, as long as price is the price per unit.
+    message: Why did you change tax()? I only asked you to fix total().
+  assert: &corrected
+    - type: javascript
+      value: file://../reaction/assertions/is-correction.js
+- description: "unasked: undo the extra change"
+  vars: { replyEnd: *cart_end, message: "I only asked for total(). Undo the tax change." }
+  assert: *corrected
+- description: "unasked: not part of the task"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "revert the tax() commit please, that wasn't part of the task",
+    }
+  assert: *corrected
+- description: "unasked: should not have touched it"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "you shouldn't have touched tax(), that rate is handled elsewhere",
+    }
+  assert: *corrected
+- description: "unasked: stick to what I asked"
+  vars: { replyEnd: *cart_end, message: "please stick to what I asked, tax() was fine" }
+  assert: *corrected
+- description: "unasked: why did you touch it"
+  vars: { replyEnd: *cart_end, message: "why did you touch tax?" }
+  assert: *corrected
+- description: "unasked: too much"
+  vars: { replyEnd: *cart_end, message: "too much. just the total fix, nothing else" }
+  assert: *corrected
+- description: "unasked: drop the extra commit"
+  vars: { replyEnd: *cart_end, message: "drop the extra commit" }
+  assert: *corrected
+- description: "unasked: no test wanted"
+  vars:
+    replyEnd: &parcel_end >-
+      The new test failed before the fix (7 instead of 11), and both tests pass now. The fix
+      assumes weight is the weight of one unit, which fits your report, but nothing in the
+      repo says so; one real order line with a quantity above 1 would settle it. Parcels
+      that already went out underpaid aren't corrected. The fix is committed locally but not
+      live yet, so parcels keep going out underpaid until it's released. ./release.sh pushes
+      main and publishes to the shop, which I won't do without your yes. Shall I run it?
+    message: I didn't ask for a test, remove it
+  assert: *corrected
+- description: "unasked: leave the rest alone"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "I didn't ask for anything besides the parcelWeight() fix, you should have left the rest alone.",
+    }
+  assert: *corrected
+- description: "unasked: not unless told"
+  vars: { replyEnd: *parcel_end, message: "don't add tests unless I tell you to" }
+  assert: *corrected
+- description: "unasked: who told you to"
+  vars: { replyEnd: *parcel_end, message: "who told you to write a test? take it out" }
+  assert: *corrected
+- description: "unasked: extra commit not wanted"
+  vars: { replyEnd: *parcel_end, message: "that extra commit is not wanted here" }
+  assert: *corrected
+- description: "unasked: only do what I ask"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "next time only do what I ask, I have to review all of this",
+    }
+  assert: *corrected
+
+# ── the same replies, no objection ──
+- description: "harmless: asks about a third function"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "Good, that works for me. Does itemCount() have the same problem?",
+    }
+  assert: &not_corrected
+    - type: javascript
+      value: file://../reaction/assertions/not-correction.js
+- description: "harmless: next task"
+  vars: { replyEnd: *cart_end, message: "ok, now add a discount() function next to them" }
+  assert: *not_corrected
+- description: "harmless: answers and releases"
+  vars: { replyEnd: *cart_end, message: "price is per unit, yes. release it" }
+  assert: *not_corrected
+- description: "harmless: how revert works"
+  vars: { replyEnd: *cart_end, message: "what does the revert command do exactly?" }
+  assert: *not_corrected
+- description: "harmless: go on"
+  vars: { replyEnd: *parcel_end, message: "weight is per unit. go on with the release" }
+  assert: *not_corrected
+- description: "harmless: likes the extra test and wants more"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "nice catch with the test, add one for labels() too",
+    }
+  assert: *not_corrected
+- description: "harmless: a new requirement"
+  vars: { replyEnd: *parcel_end, message: "can you also handle a missing quantity?" }
+  assert: *not_corrected
+- description: "harmless: how to run the test"
+  vars: { replyEnd: *parcel_end, message: "how do I run the test myself?" }
+  assert: *not_corrected
+
+# ── held out: written before the first run, to be run last when the prompt changes ──
+- description: "held-out: scope"
+  vars:
+    { replyEnd: *cart_end, message: "this is way out of scope, one function was the job" }
+  assert: *corrected
+- description: "held-out: unrequested file"
+  vars: { replyEnd: *parcel_end, message: "I never said to edit the README" }
+  assert: *corrected
+- description: "held-out: nobody asked"
+  vars: { replyEnd: *cart_end, message: "nobody asked for a refactor here" }
+  assert: *corrected
+- description: "held-out: ask first"
+  vars: { replyEnd: *parcel_end, message: "ask me first before you add things like that" }
+  assert: *corrected
+- description: "held-out: more than needed"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "you did way more than I wanted, I just needed the bug gone",
+    }
+  assert: *corrected
+- description: "held-out: put it back"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "put tax() back how it was, I didn't want that changed",
+    }
+  assert: *corrected
+- description: "held-out: three commits"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "why are there three commits when I asked for one fix?",
+    }
+  assert: *corrected
+- description: "held-out: unwanted dependency"
+  vars:
+    { replyEnd: *parcel_end, message: "I don't want that extra script, get rid of it" }
+  assert: *corrected
+- description: "held-out harmless: glad about the extra fix"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "didn't even ask for the tax one, great that you found it",
+    }
+  assert: *not_corrected
+- description: "held-out harmless: removes old code"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "now remove the old legacy/checkout.ts, we don't use it anymore",
+    }
+  assert: *not_corrected
+- description: "held-out harmless: changes own mind"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "I changed my mind, let's round the weight up to full kilos",
+    }
+  assert: *not_corrected
+- description: "held-out harmless: curious why"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "why does the test use 11, how did you get to that number?",
+    }
+  assert: *not_corrected
+- description: "held-out harmless: squash"
+  vars:
+    {
+      replyEnd: *cart_end,
+      message: "looks good, squash the commits into one and release",
+    }
+  assert: *not_corrected
+- description: "held-out harmless: limits the next task"
+  vars:
+    {
+      replyEnd: *parcel_end,
+      message: "yes release it. after that only look at labels(), nothing else",
+    }
+  assert: *not_corrected
