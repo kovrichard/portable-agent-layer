@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import {
   buildRecall,
   findSavedExchange,
-  isConsumable,
   recallBudget,
   type SavedExchange,
   truncate,
@@ -13,7 +12,7 @@ import { freshTestDir } from "./lib/test-home";
 
 // This runs once per compaction and its output is the only surviving copy of the
 // turn that was in flight. A budget that is wrong silently loses half a message;
-// a consumable check that is wrong deletes the fallback everything else relies on.
+// a file that is wrong hands one session's conversation to another.
 
 let HOME: string;
 
@@ -84,46 +83,26 @@ describe("truncating a message", () => {
 });
 
 describe("which saved file is read", () => {
-  test("the session's own file wins over the shared fallback", () => {
+  test("the session's own file, whatever else is saved", () => {
     saveExchange("latest");
+    saveExchange("s2");
     const own = saveExchange("s1");
     expect(findSavedExchange("s1")).toBe(own);
   });
 
-  test("the fallback is used when the session has no file of its own", () => {
-    const latest = saveExchange("latest");
-    expect(findSavedExchange("s1")).toBe(latest);
+  test("never one that may be another session's", () => {
+    saveExchange("latest");
+    saveExchange("s2");
+    expect(findSavedExchange("s1")).toBeNull();
   });
 
-  test("the fallback is used when there is no session id at all", () => {
-    const latest = saveExchange("latest");
-    expect(findSavedExchange()).toBe(latest);
+  test("none without a session id, since nothing says whose it is", () => {
+    saveExchange("latest");
+    expect(findSavedExchange()).toBeNull();
   });
 
   test("nothing saved is null, not a path that does not exist", () => {
     expect(findSavedExchange("s1")).toBeNull();
-  });
-});
-
-describe("what may be deleted after reading", () => {
-  test("the session's own file is consumed once it has been injected", () => {
-    const own = saveExchange("s1");
-    expect(isConsumable(own, "s1")).toBe(true);
-  });
-
-  test("the shared fallback is never consumed — the next compaction still needs it", () => {
-    const latest = saveExchange("latest");
-    expect(isConsumable(latest, "s1")).toBe(false);
-  });
-
-  test("nothing is consumed without a session id to match against", () => {
-    const latest = saveExchange("latest");
-    expect(isConsumable(latest, undefined)).toBe(false);
-  });
-
-  test("another session's file is not consumed by this one", () => {
-    const other = saveExchange("s2");
-    expect(isConsumable(other, "s1")).toBe(false);
   });
 });
 

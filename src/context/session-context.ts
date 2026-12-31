@@ -10,6 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AgentName } from "../core/agent-registry";
+import { isSubagentPayload } from "../core/hook-payload";
 import { platform } from "../core/paths";
 import type { AgentTarget } from "./context";
 
@@ -25,8 +26,11 @@ export interface ContextEnvelope {
  * A subagent gets none of this. Its parent already carries the context, and
  * paying for it again on every spawn is the whole cost of a cheap subagent.
  */
-export function isSubagentSession(env: NodeJS.ProcessEnv): boolean {
-  if (env.CLAUDE_AGENT_TYPE !== undefined) return true;
+export function isSubagentSession(
+  env: NodeJS.ProcessEnv,
+  payload: object | null = null
+): boolean {
+  if (isSubagentPayload(payload) || env.CLAUDE_AGENT_TYPE !== undefined) return true;
 
   return env.CLAUDE_PROJECT_DIR?.includes("/.claude/Agents/") ?? false;
 }

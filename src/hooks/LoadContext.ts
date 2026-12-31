@@ -34,7 +34,8 @@ if (isPalSpawnedInference()) process.exit(0);
 
 if (duplicatesCursorHooks()) process.exit(0);
 
-if (isSubagentSession(process.env)) {
+const input = await readStdinJSON<SessionStartPayload>();
+if (isSubagentSession(process.env, input)) {
   logDebug("LoadContext", "Subagent session — skipping context loading");
   process.exit(0);
 }
@@ -55,7 +56,6 @@ startBackgroundWork();
 
 try {
   const active = getActiveAgent();
-  const input = await readStdinJSON<SessionStartPayload>();
   startSessionWork(input);
   const wanted = contextForSource(active, input?.source);
   if (wanted === "none") {

@@ -106,6 +106,19 @@ describe("a subagent session", () => {
     );
   });
 
+  test("is recognised by the agent_id in its hook payload", () => {
+    expect(
+      isSubagentSession({}, { session_id: "s1", agent_id: "a990c43302a0913c4" })
+    ).toBe(true);
+  });
+
+  test("a main session started with --agent has a type but no id, and is not one", () => {
+    expect(isSubagentSession({}, { session_id: "s1", agent_type: "reviewer" })).toBe(
+      false
+    );
+    expect(isSubagentSession({}, { session_id: "s1", agent_id: "" })).toBe(false);
+  });
+
   test("an ordinary project directory is not one", () => {
     expect(isSubagentSession({ CLAUDE_PROJECT_DIR: "/home/x/git/repo" })).toBe(false);
   });

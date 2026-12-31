@@ -1,10 +1,9 @@
 /**
- * The last exchange before a compaction, and what is safe to do with it after.
+ * The last exchange before a compaction.
  *
  * A summary can collapse the turn that was in flight when the window filled, so
  * the originals are re-injected verbatim on the next session. Everything here
- * used to sit inside the spawned hook: the budget split, the order the candidate
- * files are tried in, and whether the file just read may be deleted.
+ * used to sit inside the spawned hook: the budget split and which file is read.
  */
 
 import { existsSync } from "node:fs";
@@ -51,27 +50,12 @@ function exchangeDir(): string {
   return resolve(paths.state(), "last-exchange");
 }
 
-/**
- * The session's own file first, then the fallback. latest.json is overwritten by
- * every compaction, so it is right only when nothing more specific exists.
- */
+/** The session's own file or nothing: any other file is another session's conversation. */
 export function findSavedExchange(sessionId?: string): string | null {
-  const candidates = [
-    sessionId ? resolve(exchangeDir(), `${sessionId}.json`) : null,
-    resolve(exchangeDir(), "latest.json"),
-  ].filter((path): path is string => path !== null);
+  if (!sessionId) return null;
+  const file = resolve(exchangeDir(), `${sessionId}.json`);
 
-  return candidates.find((path) => existsSync(path)) ?? null;
-}
-
-/**
- * Consume-on-read, but only for the session's own file: latest.json is the
- * safety fallback and deleting it would leave the next compaction with nothing.
- */
-export function isConsumable(file: string, sessionId?: string): boolean {
-  if (!sessionId) return false;
-
-  return file === resolve(exchangeDir(), `${sessionId}.json`);
+  return existsSync(file) ? file : null;
 }
 
 export function buildRecall(saved: SavedExchange, budget = recallBudget()): string {

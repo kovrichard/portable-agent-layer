@@ -22,16 +22,14 @@ describe("persistLastExchange", () => {
   test("keeps the exchange for recall after a compaction", () => {
     persistLastExchange(messages, "sess-1");
 
-    for (const name of ["sess-1.json", "latest.json"]) {
-      const saved = JSON.parse(
-        readFileSync(resolve(STATE, "last-exchange", name), "utf-8")
-      );
-      expect(saved).toMatchObject({
-        sessionId: "sess-1",
-        userMessage: "the user's last message",
-        assistantMessage: "the assistant's last reply",
-      });
-    }
+    const saved = JSON.parse(
+      readFileSync(resolve(STATE, "last-exchange", "sess-1.json"), "utf-8")
+    );
+    expect(saved).toMatchObject({
+      sessionId: "sess-1",
+      userMessage: "the user's last message",
+      assistantMessage: "the assistant's last reply",
+    });
   });
 
   test("leaves no handoff behind", () => {

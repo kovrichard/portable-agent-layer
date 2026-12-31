@@ -1,7 +1,6 @@
 /**
  * Shared handler: persist the last user/assistant exchange on every Stop and PreCompact
- * to last-exchange/{sessionId}.json + last-exchange/latest.json, which
- * CompactRecover re-injects after compaction.
+ * to last-exchange/{sessionId}.json, which CompactRecover re-injects after compaction.
  */
 
 import { writeFileSync } from "node:fs";
@@ -33,7 +32,6 @@ export function persistLastExchange(messages: ParsedMessage[], sessionId: string
     };
     const json = `${JSON.stringify(payload, null, 2)}\n`;
     writeFileSync(resolve(stateDir, `${sessionId}.json`), json, "utf-8");
-    writeFileSync(resolve(stateDir, "latest.json"), json, "utf-8");
 
     logDebug(
       "persist-last-exchange",

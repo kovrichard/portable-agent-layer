@@ -12,7 +12,7 @@ const LOAD_CONTEXT = resolve(import.meta.dir, "../src/hooks/LoadContext.ts");
 
 let sandbox = "";
 
-function runLoadContext(source: string, agent = "claude") {
+function runLoadContext(source: string, agent = "claude", extra: object = {}) {
   return spawnSync("bun", ["run", LOAD_CONTEXT, `--agent=${agent}`], {
     env: {
       ...process.env,
@@ -25,7 +25,7 @@ function runLoadContext(source: string, agent = "claude") {
       PAL_GEMINI_DIR: resolve(sandbox, "gemini"),
       PAL_CURSOR_DIR: resolve(sandbox, "cursor"),
     },
-    input: JSON.stringify({ hook_event_name: "SessionStart", source }),
+    input: JSON.stringify({ hook_event_name: "SessionStart", source, ...extra }),
     encoding: "utf-8",
     timeout: 60000,
   });
@@ -89,5 +89,13 @@ describe("which session starts get context", () => {
     const result = runLoadContext("startup");
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("<system-reminder>");
+  });
+
+  test("a subagent, which only its agent_id gives away, is not", () => {
+    const result = runLoadContext("startup", "claude", { agent_id: "a990c43302a0913c4" });
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: "",
+    });
   });
 });
