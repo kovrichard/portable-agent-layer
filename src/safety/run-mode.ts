@@ -66,7 +66,7 @@ export const PICKS_TASKS_RULES = [
 
 /** What the agenda has to say, because nowhere else does the user see these tasks beforehand. */
 export const PICKS_TASKS_IN_AGENDA =
-  "Say in the agenda: after the fallbacks the run picks its own tasks until the deadline, each on its own branch, never merged. Name the first three it would take; they need no answer. Pass each one the user strikes to `start` as a --rule, or log it when the run is already on.";
+  "Say in the agenda: after the fallbacks the run picks its own tasks until the deadline, each on its own branch, never merged. Name the first three it would take; they need no answer. Pass each one the user strikes to `start` as a --rule, or log it when the run is already on. When the user named no task at all, open tickets that say when they are done make a clear agenda; each one still counts as a task the run picked, with a branch of its own.";
 
 const TELL_THE_AGENDA =
   "The run is on. Before the first task, write the agenda to the user in one short message, because they may still be there to object: the tasks, the fallbacks, when the run ends and where the report goes.";

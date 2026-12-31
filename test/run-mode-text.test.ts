@@ -225,6 +225,7 @@ describe("unattended rules", () => {
     "they need no answer",
     "--rule",
     "log it when the run is already on",
+    "each one still counts as a task the run picked",
   ])("make the agenda say it before the run starts: %p", (part) => {
     expect(PICKS_TASKS_IN_AGENDA).toContain(part);
   });
