@@ -2,19 +2,17 @@
  * Hook: SessionStart(compact) — re-injects the exchange that was in flight when
  * the window filled, since the summary may have collapsed it.
  *
- * What to inject and what may then be deleted is in src/context/compact-recall.ts, where
- * a test can import it.
+ * What to inject is in src/context/compact-recall.ts, where a test can import it.
  */
 
-import { readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import {
   buildRecall,
   findSavedExchange,
-  isConsumable,
   type SavedExchange,
 } from "../context/compact-recall";
 import { isCursor } from "../core/agent";
-import { enterHookWorkspace } from "../core/hook-payload";
+import { enterHookWorkspace, isSubagentPayload } from "../core/hook-payload";
 import { logDebug, logError } from "../core/log";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { runModeRecall } from "../safety/run-mode-gate";
@@ -44,10 +42,14 @@ try {
     process.exit(0);
   }
 
+  if (isSubagentPayload(input)) {
+    logDebug("CompactRecover", "Subagent — the exchange and run are its parent's");
+    process.exit(0);
+  }
+
   enterHookWorkspace(input);
-  const sessionId = input?.session_id;
   const run = runModeRecall(process.cwd());
-  const file = findSavedExchange(sessionId);
+  const file = findSavedExchange(input?.session_id);
   if (!file && !run) {
     logDebug("CompactRecover", "No saved exchange or run found — silent no-op");
     process.exit(0);
@@ -62,8 +64,6 @@ try {
     "CompactRecover",
     `Re-injected ${out.length} chars from ${file ?? "run mode"}`
   );
-
-  if (file && isConsumable(file, sessionId)) await unlink(file);
 } catch (err) {
   logError("CompactRecover", err);
 }
