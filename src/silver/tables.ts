@@ -1,3 +1,4 @@
+import { adviceTextsTable, advisorEventsTable } from "./advisor";
 import { algorithmRunsTable } from "./algorithm-runs";
 import { answerLabelsTable } from "./answer-labels";
 import { bugSignalsTable } from "./bug-signals";
@@ -29,6 +30,7 @@ import { skillHintsTable } from "./skill-hints";
 import { skillUsesTable } from "./skill-uses";
 import { syncsTable } from "./syncs";
 import { teamEventsTable } from "./team-events";
+import { teamShareTable } from "./team-share";
 import { teamSkillDecisionsTable } from "./team-skill-decisions";
 import { teamSyncsTable, teamSyncTextsTable } from "./team-syncs";
 import { turnCostsTable } from "./turn-costs";
@@ -37,6 +39,8 @@ import { workDoneTable } from "./work-done";
 import { wrappedEventsTable } from "./wrapped-events";
 
 export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
+  adviceTextsTable as SilverTable<unknown, unknown>,
+  advisorEventsTable as SilverTable<unknown, unknown>,
   algorithmRunsTable as SilverTable<unknown, unknown>,
   answerLabelsTable as SilverTable<unknown, unknown>,
   bugSignalsTable as SilverTable<unknown, unknown>,
@@ -67,6 +71,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   skillUsesTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,
   teamEventsTable as SilverTable<unknown, unknown>,
+  teamShareTable as SilverTable<unknown, unknown>,
   teamSkillDecisionsTable as SilverTable<unknown, unknown>,
   teamSyncsTable as SilverTable<unknown, unknown>,
   teamSyncTextsTable as SilverTable<unknown, unknown>,

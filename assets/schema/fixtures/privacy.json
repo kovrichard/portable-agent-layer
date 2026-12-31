@@ -1,0 +1,6 @@
+{
+  "privacy": {
+    "names": ["Acme Industries", "Bobby"],
+    "builtInNames": true
+  }
+}

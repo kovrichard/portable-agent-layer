@@ -41,8 +41,7 @@ describe("the context a compacted session starts with", () => {
     const lean = buildSystemReminder({ agent: "claude", lean: true });
     const full = buildSystemReminder({ agent: "claude" });
 
-    expect(lean).toStartWith("<system-reminder>\n**Current time:** ");
-    expect(lean).toMatch(/^\*\*Current time:\*\* \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/m);
+    expect(lean).toStartWith("<system-reminder>\nNow: ");
     expect(lean).toContain("## Progress tree — mine");
     expect(lean).toContain("Ship the lean context");
     expect(lean).toContain("## Project");
@@ -51,6 +50,21 @@ describe("the context a compacted session starts with", () => {
     expect(lean).toEndWith("</system-reminder>");
     expect(full).toContain("## Active Projects");
     expect(full).toContain("other");
+  });
+
+  test("tells the time in the user's timezone, as every prompt does", () => {
+    writeFileSync(
+      settingsFile(),
+      JSON.stringify({ identity: { principal: { timezone: "Europe/Budapest" } } })
+    );
+    reload();
+    const here = checkout("timed");
+    writeProject(fakeProject({ name: "timed", path: here }));
+    startIn(here);
+
+    expect(buildSystemReminder({ agent: "claude", lean: true })).toMatch(
+      /^Now: \w{3} \d{4}-\d\d-\d\d \d\d:\d\d Europe\/Budapest$/m
+    );
   });
 
   test("with no project here and no work recorded, nothing is injected", () => {

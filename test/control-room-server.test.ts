@@ -363,12 +363,12 @@ describe("what the page may change", () => {
   test("settings read back what they were given, and refuse a bad timezone", async () => {
     const base = await listen();
     const saved = await post(base, "/api/settings", {
-      actor: "richard",
+      actor: "alex",
       timezone: "Europe/Budapest",
     });
-    expect(await saved.json()).toEqual({ actor: "richard", timezone: "Europe/Budapest" });
+    expect(await saved.json()).toEqual({ actor: "alex", timezone: "Europe/Budapest" });
     expect(await getJson<Record<string, string>>(`${base}/api/settings`)).toEqual({
-      actor: "richard",
+      actor: "alex",
       timezone: "Europe/Budapest",
     });
     expect(
@@ -509,6 +509,18 @@ describe("keeping PAL up to date", () => {
     const base = await listen();
     expect((await post(base, "/api/update", { enabled: "yes" })).status).toBe(400);
     expect((await post(base, "/api/update", {})).status).toBe(400);
+  });
+});
+
+describe("ideas on the board", () => {
+  test("an idea never counts as an open criterion", async () => {
+    registerProject(
+      "demo",
+      "## Criteria\n\n- [ ] ISC-k7m2: one\n- [?] ISC-q9w3: maybe\n"
+    );
+    const base = await listen();
+
+    expect((await getJson<ProjectCard[]>(`${base}/api/board`))[0].openIscs).toBe(1);
   });
 });
 

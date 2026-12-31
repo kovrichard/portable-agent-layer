@@ -286,6 +286,8 @@ describe("pal cli silver", () => {
   test("lists each table with the window it reads", async () => {
     expect((await printed(silverCommand, [])).out).toBe(
       [
+        "advice-texts — The text of every advice the advisor gave, by its advisor_call id (all of bronze)",
+        "advisor-events — Every advisor call and the user's rating of it (all of bronze)",
         "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
         "answer-labels — What the user meant by each answer in their own words: agreed, picked another option, rejected all, asked back, a new direction or unrelated (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
@@ -316,6 +318,7 @@ describe("pal cli silver", () => {
         "skill-uses — Every skill the agent loaded with its Skill tool, and every slash command the user typed (all of bronze)",
         "syncs — When each sync that changed anything ran (all of bronze)",
         "team-events — Every team event this machine holds, per team, without the ones their authors retracted (all of bronze)",
+        "team-share — Each time this person turned publishing to a team on or off, or backfilled it (all of bronze)",
         "team-skill-decisions — Each member's own say over team skills: on or off, versions approved, versions pinned, and the change judge's verdicts (all of bronze)",
         "team-syncs — Each team sync and repair: what it uploaded, took in, refused and found missing (last 30 days)",
         "team-sync-texts — The items each team sync refused and found missing, by event id (last 30 days)",
@@ -343,6 +346,8 @@ describe("pal cli silver", () => {
 
     expect((await printed(silverCommand, ["rebuild"])).out).toBe(
       [
+        "advice-texts",
+        "advisor-events",
         "algorithm-runs",
         "answer-labels",
         "bug-signals",
@@ -373,6 +378,7 @@ describe("pal cli silver", () => {
         "skill-uses",
         "syncs",
         "team-events",
+        "team-share",
         "team-skill-decisions",
         "team-syncs",
         "team-sync-texts",

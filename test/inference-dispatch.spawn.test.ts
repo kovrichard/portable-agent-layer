@@ -173,6 +173,35 @@ describe("inference dispatcher — claude spawn integration (fake binary)", () =
   });
 
   test.each([
+    ["with a subscription token", "CLAUDE_CODE_OAUTH_TOKEN=from-pal-env\n", undefined],
+    ["with the native login", "", undefined],
+    ["even when the user forces it on", "", "0"],
+  ])(
+    "claude runs without auto memory, so it leaves no memory folder: %s",
+    async (_case, palEnv, userValue) => {
+      if (userValue === undefined) delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
+      else process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = userValue;
+      writeFileSync(resolve(tmpBin, ".env"), palEnv);
+      writeFakeBin(
+        tmpBin,
+        "claude",
+        claudeReplying(
+          `\`memory-off=[\${process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? ""}]\``
+        )
+      );
+      prependPath(tmpBin);
+
+      try {
+        const result = await inference({ user: "ignored", timeout: 5000 });
+        expect(result.output).toBe("memory-off=[1]");
+        expect(process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe(userValue);
+      } finally {
+        delete process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY;
+      }
+    }
+  );
+
+  test.each([
     ["token" as const, "CLAUDE_CODE_OAUTH_TOKEN=from-pal-env\n"],
     ["native" as const, ""],
   ])("a failed claude spawn logs which login it used: %s", async (mode, palEnv) => {

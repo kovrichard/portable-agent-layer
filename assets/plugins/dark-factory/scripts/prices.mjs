@@ -9,6 +9,20 @@ export const PRICES = {
     cacheWrite1h: 0.2,
     cacheRead: 0.01,
   },
+  "claude-sonnet-5-6": {
+    input: 2,
+    output: 10,
+    cacheWrite5m: 2.5,
+    cacheWrite1h: 4,
+    cacheRead: 0.1,
+  },
+  "claude-opus-5-6": {
+    input: 4,
+    output: 20,
+    cacheWrite5m: 5,
+    cacheWrite1h: 8,
+    cacheRead: 0.2,
+  },
   "claude-sonnet-5-5": {
     input: 2,
     output: 10,

@@ -101,6 +101,16 @@ describe("the status line's open-ISC count", () => {
     expect(render(repoDir("shop"))).toContain("2 open ISCs");
   });
 
+  test("an idea is not counted until it is promoted", () => {
+    appendTickets("shop", [
+      ticket("i1", "idea", "2026-11-27T10:00:00.000Z"),
+      ticket("i2", "idea", "2026-11-27T10:00:00.000Z"),
+      ticket("i2", "open", "2026-11-27T11:00:00.000Z"),
+    ]);
+
+    expect(render(repoDir("shop"))).toContain("4 open ISCs");
+  });
+
   test("shows no count outside every bound project", () => {
     expect(render(repoDir("shopping"))).not.toContain("open ISCs");
   });

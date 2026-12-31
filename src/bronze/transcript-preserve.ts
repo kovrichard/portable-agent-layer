@@ -1,6 +1,6 @@
 /**
- * PAL's own gzipped copy of every Claude Code transcript, taken before Claude
- * Code's cleanupPeriodDays (30 days by default) deletes the originals.
+ * PAL's own gzipped copy of every Claude Code and Cursor transcript, taken before
+ * the agent deletes the originals (Claude Code's cleanupPeriodDays is 30 days by default).
  */
 
 import { spawn } from "node:child_process";
@@ -38,19 +38,46 @@ interface PreserveLocations {
   source: string;
   target: string;
   manifest: string;
+  /** Which files under the source, by their path relative to it, are transcripts. */
+  holdsTranscript?: (key: string) => boolean;
 }
 
 type Manifest = Record<string, string>;
 
 export const transcriptArchive = () => storeLocation("transcripts");
 
-function defaultLocations(): PreserveLocations {
-  return {
+/** A Cursor project folder also holds MCP credentials and worker logs beside its transcripts. */
+const inAgentTranscripts = (key: string) => key.split("/")[1] === "agent-transcripts";
+
+const SOURCES = {
+  claude: (): PreserveLocations => ({
     source: resolve(platform.claudeDir(), "projects"),
     target: transcriptArchive(),
     manifest: resolve(paths.state(), "transcript-copies.json"),
-  };
+  }),
+  cursor: (): PreserveLocations => ({
+    source: resolve(platform.cursorDir(), "projects"),
+    target: storeLocation("cursor-transcripts"),
+    manifest: resolve(paths.state(), "cursor-transcript-copies.json"),
+    holdsTranscript: inAgentTranscripts,
+  }),
+};
+
+export type TranscriptAgent = keyof typeof SOURCES;
+
+const TRANSCRIPT_AGENTS = Object.keys(SOURCES) as TranscriptAgent[];
+
+const isTranscriptAgent = (name: string): name is TranscriptAgent =>
+  (TRANSCRIPT_AGENTS as string[]).includes(name);
+
+/** Naming no agents means every agent PAL keeps transcripts for. */
+export function transcriptSources(agents: readonly string[] = []): PreserveLocations[] {
+  const wanted = agents.length > 0 ? agents.filter(isTranscriptAgent) : TRANSCRIPT_AGENTS;
+
+  return wanted.map((agent) => SOURCES[agent]());
 }
+
+const defaultLocations = SOURCES.claude;
 
 function readManifest(path: string): Manifest {
   try {
@@ -95,7 +122,12 @@ function saveManifest(at: PreserveLocations, manifest: Manifest): void {
 }
 
 export function preserveTranscripts(at: PreserveLocations): Promise<PreserveResult> {
-  return preserveFiles(at, filesUnder(at.source));
+  const holdsTranscript = at.holdsTranscript ?? (() => true);
+
+  return preserveFiles(
+    at,
+    filesUnder(at.source).filter((file) => holdsTranscript(keyOf(at.source, file)))
+  );
 }
 
 function isUnder(dir: string, file: string): boolean {
@@ -327,15 +359,29 @@ export async function whileNoCopyIsWritten<T>(
   }
 }
 
-export function preserveTranscriptsOnce(
-  at: PreserveLocations = defaultLocations()
-): Promise<PreserveResult | null> {
-  return whileNoCopyIsWritten(() => preserveTranscripts(at));
+async function preserveEach(sources: PreserveLocations[]): Promise<PreserveResult> {
+  const total: PreserveResult = { copied: 0, unchanged: 0, failed: 0 };
+
+  for (const at of sources) {
+    const result = await preserveTranscripts(at);
+    total.copied += result.copied;
+    total.unchanged += result.unchanged;
+    total.failed += result.failed;
+  }
+
+  return total;
 }
 
-export function spawnTranscriptPreserve(): void {
+export function preserveTranscriptsOnce(
+  sources: PreserveLocations[] = transcriptSources()
+): Promise<PreserveResult | null> {
+  return whileNoCopyIsWritten(() => preserveEach(sources));
+}
+
+export function spawnTranscriptPreserve(agents: readonly TranscriptAgent[] = []): void {
   try {
-    const child = spawn("bun", [resolve(assets.hooks(), "PreserveTranscripts.ts")], {
+    const script = resolve(assets.hooks(), "PreserveTranscripts.ts");
+    const child = spawn("bun", [script, ...agents], {
       detached: true,
       stdio: "ignore",
       windowsHide: true,

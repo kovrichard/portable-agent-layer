@@ -13,6 +13,7 @@ import {
   type OptionSpec,
   type OptionSpecs,
 } from "../tools/lib/command";
+import { adviseCommand } from "./advise";
 import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
 import { backupsCommand } from "./backups";
@@ -35,6 +36,7 @@ import { ledgerCommand } from "./ledger-command";
 import { runMigrate } from "./migrate";
 import { patternsCommand } from "./patterns";
 import { telosCommand, timezoneCommand } from "./personal-context";
+import { privacyCheckLeaf } from "./privacy";
 import { progressCommand } from "./progress";
 import { reportCommand } from "./report";
 import { ruleCommand } from "./rule";
@@ -248,6 +250,7 @@ const preferenceCommands = {
 
 /** Commands that ask a model for PAL or for programs outside it. */
 const modelCallCommands = {
+  advise: adviseCommand,
   infer: inferCommand,
   judge: judgeCommand,
   screen: screenCommand,
@@ -257,6 +260,10 @@ const modelCallCommands = {
 const sharingCommands = {
   sync: syncCommand,
   team: teamCommand,
+  privacy: group({
+    summary: "Keep personal names out of what you share",
+    commands: { check: privacyCheckLeaf },
+  }),
 };
 
 /** What PAL keeps on this machine alone: its backups and the agents' raw transcripts. */

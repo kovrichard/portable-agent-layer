@@ -61,10 +61,11 @@ async function prune(values: {
 export const contentCommand = group({
   summary: "PAL's local content store (never exported)",
   details:
-    "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the copies older than that which the event log has read to the end.",
+    "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes; Cursor's agent transcripts go to records/raw/cursor/, copied after every Cursor turn. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the Claude copies older than that which the event log has read to the end.",
   commands: {
     preserve: leaf({
-      summary: "Copy Claude Code transcripts, gzipped, before Claude Code deletes them",
+      summary:
+        "Copy Claude Code and Cursor transcripts, gzipped, before the agent deletes them",
       run: printPreserve,
     }),
     prune: leaf({

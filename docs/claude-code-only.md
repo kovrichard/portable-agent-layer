@@ -13,6 +13,7 @@ lives in `event-log-coverage.md` and is not repeated here.
 | Compaction warning (ISC-100) | `compaction_near` event, `pal cli compaction backtest` | Reads Claude Code transcript usage and Claude Code's own compaction rules (window, summary buffer, idle compaction). The threshold warning is live: a predicted prompt gets one line of prompt context. The idle trigger is shadow. | 2026-11-08 |
 | Repo state after git commands (ISC-120) | `src/hooks/PostGitInfo.ts`, `git_state_injected` event | Replies with Claude Code's PostToolUse `additionalContext` shape; wired only in `settings.claude.json`. | 2026-11-12 |
 | Last exchange restored after compaction | `src/hooks/CompactRecover.ts` | Wired only in `settings.claude.json` (SessionStart `compact`). | — |
+| Advisor | `pal cli advise`, `src/inference/advisor-model.ts` | Reads the running session's transcript mid-turn, and only Claude Code's transcript reader exists. The `advisor` setting takes all six agents; the other five do nothing yet. | 2026-12-19 |
 
 ## Hooks wired per agent
 

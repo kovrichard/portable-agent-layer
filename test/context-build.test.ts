@@ -78,7 +78,7 @@ describe("buildSystemReminder", () => {
 
     expect(out.startsWith("<system-reminder>")).toBe(true);
     expect(out.trimEnd().endsWith("</system-reminder>")).toBe(true);
-    expect(out).toContain("**Current time:**");
+    expect(out).toMatch(/^Now: \w{3} \d{4}-\d\d-\d\d \d\d:\d\d \S+$/m);
   });
 
   test("includes approved opinions for Codex and leaves them to native loading elsewhere", () => {

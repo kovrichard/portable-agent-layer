@@ -232,12 +232,38 @@ function routeWithModel(
   }
 }
 
+/** One ERROR line per failed call, so debug.log alone says who asked, where it went and why it failed. */
+function logInferenceFailure(
+  opts: InferenceOptions,
+  planned: { route: string; model: string | null },
+  result: InferenceResult
+): void {
+  if (result.success || planned.route === "disabled") return;
+  const where = `caller=${opts.caller ?? "anonymous"} sessionId=${opts.sessionId ?? "-"} route=${planned.route} model=${planned.model ?? "-"}`;
+  const detail = result.detail ? ` | ${result.detail}` : "";
+  const line = `${where} failed: ${result.error ?? "no reason given"}${detail}`;
+  const byDesign = result.error?.startsWith(NESTED_REFUSAL);
+
+  if (byDesign) logDebug("inference", line);
+  else logError("inference", line);
+}
+
+/** The spawn guard's refusal is by design, so it stays out of the doctor's error count. */
+const NESTED_REFUSAL = "refused: nested inference";
+
 export async function inference(opts: InferenceOptions): Promise<InferenceResult> {
   const planned = routeWithModel(opts);
-  if ("error" in planned) return { success: false, error: planned.error };
+  if ("error" in planned) {
+    const failed = { success: false, error: planned.error };
+    logInferenceFailure(opts, { route: previewRoute().route, model: null }, failed);
+
+    return failed;
+  }
+
   const started = performance.now();
   const result = await checkedInference(opts);
   logInferenceCall(opts, planned, result, performance.now() - started);
+  logInferenceFailure(opts, planned, result);
 
   return { ...result, model: planned.model ?? undefined };
 }
@@ -247,10 +273,6 @@ async function checkedInference(opts: InferenceOptions): Promise<InferenceResult
   if (!opts.jsonSchema || !result.success || !result.output) return result;
   const problem = schemaProblem(result.output, opts.jsonSchema);
   if (!problem) return result;
-  logError(
-    "inference",
-    `caller=${opts.caller ?? "anonymous"} schema mismatch: ${problem}`
-  );
 
   return {
     ...result,
@@ -332,15 +354,15 @@ async function routeInference(opts: InferenceOptions): Promise<InferenceResult> 
   // Hard kill-switch — set by the test suite to guarantee no real inference
   // ever fires from tests (no spawn, no API call). Production code never sets it.
   if (process.env.PAL_INFERENCE_DISABLED === "1") {
-    return { success: false };
+    return { success: false, error: "inference is disabled (PAL_INFERENCE_DISABLED=1)" };
   }
 
   const depth = getInferenceDepth();
-  if (depth >= SPAWN_GUARD_ENV.MAX_DEPTH) {
-    logDebug("inference", `refuse: depth=${depth} >= max=${SPAWN_GUARD_ENV.MAX_DEPTH}`);
-
-    return { success: false };
-  }
+  if (depth >= SPAWN_GUARD_ENV.MAX_DEPTH)
+    return {
+      success: false,
+      error: `${NESTED_REFUSAL} depth ${depth} reached the limit of ${SPAWN_GUARD_ENV.MAX_DEPTH}`,
+    };
 
   const agent = getActiveAgent();
   const caller = opts.caller ?? "anonymous";
@@ -367,5 +389,8 @@ async function routeInference(opts: InferenceOptions): Promise<InferenceResult> 
     `${tag} route=none agent=${agent} hasApiKey=false hasOpenAiKey=${hasOpenAiKey()} hasClaude=${hasClaudeBinary()} hasCodex=${hasCodexBinary()} hasOpencode=${hasOpencodeBinary()} hasCopilot=${hasCopilotBinary()} hasCursor=${hasCursorBinary()} hasAgy=${hasAntigravityBinary()}`
   );
 
-  return { success: false };
+  return {
+    success: false,
+    error: `no inference route: ${agent}'s CLI is not on PATH and no API key is set`,
+  };
 }

@@ -140,6 +140,7 @@ describe("creating and joining", () => {
       team: log.team,
       store: teamStore,
       head: log.head,
+      member: me.member,
     });
     expect(teamLogEvents()).toEqual([{ action: "genesis", member: me.member, n: 0 }]);
     await expect(createTeamHere(alex, teamStore, "again")).rejects.toThrow(

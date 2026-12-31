@@ -3,9 +3,11 @@
  * keeps a multi-paragraph criterion on one line.
  */
 
-export type IscStatus = "open" | "done" | "retired";
+/** An idea is noted but not committed to: it stays out of every open list until promoted. */
+export type IscStatus = "idea" | "open" | "done" | "retired";
 
 export const ISC_BOX: Record<IscStatus, string> = {
+  idea: "[?]",
   open: "[ ]",
   done: "[x]",
   retired: "[~]",
@@ -15,6 +17,8 @@ export function statusFromBox(box: string): IscStatus {
   if (box.toLowerCase() === "x") return "done";
 
   if (box === "~") return "retired";
+
+  if (box === "?") return "idea";
 
   return "open";
 }
@@ -61,7 +65,17 @@ export function decodeIscText(stored: string): string {
   return stored.replaceAll(/\\(.)/g, (whole, ch) => ISC_UNESCAPE[ch] ?? whole);
 }
 
-const ISC_LINE = /^-\s+\[( |x|~)\]\s+ISC-([0-9a-z]+):\s+(.+)$/i;
+const ISC_LINE = /^-\s+\[( |x|~|\?)\]\s+ISC-([0-9a-z]+):\s+(.+)$/i;
+
+/** The start of one ticket's line, whatever its box. */
+export const iscLineStart = (id: string) =>
+  new RegExp(String.raw`^-\s+\[[ x~?]\]\s+ISC-${id}:`, "i");
+
+/** " · by Nora · closed by Alex": who a teammate's ticket came from, never part of its text. */
+const BYLINE = /(?: · (?:closed )?by [^·]+)+$/;
+
+export const withByline = (line: string, byline: string | undefined) =>
+  byline ? `${line} · ${byline}` : line;
 
 export function isIscLine(line: string): boolean {
   return ISC_LINE.test(line);
@@ -75,7 +89,7 @@ export function parseIscs(criteria: string): Isc[] {
     if (m)
       out.push({
         id: m[2].toLowerCase(),
-        ...titleAndText(decodeIscText(m[3].trim())),
+        ...titleAndText(decodeIscText(m[3].replace(BYLINE, "").trim())),
         status: statusFromBox(m[1]),
       });
   }

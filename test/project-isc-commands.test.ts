@@ -45,7 +45,7 @@ function expectUntouched(criteria?: string): void {
 }
 
 const REMINDER =
-  "Surface the `announce` line to the user verbatim, on its own line. Every ISC you open MUST be announced with the 🎟️ ticket marker, in any response mode — omitting it is a defect.";
+  "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker, in any response mode — omitting it is a defect.";
 
 /** Math.random drawing the id k7m2 (alphabet positions 19, 7, 20, 2), then repeating. */
 function drawingK7m2() {
@@ -79,7 +79,7 @@ describe("add-isc", () => {
       JSON.stringify(
         {
           added: true,
-          id: "k7m2",
+          id: "k7m2k7m2",
           title: "Ship it",
           progressNode: "Current work [n1]",
           announce: "🎟️ ISC #k7m2 — Ship it",
@@ -89,10 +89,10 @@ describe("add-isc", () => {
         2
       )
     );
-    expect(stored().criteria).toBe("- [ ] ISC-k7m2: **Ship it** ship it");
+    expect(stored().criteria).toBe("- [ ] ISC-k7m2k7m2: **Ship it** ship it");
     expectTouched();
     expect(commitmentEvents(home())).toEqual([
-      { iscProject: "demo", isc: "k7m2", outcome: "opened", surface: "cli" },
+      { iscProject: "demo", isc: "k7m2k7m2", outcome: "opened", surface: "cli" },
     ]);
   });
 
@@ -109,9 +109,9 @@ describe("add-isc", () => {
     );
     random.mockRestore();
 
-    expect(out).toMatchObject({ id: "k7m2", title: "Next" });
+    expect(out).toMatchObject({ id: "k7m2k7m2", title: "Next" });
     expect(stored().criteria).toBe(
-      "- [ ] ISC-1: first\n- [ ] ISC-k7m2: **Next** next one"
+      "- [ ] ISC-1: first\n- [ ] ISC-k7m2k7m2: **Next** next one"
     );
   });
 
@@ -123,7 +123,7 @@ describe("add-isc", () => {
     random.mockRestore();
 
     expect(stored().criteria).toBe(
-      String.raw`- [ ] ISC-k7m2: **Two lines** first\nsecond`
+      String.raw`- [ ] ISC-k7m2k7m2: **Two lines** first\nsecond`
     );
   });
 
@@ -228,6 +228,58 @@ describe("add-isc", () => {
   });
 });
 
+describe("add-isc --idea", () => {
+  test("notes an idea: announced as one, kept out of the open list, and no commitment", async () => {
+    seed("- [ ] ISC-1: open one");
+    openNode();
+    const random = drawingK7m2();
+    const added = await projectCliJson(
+      "add-isc",
+      "demo",
+      "--idea",
+      "--title",
+      "Maybe later",
+      "an idea"
+    );
+    random.mockRestore();
+
+    expect(added).toMatchObject({ idea: true, announce: "💡 Idea #k7m2 — Maybe later" });
+    expect(stored().criteria).toBe(
+      "- [ ] ISC-1: open one\n- [?] ISC-k7m2k7m2: **Maybe later** an idea"
+    );
+    expect(await projectCliJson("list-isc", "demo")).toMatchObject({
+      open: 1,
+      ideas: 1,
+      iscs: [{ id: "1" }],
+    });
+    expect(commitmentEvents(home())).toEqual([]);
+  });
+});
+
+describe("promote-isc", () => {
+  test("turns an idea into an open ticket with the same id, and that is the commitment", async () => {
+    seed("- [?] ISC-k7m2: maybe later");
+
+    expect(await projectCliJson("promote-isc", "demo", "k7m2")).toEqual({
+      promoted: true,
+      id: "k7m2",
+    });
+    expect(stored().criteria).toBe("- [ ] ISC-k7m2: maybe later");
+    expect(commitmentEvents(home())).toEqual([
+      { iscProject: "demo", isc: "k7m2", outcome: "opened", surface: "cli" },
+    ]);
+  });
+
+  test("an open ticket is not an idea, so it is refused and left alone", async () => {
+    seed("- [ ] ISC-k7m2: already open");
+    const run = await projectCli("promote-isc", "demo", "k7m2");
+
+    expect(run.code).toBe(1);
+    expect(run.stderr).toBe(`ISC-k7m2 is not an idea in project "demo"\n`);
+    expectUntouched("- [ ] ISC-k7m2: already open");
+  });
+});
+
 describe("complete-isc", () => {
   test("moves the line into a dated archive in the Changelog", async () => {
     seed("- [ ] ISC-1: ship it\n- [ ] ISC-2: later");
@@ -321,22 +373,24 @@ describe("reopen-isc", () => {
 });
 
 describe("list-isc", () => {
-  const criteria = "- [ ] ISC-1: open one";
+  const criteria = "- [ ] ISC-1: open one\n- [?] ISC-6: maybe later";
   const changelog =
     "### Archived 2026-01-01\n- [x] ISC-2: done first\n- [x] ISC-3: done\n\n### Retired 2026-01-01\n- [~] ISC-4: dropped";
-  const open = { id: "1", text: "open one", status: "open" };
+  const open = { id: "1", text: "open one", status: "open", shown: "1" };
   const done = [
-    { id: "2", text: "done first", status: "done" },
-    { id: "3", text: "done", status: "done" },
+    { id: "2", text: "done first", status: "done", shown: "2" },
+    { id: "3", text: "done", status: "done", shown: "3" },
   ];
-  const retired = { id: "4", text: "dropped", status: "retired" };
-  const counts = { name: "demo", total: 4, open: 1, done: 2, retired: 1 };
+  const retired = { id: "4", text: "dropped", status: "retired", shown: "4" };
+  const idea = { id: "6", text: "maybe later", status: "idea", shown: "6" };
+  const counts = { name: "demo", total: 4, open: 1, done: 2, retired: 1, ideas: 1 };
 
   test.each([
     [[], [open]],
-    [["--all"], [open, ...done, retired]],
+    [["--all"], [open, ...done, retired, idea]],
     [["--closed"], done],
     [["--retired"], [retired]],
+    [["--ideas"], [idea]],
   ])("flags %p select their ISCs", async (flags, iscs) => {
     seed(criteria, changelog);
 
@@ -344,6 +398,24 @@ describe("list-isc", () => {
       ...counts,
       iscs,
     });
+  });
+
+  test("names each ticket by its whole id, shown by its shortest start of four or more that no other ticket shares", async () => {
+    seed(
+      "- [ ] ISC-k7m2p3xa: one\n- [ ] ISC-r2d4k9pa: two\n- [ ] ISC-w90h: old",
+      "### Archived 2026-01-01\n- [x] ISC-r2d4mm7c: three\n- [x] ISC-w90hx3qa: four"
+    );
+    const listed = (await projectCliJson("list-isc", "demo", "--all")) as {
+      iscs: { id: string; shown: string }[];
+    };
+
+    expect(listed.iscs.map((isc) => [isc.id, isc.shown])).toEqual([
+      ["k7m2p3xa", "k7m2"],
+      ["r2d4k9pa", "r2d4k"],
+      ["w90h", "w90h"],
+      ["r2d4mm7c", "r2d4m"],
+      ["w90hx3qa", "w90hx"],
+    ]);
   });
 
   test("two selection flags cannot be combined", async () => {
@@ -490,6 +562,30 @@ describe("edit-isc", () => {
     });
     expect(stored().criteria).toBe("- [ ] ISC-1: new words\n- [ ] ISC-10: neighbour");
     expectTouched();
+  });
+
+  test("takes the start of an id, as long as only one ticket starts that way", async () => {
+    seed("- [ ] ISC-w90h: old one\n- [ ] ISC-w90hx3qa: new one");
+
+    expect(await projectCliJson("edit-isc", "demo", "w90hx", "renamed")).toMatchObject({
+      id: "w90hx3qa",
+      previous: "new one",
+    });
+    expect(await projectCliJson("edit-isc", "demo", "w90h", "kept")).toMatchObject({
+      id: "w90h",
+      previous: "old one",
+    });
+  });
+
+  test("refuses a start two tickets share, and names both", async () => {
+    seed("- [ ] ISC-r2d4k9pa: **First** a\n- [ ] ISC-r2d4mm7c: **Second** b");
+    const run = await projectCli("edit-isc", "demo", "r2d4", "x");
+
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("ISC-r2d4 is the start of 2 tickets");
+    expect(run.stderr).toContain("ISC-r2d4k First");
+    expect(run.stderr).toContain("ISC-r2d4m Second");
+    expectUntouched("- [ ] ISC-r2d4k9pa: **First** a\n- [ ] ISC-r2d4mm7c: **Second** b");
   });
 
   test("keeps the ticket's title", async () => {
@@ -649,10 +745,17 @@ describe("help", () => {
     const { stdout } = await projectCli("--help");
 
     for (const [usage, summary] of [
-      ["add-isc <name> <text...>", "Append a new open ISC to Criteria"],
+      [
+        "add-isc <name> <text...>",
+        "Append a new open ISC to Criteria, or an idea with --idea",
+      ],
       ["complete-isc <name> <id>", "Mark ISC-N as done"],
       ["reopen-isc <name> <id>", "Reopen ISC-N (mark not done)"],
-      ["list-isc <name>", "List open ISCs (default), or the closed or retired ones"],
+      ["promote-isc <name> <id>", "Turn an idea into an open ISC, keeping its id"],
+      [
+        "list-isc <name>",
+        "List open ISCs (default), or the closed, retired or idea ones",
+      ],
       ["show-isc <name> <id>", "Print one ISC's full text"],
       [
         "edit-isc <name> <id> <text...>",
@@ -671,8 +774,14 @@ describe("help", () => {
   test.each([
     [
       "list-isc",
-      ["--all +Open, done and retired", "--closed +Done only", "--retired +Retired only"],
+      [
+        "--all +Open, done, retired and ideas",
+        "--closed +Done only",
+        "--retired +Retired only",
+        "--ideas +Ideas only",
+      ],
     ],
+    ["add-isc", ["--idea +Note it as an idea"]],
     ["retire-isc", ["--by <id> +The ISC that supersedes it"]],
   ])("%s documents its options", async (command, options) => {
     const { stdout } = await projectCli(command, "--help");

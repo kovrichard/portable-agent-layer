@@ -13,6 +13,8 @@ const gates = [
   "exact-versions",
   "lock:check",
   "secretlint",
+  // 2026-12-18: personal names leaked into T11; shadow until the backtest bar holds, local only since CI has no name list
+  ...(githubActions ? [] : ["privacy"]),
 ];
 
 const afterGates = commit ? ["test --fast --only-failures"] : [];

@@ -118,9 +118,12 @@ export function localHourMinute(at: Date): string {
   return `${f.hour}:${f.minute}`;
 }
 
+/** The time in the principal's timezone, as every prompt and session start tells it. */
+export const localNowLine = (now: Date = new Date()): string =>
+  wallClockLine(now, identity().principal.timezone);
+
 export function getWallClockReminder(now: Date = new Date()): string | null {
   if (!isEnabled("wallClock")) return null;
-  const line = wallClockLine(now, identity().principal.timezone);
 
-  return `<system-reminder>${line}</system-reminder>`;
+  return `<system-reminder>${localNowLine(now)}</system-reminder>`;
 }

@@ -14,6 +14,7 @@ import {
 import { prNumber } from "./progress-tree-pr-number";
 import { mergedButOpen, recentlyFinished } from "./progress-tree-tidy";
 import { type CloseProposal, ticketsOfNode } from "./ticket-close-proposals";
+import { shortTicketIds } from "./ticket-ids";
 
 const SESSION_BUDGET = 2_000;
 const LISTED_TICKETS = 5;
@@ -53,7 +54,11 @@ function due(followUp: { due?: string }): string {
 
 /** Each ticket a node worked on, as `ISC-id name`; the name is left out when the project does not hold it. */
 function nodeTicketRows(node: WorkNode, tickets: Map<string, string>): string[] {
-  return ticketsOfNode(node).map((id) => `ISC-${id}${suffix(" ", tickets.get(id))}`);
+  const shown = shortTicketIds([...tickets.keys()]);
+
+  return ticketsOfNode(node).map(
+    (id) => `ISC-${shown.get(id) ?? id}${suffix(" ", tickets.get(id))}`
+  );
 }
 
 export function renderNodeDetail(

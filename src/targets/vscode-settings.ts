@@ -14,10 +14,7 @@ const COPILOT_INSTRUCTIONS = "~/.copilot/instructions";
 type Settings = Record<string, unknown>;
 
 type InstructionsOutcome =
-  | "enabled"
-  | "already-enabled"
-  | "needs-manual-edit"
-  | "vscode-never-launched";
+  "enabled" | "already-enabled" | "needs-manual-edit" | "vscode-never-launched";
 
 function parsed(raw: string, parse: (text: string) => unknown): Settings | null {
   try {

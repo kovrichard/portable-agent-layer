@@ -16,6 +16,7 @@
         ".agents/scripts/*.ts",
         ".github/scripts/*.ts",
         "assets/skills/*/tools/*.ts",
+        "eval/*/*.ts",
         ".opencode/plugins/*.ts"
       ],
       "project": ["src/**/*.ts", "!src/tools/control-room/ui/**"],

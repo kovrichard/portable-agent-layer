@@ -174,6 +174,24 @@ describe("pal cli progress", () => {
     expect(await progress("attach", "isc", "not an id")).toBe(1);
   });
 
+  test("attach isc stores the whole id a start names, and refuses a start two tickets share", async () => {
+    writeProject(
+      fakeProject({
+        criteria:
+          "- [ ] ISC-k7m2p3xa: one\n- [ ] ISC-r2d4k9pa: two\n- [ ] ISC-r2d4mm7c: three",
+      })
+    );
+    await progress("open", "One");
+    await progress("attach", "isc", "k7m2");
+
+    expect(await progress("attach", "isc", "r2d4")).toBe(1);
+    expect(
+      tree()
+        .nodes.get(activeId())
+        ?.artifacts.map((a) => a.ref)
+    ).toEqual(["k7m2p3xa"]);
+  });
+
   test("show with no active node lists the tickets a finished node worked on", async () => {
     writeProject(fakeProject({ criteria: "- [ ] ISC-ab12: ship the thing" }));
     await progress("open", "Shipping");

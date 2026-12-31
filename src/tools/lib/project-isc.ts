@@ -7,7 +7,13 @@
  * operates on, plus the clock it stamps with.
  */
 
-import { allDigits, ID_ALPHABET, type Isc, parseIscs } from "../../progress/isc-line";
+import {
+  allDigits,
+  ID_ALPHABET,
+  type Isc,
+  iscLineStart,
+  parseIscs,
+} from "../../progress/isc-line";
 
 /**
  * A full ISC line collapsed to a glanceable title for resume: cut at the first
@@ -20,13 +26,16 @@ export function iscTitle(text: string): string {
   return clause.length > 80 ? `${clause.slice(0, 79).trimEnd()}…` : clause;
 }
 
-const ID_LENGTH = 4;
+// 2026-12-18: teammates' tickets meet in one project, so ids need 40 random bits; lists show the first 4
+const ID_LENGTH = 8;
+
+const SHOWN_START = 4;
 
 /**
- * Four random characters, never all digits so a new id is never read as an old
- * number. Two machines opening ISCs between syncs cannot both pick the next
- * number this way. Scans Criteria AND Changelog so an archived id is never
- * handed out again.
+ * Random characters whose shown start is never all digits, so it is never read
+ * as an old number. Two machines opening ISCs between syncs cannot both pick
+ * the next number this way. Scans Criteria AND Changelog so an archived id is
+ * never handed out again.
  */
 export function newIscId(
   criteria: string,
@@ -43,7 +52,7 @@ export function newIscId(
       () => ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)]
     ).join("");
 
-    if (!allDigits(id) && !taken.has(id)) return id;
+    if (!allDigits(id.slice(0, SHOWN_START)) && !taken.has(id)) return id;
   }
 }
 
@@ -52,9 +61,8 @@ export function removeIscLine(
   id: string
 ): { line: string | null; rest: string } {
   const lines = section.split("\n");
-  const idx = lines.findIndex((l) =>
-    new RegExp(String.raw`^-\s+\[[ x~]\]\s+ISC-${id}:`, "i").test(l)
-  );
+  const start = iscLineStart(id);
+  const idx = lines.findIndex((l) => start.test(l));
   if (idx === -1) return { line: null, rest: section };
   const [line] = lines.splice(idx, 1);
 
@@ -101,17 +109,20 @@ export function archiveLine(
   return base ? `${base}\n\n${heading}\n${doneLine}` : `${heading}\n${doneLine}`;
 }
 
-export function selectIscs(
-  open: Isc[],
-  done: Isc[],
-  retired: Isc[],
-  flags: Set<string>
-): Isc[] {
-  if (flags.has("--all")) return [...open, ...done, ...retired];
+export function selectIscs<T extends Isc>(
+  open: T[],
+  done: T[],
+  retired: T[],
+  flags: Set<string>,
+  ideas: T[] = []
+): T[] {
+  if (flags.has("--all")) return [...open, ...done, ...retired, ...ideas];
 
   if (flags.has("--closed")) return done;
 
   if (flags.has("--retired")) return retired;
+
+  if (flags.has("--ideas")) return ideas;
 
   return open;
 }
@@ -122,8 +133,7 @@ export interface IscSections {
 }
 
 export type IscMove =
-  | ({ ok: true; already: boolean } & IscSections)
-  | { ok: false; reason: string };
+  ({ ok: true; already: boolean } & IscSections) | { ok: false; reason: string };
 
 /**
  * Closing an ISC moves its line out of Criteria and files it under a dated
@@ -150,7 +160,7 @@ export function completeIsc(
     criteria: rest,
     changelog: archiveLine(
       sections.changelog,
-      line.replace("[ ]", "[x]"),
+      line.replace(/\[[ ?]\]/, "[x]"),
       "Archived",
       now
     ),
@@ -174,7 +184,7 @@ export function reopenIsc(sections: IscSections, id: string): IscMove {
   }
 
   if (!removed.line) return { ok: false, reason: `ISC-${id} not found` };
-  const openLine = removed.line.replace(/\[[x~]\]/i, "[ ]");
+  const openLine = removed.line.replace(/\[[x~?]\]/i, "[ ]");
 
   return {
     ok: true,
@@ -182,6 +192,19 @@ export function reopenIsc(sections: IscSections, id: string): IscMove {
     criteria: criteria ? `${criteria.trimEnd()}\n${openLine}` : openLine,
     changelog,
   };
+}
+
+/** An idea becomes an open ticket in place, keeping its id; any other ticket is refused. */
+export function promoteIsc(sections: IscSections, id: string): IscMove {
+  const isc = parseIscs(sections.criteria).find((i) => i.id === id);
+  if (isc?.status !== "idea") return { ok: false, reason: `ISC-${id} is not an idea` };
+  const start = iscLineStart(id);
+  const criteria = sections.criteria
+    .split("\n")
+    .map((line) => (start.test(line) ? line.replace("[?]", "[ ]") : line))
+    .join("\n");
+
+  return { ok: true, already: false, criteria, changelog: sections.changelog };
 }
 
 /** A filesystem-safe stem for a task's own ISA, kept unique by the clock. */

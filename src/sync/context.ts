@@ -4,12 +4,7 @@ import type { FileKeys } from "./keys";
 import type { SyncState } from "./state";
 
 export type SyncFailure =
-  | "tampered"
-  | "bad-signature"
-  | "rollback"
-  | "missing"
-  | "shrunk"
-  | "out-of-scope";
+  "tampered" | "bad-signature" | "rollback" | "missing" | "shrunk" | "out-of-scope";
 
 export class SyncRefusal extends Error {
   constructor(readonly failure: SyncFailure) {

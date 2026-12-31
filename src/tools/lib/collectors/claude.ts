@@ -28,6 +28,7 @@ interface ClaudeLine {
   isSidechain?: boolean;
   effort?: string;
   entrypoint?: string;
+  version?: string;
   requestedModel?: string;
   thinkingDurationMs?: number;
   message?: {
@@ -121,6 +122,7 @@ function modelCallFields(line: ClaudeLine, billing: Billing) {
     effort: line.effort,
     stopReason: line.message?.stop_reason,
     entrypoint: line.entrypoint,
+    agentVersion: line.version,
     sidechain: line.isSidechain,
   };
 }
@@ -137,6 +139,7 @@ function advisorCallFields(line: ClaudeLine, billing: Billing) {
       ...cacheWritesOf(step),
       cacheRead: step.cache_read_input_tokens,
       entrypoint: line.entrypoint,
+      agentVersion: line.version,
       sidechain: line.isSidechain,
     }));
 }

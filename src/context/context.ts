@@ -8,6 +8,7 @@ import type { AgentName } from "../core/agent-registry";
 import { palHome, toPath } from "../core/paths";
 import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
+import { localNowLine } from "../core/wall-clock";
 import { opinionsContext } from "../opinions/adaptation-rules";
 import {
   loadCompactedProgressContext,
@@ -20,6 +21,7 @@ import {
 import { lastSessionTitle } from "../progress/work-tracking";
 import { awaitingNotice } from "../team/awaiting";
 import { readHealthNotice } from "../usage/health-cache";
+import { advisorCallingRule } from "./advisor-rule";
 import { dueNudgeSections } from "./daily-nudge";
 import { honeytokenNote } from "./honeytoken-note";
 import { loadSteeringRules } from "./semi-static";
@@ -56,9 +58,8 @@ function healthNoticeSection(): string {
 
 function wrapReminder(parts: string[]): string {
   if (parts.length === 0) return "";
-  const time = `**Current time:** ${new Date().toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
-  return ["<system-reminder>", time, ...parts, "</system-reminder>"].join("\n");
+  return ["<system-reminder>", localNowLine(), ...parts, "</system-reminder>"].join("\n");
 }
 
 /**
@@ -73,6 +74,7 @@ function compactedReminder(opts: { sessionId?: string }): string {
     healthNoticeSection(),
     loadCompactedProgressContext(sessionDir(), opts.sessionId),
     project,
+    advisorCallingRule(),
   ];
 
   return wrapReminder(parts.filter(Boolean));
@@ -130,6 +132,9 @@ export function buildSystemReminder(
   if (activeProjects) parts.push(activeProjects);
 
   if (steering) parts.push(steering);
+  const advisorRule = advisorCallingRule();
+
+  if (advisorRule) parts.push(advisorRule);
   const decoy = honeytokenNote();
 
   if (decoy) parts.push(decoy);

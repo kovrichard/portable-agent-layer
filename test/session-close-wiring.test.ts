@@ -5,8 +5,9 @@ import { resolve } from "node:path";
 // The feature is only as good as its wiring: if an agent's close event is not
 // registered, that agent silently stops updating and nothing fails loudly. Each
 // event name below is the one that agent's own docs give — Claude SessionEnd,
-// Cursor sessionEnd, Codex SessionEnd, Copilot sessionEnd — and opencode, which
-// has no session-end event, calls the library from its plugin instead.
+// Codex SessionEnd, Copilot sessionEnd — and opencode, which has no session-end
+// event, calls the library from its plugin instead. Cursor runs sessionEnd after
+// its shell host is gone, so it gets none and relies on the start rescue.
 
 const repo = resolve(import.meta.dir, "..");
 
@@ -16,10 +17,19 @@ function template(name: string): string {
 
 const WIRED = [
   { agent: "claude", file: "settings.claude.json", event: "SessionEnd" },
-  { agent: "cursor", file: "hooks.cursor.json", event: "sessionEnd" },
   { agent: "codex", file: "hooks.codex.json", event: "SessionEnd" },
   { agent: "copilot", file: "hooks.copilot.json", event: "sessionEnd" },
 ] as const;
+
+describe("Cursor", () => {
+  test("has no sessionEnd hook, since Cursor cannot run one when a window closes", () => {
+    const config = JSON.parse(template("hooks.cursor.json")) as {
+      hooks: Record<string, unknown>;
+    };
+    expect(Object.keys(config.hooks)).not.toContain("sessionEnd");
+    expect(JSON.stringify(config.hooks)).not.toContain("SessionClose.ts");
+  });
+});
 
 describe("every agent applies the update when a session closes", () => {
   for (const { agent, file, event } of WIRED) {

@@ -168,7 +168,7 @@ describe("v2-threads-to-isc", () => {
       results: ['t1 → app ISC: added "do t1" (thread source kept)'],
     });
     const lines = (readProject("app")?.criteria ?? "").split("\n");
-    expect(lines.at(-1)).toMatch(/^- \[ \] ISC-[0-9a-z]{4}: do t1$/);
+    expect(lines.at(-1)).toMatch(/^- \[ \] ISC-[0-9a-z]{8}: do t1$/);
     expect(lines.length).toBe(criteria ? criteria.split("\n").length + 1 : 1);
 
     const [t1, t2] = storedThreads();

@@ -66,12 +66,6 @@
         "type": "command",
         "command": "bun run {{PKG_ROOT}}/src/hooks/PreCompactPersist.ts --agent=cursor"
       }
-    ],
-    "sessionEnd": [
-      {
-        "type": "command",
-        "command": "bun run {{PKG_ROOT}}/src/hooks/SessionClose.ts --agent=cursor"
-      }
     ]
   }
 }

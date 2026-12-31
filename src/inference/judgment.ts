@@ -10,9 +10,7 @@ type InferenceRequest = Parameters<typeof inference>[0];
 export type JudgeState = string | Record<string, unknown>;
 type Instructions = string | Readonly<Record<string, string>>;
 type Criterion =
-  | string
-  | readonly string[]
-  | Readonly<Record<string, string | readonly string[]>>;
+  string | readonly string[] | Readonly<Record<string, string | readonly string[]>>;
 type ChoiceQuestion = {
   type: "choice";
   instructions: Instructions;

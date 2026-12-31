@@ -187,8 +187,7 @@ const readPending = (home: string) =>
   );
 
 export type JoinOutcome =
-  | { joined: string; members: number }
-  | { pin: string; team: string };
+  { joined: string; members: number } | { pin: string; team: string };
 
 /** Asks to join with an invite: uploads a signed request and returns the PIN, or joins when already approved. */
 export async function requestJoin(

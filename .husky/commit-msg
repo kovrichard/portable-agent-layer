@@ -1,1 +1,2 @@
 bunx --no -- commitlint --edit $1
+bun src/cli/index.ts cli privacy check "$1"

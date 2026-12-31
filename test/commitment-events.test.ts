@@ -58,7 +58,7 @@ const openedIds = () =>
     .map((e) => e.isc as string);
 
 describe("a commitment", () => {
-  test("opened when its ISC is added, under a new four-character id", () => {
+  test("opened when its ISC is added, under a new eight-character id", () => {
     const [first, second] = openedIds();
 
     expect(commitments().map((e) => [e.iscProject, e.isc, e.outcome, e.surface])).toEqual(
@@ -67,7 +67,7 @@ describe("a commitment", () => {
         ["goals", second, "opened", "cli"],
       ]
     );
-    expect(first).toMatch(/^[0-9a-z]{4}$/);
+    expect(first).toMatch(/^[0-9a-z]{8}$/);
     expect(second).not.toBe(first);
   });
 

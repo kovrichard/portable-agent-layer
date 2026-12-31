@@ -596,6 +596,12 @@
           "summary": "List the members and their roles, from the verified log"
         },
         {
+          "name": "name",
+          "summary": "Show or set the name your team sees you by",
+          "details": "The name travels with your team events, so shared tickets and skills show who made them. Team create and team sync ask for it once.",
+          "args": "[name...]"
+        },
+        {
           "name": "status",
           "summary": "The team key, members by role, and what the last sync refused or found missing"
         },
@@ -812,14 +818,87 @@
         },
         {
           "name": "preview",
-          "summary": "Show what your share rules would give the team, in shadow; nothing uploads",
-          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only ticket, decision and project events can be shared.",
+          "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+          "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
           "options": [
             {
               "name": "days",
               "type": "string",
               "value": "<n>",
               "description": "How far back to look (default 30)"
+            }
+          ]
+        },
+        {
+          "name": "share",
+          "summary": "Share tickets with the team: rules in settings, turned on and off here",
+          "commands": [
+            {
+              "name": "status",
+              "summary": "Show the share rules, whether tickets go to the team, and how many have"
+            },
+            {
+              "name": "preview",
+              "summary": "Show which tickets your share rules would have given the team; nothing uploads",
+              "details": "Rules live in settings.json under team.share and team.never; sharing is default deny. Only tickets are shared today.",
+              "options": [
+                {
+                  "name": "days",
+                  "type": "string",
+                  "value": "<n>",
+                  "description": "How far back to look (default 30)"
+                }
+              ]
+            },
+            {
+              "name": "enable",
+              "summary": "Start sharing tickets the rules name, from now on; asks you in a terminal"
+            },
+            {
+              "name": "disable",
+              "summary": "Stop sharing new tickets; what was shared stays, and team retract hides it"
+            },
+            {
+              "name": "backfill",
+              "summary": "Share tickets the rules name from before sharing was turned on; asks you in a terminal",
+              "options": [
+                {
+                  "name": "since",
+                  "type": "string",
+                  "value": "<date>",
+                  "description": "The earliest day to share, e.g. 2026-12-01"
+                }
+              ]
+            },
+            {
+              "name": "duplicates",
+              "summary": "List open tickets of a project that likely say the same thing; merging stays yours",
+              "args": "<project>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "privacy",
+      "summary": "Keep personal names out of what you share",
+      "commands": [
+        {
+          "name": "check",
+          "summary": "Find personal names in files, folders or repositories; blocks only with --enforce",
+          "details": "A folder in a git repository is checked by its tracked files; any other folder by every file, skipping .git, node_modules and vendor. Without a path it checks the repository here. Names: privacy.names in settings, plus, unless privacy.builtInNames is off, your PAL name, your git name and email, your teammates and the people in the knowledge store. Each part of four letters or more counts, accents and case set aside, in prose and in identifiers. A line of .privacy-allow in the checked folder names a context that may hold one, such as a repository URL.",
+          "args": "[path...]",
+          "options": [
+            {
+              "name": "enforce",
+              "type": "boolean",
+              "description": "Exit 1 when a name is found"
+            },
+            {
+              "name": "max-files",
+              "type": "string",
+              "value": "<n>",
+              "description": "Refuse a folder with more files than this (default 20000)"
             }
           ]
         }
@@ -888,11 +967,11 @@
     {
       "name": "content",
       "summary": "PAL's local content store (never exported)",
-      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the copies older than that which the event log has read to the end.",
+      "details": "Claude Code deletes its transcripts after 30 days by default. preserve copies each one, gzipped, into records/raw/claude/, and runs on its own whenever a session closes; Cursor's agent transcripts go to records/raw/cursor/, copied after every Cursor turn. The content store never leaves this machine, so export skips it. Every copy stays unless retention.rawDays is set; then each collect deletes the Claude copies older than that which the event log has read to the end.",
       "commands": [
         {
           "name": "preserve",
-          "summary": "Copy Claude Code transcripts, gzipped, before Claude Code deletes them"
+          "summary": "Copy Claude Code and Cursor transcripts, gzipped, before the agent deletes them"
         },
         {
           "name": "prune",
@@ -1019,6 +1098,28 @@
         {
           "name": "forgotten",
           "summary": "Every forgotten event, when it was forgotten, and its text"
+        }
+      ]
+    },
+    {
+      "name": "advise",
+      "summary": "Ask a stronger model to review this session and advise the next step",
+      "details": "With no command, ask runs. The advisor is off for every agent until the advisor setting names a tier or a model for it: pal cli settings set advisor.claude flagship. Only Claude Code sessions are supported so far.",
+      "commands": [
+        {
+          "name": "ask",
+          "summary": "Read this session and print advice for its current moment",
+          "details": "Takes no arguments, like Claude Code's advisor tool: the running session's transcript is read from the agent's own file, cut to a budget (every user message and the recent tail kept whole), and sent to the tier or model the advisor setting names. The advice is printed and saved to the event log as advisor_call.\n\nCall it before committing to an approach, when stuck, and before declaring work done."
+        },
+        {
+          "name": "status",
+          "summary": "Show what each agent's advisor setting resolves to"
+        },
+        {
+          "name": "rate",
+          "summary": "List unrated advice, or record the user's verdict on one",
+          "details": "With no arguments, lists every advice not rated yet. With an id (or a unique prefix of it) and a verdict, records the user's verdict as an advisor_rating event. The verdict is the user's own: an agent passes only what the user said.",
+          "args": "[id] [useful|noise]"
         }
       ]
     },
@@ -2652,13 +2753,18 @@
           "args": "<name> <section> <content...>"
         },
         {
+          "name": "rename",
+          "summary": "Rename a project; the old name stays as an alias",
+          "args": "<name> <new-name>"
+        },
+        {
           "name": "criteria",
           "summary": "Print the Criteria section",
           "args": "<name>"
         },
         {
           "name": "add-isc",
-          "summary": "Append a new open ISC to Criteria",
+          "summary": "Append a new open ISC to Criteria, or an idea with --idea",
           "args": "<name> <text...>",
           "options": [
             {
@@ -2671,6 +2777,11 @@
               "type": "string",
               "value": "<node>",
               "description": "The progress node it belongs to (default: the active node)"
+            },
+            {
+              "name": "idea",
+              "type": "boolean",
+              "description": "Note it as an idea: no done-when or commitment yet, so it stays out of open lists until promoted"
             }
           ]
         },
@@ -2685,14 +2796,19 @@
           "args": "<name> <id>"
         },
         {
+          "name": "promote-isc",
+          "summary": "Turn an idea into an open ISC, keeping its id",
+          "args": "<name> <id>"
+        },
+        {
           "name": "list-isc",
-          "summary": "List open ISCs (default), or the closed or retired ones",
+          "summary": "List open ISCs (default), or the closed, retired or idea ones",
           "args": "<name>",
           "options": [
             {
               "name": "all",
               "type": "boolean",
-              "description": "Open, done and retired"
+              "description": "Open, done, retired and ideas"
             },
             {
               "name": "closed",
@@ -2703,6 +2819,11 @@
               "name": "retired",
               "type": "boolean",
               "description": "Retired only"
+            },
+            {
+              "name": "ideas",
+              "type": "boolean",
+              "description": "Ideas only"
             }
           ]
         },

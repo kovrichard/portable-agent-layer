@@ -1,4 +1,3 @@
-import { logError } from "../core/log";
 import { withPalEnv } from "../core/pal-env";
 import { type InferenceOptions, type InferenceResult, modelFor } from "./inference-types";
 import { anthropicUsage, type OpenAiUsage, openAiUsage } from "./inference-usage";
@@ -9,7 +8,7 @@ import type { TranscriptUsage } from "./transcript-usage";
 
 export async function inferenceViaApi(opts: InferenceOptions): Promise<InferenceResult> {
   const apiKey = withPalEnv().PAL_ANTHROPIC_API_KEY;
-  if (!apiKey) return { success: false };
+  if (!apiKey) return { success: false, error: "no API key set" };
 
   const { system, user, maxTokens = 200, timeout = 5000, jsonSchema } = opts;
 
@@ -44,27 +43,33 @@ export async function inferenceViaApi(opts: InferenceOptions): Promise<Inference
 
     clearTimeout(timer);
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => "");
-      logError("inference", `HTTP ${response.status}: ${errBody.slice(0, 200)}`);
-
-      return { success: false };
-    }
+    if (!response.ok) return await httpFailure(response);
 
     const data = (await response.json()) as Record<string, unknown>;
     const usage = data?.usage ? anthropicUsage(data.usage as TranscriptUsage) : undefined;
 
     const content = data?.content as Array<{ text?: string }> | undefined;
     const text = content?.[0]?.text?.trim();
-    if (!text) return { success: false, usage };
+    if (!text) return { success: false, noReply: true, error: NO_TEXT, usage };
 
     return { success: true, output: text, usage };
   } catch (err) {
-    logError("inference", err);
-
-    return { success: false };
+    return thrownFailure(err);
   }
 }
+
+const NO_TEXT = "the API replied without answer text";
+
+async function httpFailure(response: Response): Promise<InferenceResult> {
+  const body = await response.text().catch(() => "");
+
+  return { success: false, error: `HTTP ${response.status}: ${body.slice(0, 200)}` };
+}
+
+const thrownFailure = (err: unknown): InferenceResult => ({
+  success: false,
+  error: err instanceof Error ? err.message : String(err),
+});
 
 // ── OpenAI API path: codex users without a codex binary, who already hold an OpenAI key ──
 
@@ -97,7 +102,7 @@ export async function inferenceViaOpenAiApi(
   opts: InferenceOptions
 ): Promise<InferenceResult> {
   const apiKey = withPalEnv().PAL_OPENAI_API_KEY;
-  if (!apiKey) return { success: false };
+  if (!apiKey) return { success: false, error: "no API key set" };
 
   const { timeout = 15000 } = opts;
 
@@ -118,12 +123,7 @@ export async function inferenceViaOpenAiApi(
 
     clearTimeout(timer);
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => "");
-      logError("inference:openai", `HTTP ${response.status}: ${errBody.slice(0, 200)}`);
-
-      return { success: false };
-    }
+    if (!response.ok) return await httpFailure(response);
 
     const data = (await response.json()) as Record<string, unknown>;
     const usage = data?.usage ? openAiUsage(data.usage as OpenAiUsage) : undefined;
@@ -132,12 +132,10 @@ export async function inferenceViaOpenAiApi(
       | Array<{ message?: { content?: string } }>
       | undefined;
     const text = choices?.[0]?.message?.content?.trim();
-    if (!text) return { success: false, usage };
+    if (!text) return { success: false, noReply: true, error: NO_TEXT, usage };
 
     return { success: true, output: text, usage };
   } catch (err) {
-    logError("inference:openai", err);
-
-    return { success: false };
+    return thrownFailure(err);
   }
 }

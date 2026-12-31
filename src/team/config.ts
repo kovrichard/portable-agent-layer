@@ -14,6 +14,8 @@ export interface TeamConfig {
   team: string;
   store: StoreConfig;
   head: LogHead;
+  /** This person's member id, so reads need not unseal the identity; absent until the first sync after T11. */
+  member?: string;
 }
 
 const teamFile = (home: string) => resolve(stateDir(home), "team", "team.json");

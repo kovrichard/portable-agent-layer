@@ -4,7 +4,7 @@
 
 The `consulting-report` skill template currently leaks Transcend-specific concepts that should be project data, not template scaffolding. Two distinct problems:
 
-1. **Font**: Source Serif 4 is wired as the body font — Rico finds it unreadable. Replace with Inter throughout.
+1. **Font**: Source Serif 4 is wired as the body font — the owner finds it unreadable. Replace with Inter throughout.
 
 2. **Template carries Transcend/playbook-specific concepts**:
    - **"Soma" is hardcoded** as class names (`config-soma-tune`, `soma-tune-marker`) and label text (`<span>SOMA TUNE</span>`) inside generic components and CSS. The components live in the skill template — this means any future report inherits Soma's name regardless of who owns it.
@@ -13,15 +13,15 @@ The `consulting-report` skill template currently leaks Transcend-specific concep
 
 **Goal**: template provides generic primitives and types only; project folders provide the data that shapes the final report.
 
-**Rollout**: Rico prefers the fully-generic / section-registry approach (option 3) but accepts iterative delivery. This plan delivers **Phase 1 now** (de-Soma, configurable counts, types/data split, font fix). Phases 2 and 3 are scoped but deferred.
+**Rollout**: The owner prefers the fully-generic / section-registry approach (option 3) but accepts iterative delivery. This plan delivers **Phase 1 now** (de-Soma, configurable counts, types/data split, font fix). Phases 2 and 3 are scoped but deferred.
 
 ---
 
 ## Current State Audit
 
-**Source template:** `/Users/rico/Development/git/portable-agent-layer/assets/skills/consulting-report/template/`
+**Source template:** `<repo>/assets/skills/consulting-report/template/`
 **Installed via symlink to:** `~/.pal/skills/consulting-report/template/`
-**Live project example:** `/Users/rico/Library/CloudStorage/.../transcend/A6/report/`
+**Live project example:** `<a client project>/report/`
 
 | File | Issue |
 |------|-------|
@@ -252,7 +252,7 @@ This is the full "modular" vision. Build only after Phase 2 settles.
 - A scaffolding wizard that picks a "report flavor" template.
 - Theme tokens beyond the existing `@theme` block.
 - Light/dark mode.
-- The existing `severity-badge` / `finding-card` / `recommendation-card` — these are already opinionated about a "findings + recommendations" report shape but Rico isn't asking to touch them. Leave them.
+- The existing `severity-badge` / `finding-card` / `recommendation-card` — these are already opinionated about a "findings + recommendations" report shape but the owner isn't asking to touch them. Leave them.
 
 ---
 
@@ -294,4 +294,4 @@ After all template edits → run `bun ~/.pal/cli install:all` (or equivalent) to
 
 ## What Happens Next
 
-Phase 1 is the immediate iteration. Phases 2 and 3 stay in this plan as a roadmap; Rico decides when to pick them up after seeing Phase 1 land and after the next report exercise reveals which section-types actually recur.
+Phase 1 is the immediate iteration. Phases 2 and 3 stay in this plan as a roadmap; the owner decides when to pick them up after seeing Phase 1 land and after the next report exercise reveals which section-types actually recur.

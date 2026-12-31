@@ -13,8 +13,7 @@ import { completeIsc, type IscSections, reopenIsc } from "../lib/project-isc";
 import { saveTicketsAndSync } from "../lib/save-tickets";
 
 export type WriteOutcome =
-  | { ok: true; changed: boolean }
-  | { ok: false; status: number; error: string };
+  { ok: true; changed: boolean } | { ok: false; status: number; error: string };
 
 const missing = (project: string): WriteOutcome => ({
   ok: false,

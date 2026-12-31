@@ -74,7 +74,11 @@ function* pointersOf(node: WorkNode): Generator<Pointer> {
 
 /** An old number counts only while it names a single ticket. */
 function resolverFor(project: TicketsOfProject): (ref: string) => Isc | undefined {
-  const open = new Map(parseIscs(project.criteria ?? "").map((isc) => [isc.id, isc]));
+  const open = new Map(
+    parseIscs(project.criteria ?? "")
+      .filter((isc) => isc.status === "open")
+      .map((isc) => [isc.id, isc])
+  );
 
   return (ref) => {
     const renamed = project.oldIscNumbers?.[ref];

@@ -4,14 +4,15 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { getSemiStaticSources } from "../../context/semi-static";
-import { palPkg, platform } from "../../core/paths";
+import { palHome, palPkg, platform } from "../../core/paths";
 import { writeJson } from "../json-file";
 import { log } from "../log";
 import { copyAgentsForOpencode } from "../shipped-agents";
 import { copySkills, countSkills } from "../skills";
 import { allowPalHome, palHomePattern } from "./permission";
+import { withoutStalePalHomes } from "./stale-pal-homes";
 
 const PKG_ROOT = palPkg();
 const OC_GLOBAL_DIR = platform.opencodeDir();
@@ -64,5 +65,9 @@ const existingInstructions = Array.isArray(ocConfig.instructions)
   ? (ocConfig.instructions as string[])
   : [];
 ocConfig.instructions = [...new Set([...existingInstructions, ...staticFiles])];
+const palFiles = staticFiles.map((file) =>
+  relative(palHome(), file).replaceAll("\\", "/")
+);
+ocConfig = withoutStalePalHomes(ocConfig, palFiles, palHome());
 ocConfig = allowPalHome(ocConfig, palHomePattern());
 writeFileSync(configPath, `${JSON.stringify(ocConfig, null, 2)}\n`, "utf-8");

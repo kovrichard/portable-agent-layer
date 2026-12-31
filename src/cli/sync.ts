@@ -25,6 +25,7 @@ import {
   RecoveryKeyError,
 } from "../sync/recovery-key";
 import { runSync, type SyncRun } from "../sync/run";
+import { S3StoreError } from "../sync/s3-store";
 import { uploadSize } from "../sync/scope";
 import { quarantineCount } from "../sync/status";
 import type { PhaseRunner, SyncPhase } from "../sync/sync";
@@ -140,6 +141,7 @@ async function failsAsUsage<T>(work: () => Promise<T>): Promise<T> {
   } catch (err) {
     if (
       err instanceof AccountError ||
+      err instanceof S3StoreError ||
       err instanceof RecoveryKeyError ||
       err instanceof NeedsTerminalError
     )

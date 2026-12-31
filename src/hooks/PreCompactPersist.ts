@@ -5,18 +5,16 @@
  * exchange after compaction completes. The compaction summary often glosses over the
  * immediate prior turn; this preserves it verbatim.
  *
- * Storage: ~/.pal/state/last-exchange/{session_id}.json + latest.json.
+ * Storage: ~/.pal/state/last-exchange/{session_id}.json.
  * Path lives under PAL_HOME so other agents (OpenCode, Copilot, Cursor) can read the
  * same state if/when they grow equivalent compaction-recovery hooks. Cursor, Copilot
  * and Codex run it too, which logs their compactions.
  */
 
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { readTranscriptFile } from "../bronze/transcript";
+import { findSavedExchange } from "../context/compact-recall";
+import { isSubagentPayload } from "../core/hook-payload";
 import { logDebug, logError } from "../core/log";
-import { paths } from "../core/paths";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { recordHookRunOnExit } from "../usage/hook-run";
 import { logCompaction } from "../usage/session-events";
@@ -43,6 +41,11 @@ const main = async () => {
   const input = await readStdinJSON<PreCompactInput>();
   logCompaction(input);
 
+  if (isSubagentPayload(input)) {
+    logDebug("PreCompactPersist", "Subagent — the transcript is its parent's, skipping");
+    process.exit(0);
+  }
+
   if (!input?.transcript_path) {
     logDebug("PreCompactPersist", "No transcript_path in input — skipping");
     process.exit(0);
@@ -57,22 +60,13 @@ const main = async () => {
 
     const sessionId = input.session_id ?? "unknown";
 
-    // Stop fires after every response and is authoritative. Skip if it already
-    // wrote latest.json for this session — PreCompact is a safety net only.
-    const latestPath = resolve(paths.state(), "last-exchange", "latest.json");
-    if (existsSync(latestPath)) {
-      try {
-        const latest = JSON.parse(await readFile(latestPath, "utf-8"));
-        if (latest?.sessionId === sessionId) {
-          logDebug(
-            "PreCompactPersist",
-            `Stop already persisted session ${sessionId} — skipping`
-          );
-          process.exit(0);
-        }
-      } catch {
-        /* unreadable — fall through and write */
-      }
+    // Stop fires after every response and is authoritative; PreCompact is a safety net only.
+    if (findSavedExchange(sessionId)) {
+      logDebug(
+        "PreCompactPersist",
+        `Stop already persisted session ${sessionId} — skipping`
+      );
+      process.exit(0);
     }
 
     persistLastExchange(messages, sessionId);

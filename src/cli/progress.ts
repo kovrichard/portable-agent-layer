@@ -28,6 +28,7 @@ import {
   type WorktreeCleanup,
 } from "../progress/progress-tree-worktrees";
 import { ticketsThatLookDone } from "../progress/ticket-close-proposals";
+import { findTicketId } from "../progress/ticket-ids";
 import { ticketNames } from "../progress/ticket-names";
 import { iscIdArg } from "../tools/agent/project-io";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
@@ -117,14 +118,28 @@ function parentFor(tree: ScopeTree, under: string | undefined, root: boolean) {
   return tree.active;
 }
 
-function artifactRef(kind: string | undefined, ref: string): string {
-  const text = requireText(ref, "A ref");
+/** A node keeps a ticket's whole id, so a start that names one ticket now still names it later. */
+function wholeTicketId(scope: string, given: string): string {
+  const found = findTicketId([...ticketNames(scope).keys()], given);
 
-  return kind === "isc" ? iscIdArg(text, "<ref>") : text;
+  if ("ambiguous" in found) {
+    const ids = found.ambiguous.map((id) => `ISC-${id}`).join(", ");
+    throw new UsageError(
+      `ISC-${given} is the start of ${found.ambiguous.length} tickets: ${ids}`
+    );
+  }
+
+  return "id" in found ? found.id : given;
 }
 
-function optionalIsc(isc: string | undefined): string | undefined {
-  return isc === undefined ? undefined : iscIdArg(isc, "--isc");
+function artifactRef(kind: string | undefined, ref: string, scope: string): string {
+  const text = requireText(ref, "A ref");
+
+  return kind === "isc" ? wholeTicketId(scope, iscIdArg(text, "<ref>")) : text;
+}
+
+function optionalIsc(isc: string | undefined, scope: string): string | undefined {
+  return isc === undefined ? undefined : wholeTicketId(scope, iscIdArg(isc, "--isc"));
 }
 
 function refuseRepeatedTopic(tree: ScopeTree, title: string): void {
@@ -153,7 +168,7 @@ function cmdOpen(
   }
 ): number {
   const text = requireText(title, "A title");
-  const isc = optionalIsc(values.isc);
+  const isc = optionalIsc(values.isc, scopeFrom(values));
 
   return guarded(() => {
     const scope = scopeFrom(values);
@@ -389,7 +404,11 @@ export const progressCommand = group({
           "attach",
           {
             kind: artifactKind(positionals[0]),
-            ref: artifactRef(positionals[0], positionals.slice(1).join(" ")),
+            ref: artifactRef(
+              positionals[0],
+              positionals.slice(1).join(" "),
+              scopeFrom(values)
+            ),
             ...(values.label && { label: values.label }),
           },
           (n) => `Attached to ${n.title} [${n.id}].`,

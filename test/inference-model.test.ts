@@ -34,8 +34,8 @@ function flagValue(args: string[], flag: string): string | undefined {
 }
 
 describe("inferenceModel", () => {
-  test("claude routes use Haiku for small and Sonnet 5.5 for medium", () => {
-    expect(SONNET_MODEL).toBe("claude-sonnet-5-5");
+  test("claude routes use Haiku for small and Sonnet 5.6 for medium", () => {
+    expect(SONNET_MODEL).toBe("claude-sonnet-5-6");
     expect(inferenceModel("claude-spawn", "small")).toBe(HAIKU_MODEL);
     expect(inferenceModel("claude-spawn", "medium")).toBe(SONNET_MODEL);
     expect(inferenceModel("anthropic-api", "small")).toBe(HAIKU_MODEL);
@@ -48,8 +48,8 @@ describe("inferenceModel", () => {
     expect(inferenceModel("antigravity-spawn", "large")).toBe("gemini-3.8-flash-high");
   });
 
-  test("large is Opus 5.5 on the claude routes and GPT-6 Sol on the openai routes", () => {
-    expect(OPUS_MODEL).toBe("claude-opus-5-5");
+  test("large is Opus 5.6 on the claude routes and GPT-6 Sol on the openai routes", () => {
+    expect(OPUS_MODEL).toBe("claude-opus-5-6");
     expect(inferenceModel("claude-spawn", "large")).toBe(OPUS_MODEL);
     expect(inferenceModel("anthropic-api", "large")).toBe(OPUS_MODEL);
     expect(inferenceModel("codex-spawn", "large")).toBe("gpt-6-sol");

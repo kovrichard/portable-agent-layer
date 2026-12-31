@@ -13,6 +13,7 @@ import { setIsc, setSnooze } from "../lib/write";
 import { WorkList } from "../parts";
 
 const ISC_MARK: Record<SnoozableIsc["status"], string> = {
+  idea: "?",
   open: "",
   done: "✓",
   retired: "~",
@@ -28,7 +29,7 @@ function outcomeVariant(outcome: string) {
   return "alarm" as const;
 }
 
-/** Retired is a decision, not a checkbox — only open and done toggle here. */
+/** Retired and idea are decisions, not checkboxes — only open and done toggle here. */
 function Criteria({
   slug,
   iscs,
@@ -80,13 +81,13 @@ function CriterionBox({ isc, onToggle }: Omit<CriterionProps, "onSnooze">) {
   return (
     <button
       type="button"
-      disabled={isc.status === "retired"}
+      disabled={isc.status === "retired" || isc.status === "idea"}
       onClick={() => onToggle(isc)}
       title={isc.status === "open" ? "close this criterion" : "reopen it"}
       className={cn(
         "mt-0.5 grid size-3.5 cursor-pointer place-items-center border border-neutral-500 text-[10px] leading-none text-bg hover:border-accent disabled:cursor-default",
         isc.status === "done" && "bg-accent",
-        isc.status === "retired" && "bg-neutral-400"
+        (isc.status === "retired" || isc.status === "idea") && "bg-neutral-400"
       )}
     >
       {ISC_MARK[isc.status]}

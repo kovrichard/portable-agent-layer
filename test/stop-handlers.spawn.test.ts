@@ -55,7 +55,7 @@ describe("runStopHandlers — the final reply", () => {
     });
 
     const exchange = JSON.parse(
-      readFileSync(resolve(HOME, "state", "last-exchange", "latest.json"), "utf-8")
+      readFileSync(resolve(HOME, "state", "last-exchange", "s-final.json"), "utf-8")
     );
     expect(exchange.userMessage).toBe("second ask");
     expect(exchange.assistantMessage).toBe("the final answer");

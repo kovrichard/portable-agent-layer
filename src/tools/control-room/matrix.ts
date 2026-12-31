@@ -200,7 +200,7 @@ function placementOf(
   }
 }
 
-/** Criteria closed over criteria written, with snoozed and retired ones left out. */
+/** Criteria closed over criteria written, with snoozed, retired and idea ones left out. */
 function criteriaBySlug(
   projects: ProjectProgress[],
   snoozes: Record<string, string>
@@ -210,7 +210,12 @@ function criteriaBySlug(
       const iscs = [
         ...parseIscs(p.criteria ?? ""),
         ...parseIscs(p.changelog ?? ""),
-      ].filter((i) => i.status !== "retired" && !snoozedUntil(p.name, i.id, snoozes));
+      ].filter(
+        (i) =>
+          i.status !== "retired" &&
+          i.status !== "idea" &&
+          !snoozedUntil(p.name, i.id, snoozes)
+      );
 
       return [
         p.name,

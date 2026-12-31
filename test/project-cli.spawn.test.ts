@@ -471,12 +471,12 @@ describe("project CLI", () => {
     expect(closed.iscs[0].status).toBe("done");
   });
 
-  test("add-isc hands out a four-character id that is never all digits", async () => {
+  test("add-isc hands out an eight-character id whose shown start is never all digits", async () => {
     await runCli(["create", "newid", "--path", "/tmp/newid-fake"]);
     const id = await addIsc("newid", "ship it");
 
-    expect(id).toMatch(/^[0-9a-z]{4}$/);
-    expect(id).not.toMatch(/^\d+$/);
+    expect(id).toMatch(/^[0-9a-z]{8}$/);
+    expect(id.slice(0, 4)).not.toMatch(/^\d+$/);
     expect(section("newid", "Criteria")).toBe(`- [ ] ISC-${id}: **Test** ship it`);
   });
 
@@ -548,13 +548,23 @@ describe("project CLI", () => {
     const open = await addIsc("lean", "first open thing");
     const closed = await addIsc("lean", "second thing");
     await runCli(["complete-isc", "lean", closed]);
+    await runCli([
+      "add-isc",
+      "lean",
+      "--idea",
+      "--title",
+      "Idea",
+      "--attach-to",
+      NODE,
+      "x",
+    ]);
     const project = JSON.parse((await runCli(["resume", "lean"])).stdout).project;
     // The raw blobs are dropped — that IS the projection.
     expect(project.criteria).toBeUndefined();
     expect(project.changelog).toBeUndefined();
-    // Open ISCs surface as {id, title}; closed ones only as a count.
+    // Open ISCs surface as {id, title}; closed ones and ideas only as a count.
     expect(project.open_iscs).toEqual([{ id: open, title: "Test" }]);
-    expect(project.isc_summary).toEqual({ open: 1, done: 1, retired: 0 });
+    expect(project.isc_summary).toEqual({ open: 1, done: 1, retired: 0, ideas: 1 });
   });
 
   test("resume names a ticket by its title, not its text", async () => {
@@ -771,7 +781,7 @@ describe("project CLI", () => {
     const got = JSON.parse((await runCli(["resume", "retres2"])).stdout);
 
     expect(got.project.open_iscs.map((i: { id: string }) => i.id)).toEqual([live]);
-    expect(got.project.isc_summary).toEqual({ open: 1, done: 0, retired: 1 });
+    expect(got.project.isc_summary).toEqual({ open: 1, done: 0, retired: 1, ideas: 0 });
   });
 
   test("list-isc --retired returns only retired, --all includes them", async () => {

@@ -36,6 +36,16 @@ function childSchema(schema: SchemaNode, key: string): SchemaNode | undefined {
   return isTree(schema.additionalProperties) ? schema.additionalProperties : undefined;
 }
 
+/** The schema of one dotted key, or undefined when the schema does not declare it. */
+export function schemaAt(schema: SchemaNode, key: string): SchemaNode | undefined {
+  return key
+    .split(".")
+    .reduce<SchemaNode | undefined>(
+      (node, part) => node && childSchema(node, part),
+      schema
+    );
+}
+
 function childProblems(value: unknown, schema: SchemaNode, path: string): string[] {
   const items = schema.items;
   if (Array.isArray(value) && items)

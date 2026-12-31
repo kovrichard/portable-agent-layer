@@ -1,12 +1,15 @@
-# Portable Agent Layer (PAL)
-
-[![PAL: stop re-explaining yourself to every AI tool](https://raw.githubusercontent.com/kovrichard/portable-agent-layer/main/docs/images/pal-banner.png)](https://pal.konvert7.com)
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kovrichard/portable-agent-layer/main/.github/assets/pal-wordmark-dark.svg" />
+    <img src="https://raw.githubusercontent.com/kovrichard/portable-agent-layer/main/.github/assets/pal-wordmark-light.svg" alt="PAL" height="36" />
+  </picture>
+</h1>
 
 [![npm version](https://img.shields.io/npm/v/portable-agent-layer)](https://www.npmjs.com/package/portable-agent-layer) [![npm downloads](https://img.shields.io/npm/dm/portable-agent-layer)](https://www.npmjs.com/package/portable-agent-layer) [![License: MIT](https://img.shields.io/npm/l/portable-agent-layer)](LICENSE) [![HOL Guard](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Dkovrichard%252Fportable-agent-layer%26metric%3Drelease)](https://hol.org/registry/plugins/kovrichard%2Fportable-agent-layer?utm_source=hol_marketplace&utm_medium=plugins_badge&utm_campaign=plugins&utm_content=kovrichard%2Fportable-agent-layer&ref=plugin-author-dcb780a6)
 
 **Your AI forgets you. PAL doesn't.** Free, open-source memory, skills and rules shared by Claude Code, opencode, Cursor, GitHub Copilot, Codex and Antigravity CLI. Install it once, and every agent starts the next session knowing who you are, what you're working on and where you left off.
 
-**Website:** [pal.konvert7.com](https://pal.konvert7.com)
+[Website](https://www.konvert7.com/pal) · [Docs](https://www.konvert7.com/pal/docs) · [Changelog](https://github.com/kovrichard/portable-agent-layer/releases)
 
 PAL lets you carry your agent context across **Windows**, **macOS**, and **Linux**, and work across different agent runtimes and interfaces such as **Claude Code**, **opencode**, **Cursor**, **GitHub Copilot**, **Codex**, and **Antigravity CLI**. Its core idea is simple: your knowledge and workflows should belong to **you**, not to a single machine, tool, or vendor.
 
@@ -79,7 +82,7 @@ pal cli status        # check your setup
 
 `pal` with no arguments starts the first installed agent, in this order: Claude Code, Codex, Cursor CLI, Copilot CLI, opencode, Antigravity CLI.
 
-Everything else runs through `pal cli`. Every command, its arguments and its options are listed at [pal.konvert7.com/docs/cli](https://pal.konvert7.com/docs/cli), and `pal cli <command> --help` prints the same in the terminal.
+Everything else runs through `pal cli`. Every command, its arguments and its options are listed at [konvert7.com/pal/docs/cli](https://www.konvert7.com/pal/docs/cli), and `pal cli <command> --help` prints the same in the terminal.
 
 ### Supported agents
 

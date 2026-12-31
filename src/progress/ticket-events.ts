@@ -36,6 +36,10 @@ export function recordTicketLine(project: string, line: string): void {
   appendEvent(
     "ticket",
     { iscProject: project, ...fields },
-    { id: ticketEventId(project, line), content: { text, ...(title ? { title } : {}) } }
+    {
+      id: ticketEventId(project, line),
+      project,
+      content: { text, ...(title ? { title } : {}) },
+    }
   );
 }

@@ -10,9 +10,11 @@ import {
 } from "../src/progress/isc-line";
 import {
   archiveLine,
+  completeIsc,
   dropEmptyArchiveHeadings,
   iscTitle,
   newIscId,
+  promoteIsc,
   removeIscLine,
   selectIscs,
   taskSlug,
@@ -33,6 +35,7 @@ describe("statusFromBox", () => {
     expect(statusFromBox(" ")).toBe("open");
     expect(statusFromBox("x")).toBe("done");
     expect(statusFromBox("~")).toBe("retired");
+    expect(statusFromBox("?")).toBe("idea");
   });
 
   // The parser matches case-insensitively, so an [X] must read as done too.
@@ -41,14 +44,14 @@ describe("statusFromBox", () => {
   });
 
   test("anything unrecognised is open rather than an error", () => {
-    expect(statusFromBox("?")).toBe("open");
+    expect(statusFromBox("!")).toBe("open");
     expect(statusFromBox("")).toBe("open");
   });
 });
 
 describe("ISC_BOX", () => {
   test("every status has a distinct box", () => {
-    expect(new Set(Object.values(ISC_BOX)).size).toBe(3);
+    expect(new Set(Object.values(ISC_BOX)).size).toBe(4);
     expect(ISC_BOX.open).toBe("[ ]");
     expect(ISC_BOX.done).toBe("[x]");
     expect(ISC_BOX.retired).toBe("[~]");
@@ -218,37 +221,28 @@ describe("newIscId", () => {
   };
   const at = (index: number) => (index + 0.5) / 32;
 
-  test("is four characters from the lowercase base32 alphabet", () => {
+  test("is eight characters from the lowercase base32 alphabet", () => {
     for (let n = 0; n < 200; n++)
-      expect(newIscId("", "")).toMatch(/^[0-9a-hjkmnp-tv-z]{4}$/);
+      expect(newIscId("", "")).toMatch(/^[0-9a-hjkmnp-tv-z]{8}$/);
   });
 
-  test("is never all digits, so it never reads as an old number", () => {
-    const digitsThenK = draws(at(1), at(2), at(3), at(4), at(19), at(1), at(1), at(1));
+  test("never starts with four digits, so its shown start never reads as an old number", () => {
+    const digitsThenK = draws(
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map(at),
+      ...[19, 1, 1, 1, 1, 1, 1, 1].map(at)
+    );
 
-    expect(newIscId("", "", digitsThenK)).toBe("k111");
+    expect(newIscId("", "", digitsThenK)).toBe("k1111111");
   });
 
   // An archived id must never be handed out again, so the changelog counts.
   test("draws again when the id is taken, open or archived", () => {
-    const repeats = draws(
-      at(19),
-      at(1),
-      at(1),
-      at(1),
-      at(19),
-      at(1),
-      at(1),
-      at(1),
-      at(19),
-      at(1),
-      at(1),
-      at(2)
-    );
+    const k1 = [19, 1, 1, 1, 1, 1, 1].map(at);
+    const repeats = draws(...k1, at(1), ...k1, at(1), ...k1, at(2));
 
-    expect(newIscId(line("k111", "a"), line("k111", "archived", "done"), repeats)).toBe(
-      "k112"
-    );
+    expect(
+      newIscId(line("k1111111", "a"), line("k1111111", "archived", "done"), repeats)
+    ).toBe("k1111112");
   });
 });
 
@@ -404,6 +398,32 @@ describe("archiveLine", () => {
 
   test("archiving is the default kind", () => {
     expect(archiveLine(undefined, done, undefined, NOW)).toContain("### Archived");
+  });
+});
+
+describe("an idea", () => {
+  const sections = { criteria: "- [ ] ISC-a: task\n- [?] ISC-b: maybe", changelog: "" };
+
+  test("is promoted in place to an open line with the same id", () => {
+    expect(promoteIsc(sections, "b")).toEqual({
+      ok: true,
+      already: false,
+      criteria: "- [ ] ISC-a: task\n- [ ] ISC-b: maybe",
+      changelog: "",
+    });
+  });
+
+  test("is closed as done like any ticket, leaving no idea box behind", () => {
+    const move = completeIsc(sections, "b", NOW);
+
+    expect(move.ok && move.changelog).toBe("### Archived 2026-09-06\n- [x] ISC-b: maybe");
+  });
+
+  test("an open ticket cannot be promoted", () => {
+    expect(promoteIsc(sections, "a")).toEqual({
+      ok: false,
+      reason: "ISC-a is not an idea",
+    });
   });
 });
 

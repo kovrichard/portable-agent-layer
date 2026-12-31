@@ -188,8 +188,7 @@ function withWebUrlsOnly(p: ResearchProfile): ResearchProfile {
 }
 
 export type ResearchOutcome =
-  | { found: true; profile: ResearchProfile }
-  | { found: false; reason: string };
+  { found: true; profile: ResearchProfile } | { found: false; reason: string };
 
 async function registryEntry(
   target: ResearchTarget,

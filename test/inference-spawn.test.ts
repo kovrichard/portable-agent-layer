@@ -162,10 +162,10 @@ describe("an empty abort", () => {
     expect(home.log()).toMatch(/ after \d{1,5}ms, jitter=0ms\n/);
   });
 
-  test("fails without an error line when the retry aborts too", async () => {
+  test("fails with its exit code as the reason when the retry aborts too", async () => {
     const { result, calls } = await dispatch({ runs: [{ code: 1 }] });
 
-    expect(result).toStrictEqual({ success: false, error: undefined, usage: undefined });
+    expect(result).toMatchObject({ success: false, error: "exited 1" });
     expect(calls).toHaveLength(2);
   });
 
@@ -180,9 +180,13 @@ describe("an empty abort", () => {
   test("a clean exit with no output is not retried", async () => {
     const { result, calls } = await dispatch({ runs: [{ code: 0 }] });
 
-    expect(result).toStrictEqual({ success: false, usage: undefined });
+    expect(result).toStrictEqual({
+      success: false,
+      noReply: true,
+      error: "claude exited 0 with no output",
+      usage: undefined,
+    });
     expect(calls).toHaveLength(1);
-    expect(home.log()).not.toContain("extract-empty");
   });
 });
 
@@ -191,15 +195,11 @@ describe("a failed exit", () => {
     const stderr = "  \n  bad thing  \nmore";
     const { result, calls } = await dispatch({ runs: [{ code: 2, stderr }] });
 
-    expect(result).toStrictEqual({
-      success: false,
-      error: "bad thing",
-      usage: undefined,
-    });
-    expect(calls).toHaveLength(1);
-    expect(home.log()).toContain(
-      `ERROR inference:spawn: caller=anonymous sessionId=- exited=2 binary=claude argv=["-p"] stderr(${stderr.length})=`
+    expect(result).toMatchObject({ success: false, error: "bad thing" });
+    expect(result.detail).toStartWith(
+      `caller=anonymous sessionId=- exited=2 binary=claude argv=["-p"] stderr(${stderr.length})=`
     );
+    expect(calls).toHaveLength(1);
   });
 
   test("with stdout only reports what the agent said", async () => {
@@ -208,32 +208,36 @@ describe("a failed exit", () => {
 
     expect(result.error).toBe("quota hit");
     expect(calls).toHaveLength(1);
-    expect(home.log()).toContain(`stderr(0)= stdout(${stdout.length})=quota hit`);
+    expect(result.detail).toContain(`stderr(0)= stdout(${stdout.length})=quota hit`);
   });
 
-  test("logs at most 300 characters of each stream", async () => {
+  test("keeps at most 300 characters of each stream in the detail", async () => {
     const long = "e".repeat(400);
-    await dispatch({ runs: [{ code: 1, stderr: long, stdout: "o".repeat(400) }] });
+    const { result } = await dispatch({
+      runs: [{ code: 1, stderr: long, stdout: "o".repeat(400) }],
+    });
 
-    expect(home.log()).toContain(
-      `stderr(400)=${"e".repeat(300)} stdout(400)=${"o".repeat(300)}\n`
+    expect(result.detail).toEndWith(
+      `stderr(400)=${"e".repeat(300)} stdout(400)=${"o".repeat(300)}`
     );
   });
 });
 
 describe("a timeout", () => {
-  test("kills the child, is not retried, and is logged", async () => {
+  test("kills the child, is not retried, and says it timed out", async () => {
     const { result, calls } = await dispatch({
       runs: [{ hang: true }],
       opts: { user: "hi", timeout: 20 },
     });
 
-    expect(result).toStrictEqual({ success: false, usage: undefined });
+    expect(result).toStrictEqual({
+      success: false,
+      noReply: true,
+      error: "claude timed out after 20ms",
+      usage: undefined,
+    });
     expect(calls).toHaveLength(1);
     expect(calls[0].killed).toBe(true);
-    expect(home.log()).toContain(
-      "ERROR inference:spawn: caller=anonymous sessionId=- timeout binary=claude after 20ms"
-    );
   });
 
   test("survives a kill that throws", async () => {
@@ -252,7 +256,12 @@ describe("unreadable pipes", () => {
     async (pipes) => {
       const { result } = await dispatch({ runs: [{ pipes }] });
 
-      expect(result).toStrictEqual({ success: false, usage: undefined });
+      expect(result).toStrictEqual({
+        success: false,
+        noReply: true,
+        error: "claude exited 0 with no output",
+        usage: undefined,
+      });
     }
   );
 });
@@ -260,14 +269,15 @@ describe("unreadable pipes", () => {
 describe("reply extraction", () => {
   const nothing: CliReply = { text: () => "", usage: () => undefined };
 
-  test("a reader that finds no text logs the raw stdout, capped at 500", async () => {
+  test("a reader that finds no text keeps the raw stdout, capped at 500", async () => {
     const stdout = "r".repeat(600);
     const { result } = await dispatch({ runs: [{ stdout }], reply: nothing });
 
-    expect(result.success).toBe(false);
-    expect(home.log()).toContain(
-      `ERROR inference:spawn: caller=anonymous sessionId=- extract-empty binary=claude rawStdout(600)=${"r".repeat(500)}\n`
-    );
+    expect(result).toMatchObject({
+      success: false,
+      error: "claude replied, but no answer text was found in it",
+      detail: `rawStdout(600)=${"r".repeat(500)}`,
+    });
   });
 
   test("a schema call returns the JSON found in the reply", async () => {
@@ -288,6 +298,7 @@ describe("reply extraction", () => {
     expect(result).toStrictEqual({
       success: false,
       output: "no json here",
+      error: "the reply holds no JSON object",
       usage: undefined,
     });
   });

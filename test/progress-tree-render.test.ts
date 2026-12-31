@@ -295,4 +295,19 @@ describe("the tickets a node worked on", () => {
     );
     expect(detail).not.toContain("Artifacts:");
   });
+
+  test("show a long id by its shortest start no other ticket of the project shares", () => {
+    open("a", "Build it");
+    appendEvent("pal", "a", "attach", { kind: "isc", ref: "k7m2p3xa" }, file, at());
+    appendEvent("pal", "a", "attach", { kind: "isc", ref: "r2d4k9pa" }, file, at());
+    const projectTickets = new Map([
+      ["k7m2p3xa", "One"],
+      ["r2d4k9pa", "Two"],
+      ["r2d4mm7c", "Three"],
+    ]);
+    const list = renderTreeList(tree(), false, new Date(clock), projectTickets);
+
+    expect(list).toContain("    ISC-k7m2 One");
+    expect(list).toContain("    ISC-r2d4k Two");
+  });
 });

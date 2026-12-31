@@ -1,4 +1,4 @@
-import { lstatSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve, sep } from "node:path";
 import { agentDirOverrides } from "../core/paths";
@@ -36,7 +36,10 @@ function assertInsideTestSandbox(link: string): void {
   );
 }
 
-/** Create or update a symlink/junction, replacing any non-symlink entry. */
+const isWorkingLink = (path: string) =>
+  existsSync(path) && lstatSync(path).isSymbolicLink();
+
+/** Create a symlink/junction, replacing anything there but a link that still resolves. */
 export function ensureSymlink(
   link: string,
   target: string,
@@ -44,18 +47,7 @@ export function ensureSymlink(
 ): void {
   assertInsideTestSandbox(link);
 
-  try {
-    const st = lstatSync(link);
-    if (st.isSymbolicLink()) return; // already a symlink, leave it
-    rmSync(link, { recursive: true, force: true });
-  } catch {
-    // doesn't exist or broken — clean up just in case
-    try {
-      rmSync(link, { recursive: true, force: true });
-    } catch {
-      /* gone */
-    }
-  }
-
+  if (isWorkingLink(link)) return;
+  rmSync(link, { recursive: true, force: true });
   symlinkSync(target, link, type);
 }

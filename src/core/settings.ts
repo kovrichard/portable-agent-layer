@@ -45,11 +45,15 @@ export interface PalSettingsData {
     disable?: string[];
     rules?: Array<{ tag: string; pattern: string; snippet: string }>;
   };
+  /** The names pal cli privacy check looks for, besides or instead of the built-in ones. */
+  privacy?: { names?: string[]; builtInNames?: boolean };
   /** What this machine shares with the team; default deny. */
   team?: {
     share?: Array<{ remote?: string; project?: string; events?: string[] }>;
     never?: Array<{ project: string }>;
   };
+  /** The advisor per agent: "off", a tier or a model id. An absent agent is off. */
+  advisor?: Record<string, string>;
   /** System One judgments: provider, pinned model and the callers in shadow or live. Absent means every caller is off. */
   systemOne?: {
     provider?: string;

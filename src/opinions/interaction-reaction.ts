@@ -7,12 +7,7 @@
 import { extractKeywords, similarity } from "../core/text-similarity";
 
 export type Reaction =
-  | "corrected"
-  | "repeated"
-  | "approved"
-  | "go-ahead"
-  | "new-topic"
-  | "follow-up";
+  "corrected" | "repeated" | "approved" | "go-ahead" | "new-topic" | "follow-up";
 
 /** Logged with each reaction, so a log read under older rules is not read with today's meaning. */
 export const REACTION_RULES = 2;
