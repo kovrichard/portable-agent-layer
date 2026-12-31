@@ -3,6 +3,7 @@
  * deadline or a floor for the current project or folder. The hooks enforce it.
  */
 
+import { runPicksTasks } from "../context/mode";
 import { progressSession } from "../progress/progress-session";
 import { scopeOf } from "../progress/progress-tree";
 import { logDeadlineRun, logRunStarted } from "../safety/deadline-events";
@@ -14,7 +15,10 @@ import {
   describeRun,
   estimateMinutesFrom,
   isOver,
+  minutesLeft,
   newRun,
+  numbered,
+  PICKS_TASKS_IN_PLAN,
   type Run,
   type RunKind,
   readRun,
@@ -160,6 +164,24 @@ function estimate(text: string | undefined): number {
   }
 }
 
+/** Outside git nothing undoes a task the user did not approve, so a run there picks none. */
+function rulesHere(extra?: string[]): { picksTasks: boolean; rules: string[] } {
+  const cwd = process.cwd();
+  const inGitRepo = isInGitRepo(cwd);
+  const picksTasks = inGitRepo && runPicksTasks(cwd);
+
+  return { picksTasks, rules: unattendedRules(inGitRepo, extra, picksTasks) };
+}
+
+function printRules(): number {
+  const { picksTasks, rules } = rulesHere();
+  console.log(["Rules of an unattended run here:", ...numbered(rules)].join("\n"));
+
+  if (picksTasks) console.log(PICKS_TASKS_IN_PLAN);
+
+  return 0;
+}
+
 function startUnattended(values: {
   until?: string;
   for?: string;
@@ -180,7 +202,7 @@ function startUnattended(values: {
     report: values.report,
     tasks: values.task,
     fallbacks: values.fallback ?? [],
-    rules: unattendedRules(isInGitRepo(process.cwd()), values.rule),
+    ...rulesHere(values.rule),
   });
   writeRun(withCurrentSession(run));
   logRunStarted(run);
@@ -202,14 +224,24 @@ function logEntry(text: string): number {
   return 0;
 }
 
-function markDone(): number {
+function refuseUnexplainedEarlyDone(run: Run, why: string | undefined): void {
+  if (!run.picksTasks || run.done || isOver(run) || why) return;
+
+  throw new UsageError(
+    `${minutesLeft(run)} min are left: take the next task the run's rules allow. When nothing is left that you can finish alone, say why with --early "<why>"`
+  );
+}
+
+function markDone(values: { early?: string }): number {
   const found = runOf("unattended");
   if (!found) return noRun("unattended");
-  const run = withCurrentSession(found);
+  const why = values.early?.trim();
+  refuseUnexplainedEarlyDone(found, why);
+  const run = { ...withCurrentSession(found), ...(why && { doneEarly: why }) };
   if (!run.done) recordFinished(run);
   const finished = { ...run, done: true };
   writeRun(finished);
-  logDeadlineRun("done", finished);
+  logDeadlineRun("done", finished, new Date(), why ? { early: why } : undefined);
   console.log("Marked done: the agent may stop. The run ends when the user is back.");
 
   return 0;
@@ -358,10 +390,14 @@ export const timeboxCommand = group({
 });
 
 export const unattendedCommand = group({
-  summary: "Work without the user until a deadline: no questions, approved tasks only",
+  summary: "Work without the user until a deadline: no questions, approved tasks first",
   details:
-    'Example:\n  pal cli unattended start --until 05:30 --task "…" --fallback "…"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. The rules, tasks and log come back after a compaction.',
+    'Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task "…" --fallback "…"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.',
   commands: {
+    rules: leaf({
+      summary: "Show the rules a run started here would carry",
+      run: printRules,
+    }),
     start: leaf({
       summary: "Start an unattended run with the approved tasks",
       options: {
@@ -406,7 +442,15 @@ export const unattendedCommand = group({
     }),
     done: leaf({
       summary: "Every task and fallback is finished and the report is written",
-      run: markDone,
+      options: {
+        early: {
+          type: "string",
+          value: "<why>",
+          description:
+            "Why nothing is left to do before the deadline; needed when the run picks its own tasks",
+        },
+      },
+      run: ({ values }) => markDone(values),
     }),
     end: leaf({
       summary: "End the run (the user is back)",

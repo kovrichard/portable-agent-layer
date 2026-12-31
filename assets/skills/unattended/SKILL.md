@@ -25,16 +25,8 @@ Work through approved tasks with nobody present to answer, then hand back a repo
 2. Draft candidate tasks. Keep a task only if it can be finished alone, with no decision that only the user can make. For each kept task write: what it produces, how it will be checked (tests or a build when the project has them, a visual comparison, sources cited, a reread against the brief), rough time, and resource cost (memory, network, paid APIs). Flag dropped tasks with the decision they need.
 3. Propose 1-2 fallback tasks the run takes when the approved list is finished early: deterministic, low-risk work such as fixing lint warnings, adding missing tests, or updating documentation.
 4. Ask, in one question with your agent's ask tool: the return time, where the report goes (a file path, a page the project serves, or an artifact), and extra rules. Suggest the rule categories: no paid or keyed APIs, no downloads, memory caps on heavy commands, files or services that are off-limits.
-5. Repeat back in short form: tasks in order, fallbacks, return time, report location, extra rules on top of the defaults listed below. STOP and wait for explicit approval. Edits to the list return to step 5.
-
-Default rules every run carries (`pal cli unattended start` stores them; `--rule` adds more):
-- Never ask. Decide, log the decision and its reason, list the question in the report.
-- Check notes and earlier sessions before listing a question.
-- Approved tasks, then fallbacks, nothing else. Other ideas become suggestions in the report.
-- Never delete, push, deploy or publish anything except the report.
-- One heavy process at a time. No subagents, no workflows.
-- Verify each step as if the user were present.
-- Only in a git repository: work on a branch, one logical step per commit, stage only your own changes, never push.
+5. Run `pal cli unattended rules`. It prints the rules every run in this project carries, and what the plan has to say about them. `start` stores them; `--rule` adds more.
+6. Repeat back in short form: tasks in order, fallbacks, return time, report location, extra rules on top of those defaults, and whatever step 5 says the plan has to say. STOP and wait for explicit approval. Edits to the list return to step 6.
 
 ## Phase B — Run (after approval)
 
@@ -49,7 +41,7 @@ Default rules every run carries (`pal cli unattended start` stores them; `--rule
 4. Log every non-obvious decision with its reason at the moment of deciding: `pal cli unattended log "<decision>: <reason>"`.
 5. Run `pal cli unattended status` between steps. Compare the minutes left with the estimated length of the next step; never start a step that cannot finish before the deadline, because a hook cannot interrupt a running command. Pick a shorter step or move to the report instead.
 6. Write the report to the agreed location as soon as the first task lands, with "(draft)" in its title. Update it after every task so a crash leaves a usable report behind.
-7. When the approved tasks are finished, take the fallbacks in order. The Stop hook refuses to end the turn before `pal cli unattended done`, so finishing early means moving on, not idling.
+7. When the approved tasks are finished, take the fallbacks in order, then do what the run's rules say about the time that is left. The Stop hook refuses to end the turn before `pal cli unattended done`, so finishing early means moving on, not idling.
 8. Treat every refused tool call as a rule: questions to the user and subagent or workflow calls are refused during the run, and after the deadline every working tool is refused except `pal cli` and writes to the report path. The refusal depends on the agent's tool names being known to PAL, so never ask or delegate even when no hook stops you. Never work around a refusal; log it and continue with the next permitted step.
 9. After a context compaction, run `pal cli unattended status` and resume from the last logged step. Agents with a compaction hook also get the run's rules, tasks and log re-injected; re-read them first.
 
@@ -64,7 +56,7 @@ Default rules every run carries (`pal cli unattended start` stores them; `--rule
    Label every inference of your own as such ("my reading:", "unverified:").
 2. If the report is served somewhere, open the served copy (the `playwright` skill, or fetch the URL) and confirm it matches the local file.
 3. `pal cli progress done`, then `pal cli unattended done`.
-4. When the user returns, reply first with a summary under 100 words: what landed, the report location, and the open questions. Then run `pal cli unattended end`.
+4. When the user returns, reply first with a summary under 100 words: what landed, the report location, and the open questions. A list the run's rules ask for comes after it and does not count towards the 100. Then run `pal cli unattended end`.
 
 ## Output format
 

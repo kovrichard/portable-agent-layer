@@ -1,8 +1,8 @@
 /**
  * Each step of a time box or an unattended run, as one `deadline_run` event:
  * the start, every log entry, every stop it sent back, done and the end. The
- * task, tasks, rules and log text go to the content store, so the run file is
- * only a cache once the run ends.
+ * task, tasks, rules, log text and the reason for an early done go to the
+ * content store, so the run file is only a cache once the run ends.
  */
 
 import { appendEvent, logQuietly } from "../bronze/events";
@@ -27,6 +27,7 @@ export function logDeadlineRun(
         minutesLeft: minutesLeft(run, now),
         estimateMin: run.estimateMinutes ?? null,
         done: run.done,
+        picksTasks: run.picksTasks === true,
       },
       { ts: now.toISOString(), ...(content && { content }) }
     )

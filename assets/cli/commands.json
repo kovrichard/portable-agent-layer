@@ -2199,9 +2199,13 @@
     },
     {
       "name": "unattended",
-      "summary": "Work without the user until a deadline: no questions, approved tasks only",
-      "details": "Example:\n  pal cli unattended start --until 05:30 --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. The rules, tasks and log come back after a compaction.",
+      "summary": "Work without the user until a deadline: no questions, approved tasks first",
+      "details": "Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.",
       "commands": [
+        {
+          "name": "rules",
+          "summary": "Show the rules a run started here would carry"
+        },
         {
           "name": "start",
           "summary": "Start an unattended run with the approved tasks",
@@ -2264,7 +2268,15 @@
         },
         {
           "name": "done",
-          "summary": "Every task and fallback is finished and the report is written"
+          "summary": "Every task and fallback is finished and the report is written",
+          "options": [
+            {
+              "name": "early",
+              "type": "string",
+              "value": "<why>",
+              "description": "Why nothing is left to do before the deadline; needed when the run picks its own tasks"
+            }
+          ]
         },
         {
           "name": "end",

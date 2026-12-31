@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { allEventsSince, appendEvent } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
 import { minimumCommand, timeboxCommand, unattendedCommand } from "../src/cli/run-mode";
+import { reload, settingsPath } from "../src/core/settings";
 import { scopeOf } from "../src/progress/progress-tree";
 import {
   type RunEstimateRecord,
@@ -14,13 +15,17 @@ import {
   describeRun,
   GIT_RULE,
   newRun,
+  PICKS_TASKS_IN_PLAN,
+  PICKS_TASKS_RULES,
   type Run,
   readRun,
+  unattendedRules,
   untilLabel,
+  writeRun,
 } from "../src/safety/run-mode";
 import { unattendedStopReason } from "../src/safety/run-mode-gate";
 import { type Command, runCommand } from "../src/tools/lib/command";
-import { freshTestDir } from "./lib/test-home";
+import { freshTestDir, outsideRepoHome } from "./lib/test-home";
 
 const RUN_SESSION = "night-session";
 let printed: string[];
@@ -29,6 +34,7 @@ let errors: string[];
 beforeEach(() => {
   mock.restore();
   process.env.PAL_HOME = freshTestDir(import.meta.file);
+  reload();
   process.env.PAL_AGENT = "claude";
   process.env.CLAUDE_CODE_SESSION_ID = RUN_SESSION;
   printed = [];
@@ -204,6 +210,104 @@ describe("pal cli unattended", () => {
     await startNight();
     expect(await unattended("end")).toBe(0);
     expect(stored()).toBeNull();
+  });
+});
+
+describe("an unattended run in a proactive project", () => {
+  const PICKED = [...unattendedRules(false, [], true), GIT_RULE];
+
+  function setMode(mode: "reactive" | "proactive"): void {
+    writeFileSync(settingsPath(), JSON.stringify({ mode: { default: mode } }));
+    reload();
+  }
+
+  beforeEach(() => setMode("proactive"));
+
+  test("carries the rules for picking its own tasks, and none that forbids it", async () => {
+    await startNight();
+    expect(stored()).toMatchObject({ picksTasks: true, rules: PICKED });
+    expect(PICKED).toEqual(expect.arrayContaining(PICKS_TASKS_RULES));
+    expect(PICKED.join("\n")).not.toContain("Do only the approved tasks");
+  });
+
+  test("rules prints them before the start, with what the plan has to say", async () => {
+    expect(await unattended("rules")).toBe(0);
+    expect(printed.join("\n")).toBe(
+      [
+        "Rules of an unattended run here:",
+        ...PICKED.map((rule, i) => `  ${i + 1}. ${rule}`),
+        PICKS_TASKS_IN_PLAN,
+      ].join("\n")
+    );
+    expect(stored()).toBeNull();
+  });
+
+  test("a reactive project hears nothing of it", async () => {
+    setMode("reactive");
+    await unattended("rules");
+    await startNight();
+    expect(stored()?.rules).toEqual([...DEFAULT_UNATTENDED_RULES, GIT_RULE]);
+    expect(stored()?.picksTasks).toBeUndefined();
+    expect(printed.join("\n")).not.toMatch(/picks? (?:its|your) own/);
+  });
+
+  test("outside git, where nothing undoes a picked task, it keeps to the approved ones", async () => {
+    spyOn(process, "cwd").mockReturnValue(outsideRepoHome(import.meta.file));
+    await startNight();
+    expect(stored()?.rules).toEqual(DEFAULT_UNATTENDED_RULES);
+    expect(stored()?.picksTasks).toBeUndefined();
+  });
+
+  test("done before the deadline is refused until it says why", async () => {
+    await startNight();
+    expect(await unattended("done")).toBe(1);
+    expect(await unattended("done", "--early", " ")).toBe(1);
+    expect(errors.join("\n")).toContain("480 min are left");
+    expect(stored()?.done).toBe(false);
+    expect(estimateRecords()).toEqual([]);
+
+    expect(await unattended("done", "--early", "every ticket needs the user")).toBe(0);
+    expect(stored()?.done).toBe(true);
+    expect(estimateRecords()).toEqual([
+      expect.objectContaining({
+        picksTasks: true,
+        doneEarly: "every ticket needs the user",
+      }),
+    ]);
+  });
+
+  test("done at the deadline needs no reason", async () => {
+    await startNight();
+    writeRun({ ...(stored() as Run), until: new Date().toISOString() });
+    expect(await unattended("done")).toBe(0);
+    expect(estimateRecords()[0]).toMatchObject({ picksTasks: true, doneEarly: null });
+  });
+
+  test("a run keeps the rules it was approved with when the mode changes under it", async () => {
+    await startNight();
+    setMode("reactive");
+    expect(await unattended("done")).toBe(1);
+    await unattended("end");
+
+    await startNight();
+    setMode("proactive");
+    expect(unattendedStopReason(process.cwd())).toContain(
+      "or a fallback when none is left"
+    );
+    expect(await unattended("done")).toBe(0);
+  });
+
+  test("bronze says which runs picked their own tasks, and why one ended early", async () => {
+    await startNight();
+    await unattended("done", "--early", "nothing left");
+    const events = allEventsSince(new Date(Date.now() - 60_000)).filter(
+      (e) => e.type === "deadline_run"
+    );
+    expect(events.map((e) => [e.change, e.picksTasks])).toEqual([
+      ["started", true],
+      ["done", true],
+    ]);
+    expect(contentFor(events[1]?.id as string)).toMatchObject({ early: "nothing left" });
   });
 });
 

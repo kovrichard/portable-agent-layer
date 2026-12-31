@@ -123,7 +123,14 @@ function stopMessage(run: Run, now: Date): string {
   if (isOver(run, now))
     return `Unattended run ended at ${untilLabel(run)}. Finalise the report${reportPlace(run)}, then run \`pal cli unattended done\`.`;
 
-  return `Unattended until ${untilLabel(run)} (${minutesLeft(run, now)} min left): the user is not here to take a reply. Log the step you finished, then take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run \`pal cli unattended done\`.`;
+  return `Unattended until ${untilLabel(run)} (${minutesLeft(run, now)} min left): the user is not here to take a reply. Log the step you finished, then ${nextStep(run)}`;
+}
+
+function nextStep(run: Run): string {
+  if (run.picksTasks)
+    return 'take the next approved task, a fallback, or, when none is left, a task you pick as the run\'s rules say (`pal cli unattended status`). Keep the draft report current. When nothing is left that you can finish alone and the report is written, run `pal cli unattended done --early "<why>"`.';
+
+  return "take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run `pal cli unattended done`.";
 }
 
 /** The reason to keep an unattended agent going, or null to let it stop. Counts each block. */
