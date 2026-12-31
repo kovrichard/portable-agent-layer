@@ -1894,6 +1894,25 @@
       ]
     },
     {
+      "name": "mode",
+      "summary": "How a project set to proactive is doing",
+      "commands": [
+        {
+          "name": "report",
+          "summary": "How much of the work done without being asked you kept",
+          "details": "Counts the commits that replies list under \"Done without being asked\" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits no branch holds any more, and items listed without a commit. A revert is recognised by the message git writes for it.",
+          "args": "[project]",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "progress",
       "summary": "The progress tree: what is active, parked, waiting, and where each piece stopped",
       "details": "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",
