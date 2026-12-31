@@ -13,7 +13,7 @@
  *       config: { model: claude-sonnet-5 }
  */
 
-const { spawnSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 
 const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
 const TIMEOUT_MS = 120000;
@@ -28,35 +28,31 @@ class ClaudeCliProvider {
     return `claude-cli:${this.model}`;
   }
 
+  /** Never blocks, so promptfoo's -j really runs that many calls at once. */
   callApi(prompt) {
-    const result = spawnSync(
-      "claude",
-      [
-        "--print",
-        "--model",
-        this.model,
-        "--tools",
-        "",
-        "--output-format",
-        "text",
-        "--setting-sources",
-        "",
-      ],
-      {
-        input: prompt,
-        encoding: "utf-8",
-        timeout: TIMEOUT_MS,
-        env: { ...process.env, CLAUDECODE: undefined },
-      }
-    );
-
-    if (result.error) return Promise.resolve({ error: String(result.error) });
-    if (result.status !== 0) {
-      return Promise.resolve({
-        error: result.stderr || `claude exited ${result.status}`,
-      });
-    }
-    return Promise.resolve({ output: (result.stdout ?? "").trim() });
+    return new Promise((resolve) => {
+      const child = execFile(
+        "claude",
+        [
+          "--print",
+          "--no-session-persistence",
+          "--model",
+          this.model,
+          "--tools",
+          "",
+          "--output-format",
+          "text",
+          "--setting-sources",
+          "",
+        ],
+        { timeout: TIMEOUT_MS, env: { ...process.env, CLAUDECODE: undefined } },
+        (error, stdout, stderr) =>
+          resolve(error ? { error: stderr || String(error) } : { output: stdout.trim() })
+      );
+      // claude may exit without reading its input; the callback reports why
+      child.stdin.on("error", () => {});
+      child.stdin.end(prompt);
+    });
   }
 }
 
