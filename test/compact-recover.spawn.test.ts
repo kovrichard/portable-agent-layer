@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -98,11 +98,36 @@ describe("what a compacted session gets back", () => {
   });
 });
 
+function writeBrief(session: string, brief: string): void {
+  const dir = resolve(sandbox, session, "subagents");
+  mkdirSync(dir, { recursive: true });
+  const line = { type: "user", message: { role: "user", content: brief } };
+  writeFileSync(
+    resolve(dir, `agent-${SUBAGENT.agent_id}.jsonl`),
+    JSON.stringify(line),
+    "utf-8"
+  );
+}
+
+const asSubagentOf = (session: string) => ({
+  ...SUBAGENT,
+  transcript_path: resolve(sandbox, `${session}.jsonl`),
+});
+
 describe("what a compacted subagent gets back", () => {
-  test("nothing, and the main session still gets its exchange afterwards", () => {
+  test("its own brief and nothing of the main session's", () => {
+    beforeCompaction("session-a");
+    writeBrief("session-a", "review src/a.ts and report line numbers");
+
+    const out = afterCompaction("session-a", asSubagentOf("session-a"));
+    expect(out).toContain("review src/a.ts and report line numbers");
+    expect(out).not.toContain("question of session-a");
+  });
+
+  test("nothing without a transcript of its own, and the main session still gets its exchange", () => {
     beforeCompaction("session-a");
 
-    expect(afterCompaction("session-a", SUBAGENT)).toBe("");
+    expect(afterCompaction("session-a", asSubagentOf("session-a"))).toBe("");
     expect(afterCompaction("session-a")).toContain("question of session-a");
   });
 });

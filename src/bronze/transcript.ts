@@ -164,6 +164,17 @@ export function recentMessages(
   }
 }
 
+const HEAD_BYTES = 256 * 1024;
+
+/** The first user message with text, if the start of the transcript holds it. */
+export async function openingUserText(path: string): Promise<string> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return "";
+  const head = await file.slice(0, HEAD_BYTES).text();
+
+  return extractContent(messagesOf(head.split("\n")).find((m) => m.role === "user"));
+}
+
 /** The messages after the one with `id`; all of them when `id` is not among them. */
 export function messagesAfter(messages: Message[], id: string | undefined): Message[] {
   const index = id ? messages.findIndex((m) => m.id === id) : -1;

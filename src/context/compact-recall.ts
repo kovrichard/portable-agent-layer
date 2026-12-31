@@ -1,5 +1,5 @@
 /**
- * The last exchange before a compaction.
+ * What a compacted context gets back: a session its last exchange, a subagent its brief.
  *
  * A summary can collapse the turn that was in flight when the window filled, so
  * the originals are re-injected verbatim on the next session. Everything here
@@ -8,6 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { openingUserText } from "../bronze/transcript";
 import { paths } from "../core/paths";
 
 /** Hook output is capped at 10,000 chars; the rest is headroom for the framing. */
@@ -72,6 +73,37 @@ export function buildRecall(saved: SavedExchange, budget = recallBudget()): stri
       saved.assistantMessage || "(no assistant message captured)",
       budget.assistant
     ),
+    "</system-reminder>",
+  ].join("\n");
+}
+
+export interface SubagentPayload {
+  agent_id?: string;
+  transcript_path?: string;
+}
+
+/** Claude Code names only the main session's transcript; a subagent's is in the folder beside it. */
+function subagentTranscript(payload: SubagentPayload | null): string | null {
+  const { agent_id = "", transcript_path } = payload ?? {};
+  if (!transcript_path || !/^[\w-]+$/.test(agent_id)) return null;
+  const sessionDir = transcript_path.replace(/\.jsonl$/, "");
+
+  return resolve(sessionDir, "subagents", `agent-${agent_id}.jsonl`);
+}
+
+export async function subagentBriefRecall(
+  payload: SubagentPayload | null
+): Promise<string> {
+  const transcript = subagentTranscript(payload);
+  const brief = transcript ? await openingUserText(transcript) : "";
+  if (!brief) return "";
+
+  return [
+    "<system-reminder>",
+    "## Your task, as it was given to you",
+    "_Restored verbatim by PAL; the compaction summary may have reworded it. This is not a new request: continue from where the summary leaves off, and follow any later instruction over this one._",
+    "",
+    truncate(brief, MAX_OUTPUT - FRAMING_RESERVE),
     "</system-reminder>",
   ].join("\n");
 }

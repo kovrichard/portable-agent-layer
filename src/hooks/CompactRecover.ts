@@ -1,6 +1,7 @@
 /**
  * Hook: SessionStart(compact) — re-injects the exchange that was in flight when
- * the window filled, since the summary may have collapsed it.
+ * the window filled, since the summary may have collapsed it. A subagent gets its
+ * own brief instead; the exchange and the run are its parent's.
  *
  * What to inject is in src/context/compact-recall.ts, where a test can import it.
  */
@@ -10,6 +11,8 @@ import {
   buildRecall,
   findSavedExchange,
   type SavedExchange,
+  type SubagentPayload,
+  subagentBriefRecall,
 } from "../context/compact-recall";
 import { isCursor } from "../core/agent";
 import { enterHookWorkspace, isSubagentPayload } from "../core/hook-payload";
@@ -26,7 +29,7 @@ if (isPalSpawnedInference()) process.exit(0);
 
 if (duplicatesCursorHooks()) process.exit(0);
 
-interface SessionStartInput {
+interface SessionStartInput extends SubagentPayload {
   session_id?: string;
   hook_event_name?: string;
   source?: "startup" | "resume" | "clear" | "compact" | string;
@@ -43,7 +46,9 @@ try {
   }
 
   if (isSubagentPayload(input)) {
-    logDebug("CompactRecover", "Subagent — the exchange and run are its parent's");
+    const brief = await subagentBriefRecall(input);
+    process.stdout.write(brief);
+    logDebug("CompactRecover", `Subagent — re-injected ${brief.length} chars of brief`);
     process.exit(0);
   }
 
