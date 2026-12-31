@@ -25,6 +25,9 @@ type SteeringTag =
   | "committing"
   | "secrets";
 
+/** Other words for a shipped self-check, by its tag; a user's own rules keep theirs. */
+export type SteeringWording = Partial<Record<SteeringTag, string>>;
+
 interface SteeringRule {
   tag: string;
   pattern: RegExp;
@@ -86,10 +89,12 @@ const MAX_STEERING_BYTES = 1000;
  *  `steering.disable` removes built-ins by tag; `steering.rules` appends personal
  *  rules. Malformed user entries (missing field or bad regex) are skipped, never
  *  thrown — a broken personal rule must not disable steering for everyone. */
-function effectiveRules(): SteeringRule[] {
+function effectiveRules(wording: SteeringWording): SteeringRule[] {
   const cfg = raw().steering ?? {};
   const disabled = new Set(cfg.disable ?? []);
-  const rules: SteeringRule[] = STEERING_RULES.filter((r) => !disabled.has(r.tag));
+  const rules: SteeringRule[] = STEERING_RULES.filter((r) => !disabled.has(r.tag)).map(
+    (r) => ({ ...r, snippet: wording[r.tag] ?? r.snippet })
+  );
 
   for (const u of cfg.rules ?? []) {
     if (!u?.tag || !u?.pattern || !u?.snippet) continue;
@@ -108,12 +113,12 @@ function effectiveRules(): SteeringRule[] {
 }
 
 /** Match a prompt against the effective rule set, one hit per tag, in order. */
-function matchRules(text: string): SteeringRule[] {
+function matchRules(text: string, wording: SteeringWording = {}): SteeringRule[] {
   if (!text?.trim()) return [];
   const matched: SteeringRule[] = [];
   const seen = new Set<string>();
 
-  for (const rule of effectiveRules()) {
+  for (const rule of effectiveRules(wording)) {
     if (!seen.has(rule.tag) && rule.pattern.test(text)) {
       seen.add(rule.tag);
       matched.push(rule);
@@ -129,13 +134,16 @@ export function classifyPrompt(text: string): string[] {
 }
 
 /** Build the steering <system-reminder> for a prompt, or null if nothing matches. */
-export function getSteeringReminder(prompt: string): string | null {
+export function getSteeringReminder(
+  prompt: string,
+  wording: SteeringWording = {}
+): string | null {
   if (!isEnabled("contextualSteering")) return null;
 
   let matched: SteeringRule[];
 
   try {
-    matched = matchRules(prompt);
+    matched = matchRules(prompt, wording);
   } catch {
     return null; // fail-open: never block a prompt on a classifier error
   }

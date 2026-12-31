@@ -368,10 +368,10 @@ A rule the user states            A correction PAL detects
 - Content is global/user-level — safe to pre-compile (not project-scoped)
 
 **Tier 3 — Dynamic** (injected fresh each session by LoadContext hook):
-- Progress tree, active projects
+- Scope rules of the project's mode, progress tree, active projects
 - Changes per-session or is project-scoped — can't be pre-compiled
 - Injected as `<system-reminder>` block via stdout
-- Each section independently toggleable in `~/.pal/settings.json → dynamicContext`
+- Each section independently toggleable in `~/.pal/settings.json → dynamicContext`, except the scope rules, which `mode` chooses
 
 ### Semi-Static Registry
 
@@ -385,12 +385,13 @@ LoadContext.ts
   ├─► Regenerate CLAUDE.md if template/telos changed
   │
   └─► Build system-reminder (dynamic sections only):
-      1. loadAtStartup files (user-configured)
-      2. Progress tree
-      3. Due nudges (algorithm review, learning analysis; Cursor only)
-      4. Opinions (Codex only; other agents load them natively)
-      5. Active projects
-      6. Steering rules (Codex only)
+      1. Scope rules of the project's mode (first, so a cut-off reminder still has them)
+      2. loadAtStartup files (user-configured)
+      3. Progress tree
+      4. Due nudges (algorithm review, learning analysis; Cursor only)
+      5. Opinions (Codex only; other agents load them natively)
+      6. Active projects
+      7. Steering rules (Codex only)
 ```
 
 ### Injection Budget

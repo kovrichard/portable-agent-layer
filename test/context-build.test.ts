@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildSystemReminder } from "../src/context/context";
+import { scopeRules } from "../src/context/mode";
 import { reload } from "../src/core/settings";
 import { addOpinion } from "../src/opinions/adaptation-rules";
 import { appendProjectHistory } from "../src/progress/work-tracking";
@@ -28,10 +29,13 @@ describe("buildSystemReminder", () => {
     expect(buildSystemReminder({ agent: "claude" })).not.toContain("PAL notice");
   });
 
-  test("without a notice, the first section follows the time line directly", () => {
+  test("without a notice, the next section follows the scope rules directly", () => {
     write("cache/health.json", JSON.stringify({ failing: 0, warnings: 0, notice: null }));
 
-    expect(buildSystemReminder({ agent: "claude" })).toMatch(/ UTC\n💡/);
+    const reminder = buildSystemReminder({ agent: "claude" });
+
+    expect(reminder).toMatch(/ UTC\n## Scope\n/);
+    expect(reminder).toContain(`${scopeRules()}\n💡`);
   });
 
   function optInToDueReminders() {

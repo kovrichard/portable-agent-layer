@@ -24,6 +24,7 @@ import { readHealthNotice } from "../usage/health-cache";
 import { advisorCallingRule } from "./advisor-rule";
 import { dueNudgeSections } from "./daily-nudge";
 import { honeytokenNote } from "./honeytoken-note";
+import { scopeRules } from "./mode";
 import { loadSteeringRules } from "./semi-static";
 
 /** Load and concatenate loadAtStartup files */
@@ -63,14 +64,16 @@ function wrapReminder(parts: string[]): string {
 }
 
 /**
- * After a compaction the summary already carries the conversation, so only where
- * the work stands comes back: the active node and the project this session is in.
+ * After a compaction the summary already carries the conversation, so only the
+ * mode's scope rules and where the work stands come back: the active node and
+ * the project this session is in.
  */
 function compactedReminder(opts: { sessionId?: string }): string {
   const project = settings.isEnabled("projects")
     ? loadCurrentProjectContext(sessionDir())
     : "";
   const parts = [
+    scopeRules(),
     healthNoticeSection(),
     loadCompactedProgressContext(sessionDir(), opts.sessionId),
     project,
@@ -120,7 +123,9 @@ export function buildSystemReminder(
   const steering = skipSemiStatic ? "" : loadSteeringRules();
   const progressTree = loadProgressTreeContext(sessionDir(), opts.sessionId);
   const dueNudges = opts.agent === "cursor" ? dueNudgeSections() : [];
-  const parts = [healthNoticeSection(), awaitingNotice(palHome())].filter(Boolean);
+  const parts = [scopeRules(), healthNoticeSection(), awaitingNotice(palHome())].filter(
+    Boolean
+  );
 
   if (startup) parts.push(startup);
 
