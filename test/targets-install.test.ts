@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -19,6 +20,7 @@ import {
   removeStatusline,
   statuslineLauncher,
 } from "../src/targets/statusline";
+import { linkDir } from "./lib/links";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testHome } from "./lib/test-home";
 
@@ -237,6 +239,31 @@ describe("shipped skills", () => {
 
     expect(copySkills(claudeSkills)).toBe(first);
     expect(readdirSync(claudeSkills)).toHaveLength(first);
+  });
+
+  test("a link whose target is gone is pointed back at the PAL store", () => {
+    const claudeSkills = resolve(ENV.PAL_CLAUDE_DIR, "skills");
+    mkdirSync(claudeSkills, { recursive: true });
+    linkDir(resolve(HOME, "deleted-worktree/minimum"), resolve(claudeSkills, "minimum"));
+
+    copySkills(claudeSkills);
+
+    expect(existsSync(resolve(claudeSkills, "minimum", "SKILL.md"))).toBe(true);
+    expect(realpathSync(resolve(claudeSkills, "minimum"))).toBe(
+      realpathSync(resolve(HOME, "skills", "minimum"))
+    );
+  });
+
+  test("a working link to the user's own copy of a skill is left alone", () => {
+    const claudeSkills = resolve(ENV.PAL_CLAUDE_DIR, "skills");
+    const ownCopy = resolve(HOME, "own-copy/minimum");
+    mkdirSync(claudeSkills, { recursive: true });
+    mkdirSync(ownCopy, { recursive: true });
+    linkDir(ownCopy, resolve(claudeSkills, "minimum"));
+
+    copySkills(claudeSkills);
+
+    expect(realpathSync(resolve(claudeSkills, "minimum"))).toBe(realpathSync(ownCopy));
   });
 
   test("removes the agent's links and names each skill", () => {
