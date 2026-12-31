@@ -351,4 +351,19 @@ describe("the compactions silver table", () => {
     expect(lastCompactionAt("s", new Date("2026-11-30T12:00:00.000Z"))).toBeNull();
     expect(lastCompactionAt(null, now)).toBeNull();
   });
+
+  test("leaves out a subagent's, which carries the main session's id", () => {
+    compacted("2026-11-18T10:00:00.000Z", "s", "main");
+    appendEvent(
+      "compaction",
+      { trigger: "auto", contextTokens: null, agentId: "a990c43302a0913c4" },
+      { ts: "2026-11-19T10:00:00.000Z", session: "s", id: "sub", runtime: "claude" }
+    );
+
+    const since = new Date("2026-11-01T00:00:00Z");
+    expect(compactionsSince(since).map((c) => c.id)).toEqual(["main"]);
+    expect(lastCompactionAt("s", new Date("2026-11-20T12:00:00.000Z"))).toBe(
+      "2026-11-18T10:00:00.000Z"
+    );
+  });
 });
