@@ -239,6 +239,22 @@ describe("a compaction on every runtime that announces one", () => {
     ]);
   });
 
+  test("a Claude Code subagent is named, and not given its parent's token count", () => {
+    const transcript = resolve(home, "parent.jsonl");
+    writeFileSync(
+      transcript,
+      `${JSON.stringify({ message: { usage: { input_tokens: 42 } } })}\n`
+    );
+    const parent = { session_id: "s1", transcript_path: transcript, trigger: "auto" };
+    logCompaction({ ...parent, agent_id: "a990c43302a0913c4" }, T0);
+    logCompaction(parent, T0);
+
+    expect(streamed("compaction").map((e) => [e.agentId, e.contextTokens])).toEqual([
+      ["a990c43302a0913c4", null],
+      [null, 42],
+    ]);
+  });
+
   test("each of their templates runs the compaction hook on its own event name", () => {
     const template = (name: string) =>
       readFileSync(resolve(import.meta.dir, "../assets/templates", name), "utf-8");
