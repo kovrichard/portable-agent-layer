@@ -323,6 +323,7 @@ describe("the report over the event log", () => {
       ...verifySilver(settingKeysTable),
       ...verifySilver(settingValuesTable),
     ];
-    expect(checks.map(({ matches }) => matches)).toEqual([true, true, true]);
+    expect(checks.length).toBeGreaterThanOrEqual(3);
+    expect(checks.filter(({ matches }) => !matches)).toEqual([]);
   });
 });
