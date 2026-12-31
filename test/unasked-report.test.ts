@@ -397,10 +397,12 @@ describe("the report over the event log", () => {
       lines({
         keptVerdict: "under-bar",
         correctionsVerdict: "above-bar",
+        listOnlyRuns: { runs: 1, plannedMinutes: 100, unusedMinutes: 88 },
         pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 250 },
         unusedVerdict: "above-bar",
-      }).slice(5)
+      }).slice(4)
     ).toEqual([
+      "Unattended time left unused: 88% (88 of 100 min, 1 run) with the approved list only, 25% (250 of 1000 min, 8 runs) with own tasks after it",
       "Bar 1, at least 70% kept: not met",
       "Bar 2, those corrections at most 20% up: not met",
       "Bar 3, under 25% unused with own tasks: not met",

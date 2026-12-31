@@ -375,6 +375,8 @@ describe("estimated against actual time", () => {
       tasks: ["t"],
       fallbacks: [],
       logEntries: 1,
+      picksTasks: false,
+      doneEarly: null,
     });
     expect(Date.parse(records[0].finishedAt as string)).toBeGreaterThanOrEqual(before);
   });

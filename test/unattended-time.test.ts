@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { allEventsSince } from "../src/bronze/events";
+import { allEventsSince, appendEvent } from "../src/bronze/events";
 import { unaskedReport } from "../src/context/unasked-report";
 import { reload } from "../src/core/settings";
 import { type DeadlineChange, logDeadlineRun } from "../src/safety/deadline-events";
@@ -99,6 +99,39 @@ describe("the unused time of unattended runs", () => {
         },
       ]
     );
+  });
+
+  test("a run of exactly an hour counts, also when it started as the period ended", () => {
+    night({ day: "12-11", minutes: 60, doneAfter: 45 });
+
+    expect(report("2026-12-11T21:00:00.000Z").listOnlyRuns).toEqual({
+      runs: 1,
+      plannedMinutes: 60,
+      unusedMinutes: 15,
+    });
+  });
+
+  test("two machines on one project, synced in any order, each keep their own runs", () => {
+    const step = (machine: string, change: string, time: string, minutesLeft: number) =>
+      appendEvent(
+        "deadline_run",
+        { kind: "unattended", change, minutesLeft },
+        {
+          ts: `2026-12-01T${time}:00.000Z`,
+          project: "shop",
+          attribution: { machine },
+        }
+      );
+    step("laptop", "done", "22:30", 10);
+    step("laptop", "started", "21:00", 100);
+    step("desktop", "started", "21:30", 200);
+    step("desktop", "done", "23:00", 110);
+
+    expect(report().listOnlyRuns).toEqual({
+      runs: 2,
+      plannedMinutes: 300,
+      unusedMinutes: 120,
+    });
   });
 
   test("done twice is one run", () => {
