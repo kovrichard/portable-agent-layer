@@ -5,13 +5,15 @@
  */
 
 import { sessionDir } from "../core/session-dir";
-import { type Mode, raw } from "../core/settings";
+import { type Mode, type PalSettingsData, raw } from "../core/settings";
+import { UNASKED_HEADING } from "../core/unasked-section";
 import type { SteeringWording } from "../opinions/steering";
 import { scopeOf } from "../progress/progress-tree";
 
 interface ModeRules {
   scope: string;
   selfChecks: SteeringWording;
+  actsUnasked: boolean;
 }
 
 const REACTIVE_SCOPE = `## Scope
@@ -24,7 +26,7 @@ const PROACTIVE_SCOPE = `## Scope
 
 **Own the goal.** Work for the goal behind the request, not only its words. Before you start, name at least three useful actions the request does not mention, each with what it gains and how it is undone.
 
-**Do what serves the goal.** When git or PAL can fully undo it, do it without asking: give it its own commit and list it in your reply under "Done without being asked". This is the user's standing go-ahead for those commits.
+**Do what serves the goal.** When git or PAL can fully undo it, do it without asking: give it its own commit and list it in your reply under "${UNASKED_HEADING}". This is the user's standing go-ahead for those commits.
 
 **Save what goes beyond it.** Write it down as an idea; don't build it.
 
@@ -33,9 +35,10 @@ const PROACTIVE_SCOPE = `## Scope
 **Finish.** Stop when the goal is met and a last look finds nothing worth doing, or when only the user can unblock you. Say which.`;
 
 const RULES: Record<Mode, ModeRules> = {
-  reactive: { scope: REACTIVE_SCOPE, selfChecks: {} },
+  reactive: { scope: REACTIVE_SCOPE, selfChecks: {}, actsUnasked: false },
   proactive: {
     scope: PROACTIVE_SCOPE,
+    actsUnasked: true,
     selfChecks: {
       debugging:
         "Debugging something? If so, reproduce the failure before fixing and change one thing at a time — then look for the same cause elsewhere and fix that too, in its own commit.",
@@ -53,12 +56,17 @@ const isMode = (value: unknown): value is Mode =>
   typeof value === "string" && Object.hasOwn(RULES, value);
 
 /** The project's own mode, else the machine's default, else reactive. */
-export function modeFor(cwd: string = sessionDir()): Mode {
-  const { default: machine, projects } = raw().mode ?? {};
-  const chosen = projects?.[scopeOf(cwd)] ?? machine;
+function modeIn(settings: PalSettingsData, project: string): Mode {
+  const { default: machine, projects } = settings.mode ?? {};
+  const chosen = projects?.[project] ?? machine;
 
   return isMode(chosen) ? chosen : "reactive";
 }
+
+export const modeFor = (cwd: string = sessionDir()): Mode => modeIn(raw(), scopeOf(cwd));
+
+export const actsUnasked = (settings: PalSettingsData, project: string): boolean =>
+  RULES[modeIn(settings, project)].actsUnasked;
 
 export const scopeRules = (cwd?: string): string => RULES[modeFor(cwd)].scope;
 

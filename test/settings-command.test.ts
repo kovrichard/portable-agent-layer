@@ -1,12 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { contentDir, eventsSince } from "../src/bronze/events";
-import {
-  setSetting,
-  shownSetting,
-  valueAt,
-  withValueAt,
-} from "../src/cli/settings-command";
+import { setSetting, shownSetting } from "../src/cli/settings-command";
+import { valueAt, withValueAt } from "../src/core/setting-path";
 import { raw, reload, settingsPath } from "../src/core/settings";
 import { freshTestDir } from "./lib/test-home";
 

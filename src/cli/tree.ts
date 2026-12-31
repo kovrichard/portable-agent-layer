@@ -34,6 +34,7 @@ import { judgeCommand } from "./judge";
 import { knowledgeCommand } from "./knowledge";
 import { ledgerCommand } from "./ledger-command";
 import { runMigrate } from "./migrate";
+import { modeCommand } from "./mode";
 import { patternsCommand } from "./patterns";
 import { telosCommand, timezoneCommand } from "./personal-context";
 import { privacyCheckLeaf } from "./privacy";
@@ -272,6 +273,14 @@ const localStoreCommands = {
   content: contentCommand,
 };
 
+/** How well PAL's own rules, runs and modes work, counted from what happened. */
+const effectReportCommands = {
+  correction: correctionCommand,
+  compaction: compactionCommand,
+  "algorithm-run": algorithmRunCommand,
+  mode: modeCommand,
+};
+
 export function cliTree(admin: AdminHandlers): Group {
   return group({
     summary: "Admin commands for the Portable Agent Layer",
@@ -298,9 +307,7 @@ export function cliTree(admin: AdminHandlers): Group {
       honeytoken: honeytokenCommand,
       rule: ruleCommand,
       calibrate: calibrateCommand,
-      correction: correctionCommand,
-      compaction: compactionCommand,
-      "algorithm-run": algorithmRunCommand,
+      ...effectReportCommands,
       progress: progressCommand,
       timebox: timeboxCommand,
       unattended: unattendedCommand,

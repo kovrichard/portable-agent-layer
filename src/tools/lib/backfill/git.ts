@@ -47,31 +47,34 @@ interface Commit {
   commitType: string | null;
   breaking: boolean;
   revert: boolean;
+  /** The commits it undoes, as git's own revert message names them. */
+  reverts: string[];
   merge: boolean;
   tags: string[];
   coAuthors: number;
   aiCoAuthored: boolean;
 }
 
-function gitLog(repo: string, since: string | undefined): string | null {
-  const args = [
-    "-C",
-    repo,
-    "log",
-    "--branches",
-    "--tags",
-    "--remotes",
-    "--numstat",
-    `--format=${FORMAT}`,
-  ];
-
-  if (since) args.push(`--since=${since}`);
-  const result = spawnSync("git", args, {
-    encoding: "utf-8",
-    maxBuffer: 256 * 1024 * 1024,
-  });
+function logOfEveryBranch(repo: string, args: string[]): string | null {
+  const result = spawnSync(
+    "git",
+    ["-C", repo, "log", "--branches", "--tags", "--remotes", ...args],
+    { encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 }
+  );
 
   return result.status === 0 ? result.stdout : null;
+}
+
+const gitLog = (repo: string, since: string | undefined) =>
+  logOfEveryBranch(repo, [
+    "--numstat",
+    `--format=${FORMAT}`,
+    ...(since ? [`--since=${since}`] : []),
+  ]);
+
+/** The hash of every commit a branch or tag still holds, or null when git cannot say. */
+export function heldCommits(repo: string): string[] | null {
+  return logOfEveryBranch(repo, ["--format=%H"])?.split("\n").filter(Boolean) ?? null;
 }
 
 function numstatOf(text: string) {
@@ -109,6 +112,12 @@ function conventionalFlags(subject: string, body: string) {
   };
 }
 
+const revertedBy = (body: string) =>
+  Array.from(
+    body.matchAll(/\bThis reverts commit ([0-9a-f]{40})\b/g),
+    ([, hash]) => hash
+  );
+
 function commitOf(record: string): Commit | null {
   const [hash, aI, cI, an, ae, cn, ce, refs, parents, subject, body, numstat] =
     record.split(FIELD);
@@ -126,6 +135,7 @@ function commitOf(record: string): Commit | null {
     subject: subject ?? "",
     ...numstatOf(numstat ?? ""),
     ...conventionalFlags(subject ?? "", body ?? ""),
+    reverts: revertedBy(body ?? ""),
     merge: (parents ?? "").trim().split(" ").length > 1,
     tags: tagsOf(refs ?? ""),
     coAuthors: coAuthors.length,
@@ -157,6 +167,7 @@ function emitCommit(repo: string, commit: Commit): void {
       commitType: commit.commitType,
       breaking: commit.breaking,
       revert: commit.revert,
+      reverts: commit.reverts,
       merge: commit.merge,
       tags: commit.tags,
       coAuthors: commit.coAuthors,

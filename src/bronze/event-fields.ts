@@ -185,6 +185,7 @@ export const EVENT_FIELDS = {
     "commitType",
     "breaking",
     "revert",
+    "reverts",
     "merge",
     "tags",
     "coAuthors",

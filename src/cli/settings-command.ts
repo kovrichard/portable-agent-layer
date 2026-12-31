@@ -4,6 +4,7 @@
  */
 
 import { appendEvent } from "../bronze/events";
+import { type SettingTree, valueAt, withValueAt } from "../core/setting-path";
 import {
   type PalSettingsData,
   raw as readSettings,
@@ -12,27 +13,6 @@ import {
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { readSettingsSchema, type SchemaNode, unknownSettingsKeys } from "./doctor/state";
 import { schemaAt, settingsValueProblems } from "./settings-values";
-
-type Tree = Record<string, unknown>;
-
-const isTree = (value: unknown): value is Tree =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export function valueAt(data: unknown, key: string): unknown {
-  return key
-    .split(".")
-    .reduce<unknown>((node, part) => (isTree(node) ? node[part] : undefined), data);
-}
-
-export function withValueAt(data: Tree, key: string, value: unknown): Tree {
-  const [head, ...rest] = key.split(".");
-  const child = isTree(data[head]) ? (data[head] as Tree) : {};
-
-  return {
-    ...data,
-    [head]: rest.length === 0 ? value : withValueAt(child, rest.join("."), value),
-  };
-}
 
 /** JSON when it parses (true, 3, {"a":1}), the plain text otherwise. */
 function parsedValue(text: string): unknown {
@@ -43,7 +23,11 @@ function parsedValue(text: string): unknown {
   }
 }
 
-function newUnknownKeys(schema: SchemaNode, before: Tree, after: Tree): string[] {
+function newUnknownKeys(
+  schema: SchemaNode,
+  before: SettingTree,
+  after: SettingTree
+): string[] {
   const known = new Set(unknownSettingsKeys(before, schema).map((k) => k.path));
 
   return unknownSettingsKeys(after, schema)
@@ -51,7 +35,11 @@ function newUnknownKeys(schema: SchemaNode, before: Tree, after: Tree): string[]
     .map((k) => (k.suggestion ? `${k.path} (did you mean ${k.suggestion}?)` : k.path));
 }
 
-function newValueProblems(schema: SchemaNode, before: Tree, after: Tree): string[] {
+function newValueProblems(
+  schema: SchemaNode,
+  before: SettingTree,
+  after: SettingTree
+): string[] {
   const known = new Set(settingsValueProblems(before, schema));
 
   return settingsValueProblems(after, schema).filter((problem) => !known.has(problem));
@@ -94,7 +82,11 @@ function refuseShellMangledJson(key: string, text: string, value: unknown): void
   );
 }
 
-function refuseWhatTheSchemaRejects(key: string, before: Tree, after: Tree): void {
+function refuseWhatTheSchemaRejects(
+  key: string,
+  before: SettingTree,
+  after: SettingTree
+): void {
   const schema = readSettingsSchema();
   if (!schema) return;
   const unknown = newUnknownKeys(schema, before, after);
@@ -116,7 +108,7 @@ export function setSetting(
   key: string,
   text: string
 ): { previous: unknown; value: unknown } {
-  const before = readSettings() as Tree;
+  const before = readSettings() as SettingTree;
   const value = parsedValue(text);
   refuseShellMangledJson(key, text, value);
   const after = withValueAt(before, key, value);

@@ -21,8 +21,10 @@ import { projectChangesTable } from "./project-changes";
 import { questionAnswersTable } from "./question-answers";
 import { questionCallsTable } from "./question-calls";
 import { replyModesTable } from "./reply-modes";
+import { revertsTable } from "./reverts";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
+import { settingKeysTable, settingValuesTable } from "./setting-changes";
 import { shareCandidatesTable } from "./share-candidates";
 import { shareTextsTable } from "./share-texts";
 import { pruneSilver, refreshTables, type SilverTable } from "./silver";
@@ -35,6 +37,7 @@ import { teamSkillDecisionsTable } from "./team-skill-decisions";
 import { teamSyncsTable, teamSyncTextsTable } from "./team-syncs";
 import { turnCostsTable } from "./turn-costs";
 import { turnsTable } from "./turns";
+import { unaskedWorkTable } from "./unasked-work";
 import { workDoneTable } from "./work-done";
 import { wrappedEventsTable } from "./wrapped-events";
 
@@ -63,8 +66,11 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   questionAnswersTable as SilverTable<unknown, unknown>,
   questionCallsTable as SilverTable<unknown, unknown>,
   replyModesTable as SilverTable<unknown, unknown>,
+  revertsTable as SilverTable<unknown, unknown>,
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
+  settingKeysTable as SilverTable<unknown, unknown>,
+  settingValuesTable as SilverTable<unknown, unknown>,
   shareCandidatesTable as SilverTable<unknown, unknown>,
   shareTextsTable as SilverTable<unknown, unknown>,
   skillHintsTable as SilverTable<unknown, unknown>,
@@ -77,6 +83,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   teamSyncTextsTable as SilverTable<unknown, unknown>,
   turnCostsTable as SilverTable<unknown, unknown>,
   turnsTable as SilverTable<unknown, unknown>,
+  unaskedWorkTable as SilverTable<unknown, unknown>,
   workDoneTable as SilverTable<unknown, unknown>,
   wrappedEventsTable as SilverTable<unknown, unknown>,
 ];
