@@ -13,7 +13,12 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
-import { type HookTurnPayload, hookSessionId } from "../core/hook-payload";
+import {
+  type HookTurnPayload,
+  hookSessionId,
+  isSubagentPayload,
+  subagentIdOf,
+} from "../core/hook-payload";
 import { palPkg } from "../core/paths";
 import { compactionsSince } from "../silver/compactions";
 import { eventsFrom } from "../silver/events-of-type";
@@ -40,6 +45,7 @@ interface CompactionPayload extends HookTurnPayload {
   transcript_path?: string;
   transcriptPath?: string;
   context_tokens?: number;
+  agent_id?: string;
 }
 
 function palVersion(): string | null {
@@ -296,6 +302,8 @@ function instructionsOf(payload: CompactionPayload | null): string | undefined {
 function compactedTokensOf(payload: CompactionPayload | null): number | null {
   if (typeof payload?.context_tokens === "number") return payload.context_tokens;
 
+  if (isSubagentPayload(payload)) return null;
+
   return contextTokensOf(payload?.transcript_path ?? payload?.transcriptPath);
 }
 
@@ -310,6 +318,7 @@ export function logCompaction(
         trigger: payload?.trigger ?? null,
         withInstructions: Boolean(instructionsOf(payload)?.trim()),
         contextTokens: compactedTokensOf(payload),
+        agentId: subagentIdOf(payload),
       },
       { ts: now.toISOString(), session: hookSessionId(payload) ?? null }
     )

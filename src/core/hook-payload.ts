@@ -38,10 +38,14 @@ export function hookSessionId(payload: HookTurnPayload | null | undefined) {
 }
 
 /** Claude Code gives a subagent's hooks the main session's id and transcript; only `agent_id` tells them apart. */
-export function isSubagentPayload(payload: object | null | undefined): boolean {
+export function subagentIdOf(payload: object | null | undefined): string | null {
   const { agent_id } = (payload ?? {}) as { agent_id?: unknown };
 
-  return typeof agent_id === "string" && agent_id !== "";
+  return typeof agent_id === "string" && agent_id !== "" ? agent_id : null;
+}
+
+export function isSubagentPayload(payload: object | null | undefined): boolean {
+  return subagentIdOf(payload) !== null;
 }
 
 interface WorkspacePayload {

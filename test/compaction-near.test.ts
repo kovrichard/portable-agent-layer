@@ -422,6 +422,15 @@ describe("a compaction whose boundary is not yet in the transcript", () => {
     expect(verdict?.contextTokens).toBe(400_000);
   });
 
+  test("a subagent's compaction does not hide the main session's usage", () => {
+    process.env[WINDOW_ENV] = "500000";
+    logCompaction({ session_id: "sess-1", trigger: "auto", agent_id: "a1" });
+    const verdict = recordCompactionNear(
+      payloadFor(transcriptStampedAt(before, 459_000))
+    );
+    expect(verdict?.contextTokens).toBe(459_000);
+  });
+
   test("another session's compaction does not hide this one's usage", () => {
     process.env[WINDOW_ENV] = "500000";
     logCompaction({ session_id: "other", trigger: "manual" });
