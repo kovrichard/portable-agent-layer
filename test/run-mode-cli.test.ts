@@ -11,11 +11,12 @@ import {
   runEstimatesFile,
 } from "../src/safety/run-estimates";
 import {
+  agendaRequest,
   DEFAULT_UNATTENDED_RULES,
   describeRun,
   GIT_RULE,
   newRun,
-  PICKS_TASKS_IN_PLAN,
+  PICKS_TASKS_IN_AGENDA,
   PICKS_TASKS_RULES,
   type Run,
   readRun,
@@ -168,7 +169,7 @@ describe("pal cli unattended", () => {
       report: "report.md",
       estimateMinutes: 90,
     });
-    expect(printed).toEqual([describeRun(run)]);
+    expect(printed).toEqual([describeRun(run), agendaRequest()]);
   });
 
   test("a time box is not an unattended run", async () => {
@@ -230,22 +231,32 @@ describe("an unattended run in a proactive project", () => {
     expect(PICKED.join("\n")).not.toContain("Do only the approved tasks");
   });
 
-  test("rules prints them before the start, with what the plan has to say", async () => {
+  test("rules prints them before the start, with what the agenda has to say", async () => {
     expect(await unattended("rules")).toBe(0);
     expect(printed.join("\n")).toBe(
       [
         "Rules of an unattended run here:",
         ...PICKED.map((rule, i) => `  ${i + 1}. ${rule}`),
-        PICKS_TASKS_IN_PLAN,
+        PICKS_TASKS_IN_AGENDA,
       ].join("\n")
     );
     expect(stored()).toBeNull();
+  });
+
+  test("start asks for the agenda last, with the tasks the run would pick", async () => {
+    await startNight();
+    expect(printed.at(-1)).toBe(agendaRequest(true));
+    expect(agendaRequest(true)).toEndWith(PICKS_TASKS_IN_AGENDA);
   });
 
   test("a reactive project hears nothing of it", async () => {
     setMode("reactive");
     await unattended("rules");
     await startNight();
+    expect(printed.at(-1)).toBe(agendaRequest());
+    expect(agendaRequest()).toContain(
+      "Before the first task, write the agenda to the user"
+    );
     expect(stored()?.rules).toEqual([...DEFAULT_UNATTENDED_RULES, GIT_RULE]);
     expect(stored()?.picksTasks).toBeUndefined();
     expect(printed.join("\n")).not.toMatch(/picks? (?:its|your) own/);

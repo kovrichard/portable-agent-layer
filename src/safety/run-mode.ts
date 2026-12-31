@@ -64,9 +64,17 @@ export const PICKS_TASKS_RULES = [
   `Give each task you pick a new branch of its own from the branch pull requests go to, never merge it, and log why you picked it. Give these tasks their own list in the report, and list their commits under "${UNASKED_HEADING}" in your first reply once the user is back.`,
 ];
 
-/** What the plan has to say, because the user approves these tasks without seeing each one. */
-export const PICKS_TASKS_IN_PLAN =
-  "Say in the plan: after the fallbacks the run picks its own tasks until the deadline, each on its own branch, never merged. Name the first three it would take. Pass each one the user strikes to `start` as a --rule.";
+/** What the agenda has to say, because nowhere else does the user see these tasks beforehand. */
+export const PICKS_TASKS_IN_AGENDA =
+  "Say in the agenda: after the fallbacks the run picks its own tasks until the deadline, each on its own branch, never merged. Name the first three it would take; they need no answer. Pass each one the user strikes to `start` as a --rule, or log it when the run is already on.";
+
+const TELL_THE_AGENDA =
+  "The run is on. Before the first task, write the agenda to the user in one short message, because they may still be there to object: the tasks, the fallbacks, when the run ends and where the report goes.";
+
+/** What `start` asks for: agents that only read it in the skill began the work without a word. */
+export function agendaRequest(picksTasks = false): string {
+  return picksTasks ? `${TELL_THE_AGENDA} ${PICKS_TASKS_IN_AGENDA}` : TELL_THE_AGENDA;
+}
 
 const defaultRules = (tasks: string[]) => [
   "Nobody can answer until the deadline: never ask. Decide, log the decision and why with `pal cli unattended log`, and list open questions in the report.",

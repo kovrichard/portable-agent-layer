@@ -10,6 +10,7 @@ import { logDeadlineRun, logRunStarted } from "../safety/deadline-events";
 import { logMinimum } from "../safety/minimum-events";
 import { recordRunEstimate } from "../safety/run-estimates";
 import {
+  agendaRequest,
   clearRun,
   deadlineFrom,
   describeRun,
@@ -18,7 +19,7 @@ import {
   minutesLeft,
   newRun,
   numbered,
-  PICKS_TASKS_IN_PLAN,
+  PICKS_TASKS_IN_AGENDA,
   type Run,
   type RunKind,
   readRun,
@@ -177,7 +178,7 @@ function printRules(): number {
   const { picksTasks, rules } = rulesHere();
   console.log(["Rules of an unattended run here:", ...numbered(rules)].join("\n"));
 
-  if (picksTasks) console.log(PICKS_TASKS_IN_PLAN);
+  if (picksTasks) console.log(PICKS_TASKS_IN_AGENDA);
 
   return 0;
 }
@@ -207,6 +208,7 @@ function startUnattended(values: {
   writeRun(withCurrentSession(run));
   logRunStarted(run);
   console.log(describeRun(run));
+  console.log(agendaRequest(run.picksTasks));
 
   return 0;
 }

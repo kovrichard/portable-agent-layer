@@ -13,7 +13,7 @@ import {
   isOver,
   minutesLeft,
   newRun,
-  PICKS_TASKS_IN_PLAN,
+  PICKS_TASKS_IN_AGENDA,
   PICKS_TASKS_RULES,
   type Run,
   readRun,
@@ -219,12 +219,15 @@ describe("unattended rules", () => {
     expect(PICKS_TASKS_RULES.join(" ")).toContain(limit);
   });
 
-  test.each(["each on its own branch, never merged", "Name the first three", "--rule"])(
-    "make the plan say it before the user approves: %p",
-    (part) => {
-      expect(PICKS_TASKS_IN_PLAN).toContain(part);
-    }
-  );
+  test.each([
+    "each on its own branch, never merged",
+    "Name the first three",
+    "they need no answer",
+    "--rule",
+    "log it when the run is already on",
+  ])("make the agenda say it before the run starts: %p", (part) => {
+    expect(PICKS_TASKS_IN_AGENDA).toContain(part);
+  });
 
   test("ask for the picked commits under the heading the mode report counts", () => {
     expect(PICKS_TASKS_RULES.join(" ")).toContain(`"${UNASKED_HEADING}"`);
