@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildSystemReminder } from "../src/context/context";
+import { scopeRules } from "../src/context/mode";
 import { reload } from "../src/core/settings";
 import { appendEvent } from "../src/progress/progress-tree";
 import { writeProject } from "../src/progress/projects";
@@ -67,10 +68,12 @@ describe("the context a compacted session starts with", () => {
     );
   });
 
-  test("with no project here and no work recorded, nothing is injected", () => {
+  test("with no project here and no work recorded, only the scope rules come back", () => {
     startIn(checkout("loose"));
 
-    expect(buildSystemReminder({ agent: "claude", lean: true })).toBe("");
+    expect(
+      buildSystemReminder({ agent: "claude", lean: true }).split("\n").slice(2)
+    ).toEqual([...scopeRules().split("\n"), "</system-reminder>"]);
   });
 
   test("leaves the project out when projects are switched off", () => {

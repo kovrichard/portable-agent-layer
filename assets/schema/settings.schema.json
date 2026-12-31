@@ -311,6 +311,22 @@
         }
       }
     },
+    "mode": {
+      "type": "object",
+      "description": "How much the agent does without being asked. reactive does only what was asked and offers the rest. proactive also does what serves the goal when git or PAL can fully undo it, and still asks before anything that can't be undone, leaves this machine or costs money. A new session, or one after a compaction, picks up a change.",
+      "additionalProperties": false,
+      "examples": [{ "default": "reactive", "projects": { "my-shop": "proactive" } }],
+      "properties": {
+        "default": { "type": "string", "enum": ["reactive", "proactive"], "default": "reactive", "description": "The mode wherever a project sets none." },
+        "projects": {
+          "type": "object",
+          "description": "The mode of single projects by their name in pal cli project list; it wins over the default.",
+          "default": {},
+          "examples": [{ "my-shop": "proactive" }],
+          "additionalProperties": { "enum": ["reactive", "proactive"], "description": "The project's mode." }
+        }
+      }
+    },
     "steering": {
       "type": "object",
       "description": "Contextual steering: PAL injects a short self-check into your prompt when it matches a task type. Toggle the whole feature via dynamicContext.contextualSteering.",

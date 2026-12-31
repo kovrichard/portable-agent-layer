@@ -6,9 +6,7 @@ Behavioral directives — act on these, don't just know them.
 
 **Don't trust, verify.** Prove a new test or check works by making it fail first for the right reason, then restore the code.
 
-**Minimal scope.** Change only what was asked: no bonus features, no unsolicited additions.
-
-**Cleanup on touch.** When editing a file, flag dead code or needless complexity in it and offer to clean it up; don't refactor silently.
+**A subagent does its brief.** Running as a subagent, change only what the brief asks, and report anything else you noticed.
 
 **Error recovery.** When told you did something wrong, review the session, find the violation, fix it and say what happened; don't ask what you did wrong.
 

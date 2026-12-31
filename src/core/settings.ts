@@ -16,7 +16,11 @@ interface Identity {
   principal: { name: string; timezone: string };
 }
 
+export type Mode = "reactive" | "proactive";
+
 export interface PalSettingsData {
+  /** How much the agent does without being asked; a project's entry wins over the default. */
+  mode?: { default?: Mode; projects?: Record<string, Mode> };
   identity?: {
     ai?: { name?: string; fullName?: string; displayName?: string; catchphrase?: string };
     principal?: { name?: string; timezone?: string };
