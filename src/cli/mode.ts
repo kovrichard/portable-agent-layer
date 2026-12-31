@@ -62,7 +62,7 @@ function keptLine({ kept, judged, commits }: UnaskedReport): string {
 function leftOutLine({ commits, withoutCommit }: UnaskedReport): string {
   const count = outcomeCounts(commits);
 
-  return `Left out: ${count("waiting")} waiting for your next message, ${count("gone")} no longer on any branch, ${withoutCommit} listed without a commit`;
+  return `Left out: ${count("waiting")} waiting for your next message, ${count("unread")} answered by a message PAL did not label, ${count("gone")} no longer on any branch, ${withoutCommit} listed without a commit`;
 }
 
 function correctionsLine({ corrections: { before, after } }: UnaskedReport): string {
@@ -83,10 +83,14 @@ const CORRECTIONS_VERDICTS: Record<UnaskedReport["correctionsVerdict"], string> 
 };
 
 function rejectionLines({ ts, commit, outcome, text, correction }: JudgedCommit) {
-  const kind = correction?.kind ? ` (${correction.kind})` : "";
-  const line = `  ${minute(ts)}  ${commit}  ${outcome}${kind}  ${oneLine(text)}`;
+  const head = `  ${minute(ts)}  ${commit}  ${outcome}`;
 
-  return correction ? [line, `    you: ${oneLine(correction.message)}`] : [line];
+  if (!correction) return [`${head}  ${oneLine(text)}`];
+
+  return [
+    `${head} (${correction.kind ?? "no kind"})  ${oneLine(text)}`,
+    `    you: ${oneLine(correction.message)}`,
+  ];
 }
 
 function rejectedLines({ commits }: UnaskedReport): string[] {
@@ -134,7 +138,7 @@ export const modeCommand = group({
       summary: "How much of the work done without being asked you kept",
       args: "[project]",
       details:
-        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits no branch holds any more, and items listed without a commit. A revert is recognised by the message git writes for it.',
+        'Counts the commits that replies list under "Done without being asked" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.',
       options: {
         json: { type: "boolean", description: "Machine-readable output" },
       },

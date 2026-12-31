@@ -9,9 +9,11 @@ import type { PalSettingsData } from "../core/settings";
 import { readTurns, type Turn } from "../opinions/adaptation-turns";
 import type { CorrectionKindName } from "../opinions/correction-kind";
 import { type OpinionEffect, opinionEffect } from "../opinions/correction-rates";
+import type { Reaction } from "../opinions/interaction-reaction";
 import { replyModesSince } from "../silver/reply-modes";
 import { loggedReverts, type Revert } from "../silver/reverts";
 import { settingChanges } from "../silver/setting-changes";
+import { measuredTurns } from "../silver/turns";
 import { type UnaskedWork, unaskedWorkSince } from "../silver/unasked-work";
 import { actsUnasked } from "./mode";
 
@@ -31,15 +33,20 @@ export interface Period {
   to: string | null;
 }
 
-type Outcome = "kept" | "reverted" | "corrected" | "waiting" | "gone";
+interface Answer {
+  /** Unread: the user did write, but PAL labels no message that long, that short or in paragraphs. */
+  outcome: "kept" | "corrected" | "waiting" | "unread";
+  /** Set when corrected: the kind of mistake and what the user wrote. */
+  correction?: { kind: string | null; message: string };
+}
 
-export interface JudgedCommit {
+type Outcome = Answer["outcome"] | "reverted" | "gone";
+
+export interface JudgedCommit extends Omit<Answer, "outcome"> {
   commit: string;
   ts: string;
   text: string;
   outcome: Outcome;
-  /** Set when corrected: the kind of mistake and what the user wrote. */
-  correction?: { kind: string | null; message: string };
 }
 
 type KeptVerdict = "too-early" | "met" | "under-bar" | "stop";
@@ -98,59 +105,75 @@ interface Reply {
   session: string;
 }
 
+/** What the user wrote, with what PAL's code rules read in it at once. */
+interface Message {
+  ts: string;
+  session: string;
+  reaction: Reaction | null;
+}
+
 interface Evidence {
   work: UnaskedWork[];
   replies: Reply[];
-  /** Labelled messages, oldest first. */
+  /** Every message of the user, oldest first. */
+  messages: Message[];
+  /** The messages a model labelled. */
   turns: Turn[];
   reverts: Revert[];
   /** Hashes a branch still holds; null when git could not say. */
   held: string[] | null;
 }
 
-const nextMessage = (reply: Reply, turns: Turn[]) =>
-  turns.find((turn) => turn.session === reply.session && turn.ts > reply.ts);
+/** A message and its label carry the times two hooks took, seconds apart. */
+const SAME_MESSAGE_MS = 10_000;
 
-function correctionIn(answer: Turn | undefined): JudgedCommit["correction"] {
-  if (answer?.confirmed !== true) return undefined;
+const isLabelOf = (message: Message, { session, ts }: Turn) =>
+  session === message.session &&
+  Math.abs(Date.parse(ts) - Date.parse(message.ts)) <= SAME_MESSAGE_MS;
 
-  return { kind: answer.correctionKind?.kind ?? null, message: answer.message };
+const agrees = ({ reaction }: Message) =>
+  reaction === "approved" || reaction === "go-ahead";
+
+/**
+ * A correction counts without its second check: that one asks whether a claim
+ * was wrong, and "you did more than I asked" finds none.
+ */
+function answerTo(reply: Reply, { messages, turns }: Evidence): Answer {
+  const next = messages.find((m) => m.session === reply.session && m.ts > reply.ts);
+  if (!next) return { outcome: "waiting" };
+  const label = turns.find((turn) => isLabelOf(next, turn));
+  if (!label) return { outcome: agrees(next) ? "kept" : "unread" };
+
+  if (label.reaction !== "corrected") return { outcome: "kept" };
+  const kind = label.correctionKind?.kind ?? null;
+
+  return { outcome: "corrected", correction: { kind, message: label.message } };
 }
 
 /** One judgement per commit, by the reply that named it first. */
 export function judgeCommits(evidence: Evidence): JudgedCommit[] {
-  const { work, replies, turns, reverts } = evidence;
+  const { work, replies, reverts } = evidence;
   const replyOf = new Map(replies.map((reply) => [reply.id, reply]));
   const isUndone = undoneBy(reverts);
   const held = evidence.held && new Set(evidence.held.map(shortHash));
   const judged = new Map<string, JudgedCommit>();
 
-  const outcomeOf = (commit: string, answer: Turn | undefined): Outcome => {
-    if (isUndone(commit)) return "reverted";
+  const judgementOf = (commit: string, answer: Answer): Pick<JudgedCommit, "outcome"> => {
+    if (isUndone(commit)) return { outcome: "reverted" };
 
-    if (correctionIn(answer)) return "corrected";
+    if (answer.outcome === "corrected") return answer;
 
-    if (held && !held.has(commit)) return "gone";
-
-    return answer ? "kept" : "waiting";
+    return held && !held.has(commit) ? { outcome: "gone" } : answer;
   };
 
   for (const { reply: replyId, ts, text, commits } of work) {
     const reply = replyOf.get(replyId);
     if (!reply) continue;
-    const answer = nextMessage(reply, turns);
+    const answer = answerTo(reply, evidence);
 
     for (const commit of commits.map(shortHash)) {
-      if (judged.has(commit)) continue;
-      const outcome = outcomeOf(commit, answer);
-      const correction = outcome === "corrected" ? correctionIn(answer) : undefined;
-      judged.set(commit, {
-        commit,
-        ts,
-        text,
-        outcome,
-        ...(correction && { correction }),
-      });
+      if (!judged.has(commit))
+        judged.set(commit, { commit, ts, text, ...judgementOf(commit, answer) });
     }
   }
 
@@ -185,6 +208,15 @@ const repliesSince = (since: Date): ProjectReply[] =>
     .map(({ id, ts, session, project }) => ({ id, ts, session: session ?? "", project }))
     .sort((a, b) => a.ts.localeCompare(b.ts));
 
+const messagesSince = (since: Date): Message[] =>
+  measuredTurns(since)
+    .map(({ ts, session, reaction }) => ({
+      ts,
+      session: session ?? "",
+      reaction: reaction as Reaction | null,
+    }))
+    .sort((a, b) => a.ts.localeCompare(b.ts));
+
 /** A session can move between projects, so a message counts for the project of the reply it answers. */
 function messagesAnswering(project: string, replies: ProjectReply[], turns: Turn[]) {
   const bySession = Map.groupBy(replies, (reply) => reply.session);
@@ -211,8 +243,14 @@ export function unaskedReport(
   );
   const listedBy = new Set(inPeriod.map((reply) => reply.id));
   const work = unaskedWorkSince(from).filter(({ reply }) => listedBy.has(reply));
-  const reverts = loggedReverts();
-  const commits = judgeCommits({ work, replies: inPeriod, turns, reverts, held });
+  const commits = judgeCommits({
+    work,
+    replies: inPeriod,
+    messages: messagesSince(from),
+    turns,
+    reverts: loggedReverts(),
+    held,
+  });
   const count = (...outcomes: Outcome[]) =>
     commits.filter(({ outcome }) => outcomes.includes(outcome)).length;
   const kept = count("kept");

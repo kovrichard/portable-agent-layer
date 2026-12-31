@@ -89,7 +89,6 @@ function itemsOf(list: string[]): string[] {
   for (const line of list) {
     if (isBlank(line)) continue;
     const bullet = bulletOf(line);
-    if (bullet && bullet.indent < top) break;
 
     if (bullet?.indent === top) items.push(bullet.text);
     else if (indentOf(line) > top) items.push(`${items.pop()} ${line.trim()}`);

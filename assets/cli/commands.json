@@ -1900,7 +1900,7 @@
         {
           "name": "report",
           "summary": "How much of the work done without being asked you kept",
-          "details": "Counts the commits that replies list under \"Done without being asked\" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits no branch holds any more, and items listed without a commit. A revert is recognised by the message git writes for it.",
+          "details": "Counts the commits that replies list under \"Done without being asked\" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.",
           "args": "[project]",
           "options": [
             {

@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bu
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { appendEvent } from "../src/bronze/events";
+import { appendEvent, eventsSince } from "../src/bronze/events";
 import { modeCommand, reportFor } from "../src/cli/mode";
 import { reload, settingsPath } from "../src/core/settings";
 import { appendTurn } from "../src/opinions/adaptation-turns";
 import { writeProject } from "../src/progress/projects";
-import { revertsTable } from "../src/silver/reverts";
+import { loggedReverts, revertsTable } from "../src/silver/reverts";
 import { verifySilver } from "../src/silver/silver";
 import { runCommand } from "../src/tools/lib/command";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
@@ -81,8 +81,10 @@ function listAndAnswer(...commits: string[]) {
       content: { reply },
     }
   );
+  const answeredAt = minutesAgo(5);
   const answer = { session: "s", message: "ok", replyEnd: "", reaction: "approved" };
-  appendTurn({ ...answer, issue: "" }, minutesAgo(5));
+  appendEvent("turn", {}, { ts: answeredAt.toISOString(), session: "s" });
+  appendTurn({ ...answer, issue: "" }, answeredAt);
 }
 
 const outcomes = () =>
@@ -104,7 +106,10 @@ describe("pal cli mode report on a real repository", () => {
       [tests]: "reverted",
       [dropped]: "gone",
     });
+    expect(reportFor("shop")).toMatchObject({ judged: 2, kept: 1 });
     expect(verifySilver(revertsTable).every((month) => month.matches)).toBe(true);
+    expect(loggedReverts().map(({ reverts }) => reverts.length)).toEqual([1]);
+    expect(eventsSince("commit", minutesAgo(90))).toHaveLength(3);
 
     git("revert", "--no-edit", "HEAD");
     expect(outcomes()[tests]).toBe("kept");
@@ -120,7 +125,10 @@ describe("pal cli mode report on a real repository", () => {
     beProactive();
     listAndAnswer(commit("tests"));
     await run("report", "shop", "--json");
-    const error = spyOn(console, "error").mockImplementation(() => undefined);
+    await run("report", "shop");
+    const error = spyOn(console, "error").mockImplementation((line) =>
+      printed.push(line)
+    );
     expect(await run("report", "nowhere")).not.toBe(0);
     log.mockRestore();
     error.mockRestore();
@@ -129,5 +137,7 @@ describe("pal cli mode report on a real repository", () => {
       "shop was never set to proactive. To do it: pal cli settings set mode.projects.shop proactive"
     );
     expect(JSON.parse(printed[1])).toMatchObject({ judged: 1, kept: 1 });
+    expect(printed[2].split("\n")[1]).toStartWith("Kept: 1 of 1 unasked commits (100%)");
+    expect(printed.slice(3).join("\n")).toContain("no project is named nowhere");
   });
 });

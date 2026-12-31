@@ -83,6 +83,31 @@ describe("the shapes agents wrote the section in", () => {
     ]);
   });
 
+  test("a list after a gap belongs to the heading only when it leads into it", () => {
+    const after = (heading: string) => texts(heading, "  ", "- [x] C-1: passes");
+
+    expect(after("**Done without being asked:** the tax fix")).toEqual(["the tax fix"]);
+    expect(after("**Done without being asked** (each its own commit)")).toEqual([
+      "[x] C-1: passes",
+    ]);
+    expect(after("**Done without being asked**: two things:")).toEqual([
+      "[x] C-1: passes",
+    ]);
+    expect(texts("**Done without being asked**, one commit each", "- one")).toEqual([
+      "one",
+    ]);
+  });
+
+  test("a list ends at the first line outside it, and counts past nine", () => {
+    expect(
+      texts("Done without being asked:", "  - one", "- not in the list", "  - two")
+    ).toEqual(["one"]);
+    expect(texts("Done without being asked:", "9. nine", "10. ten", "Next")).toEqual([
+      "nine",
+      "ten",
+    ]);
+  });
+
   test("nested bullets belong to the item above them", () => {
     expect(
       items("**Done without being asked**", "- tests", "  - `abc1234` unit", "- docs")
@@ -127,6 +152,9 @@ describe("what is not a section", () => {
     expect(items("**Done without being asked:** nothing.")).toEqual([]);
     expect(items("**Done without being asked**", "- None")).toEqual([]);
     expect(items("**Done without being asked**")).toEqual([]);
+    expect(
+      texts("**Done without being asked**", "- a test, which changes nothing else")
+    ).toHaveLength(1);
   });
 });
 

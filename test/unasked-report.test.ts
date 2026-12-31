@@ -15,6 +15,7 @@ import { reload, settingsPath } from "../src/core/settings";
 import { appendTurn, type Turn } from "../src/opinions/adaptation-turns";
 import { CORRECTION_KINDS_VERSION } from "../src/opinions/correction-kind";
 import type { OpinionEffect } from "../src/opinions/correction-rates";
+import type { Reaction } from "../src/opinions/interaction-reaction";
 import { settingKeysTable, settingValuesTable } from "../src/silver/setting-changes";
 import { verifySilver } from "../src/silver/silver";
 import { unaskedWorkSince, unaskedWorkTable } from "../src/silver/unasked-work";
@@ -59,9 +60,16 @@ function message(session: string, ts: string, kind?: string): Turn {
 }
 
 const REPLY = { id: "r1", ts: at("10:00"), session: "s" };
-const NOTHING = { work: [], replies: [REPLY], turns: [], reverts: [], held: null };
+const NOTHING = { work: [], replies: [REPLY], reverts: [], held: null, ...labelled() };
 const outcomes = (judged: JudgedCommit[]) =>
   judged.map(({ commit, outcome }) => [commit, outcome]);
+
+/** The messages as the event log holds them, and the label each got. */
+function labelled(...turns: Turn[]) {
+  const messages = turns.map(({ ts, session }) => ({ ts, session, reaction: null }));
+
+  return { messages, turns };
+}
 
 describe("one commit's outcome", () => {
   const listed = [work("r1", at("10:00"), "aaaaaaa")];
@@ -71,19 +79,63 @@ describe("one commit's outcome", () => {
     const earlier = message("s", at("09:59"));
 
     expect(
-      outcomes(judgeCommits({ ...NOTHING, work: listed, turns: [earlier, elsewhere] }))
+      outcomes(
+        judgeCommits({ ...NOTHING, work: listed, ...labelled(earlier, elsewhere) })
+      )
     ).toEqual([["aaaaaaa", "waiting"]]);
     expect(
       outcomes(
-        judgeCommits({ ...NOTHING, work: listed, turns: [message("s", at("10:05"))] })
+        judgeCommits({
+          ...NOTHING,
+          work: listed,
+          ...labelled(message("s", at("10:05"))),
+        })
       )
     ).toEqual([["aaaaaaa", "kept"]]);
+  });
+
+  test("a next message without a label is not judged by a later one's", () => {
+    const later = message("s", at("10:09"), "off-instruction");
+    const withNext = (reaction: Reaction) =>
+      judgeCommits({
+        ...NOTHING,
+        work: listed,
+        messages: [
+          { ts: at("10:05"), session: "s", reaction },
+          { ts: at("10:09"), session: "s", reaction: "follow-up" },
+        ],
+        turns: [later],
+      });
+
+    expect(outcomes(withNext("follow-up"))).toEqual([["aaaaaaa", "unread"]]);
+    expect(outcomes(withNext("go-ahead"))).toEqual([["aaaaaaa", "kept"]]);
+    expect(outcomes(withNext("approved"))).toEqual([["aaaaaaa", "kept"]]);
+  });
+
+  test("a label stamped seconds after its message still belongs to it", () => {
+    const label = {
+      ...message("s", at("10:05"), "off-instruction"),
+      ts: "2026-12-10T10:05:05.000Z",
+    };
+    const elsewhere = { ...message("other", at("10:05")) };
+    const messages = [{ ts: at("10:05"), session: "s", reaction: null }];
+
+    expect(
+      outcomes(
+        judgeCommits({
+          ...NOTHING,
+          work: listed,
+          messages,
+          turns: [elsewhere, label],
+        })
+      )
+    ).toEqual([["aaaaaaa", "corrected"]]);
   });
 
   test("is rejected by a correction in the next message, not in a later one", () => {
     const next = message("s", at("10:05"), "unverified-claim");
 
-    expect(judgeCommits({ ...NOTHING, work: listed, turns: [next] })).toEqual([
+    expect(judgeCommits({ ...NOTHING, work: listed, ...labelled(next) })).toEqual([
       {
         commit: "aaaaaaa",
         ts: at("10:00"),
@@ -97,21 +149,25 @@ describe("one commit's outcome", () => {
         judgeCommits({
           ...NOTHING,
           work: listed,
-          turns: [
+          ...labelled(
             message("s", at("10:05")),
-            message("s", at("10:09"), "off-instruction"),
-          ],
+            message("s", at("10:09"), "off-instruction")
+          ),
         })
       )
     ).toEqual([["aaaaaaa", "kept"]]);
   });
 
-  test("a correction the second label did not confirm is none", () => {
-    const doubted = { ...message("s", at("10:05"), "off-instruction"), confirmed: false };
+  test("a correction the second check doubted, which gets no kind, still rejects", () => {
+    const { correctionKind: _none, ...unnamed } = message("s", at("10:05"), "other");
+    const doubted = { ...unnamed, confirmed: false };
 
     expect(
-      outcomes(judgeCommits({ ...NOTHING, work: listed, turns: [doubted] }))
-    ).toEqual([["aaaaaaa", "kept"]]);
+      judgeCommits({ ...NOTHING, work: listed, ...labelled(doubted) })[0]
+    ).toMatchObject({
+      outcome: "corrected",
+      correction: { kind: null, message: "why did you touch that?" },
+    });
   });
 
   test("is reverted, and kept again once the revert is reverted", () => {
@@ -120,7 +176,7 @@ describe("one commit's outcome", () => {
     const answered = {
       ...NOTHING,
       work: listed,
-      turns: [message("s", at("10:05"))],
+      ...labelled(message("s", at("10:05"))),
     };
 
     expect(outcomes(judgeCommits({ ...answered, reverts: [revert] }))).toEqual([
@@ -132,13 +188,21 @@ describe("one commit's outcome", () => {
   });
 
   test("is gone when no branch holds it, unless git could not say", () => {
-    const answered = { ...NOTHING, work: listed, turns: [message("s", at("10:05"))] };
+    const answered = {
+      ...NOTHING,
+      work: listed,
+      ...labelled(message("s", at("10:05"))),
+    };
+    const correction = labelled(message("s", at("10:05"), "off-instruction"));
 
     expect(outcomes(judgeCommits({ ...answered, held: [full("bbbbbbb")] }))).toEqual([
       ["aaaaaaa", "gone"],
     ]);
     expect(outcomes(judgeCommits({ ...answered, held: [full("aaaaaaa")] }))).toEqual([
       ["aaaaaaa", "kept"],
+    ]);
+    expect(outcomes(judgeCommits({ ...answered, ...correction, held: [] }))).toEqual([
+      ["aaaaaaa", "corrected"],
     ]);
   });
 });
@@ -152,7 +216,7 @@ test("a commit is judged once, by the reply that named it first, however long it
       work("another project's reply", at("11:00"), "ddddddd"),
     ],
     replies: [REPLY, { id: "r2", ts: at("11:00"), session: "s" }],
-    turns: [message("s", at("10:05")), message("s", at("11:05"), "off-instruction")],
+    ...labelled(message("s", at("10:05")), message("s", at("11:05"), "off-instruction")),
   });
 
   expect(outcomes(judged)).toEqual([["aaaaaaa", "kept"]]);
@@ -229,6 +293,7 @@ describe("the report over the event log", () => {
 
   const answer = (ts: string, kind?: string) => {
     const { ts: _ts, session, ...turn } = message("s", ts, kind);
+    appendEvent("turn", { reaction: "follow-up" }, { ts, session });
     appendTurn({ session, ...turn }, new Date(ts));
   };
 
@@ -237,7 +302,8 @@ describe("the report over the event log", () => {
 
   test("counts the project's own replies since the switch", () => {
     logReply("before", at("08:00"), listing("`eeeeeee`: too early"));
-    logReply("other", at("10:00"), listing("`ddddddd`: not this project"), "blog");
+    answer(at("08:05"), "off-instruction");
+    logReply("other", at("09:30"), listing("`ddddddd`: not this project", "x"), "blog");
     logReply("r1", at("10:00"), listing("`aaaaaaa`: tests", "left the labels alone"));
     answer(at("10:05"));
     logReply("r2", at("11:00"), listing("`bbbbbbb`: a README line"));
@@ -262,14 +328,64 @@ describe("the report over the event log", () => {
     expect(formatReport(report)).toEqual([
       "shop: proactive since 2026-12-10 09:00 (UTC)",
       "Kept: 1 of 2 unasked commits (50%), 0 reverted, 1 corrected in your next message",
-      "Left out: 1 waiting for your next message, 0 no longer on any branch, 1 listed without a commit",
-      "Corrected for not doing what you asked, per 100 messages: 0 before (0 in 0), 50 since (1 in 2)",
+      "Left out: 1 waiting for your next message, 0 answered by a message PAL did not label, 0 no longer on any branch, 1 listed without a commit",
+      "Corrected for not doing what you asked, per 100 messages: 100 before (1 in 1), 50 since (1 in 2)",
       "Bar 1, at least 70% kept: too early, 2 of 30 commits",
       "Bar 2, those corrections at most 20% up: too early, there are too few messages or corrections to compare",
       "Rejected:",
       "  2026-12-10 11:00  bbbbbbb  corrected (off-instruction)  `bbbbbbb`: a README line",
       "    you: why did you touch that?",
     ]);
+  });
+
+  test("lines logged late, as a sync or a backfill does, are read in the order they happened", () => {
+    answer(at("11:05"), "off-instruction");
+    answer(at("10:05"));
+    logReply("r2", at("11:00"), "in the blog", "blog");
+    logReply("r1", at("10:00"), listing("`aaaaaaa`: tests"));
+
+    const { commits, corrections } = unaskedReport("shop", period, null, now);
+
+    expect(outcomes(commits)).toEqual([["aaaaaaa", "kept"]]);
+    expect(corrections.after).toMatchObject({ turns: 1, count: 0 });
+  });
+
+  test("each verdict has its own words, and a revert has no message to show", () => {
+    logReply("r1", at("10:00"), listing("`aaaaaaa`: tests"));
+    const early = unaskedReport("shop", period, null, now);
+    const commit = { ts: at("10:00"), text: `a\n${"long ".repeat(40)}` };
+    const lines = (report: Partial<typeof early>) =>
+      formatReport({ ...early, judged: 30, kept: 21, ...report });
+
+    const met = lines({
+      keptVerdict: "met",
+      correctionsVerdict: "met",
+      commits: [
+        { ...commit, commit: "aaaaaaa", outcome: "reverted" },
+        { ...commit, commit: "bbbbbbb", outcome: "unread" },
+        { ...commit, commit: "ccccccc", outcome: "gone" },
+        { ...commit, commit: "ddddddd", outcome: "gone" },
+      ],
+    });
+    expect(met.slice(1, 3)).toEqual([
+      "Kept: 21 of 30 unasked commits (70%), 1 reverted, 0 corrected in your next message",
+      "Left out: 0 waiting for your next message, 1 answered by a message PAL did not label, 2 no longer on any branch, 0 listed without a commit",
+    ]);
+    expect(met.slice(4)).toEqual([
+      "Bar 1, at least 70% kept: met",
+      "Bar 2, those corrections at most 20% up: met",
+      "Rejected:",
+      `  2026-12-10 10:00  aaaaaaa  reverted  a ${"long ".repeat(40).slice(0, 98)}`,
+    ]);
+    expect(
+      lines({ keptVerdict: "under-bar", correctionsVerdict: "above-bar" }).slice(4)
+    ).toEqual([
+      "Bar 1, at least 70% kept: not met",
+      "Bar 2, those corrections at most 20% up: not met",
+    ]);
+    expect(lines({ keptVerdict: "stop" })[4]).toBe(
+      "Bar 1, at least 70% kept: not met, and under 50%, where proactive mode is dropped"
+    );
   });
 
   test("a session that moves between projects gives each its own messages", () => {
@@ -279,6 +395,9 @@ describe("the report over the event log", () => {
     answer(at("11:05"), "off-instruction");
     logReply("r3", at("12:00"), "back in the shop");
     answer(at("12:05"));
+
+    const { ts: _ts, ...unanswered } = message("no reply yet", at("12:05"));
+    appendTurn(unanswered, new Date(at("12:05")));
 
     const rateIn = (project: string) =>
       unaskedReport(project, period, null, now).corrections.after;
