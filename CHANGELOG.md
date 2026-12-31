@@ -1,3 +1,51 @@
+# [0.122.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.121.0...v0.122.0) (2026-12-31)
+
+### Bug Fixes
+
+* a ticket event belongs to its ticket's project, not the folder it was written in ([54cdda7](https://github.com/kovrichard/portable-agent-layer/commit/54cdda712d6836ab111ceea6500c71edfd8e65aa))
+* **advisor:** correct the cost note on the history budget ([f33a184](https://github.com/kovrichard/portable-agent-layer/commit/f33a18496b3231a1106ef1cededd73ed9d484252))
+* **advisor:** find earlier advice by its printed header, not the command text ([55a12f8](https://github.com/kovrichard/portable-agent-layer/commit/55a12f8a9f013e3605f82c8440accc492d91bc16))
+* **advisor:** quiet the spawn guard, match tiers in any case, test every failure kind ([2e07722](https://github.com/kovrichard/portable-agent-layer/commit/2e077222251d05cd52ceb53f1cb097b963688ae3))
+* **bronze:** a subagent's compaction is not logged as the main session's ([d88bdcf](https://github.com/kovrichard/portable-agent-layer/commit/d88bdcfd1cb4c1fd6715a1aa020dc85834d0204f))
+* claude inference calls no longer save a session transcript ([65376d2](https://github.com/kovrichard/portable-agent-layer/commit/65376d28008f29233e6538d949905b9e8ab5c986)), closes [#525](https://github.com/kovrichard/portable-agent-layer/issues/525)
+* claude inference calls run without auto memory ([debec5e](https://github.com/kovrichard/portable-agent-layer/commit/debec5e4cc0817e02ac290c7241e60c59f221cd7)), closes [#525](https://github.com/kovrichard/portable-agent-layer/issues/525)
+* **context:** a compacted subagent or session never gets another's exchange ([714044d](https://github.com/kovrichard/portable-agent-layer/commit/714044dceaf2121323702d9bc7898d0c72ff41c8)), closes [#552](https://github.com/kovrichard/portable-agent-layer/issues/552)
+* cursor drops its sessionEnd hook and copies its transcripts to raw after every turn ([7bf28c4](https://github.com/kovrichard/portable-agent-layer/commit/7bf28c4e2f491f63f73c4af5ec918964d30423b5))
+* **inference:** every failed call says why, in one debug.log line ([e0d78ed](https://github.com/kovrichard/portable-agent-layer/commit/e0d78ed6d74daa4369f7d5df160a1926003ca1c0))
+* **install:** a sandboxed PAL_HOME never writes the real agent configs ([4e449c0](https://github.com/kovrichard/portable-agent-layer/commit/4e449c04bfc28414a6d473434619ddbc6a3640d9))
+* **install:** a skill link whose target is gone is repaired ([59451ae](https://github.com/kovrichard/portable-agent-layer/commit/59451aea1faea1365c9bbf1518d49685e858addc))
+* **install:** sandbox with bun run sandbox, never with PAL_HOME ([8e8d9be](https://github.com/kovrichard/portable-agent-layer/commit/8e8d9beec2b4572207b003d12978dc7be83afae5))
+* neutral identifiers in team ticket tests ([91da1a0](https://github.com/kovrichard/portable-agent-layer/commit/91da1a08880c28f8a91491f2b0cd72978d86fdf7))
+* neutral names in ticket sharing comments, docs and tests ([3e97a33](https://github.com/kovrichard/portable-agent-layer/commit/3e97a339893cdd587184393f0e7e1a7f25de6172))
+* **opencode:** migrate local lint plugin to opencode v2 ([24c0e20](https://github.com/kovrichard/portable-agent-layer/commit/24c0e207a3a14ddc6a750486106d4624588bedcd))
+* privacy check skips vendored code in Windows paths, and its tests read Windows paths ([0aad562](https://github.com/kovrichard/portable-agent-layer/commit/0aad562352db9e0ef662e3f1e35ded0278f7323f))
+* readers, whose lines stay on their machine, get no team name ([827e660](https://github.com/kovrichard/portable-agent-layer/commit/827e660f992873582457ac0fba08d02c09a09cf4))
+* session-start context tells the time in the user's timezone ([4eb8190](https://github.com/kovrichard/portable-agent-layer/commit/4eb8190da40e1fe97b95111984ecea78bbcd23b7))
+* settings and team sharing explain what to set, and store errors print as messages ([7be3b14](https://github.com/kovrichard/portable-agent-layer/commit/7be3b140323668f149fab9a2a8219875a607a3e9))
+* share commands in team share help are painted like doctor's ([8269839](https://github.com/kovrichard/portable-agent-layer/commit/82698392c6a23d7b79e4c0a7fcfe43f355faadd1))
+* team share backfill is recorded in bronze with the day it starts from ([47961b2](https://github.com/kovrichard/portable-agent-layer/commit/47961b2db2f6fa01acb9fcc5eae538c355815070))
+* team share preview lists tickets per project in plain sections, as publishing decides them ([dc6e60c](https://github.com/kovrichard/portable-agent-layer/commit/dc6e60cc324d22c1989e347f73083384e3aaae54))
+* team sync names a member only after it pulls, so a second machine keeps the name ([db97330](https://github.com/kovrichard/portable-agent-layer/commit/db97330be832eeacfcbba93dff19e38cbaf7b2ae))
+
+### Features
+
+* a project's tickets merge teammates' states without making them yours ([5edc6d8](https://github.com/kovrichard/portable-agent-layer/commit/5edc6d83d2654288cec1604816a9f93e839f54dc))
+* **advisor:** eval harness over native advisor call points ([fe5bd8b](https://github.com/kovrichard/portable-agent-layer/commit/fe5bd8b5567f4819c86b5c2a53f16ca3930f8e7a))
+* **advisor:** pal cli advise reviews the running Claude Code session ([08a657a](https://github.com/kovrichard/portable-agent-layer/commit/08a657af0d68c9c4e3745231ce4b67703e398b5e))
+* **advisor:** per-agent advisor setting, calling rule and ratings ([8e59dde](https://github.com/kovrichard/portable-agent-layer/commit/8e59ddee0d3de7bf42aede6d18680dc9c542b577))
+* **bronze:** record Claude Code's version on every model_call ([9aa3876](https://github.com/kovrichard/portable-agent-layer/commit/9aa3876c1486dd7c3d45e7a296a633f5e60977a5))
+* **context:** a compacted subagent gets its own brief back ([d40b595](https://github.com/kovrichard/portable-agent-layer/commit/d40b595871bd86647e0847ca7f9e7c568a727226))
+* eight-character ticket ids, shown and taken by their shortest unique start ([4a0186a](https://github.com/kovrichard/portable-agent-layer/commit/4a0186afb19822b22c2c443be2d68c26a9a26129))
+* **inference:** use Opus 5.6 for large and Sonnet 5.6 for medium ([a5ddaf5](https://github.com/kovrichard/portable-agent-layer/commit/a5ddaf50f1df9e52fc6b84ab9076220e273d87f8))
+* pal cli privacy check finds personal names bound for the repository, in shadow ([9a68837](https://github.com/kovrichard/portable-agent-layer/commit/9a6883756e3f9458bd312538d9f98ad5fa66dec5))
+* pal cli privacy check takes files, folders and repositories, and configured names ([84ecce4](https://github.com/kovrichard/portable-agent-layer/commit/84ecce4841b323549ea4f23af9054d8162320dfc))
+* **project:** ideas are a ticket state, kept out of open lists and context ([a31a6d4](https://github.com/kovrichard/portable-agent-layer/commit/a31a6d4956db303af888a56cbf6ef00086107a41))
+* **project:** rename a project and keep its old name as an alias ([3494bdc](https://github.com/kovrichard/portable-agent-layer/commit/3494bdc04f4d1080286836f9fbb01660cde2329b))
+* team members go by a name, asked once at create and sync ([cc44089](https://github.com/kovrichard/portable-agent-layer/commit/cc4408975474749a0164a8cc32b124132e944fd4))
+* team share duplicates lists likely duplicate tickets and how to merge them ([a3ad722](https://github.com/kovrichard/portable-agent-layer/commit/a3ad722f2965e273db6c07d9cba3603f8e519307))
+* team share turns publishing tickets on and off, and team sync publishes them ([347d852](https://github.com/kovrichard/portable-agent-layer/commit/347d852a80dd5bdb0b46d5352eb555f52e5b8055))
+* teammates' tickets show in a project of the same repository, with who wrote them ([7b254eb](https://github.com/kovrichard/portable-agent-layer/commit/7b254eb123028e3c988601817cae3a9992773d42))
+
 # [0.121.0](https://github.com/kovrichard/portable-agent-layer/compare/v0.120.0...v0.121.0) (2026-12-15)
 
 ### Bug Fixes
