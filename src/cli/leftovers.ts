@@ -254,15 +254,28 @@ const retiredVerbRules: Leftover = {
   },
 };
 
-const opinionTrackingDoc = () => resolve(palHome(), "docs", "OPINION_TRACKING.md");
+function retiredDoc(id: string, name: string, why: string): Leftover {
+  const doc = () => resolve(palHome(), "docs", name);
 
-const opinionTrackingDocCopy: Leftover = {
-  id: "opinion-tracking-doc",
-  description:
-    "Remove OPINION_TRACKING.md — it described the opinion skill, which no longer ships",
-  find: () => (existsSync(opinionTrackingDoc()) ? [opinionTrackingDoc()] : []),
-  remove: () => unlinkSync(opinionTrackingDoc()),
-};
+  return {
+    id,
+    description: `Remove ${name} — ${why}`,
+    find: () => (existsSync(doc()) ? [doc()] : []),
+    remove: () => unlinkSync(doc()),
+  };
+}
+
+const opinionTrackingDocCopy = retiredDoc(
+  "opinion-tracking-doc",
+  "OPINION_TRACKING.md",
+  "it described the opinion skill, which no longer ships"
+);
+
+const algorithmDocCopy = retiredDoc(
+  "algorithm-doc",
+  "ALGORITHM.md",
+  "its steps gave way to the conditions of finished work in the agent's instructions"
+);
 
 const debugLog = () => resolve(paths.debug(), "debug.log");
 
@@ -418,6 +431,7 @@ export const LEFTOVERS: Leftover[] = [
   wisdomContext,
   retiredVerbRules,
   opinionTrackingDocCopy,
+  algorithmDocCopy,
   debugLogPrev,
   cachesInState,
   deadStateFiles,

@@ -189,14 +189,15 @@ describe("allow rules for retired pal cli verbs", () => {
   });
 });
 
-describe("OPINION_TRACKING.md in the PAL docs", () => {
-  test("is removed and the other docs stay", () => {
-    write(at("home", "docs", "OPINION_TRACKING.md"), "old");
+describe("a doc PAL no longer ships", () => {
+  test.each([
+    ["opinion-tracking-doc", "OPINION_TRACKING.md"],
+    ["algorithm-doc", "ALGORITHM.md"],
+  ])("%s is removed and the other docs stay", (id, name) => {
+    write(at("home", "docs", name), "old");
     write(at("home", "docs", "STEERING_RULES.md"), "keep");
 
-    expect(cleanUp("opinion-tracking-doc")).toEqual([
-      at("home", "docs", "OPINION_TRACKING.md"),
-    ]);
+    expect(cleanUp(id)).toEqual([at("home", "docs", name)]);
     expect(existsSync(at("home", "docs", "STEERING_RULES.md"))).toBe(true);
   });
 });

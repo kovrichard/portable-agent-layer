@@ -54,7 +54,7 @@ No platform-specific code without a portable fallback. Path resolution, shell co
 
 **The Algorithm is the gravitational center — everything else exists to serve it.**
 
-PAL is built around a universal pattern for accomplishing any task: **Current State → Ideal State** via verifiable criteria. This pattern applies at every scale.
+PAL is built around a universal pattern for accomplishing any task: **Current State → Ideal State** via verifiable criteria. This pattern applies at every scale. The Algorithm states it as the conditions of finished work and leaves the steps to the agent.
 
 Everything feeds back into improving The Algorithm:
 - The **Memory System** captures signals from every interaction
@@ -555,4 +555,4 @@ All paths resolve through `src/core/paths.ts`:
 | Library files | kebab-case | `text-similarity.ts`, `signal-trends.ts` |
 | Tool files | kebab-case | `algorithm-reflect.ts`, `token-cost.ts` |
 | Memory files | date-prefixed | `2026-03-24.md`, `2026-03-24_weekly.md` |
-| Template files | UPPER_SNAKE | `ALGORITHM.md`, `MEMORY_SYSTEM.md` |
+| Template files | UPPER_SNAKE | `STEERING_RULES.md`, `MEMORY_SYSTEM.md` |

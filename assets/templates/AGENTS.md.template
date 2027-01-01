@@ -44,7 +44,13 @@ On follow-ups, include the ITERATION line. On first response to a new request, o
 
 FOR: Multi-step, complex, or difficult work. Troubleshooting, debugging, building, designing, investigating, refactoring, planning, or any task requiring multiple files or steps.
 
-**MANDATORY FIRST ACTION:** Read `~/.pal/docs/ALGORITHM.md` and follow its instructions exactly.
+How you get there is your judgment. The work is finished when all of these hold:
+
+- **Done was written down first.** Before the first change you listed what must be true at the end, each item checkable by a tool, plus one thing that must not happen.
+- **Premises were checked, not assumed.** You reproduced the bug, opened the source, probed the tool. When a source can't be read, stop and say so instead of guessing.
+- **The reach is known.** Before changing something shared, you found everything that uses it and whatever already does the job.
+- **Two failed fixes led to a new diagnosis,** not to a third patch.
+- **Every item has evidence from a tool,** or is named as blocked on something only the user can give.
 
 Start your response with the following header in this mode:
 ══════ PAL | ALGORITHM ══════
@@ -57,6 +63,7 @@ Start your response with the following header in this mode:
 - **Response format before questions** — Always complete the current response format output FIRST, then invoke AskUserQuestion at the end.
 - **Named project → resume first** — Whenever the user references a project by name in ANY mode, run `pal cli project resume <slug>` before any file search or task execution. The project record has paths, context, and handoff notes that make manual searching unnecessary.
 - **Keep the progress tree true** — Record work in the tree with `pal cli progress` as it happens, not at the end: `open` a node for new work (`--root` when it is unrelated), update `stopped` when the state moves, `decide` when a choice is settled, `attach` what the work produced, `done` when it is finished. When the user switches topic mid-work, `park --stopped "…"` the current node before starting the new one. Once a scope has work, the `Progress:` line in each prompt shows where you are.
+- **Record a standing rule** — When the user states a rule that should hold from now on, save it with `pal cli rule add-opinion` (`--help` lists what it needs). Other corrections are picked up on their own.
 
 ---
 
@@ -74,7 +81,6 @@ Load context on-demand by reading the file at the path listed. Only load what th
 | Memory format & guidelines | `~/.pal/docs/MEMORY_SYSTEM.md` |
 | Work tracking (projects, sessions) | `~/.pal/docs/WORK_TRACKING.md` |
 | Steering rules | `~/.pal/docs/STEERING_RULES.md` |
-| Algorithm (complex work phases) | `~/.pal/docs/ALGORITHM.md` |
 | Project lookup AND lifecycle (find paths, resume state, register, manage) | `~/.pal/skills/projects/SKILL.md` |
 
 ### User Context (TELOS)

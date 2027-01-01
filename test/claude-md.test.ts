@@ -75,8 +75,28 @@ describe("buildClaudeMd", () => {
 
     // Context routing is now inlined in AGENTS.md.template (no separate file).
     expect(result).toContain("Context Routing");
-    expect(result).toContain("~/.pal/docs/ALGORITHM.md");
     expect(result).toContain("~/.pal/telos/GOALS.md");
+  });
+
+  test("every PAL doc it names ships with PAL", async () => {
+    const { buildClaudeMd } = await import("../src/context/claude-md");
+    const { assets } = await import("../src/core/paths");
+    const named = [...buildClaudeMd().matchAll(/~\/\.pal\/docs\/([A-Z_]+\.md)/g)].map(
+      (match) => match[1]
+    );
+
+    expect(named).toContain("README.md");
+    expect(named.filter((doc) => !existsSync(resolve(assets.palDocs(), doc)))).toEqual(
+      []
+    );
+  });
+
+  test("states the conditions of finished ALGORITHM work, and no steps to follow", async () => {
+    const { buildClaudeMd } = await import("../src/context/claude-md");
+    const algorithm = buildClaudeMd().split("### ALGORITHM\n")[1].split("\n---\n")[0];
+
+    expect(algorithm.match(/^- \*\*/gm)).toHaveLength(5);
+    expect(algorithm).not.toContain("MANDATORY FIRST ACTION");
   });
 
   test("always carries the progress-tree rule", async () => {
