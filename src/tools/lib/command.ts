@@ -9,6 +9,8 @@ import { type ParseArgsOptionDescriptor, parseArgs } from "node:util";
 export interface OptionSpec extends ParseArgsOptionDescriptor {
   description: string;
   value?: string;
+  /** May stand alone, which reads as an empty value. */
+  valueOptional?: boolean;
 }
 
 export type OptionSpecs = Record<string, OptionSpec>;
@@ -133,6 +135,16 @@ function isFreeText(arg: string): boolean {
   return /\s/.test(arg);
 }
 
+/** parseArgs refuses a string option without a value, so one that may stand alone gets an empty one. */
+function withEmptyValues(args: string[], options: OptionSpecs): string[] {
+  const standsAlone = (arg: string, next: string | undefined) =>
+    arg.startsWith("--") &&
+    options[arg.slice(2)]?.valueOptional === true &&
+    (next === undefined || next.startsWith("-"));
+
+  return args.map((arg, index) => (standsAlone(arg, args[index + 1]) ? `${arg}=` : arg));
+}
+
 function parseWithTextShielded(args: string[], options: OptionSpecs) {
   const unshield = (value: string) =>
     value.startsWith(SHIELD)
@@ -143,8 +155,11 @@ function parseWithTextShielded(args: string[], options: OptionSpecs) {
 
     return typeof value === "string" ? unshield(value) : value;
   };
+  const shielded = args.map((arg, index) =>
+    isFreeText(arg) ? `${SHIELD}${index}` : arg
+  );
   const parsed = parseArgs({
-    args: args.map((arg, index) => (isFreeText(arg) ? `${SHIELD}${index}` : arg)),
+    args: withEmptyValues(shielded, options),
     options,
     allowPositionals: true,
     strict: true,

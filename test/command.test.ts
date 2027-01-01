@@ -42,6 +42,12 @@ const tree = group({
         limit: { type: "string", value: "<n>", description: "At most n" },
         all: { type: "boolean", short: "a", description: "Everything" },
         tag: { type: "string", multiple: true, description: "Tags" },
+        near: {
+          type: "string",
+          value: "[<place>]",
+          valueOptional: true,
+          description: "Near a place, by default here",
+        },
       },
       run: record(),
     }),
@@ -230,6 +236,22 @@ describe("dispatch", () => {
       [["- a\n- b"], {}],
       [[], { limit: "- 3 -", tag: ["- x y", "z"] }],
     ]);
+  });
+
+  test.each([
+    [["--near"], { near: "" }],
+    [["--near", "--limit", "3"], { near: "", limit: "3" }],
+    [["--near", "-a"], { near: "", all: true }],
+    [["--near", "home"], { near: "home" }],
+    [["--near", "- old town -"], { near: "- old town -" }],
+  ])("an option whose value is optional may stand alone: %p", async (args, values) => {
+    expect(await run("list", ...args)).toBe(0);
+    expect(calls[0]?.values).toEqual(values);
+  });
+
+  test("an option that needs its value still refuses to stand alone", async () => {
+    expect(await run("list", "--limit")).toBe(1);
+    expect(await run("list", "--limit", "--near")).toBe(1);
   });
 
   test("an error that is not a usage error still propagates", async () => {
