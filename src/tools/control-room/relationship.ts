@@ -19,9 +19,9 @@ import {
   type OpinionEffect,
   opinionEffectOf,
 } from "../../opinions/correction-rates";
-import { gateAdvice } from "../../opinions/opinion-gate";
 import { type RuleEffect, readRuleEvents, ruleEffects } from "../../opinions/rule-effect";
 import { ordinaryTurnsNeeded } from "../../opinions/rule-proof";
+import { canonicalProjectName } from "../../progress/project-aliases";
 import type { WriteOutcome } from "./writes";
 
 const WINDOW_DAYS = 30;
@@ -30,11 +30,6 @@ const RECENT_CORRECTIONS = 10;
 export interface ActiveRule extends AdaptationRule {
   effect: RuleEffect;
   opinionEffect: OpinionEffect | null;
-}
-
-export interface DraftRule extends AdaptationRule {
-  /** Why it cannot be kept as an opinion, and what to do instead. */
-  gateAdvice?: string;
 }
 
 export type PageDecision = "approved" | "denied" | "opinion" | "retired";
@@ -53,7 +48,7 @@ interface TurnStats {
 
 export interface RelationshipView {
   windowDays: number;
-  drafts: DraftRule[];
+  drafts: AdaptationRule[];
   active: ActiveRule[];
   denied: AdaptationRule[];
   pipeline: PipelineCandidate[];
@@ -90,13 +85,10 @@ export function relationship(now: Date = new Date()): RelationshipView {
 
   return {
     windowDays: WINDOW_DAYS,
-    drafts: withStatus("draft").map((rule) => {
-      const advice = gateAdvice(rule, rules, opinionTurns, now);
-
-      return advice ? { ...rule, gateAdvice: advice } : rule;
-    }),
+    drafts: withStatus("draft"),
     active: withStatus("approved").map((rule) => ({
       ...rule,
+      ...(rule.project && { project: canonicalProjectName(rule.project) }),
       effect: effects[rule.id] ?? NO_EFFECT,
       opinionEffect: opinionEffectOf(rule, rules, opinionTurns, now),
     })),

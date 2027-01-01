@@ -3,7 +3,6 @@ import type { AdaptationRule, TriggerProof } from "../../../../opinions/adaptati
 import type { OpinionEffect } from "../../../../opinions/correction-rates";
 import type {
   ActiveRule,
-  DraftRule,
   PageDecision,
   PipelineCandidate,
   RelationshipView,
@@ -39,7 +38,7 @@ function Facts({ rows }: { rows: [string, string | undefined][] }) {
 }
 
 function triggerLine(rule: AdaptationRule): string {
-  if (rule.delivery === "always") return "none, an opinion steers every session";
+  if (rule.delivery === "always") return "none, an opinion always steers";
 
   return rule.trigger ? `${rule.trigger.side} · /${rule.trigger.pattern}/i` : "none";
 }
@@ -101,16 +100,15 @@ function Refusal({ error }: { error: string | null }) {
 
 function offeredDecisions(rule: AdaptationRule): [PageDecision, string][] {
   if (rule.widens) return [["approved", "Approve"]];
-  const asOpinion: [PageDecision, string][] =
-    rule.kind && !rule.opinionGate ? [["opinion", "Keep as opinion"]] : [];
+  const asOpinion: [PageDecision, string] = ["opinion", "Keep as opinion"];
 
-  if (rule.offer === "opinion-only") return asOpinion;
+  if (rule.offer === "opinion-only") return [asOpinion];
 
-  return [["approved", "Approve as rule"], ...asOpinion];
+  return [["approved", "Approve as rule"], asOpinion];
 }
 
 function offerLine(rule: AdaptationRule): string | undefined {
-  if (rule.offer !== "opinion-only" || rule.opinionGate) return undefined;
+  if (rule.offer !== "opinion-only") return undefined;
   const why = rule.trigger ? "the trigger did not prove" : "no trigger";
 
   return `${why}; keep it as an opinion or deny it`;
@@ -121,7 +119,7 @@ function Draft({
   active,
   onDecided,
 }: {
-  rule: DraftRule;
+  rule: AdaptationRule;
   active: ActiveRule[];
   onDecided: () => void;
 }) {
@@ -136,7 +134,6 @@ function Draft({
           ...ruleFacts(rule),
           ["kind", rule.kind],
           ["offer", offerLine(rule)],
-          ["no opinion", rule.gateAdvice],
         ]}
       />
       <Evidence items={rule.evidence} />
@@ -189,7 +186,13 @@ function Active({ rule, onDecided }: { rule: ActiveRule; onDecided: () => void }
   return (
     <div className="flex flex-col gap-2 border-t border-divider py-3 first:border-t-0">
       <div className="font-heading text-[15px] font-semibold">{rule.when}</div>
-      <Facts rows={[...ruleFacts(rule), ...effectRows(rule)]} />
+      <Facts
+        rows={[
+          ...ruleFacts(rule),
+          ["scope", rule.project ? `project ${rule.project}` : "everywhere"],
+          ...effectRows(rule),
+        ]}
+      />
       <Refusal error={error} />
       <div>
         <Button disabled={busy} onClick={() => decide("retired")}>

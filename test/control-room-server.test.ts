@@ -620,31 +620,6 @@ describe("the relationship tab", () => {
     expect(body.drafts.map((d) => d.id)).toEqual([draft.id]);
   });
 
-  test("/api/relationship says why a gated draft is not offered as an opinion", async () => {
-    const { addDraft } = await import("../src/opinions/adaptation-rules");
-    const open = await draftRule();
-    const gated = addDraft({
-      when: "Claiming CI is green",
-      trigger: { side: "reply", pattern: "ci is green" },
-      steering: "Link the run.",
-      kind: "unverified-claim",
-      evidence: [],
-      opinionGate: { corrections: 2 },
-    });
-    const base = await listen();
-    const body = await getJson<{ drafts: { id: string; gateAdvice?: string }[] }>(
-      `${base}/api/relationship`
-    );
-    expect(body.drafts).toMatchObject([
-      { id: open.id },
-      {
-        id: gated.id,
-        gateAdvice: "2 corrections of its kind so far; an opinion needs 5",
-      },
-    ]);
-    expect(body.drafts[0].gateAdvice).toBeUndefined();
-  });
-
   test("approving from the page decides the draft, and a second decision is refused", async () => {
     const draft = await draftRule();
     const base = await listen();
@@ -660,11 +635,7 @@ describe("the relationship tab", () => {
     const base = await listen();
 
     const kept = await post(base, "/api/rule", { id: draft.id, decision: "opinion" });
-    expect(kept.status).toBe(409);
-    expect(await kept.json()).toMatchObject({
-      error: `Rule ${draft.id} has no correction kind, so its effect could not be measured`,
-    });
-    await post(base, "/api/rule", { id: draft.id, decision: "approved" });
+    expect(kept.status).toBe(200);
     const retired = await post(base, "/api/rule", { id: draft.id, decision: "retired" });
     expect(retired.status).toBe(200);
     expect(await retired.json()).toEqual({

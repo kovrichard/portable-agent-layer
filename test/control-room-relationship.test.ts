@@ -6,13 +6,17 @@ import {
 } from "../src/opinions/adaptation-candidates";
 import {
   addDraft,
+  addOpinion,
   type DraftInput,
   decideRule,
   readRules,
 } from "../src/opinions/adaptation-rules";
 import { appendTurn, type TurnInput } from "../src/opinions/adaptation-turns";
 import { ruleEventsPath } from "../src/opinions/rule-effect";
+import { renameProject } from "../src/progress/project-rename";
+import { writeProject } from "../src/progress/projects";
 import { decideFromPage, relationship } from "../src/tools/control-room/relationship";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 let HOME: string;
@@ -69,6 +73,18 @@ describe("relationship view", () => {
       verdict: "too-early",
     });
     expect(byWhen.rule.opinionEffect).toBeNull();
+  });
+
+  test("an opinion of a renamed project names it as it is called now", () => {
+    writeProject(fakeProject({ name: "old", path: undefined, remote: "r" }));
+    addOpinion({ when: "here", steering: "s", evidence: [] }, ["old"]);
+    addOpinion({ when: "anywhere", steering: "s", evidence: [] });
+    renameProject("old", "new");
+
+    expect(relationship(NOW).active.map((r) => [r.when, r.project])).toEqual([
+      ["here", "new"],
+      ["anywhere", undefined],
+    ]);
   });
 
   test("an active rule carries what it did in the window", () => {

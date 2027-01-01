@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
 import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
-import { injectedSessions } from "../src/silver/context-injections";
+import {
+  injectedSessions,
+  newestStartBesidesRules,
+} from "../src/silver/context-injections";
 import { modelCallHours } from "../src/silver/model-calls";
 import { turnCalls } from "../src/silver/turn-costs";
 import { workDone } from "../src/silver/work-done";
@@ -169,6 +172,7 @@ describe("the context-injections silver table", () => {
         instructionsChars: 11,
         semiStaticChars: 22,
         dynamicChars: 33,
+        charsBesidesRules: 6,
       },
       {
         session: "lonely",
@@ -177,8 +181,24 @@ describe("the context-injections silver table", () => {
         instructionsChars: 5,
         semiStaticChars: 10,
         dynamicChars: 15,
+        charsBesidesRules: 30,
       },
     ]);
+  });
+
+  test("the newest session start is known without the user's rules and without its compactions", () => {
+    const started = (ts: string, session: string, dynamicChars: number) =>
+      appendEvent(
+        "context_injected",
+        { instructionsChars: 100, semiStaticChars: 60, dynamicChars, rulesChars: 50 },
+        { ts, session }
+      );
+    expect(newestStartBesidesRules()).toBeNull();
+    started("2026-10-02T10:00:00.000Z", "new", 40);
+    started("2026-10-02T12:00:00.000Z", "new", 9_000);
+    started("2026-10-01T10:00:00.000Z", "old", 7_000);
+
+    expect(newestStartBesidesRules()).toBe(150);
   });
 
   test("dates a session by its earliest injection even when that was logged later", () => {

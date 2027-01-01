@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { runRule } from "../src/cli/rule";
 import { addDraft, decideRule, readRules } from "../src/opinions/adaptation-rules";
+import { saveRule } from "../src/opinions/rule-log";
 import { freshTestDir } from "./lib/test-home";
 
 let HOME: string;
@@ -59,6 +60,7 @@ describe("pal cli rule list", () => {
       `${proven.id}  [draft]  Claiming work is finished`,
       "  trigger (reply): done",
       "  steering: Show the evidence.",
+      "  scope: everywhere",
       "  kind: unverified-claim",
       "  evidence: Claimed done without a test run.",
     ]);
@@ -85,24 +87,23 @@ describe("pal cli rule list", () => {
     expect(lines.some((line) => line.startsWith("  trigger"))).toBe(false);
   });
 
-  test("says why a gated draft is not offered as an opinion", async () => {
-    const offer = "  offer: the trigger did not prove; keep it as an opinion or deny it";
-    addDraft({
+  test("offers a draft an earlier PAL held back for its kind", async () => {
+    const held = addDraft({
       when: "Claiming tests pass",
       trigger: { side: "reply", pattern: "tests pass" },
       steering: "Show the run.",
       kind: "no-verdict",
       evidence: [],
       offer: "opinion-only",
-      opinionGate: { duplicates: "o1" },
     });
+    saveRule({ ...held, opinionGate: { duplicates: "o1" } });
 
     expect(await runRule(["list"])).toBe(0);
-    const lines = printed.join("\n").split("\n");
-    expect(lines).toContain(
-      "  no opinion: o1 targeted this kind and is no longer active"
+    const out = printed.join("\n");
+    expect(out).toContain(
+      "  offer: the trigger did not prove; keep it as an opinion or deny it"
     );
-    expect(lines).not.toContain(offer);
+    expect(out).not.toContain("no opinion:");
   });
 
   test("shows the check and where the trigger fired in the turn log", async () => {
@@ -214,7 +215,9 @@ describe("pal cli rule opinions", () => {
       kind: "status-quo-bias",
       evidence: ["Kept a dev dependency as a reason"],
     });
-    expect(printed.at(-1)).toBe(`Rule ${rule.id} kept as an opinion: Designing a system`);
+    expect(printed[0].split("\n")[0]).toBe(
+      `Rule ${rule.id} saved, applies everywhere: Designing a system`
+    );
 
     await runRule(["list", "--all"]);
     const out = printed.join("\n");
@@ -237,14 +240,25 @@ describe("pal cli rule opinions", () => {
     expect(readRules()).toEqual([]);
   });
 
-  test("a refused add-opinion fails with the reason", async () => {
+  test("add-opinion takes a rule without a kind, and lists it without an effect", async () => {
+    const { length: total } = addArgs;
+
+    expect(await runRule([addArgs[0], ...addArgs.slice(3, total)])).toBe(0);
+    expect(readRules()[0]).not.toHaveProperty("kind");
+    await runRule(["list", "--all"]);
+    expect(printed.join("\n")).not.toContain("effect:");
+  });
+
+  test("an exact repeat says it is already saved and exits 0", async () => {
     await runRule(addArgs);
     const [first] = readRules();
+    printed = [];
 
-    expect(await runRule(addArgs)).toBe(1);
-    expect(printed.at(-1)).toBe(
-      `Opinion ${first.id} already targets status-quo-bias, and two would share one rate; retire it first`
+    expect(await runRule(addArgs)).toBe(0);
+    expect(printed[0].split("\n")[0]).toBe(
+      `Rule ${first.id} was already saved, applies everywhere: Designing a system`
     );
+    expect(readRules()).toHaveLength(1);
   });
 
   test("retire ends an approved rule", async () => {

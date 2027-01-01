@@ -9,12 +9,15 @@ import {
   decideRule,
   isOpinion,
   isTriggerRule,
+  moveOpinion,
   type OpinionInput,
   opinionsContext,
+  opinionsDigest,
+  projectOpinionsContext,
+  type RuleScope,
   readRules,
   retireRule,
 } from "../src/opinions/adaptation-rules";
-import { CORRECTION_KINDS } from "../src/opinions/correction-kind";
 import {
   legacyRulesPath,
   moveLegacyRulesIntoLog,
@@ -284,13 +287,11 @@ describe("decideRule", () => {
     });
   });
 
-  test("a draft without a kind cannot be kept as an opinion", () => {
+  test("a draft without a kind can be kept as an opinion", () => {
     const { id } = addDraft(draft);
 
-    expect(decideRule(id, "opinion")).toEqual({
-      ok: false,
-      reason: `Rule ${id} has no correction kind, so its effect could not be measured`,
-    });
+    expect(decideRule(id, "opinion").ok).toBe(true);
+    expect(readRules().filter(isOpinion)).toHaveLength(1);
   });
 
   test("an opinion-only draft can be kept as an opinion or denied, not approved", () => {
@@ -316,40 +317,25 @@ describe("decideRule", () => {
     expect(decideRule(id, "opinion").ok).toBe(true);
   });
 
-  test("a draft behind a closed gate is refused as an opinion, not as a rule", () => {
-    const few = addDraft({
-      ...draft,
-      kind: "no-verdict",
-      opinionGate: { corrections: 3 },
-    });
-    const dup = addDraft({
-      ...draft,
-      kind: "no-verdict",
-      opinionGate: { duplicates: "o1" },
-    });
+  test.each([
+    ["few corrections", { corrections: 3 }],
+    ["another rule of its kind", { duplicates: "o1" }],
+  ])(
+    "a draft an earlier PAL held back for %s can be kept as an opinion",
+    (_, opinionGate) => {
+      const held = addDraft({ ...draft, kind: "no-verdict" });
+      saveRule({ ...held, opinionGate });
 
-    expect(decideRule(few.id, "opinion")).toEqual({
-      ok: false,
-      reason: `Rule ${few.id} cannot be an opinion: its kind has only 3 corrections`,
-    });
-    expect(decideRule(dup.id, "opinion")).toEqual({
-      ok: false,
-      reason: `Rule ${dup.id} cannot be an opinion: o1 already targets its kind`,
-    });
-    expect(decideRule(few.id, "approved").ok).toBe(true);
-  });
+      expect(decideRule(held.id, "opinion").ok).toBe(true);
+    }
+  );
 
-  test("an opinion past the cap is refused and stays a draft", () => {
-    const ofKindDraft = (i: number) => addDraft({ ...draft, kind: CORRECTION_KINDS[i] });
+  test("nine drafts of one kind can all be kept as opinions", () => {
+    const kept = Array.from({ length: 9 }, () =>
+      decideRule(addDraft({ ...draft, kind: "no-verdict" }).id, "opinion")
+    );
 
-    for (let i = 0; i < 8; i++) decideRule(ofKindDraft(i).id, "opinion");
-    const ninth = ofKindDraft(8);
-
-    expect(decideRule(ninth.id, "opinion")).toEqual({
-      ok: false,
-      reason: "Opinions are capped at 8; retire one first",
-    });
-    expect(readRules().find((r) => r.id === ninth.id)?.status).toBe("draft");
+    expect(kept.filter((result) => result.ok)).toHaveLength(9);
   });
 });
 
@@ -360,9 +346,7 @@ const opinion: OpinionInput = {
   evidence: [],
 };
 
-function ofKind(index: number, base: OpinionInput = opinion): OpinionInput {
-  return { ...base, kind: CORRECTION_KINDS[index] };
-}
+const DEMO = ["demo"] as const;
 
 describe("addOpinion", () => {
   test("stores an approved opinion with its kind", () => {
@@ -374,43 +358,82 @@ describe("addOpinion", () => {
     ]);
   });
 
-  test("a second opinion on the same kind is refused, since both would share one rate", () => {
+  test("neither count, size nor kind refuses one", () => {
+    for (let n = 1; n <= 9; n++)
+      addOpinion({ ...opinion, when: `Case ${n}`, steering: "x".repeat(700) });
+
+    expect(readRules().filter(isOpinion)).toHaveLength(9);
+  });
+
+  test("an exact repeat answers with the saved one and adds nothing", () => {
     const first = addOpinion(opinion);
+    const again = addOpinion({ ...opinion, kind: undefined, evidence: ["said again"] });
 
-    expect(addOpinion({ ...opinion, when: "Reviewing a design" })).toEqual({
+    expect(again).toEqual({ ok: true, rule: first.rule, unchanged: true });
+    expect(readRules()).toHaveLength(1);
+  });
+
+  test("the same words for one project, or after a retirement, are a new opinion", () => {
+    const first = addOpinion(opinion);
+    addOpinion(opinion, DEMO);
+    retireRule(first.rule.id);
+    addOpinion(opinion);
+
+    expect(readRules().map((r) => [r.status, r.project])).toEqual([
+      ["retired", undefined],
+      ["approved", "demo"],
+      ["approved", undefined],
+    ]);
+  });
+
+  test("a renamed project still knows the opinion saved under its old name", () => {
+    addOpinion(opinion, ["old"]);
+
+    expect(addOpinion(opinion, ["new", "old"])).toMatchObject({ unchanged: true });
+    expect(addOpinion(opinion, ["unrelated"])).not.toHaveProperty("unchanged");
+  });
+});
+
+describe("moveOpinion", () => {
+  const saved = (scope: RuleScope = null) => addOpinion(opinion, scope).rule.id;
+
+  test("moves an opinion to one project and back to everywhere", () => {
+    const id = saved();
+
+    expect(moveOpinion(id, DEMO)).toMatchObject({ ok: true, rule: { project: "demo" } });
+    expect(readRules()[0].project).toBe("demo");
+    expect(moveOpinion(id, null).ok).toBe(true);
+    expect(readRules()[0]).not.toHaveProperty("project");
+  });
+
+  test("one that is already there stays as it is", () => {
+    const id = saved(["old"]);
+
+    expect(moveOpinion(id, ["new", "old"])).toMatchObject({ ok: true, unchanged: true });
+    expect(readRules()[0].project).toBe("old");
+  });
+
+  test("is refused where another opinion already says the same", () => {
+    const everywhere = saved();
+    const inDemo = saved(DEMO);
+
+    expect(moveOpinion(inDemo, null)).toEqual({
       ok: false,
-      reason: `Opinion ${first.ok ? first.rule.id : ""} already targets status-quo-bias, and two would share one rate; retire it first`,
+      reason: `Rule ${everywhere} already says this there; retire ${inDemo} instead`,
     });
   });
 
-  test("opinions past the character cap are refused", () => {
-    const long = { ...opinion, steering: "x".repeat(700) };
-    addOpinion(ofKind(0, long));
-    addOpinion(ofKind(1, long));
+  test("takes only an opinion, since any other rule ignores the project", () => {
+    const { id } = addDraft(draft);
 
-    const result = addOpinion(ofKind(2, long));
-
-    expect(result.ok).toBe(false);
-    expect(result.ok ? "" : result.reason).toStartWith(
-      "Opinions are capped at 1500 characters"
-    );
-    expect(readRules()).toHaveLength(2);
-  });
-
-  test("a retired opinion frees its place under the cap", () => {
-    const ids = Array.from({ length: 8 }, (_, i) => {
-      const result = addOpinion(ofKind(i));
-
-      return result.ok ? result.rule.id : "";
-    });
-    expect(addOpinion(ofKind(8))).toEqual({
+    expect(moveOpinion(id, DEMO)).toEqual({
       ok: false,
-      reason: "Opinions are capped at 8; retire one first",
+      reason: `Rule ${id} is no standing opinion, so it cannot be kept to one project`,
     });
-
-    retireRule(ids[0]);
-
-    expect(addOpinion(ofKind(8)).ok).toBe(true);
+    expect(moveOpinion("nope", DEMO)).toEqual({
+      ok: false,
+      reason: "No rule with id nope",
+    });
   });
 });
 
@@ -439,7 +462,7 @@ describe("opinionsContext", () => {
   test("lists approved opinions only, situation then steering", () => {
     addOpinion(opinion);
     const retired = addOpinion({ ...opinion, when: "Gone" });
-    if (retired.ok) retireRule(retired.rule.id);
+    retireRule(retired.rule.id);
     decideRule(addDraft(draft).id, "approved");
 
     expect(opinionsContext()).toBe(
@@ -453,5 +476,37 @@ describe("opinionsContext", () => {
 
   test("no opinions is no context", () => {
     expect(opinionsContext()).toBe("");
+    expect(projectOpinionsContext(DEMO)).toBe("");
+  });
+
+  test("an opinion of one project is in that project's text only", () => {
+    addOpinion(opinion, DEMO);
+
+    expect(opinionsContext()).toBe("");
+    expect(projectOpinionsContext(["other"])).toBe("");
+    expect(projectOpinionsContext(DEMO)).toBe(
+      [
+        "## Opinions for demo only",
+        "The user wants these in this project. Follow them on every turn:",
+        "- Designing a system: Treat the current setup as a choice, not a constraint.",
+      ].join("\n")
+    );
+  });
+
+  test("a renamed project goes by its current name and keeps its opinions", () => {
+    addOpinion(opinion, ["old"]);
+
+    expect(projectOpinionsContext(["new", "old"])).toStartWith(
+      "## Opinions for new only\n"
+    );
+  });
+
+  test("the digest says so once the last opinion left it, so the file does not go stale", () => {
+    expect(opinionsDigest()).toBe("");
+    const added = addOpinion(opinion);
+    expect(opinionsDigest()).toBe(opinionsContext());
+    moveOpinion(added.rule.id, DEMO);
+
+    expect(opinionsDigest()).toBe("## Opinions\nNone apply everywhere.");
   });
 });

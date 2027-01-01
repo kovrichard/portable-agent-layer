@@ -7,13 +7,13 @@
  *   opinion <id>            Keep a draft as an opinion, steering every session
  *   deny <id>               Reject a draft; it stays on record so it is not redrafted
  *   retire <id>             End an approved rule or opinion
- *   add-opinion --kind K --when W --steering S [--evidence E]
+ *   add-opinion --when W --steering S [--project [slug]] [--evidence E] [--kind K]
+ *   scope <id> --project <slug> | --everywhere   Move an opinion to one project or back
  *   legacy-opinions [--reviewed]   The old opinion tracker's opinions; --reviewed sets them aside
  */
 
 import {
   type AdaptationRule,
-  addOpinion,
   decideRule,
   isOpinion,
   readRules,
@@ -21,14 +21,13 @@ import {
   type TriggerProof,
 } from "../opinions/adaptation-rules";
 import { readTurns, type Turn } from "../opinions/adaptation-turns";
-import { CORRECTION_KINDS, type CorrectionKindName } from "../opinions/correction-kind";
 import {
   EFFECT_WINDOW_DAYS,
   type OpinionEffect,
   opinionEffectOf,
 } from "../opinions/correction-rates";
-import { gateAdvice } from "../opinions/opinion-gate";
-import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
+import { projectNamesAt } from "../progress/project-names";
+import { group, leaf, runCommand } from "../tools/lib/command";
 import {
   legacyOpinionLine,
   legacyOpinionsAdvice,
@@ -38,13 +37,16 @@ import {
   readLegacyOpinions,
   reviewedMessage,
 } from "./legacy-opinions";
+import { scopeName } from "./rule-scope";
+import { ruleSizeLines } from "./rule-size";
+import { addOpinionCommand, scopeCommand } from "./rule-standing";
 
 type DecideResult = ReturnType<typeof decideRule>;
 
 export const ruleCommand = group({
   summary: "Review the rules PAL drafted from your corrections",
   details:
-    "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
+    "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one.",
   commands: {
     list: leaf({
       summary: "Drafts waiting for a decision",
@@ -77,17 +79,8 @@ export const ruleCommand = group({
       args: "<id>",
       run: ({ positionals }) => report(positionals[0], retireRule(positionals[0])),
     }),
-    "add-opinion": leaf({
-      summary: "Write an opinion by hand; it is approved at once",
-      options: {
-        kind: { type: "string", description: "The correction kind it prevents" },
-        when: { type: "string", description: "The situation, in one sentence" },
-        steering: { type: "string", description: "The instruction, imperative" },
-        evidence: { type: "string", description: "Why it is needed" },
-      },
-      run: ({ values }) =>
-        cmdAddOpinion(values.kind, values.when, values.steering, values.evidence),
-    }),
+    "add-opinion": addOpinionCommand,
+    scope: scopeCommand,
     "legacy-opinions": leaf({
       summary:
         "Show the opinions the old opinion tracker left, to re-add the ones to keep",
@@ -117,14 +110,11 @@ function cmdList(all: boolean, json: boolean): number {
     return 0;
   }
 
-  if (rules.length === 0) {
-    console.log(all ? "No rules yet." : "No drafts waiting.");
-
-    return 0;
-  }
-
   const measure: Measure = { turns: readTurns(EFFECT_WINDOW_DAYS), rules: readRules() };
-  console.log(rules.map((rule) => formatRule(rule, measure)).join("\n\n"));
+  const none = all ? "No rules yet." : "No drafts waiting.";
+  const listed = rules.length > 0 ? rules.map((r) => formatRule(r, measure)) : [none];
+  const size = ruleSizeLines(projectNamesAt(process.cwd())).join("\n");
+  console.log([...listed, size].join("\n\n"));
 
   return 0;
 }
@@ -144,28 +134,21 @@ function formatRule(rule: AdaptationRule, measure: Measure): string {
       ? [`  trigger (${rule.trigger.side}): ${rule.trigger.pattern}`]
       : []),
     `  steering: ${rule.steering}`,
+    `  scope: ${scopeName(rule)}`,
     ...(rule.kind ? [`  kind: ${rule.kind}`] : []),
     ...(rule.check ? [`  check: ${rule.check}`] : []),
     ...(rule.proof ? [`  proof: ${formatProof(rule.proof)}`] : []),
     ...offerLines(rule),
-    ...gateLines(rule, measure),
     ...effectLines(rule, measure),
     ...rule.evidence.map((e) => `  evidence: ${e}`),
   ].join("\n");
 }
 
 function offerLines(rule: AdaptationRule): string[] {
-  if (rule.offer !== "opinion-only" || rule.status !== "draft" || rule.opinionGate)
-    return [];
+  if (rule.offer !== "opinion-only" || rule.status !== "draft") return [];
   const why = rule.trigger ? "the trigger did not prove" : "no trigger";
 
   return [`  offer: ${why}; keep it as an opinion or deny it`];
-}
-
-function gateLines(rule: AdaptationRule, { turns, rules }: Measure): string[] {
-  const advice = gateAdvice(rule, rules, turns);
-
-  return advice ? [`  no opinion: ${advice}`] : [];
 }
 
 function effectLines(rule: AdaptationRule, { turns, rules }: Measure): string[] {
@@ -249,32 +232,4 @@ function cmdLegacyReviewed(): number {
   console.log(message);
 
   return 0;
-}
-
-function correctionKind(kind: string | undefined): CorrectionKindName {
-  if (CORRECTION_KINDS.includes(kind as CorrectionKindName))
-    return kind as CorrectionKindName;
-  throw new UsageError(`--kind must be one of ${CORRECTION_KINDS.join(", ")}`);
-}
-
-function required(name: string, value: string | undefined): string {
-  if (!value?.trim()) throw new UsageError(`--${name} is required`);
-
-  return value.trim();
-}
-
-function cmdAddOpinion(
-  kind: string | undefined,
-  when: string | undefined,
-  steering: string | undefined,
-  evidence: string | undefined
-): number {
-  const result = addOpinion({
-    kind: correctionKind(kind),
-    when: required("when", when),
-    steering: required("steering", steering),
-    evidence: evidence?.trim() ? [evidence.trim()] : [],
-  });
-
-  return report(result.ok ? result.rule.id : "", result);
 }

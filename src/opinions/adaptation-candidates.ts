@@ -3,24 +3,19 @@
  * with the proof of its trigger. A proven candidate becomes a draft rule; one
  * whose trigger failed becomes a draft that can only be kept as an opinion, since
  * the mistake recurs even when no pattern catches it, but only once its kind has
- * recurred enough to measure. One the log is still too short to judge waits and
- * is proven again as the log grows. A new proof is appended as the candidate's
- * whole state, and reading keeps each candidate's newest proof.
+ * recurred often enough to be worth the user's review. One the log is still too
+ * short to judge waits and is proven again as the log grows. A new proof is
+ * appended as the candidate's whole state, and reading keeps each candidate's
+ * newest proof.
  */
 
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeDir } from "../bronze/bronze";
-import {
-  addDraft,
-  type DraftInput,
-  type OpinionGate,
-  readRules,
-  type TriggerProof,
-} from "./adaptation-rules";
+import { addDraft, type DraftInput, type TriggerProof } from "./adaptation-rules";
 import type { RequestedTurn } from "./adaptation-turns";
-import { opinionGate } from "./opinion-gate";
+import { hasCurrentKind } from "./correction-kind";
 import {
   type ProofVerdict,
   proofVerdict,
@@ -103,22 +98,24 @@ function canOnlyBeOpinion(candidate: Candidate): boolean {
   return unproven && !candidate.widens;
 }
 
-function gateFor(candidate: Candidate, turns: RequestedTurn[]): OpinionGate | undefined {
-  if (!candidate.kind || candidate.widens) return undefined;
+const RECURS_AT = 5;
 
-  return opinionGate(candidate.kind, readRules(), turns);
+function kindRecurs({ kind }: Candidate, turns: RequestedTurn[]): boolean {
+  if (!kind) return false;
+  const corrections = turns.filter(
+    (turn) =>
+      turn.confirmed === true && hasCurrentKind(turn) && turn.correctionKind.kind === kind
+  );
+
+  return corrections.length >= RECURS_AT;
 }
 
 function draftOf(candidate: Candidate, turns: RequestedTurn[]): DraftInput | null {
   const { id: _id, createdAt: _createdAt, verdict: _verdict, ...draft } = candidate;
-  const gate = gateFor(candidate, turns);
-  const gated = gate ? { ...draft, opinionGate: gate } : draft;
 
-  if (!canOnlyBeOpinion(candidate)) return gated;
+  if (!canOnlyBeOpinion(candidate)) return draft;
 
-  if (!candidate.kind || (gate && "corrections" in gate)) return null;
-
-  return { ...gated, offer: "opinion-only" };
+  return kindRecurs(candidate, turns) ? { ...draft, offer: "opinion-only" } : null;
 }
 
 function promoteIfDecided(candidate: Candidate, turns: RequestedTurn[]): void {

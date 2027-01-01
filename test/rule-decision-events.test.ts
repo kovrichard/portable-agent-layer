@@ -74,7 +74,7 @@ describe("every rule decision is an event in bronze", () => {
       evidence: [],
     });
 
-    expect(result.ok && decisions()).toEqual([[result.ok && result.rule.id, "added"]]);
+    expect(decisions()).toEqual([[result.rule.id, "added"]]);
   });
 
   test("a refused decision records nothing", () => {

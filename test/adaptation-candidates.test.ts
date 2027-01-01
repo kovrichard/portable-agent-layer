@@ -7,7 +7,7 @@ import {
   recordCandidate,
   reproveWaiting,
 } from "../src/opinions/adaptation-candidates";
-import { readRules } from "../src/opinions/adaptation-rules";
+import { decideRule, readRules } from "../src/opinions/adaptation-rules";
 import type { RequestedTurn } from "../src/opinions/adaptation-turns";
 import { CORRECTION_KINDS_VERSION } from "../src/opinions/correction-kind";
 import { freshTestDir } from "./lib/test-home";
@@ -86,7 +86,6 @@ describe("recordCandidate", () => {
 
     expect(readCandidates()[0]).toMatchObject({ verdict: "failed" });
     expect(readRules()).toMatchObject([{ status: "draft", offer: "opinion-only" }]);
-    expect(readRules()[0].opinionGate).toBeUndefined();
   });
 
   test("a failed candidate whose kind has too few corrections becomes no draft", () => {
@@ -96,32 +95,45 @@ describe("recordCandidate", () => {
     expect(readRules()).toEqual([]);
   });
 
+  test("other kinds, stale labels and unconfirmed turns do not count as its kind's corrections", () => {
+    const [fifth] = ofKind(1);
+    const label = (over: object) => ({
+      ...fifth,
+      correctionKind: { ...fifth.correctionKind, ...over },
+    });
+    const notCounted = [
+      label({ kind: "off-instruction" }),
+      label({ version: CORRECTION_KINDS_VERSION - 1 }),
+      { ...fifth, confirmed: false },
+    ] as RequestedTurn[];
+
+    recordCandidate(kinded, [...ofKind(4), ...notCounted, ...loud]);
+    expect(readRules()).toEqual([]);
+    recordCandidate(kinded, [...ofKind(4), ...notCounted, fifth, ...loud]);
+    expect(readRules()).toHaveLength(1);
+  });
+
   test("a failed candidate without a kind becomes no draft", () => {
     recordCandidate(candidate, [...ofKind(5), ...loud]);
 
     expect(readRules()).toEqual([]);
   });
 
-  test("a proven candidate whose kind has too few corrections is offered only as a rule", () => {
+  test("a proven candidate can be kept as an opinion however few corrections its kind has", () => {
     recordCandidate(kinded, [...ofKind(4), ...ordinary(20)]);
+    const [draft] = readRules();
 
-    expect(readRules()).toMatchObject([
-      { status: "draft", opinionGate: { corrections: 4 } },
-    ]);
-    expect(readRules()[0].offer).toBeUndefined();
+    expect(draft.offer).toBeUndefined();
+    expect(draft).not.toHaveProperty("opinionGate");
+    expect(decideRule(draft.id, "opinion").ok).toBe(true);
   });
 
-  test("a candidate repeating an undecided draft's kind carries the duplicate", () => {
+  test("a second candidate of a kind is offered like the first", () => {
     recordCandidate(kinded, [...ofKind(5), ...loud]);
-    const [first] = readRules();
-
     recordCandidate({ ...kinded, when: "again" }, [...ofKind(6), ...loud]);
 
-    expect(readRules()[1]).toMatchObject({
-      when: "again",
-      offer: "opinion-only",
-      opinionGate: { duplicates: first.id },
-    });
+    expect(readRules().map((r) => decideRule(r.id, "opinion").ok)).toEqual([true, true]);
+    expect(readRules()[1]).not.toHaveProperty("opinionGate");
   });
 
   test("a candidate without a trigger skips the proof and is offered as an opinion", () => {
@@ -134,7 +146,7 @@ describe("recordCandidate", () => {
     expect(readRules()).toMatchObject([{ status: "draft", offer: "opinion-only" }]);
   });
 
-  test("a candidate without a trigger meets the gate like a failed one", () => {
+  test("a candidate without a trigger needs its kind to recur like a failed one", () => {
     const { trigger: _trigger, ...opinion } = kinded;
 
     recordCandidate(opinion, [...ofKind(4), ...ordinary(20)]);
@@ -150,12 +162,6 @@ describe("recordCandidate", () => {
 
     expect(readCandidates()[0].verdict).toBe("untriggered");
     expect(readRules()).toHaveLength(1);
-  });
-
-  test("a proven candidate without a kind carries no gate", () => {
-    recordCandidate(candidate, [...corrections, ...ordinary(20)]);
-
-    expect(readRules()[0].opinionGate).toBeUndefined();
   });
 
   test("a failed widening becomes no draft", () => {
@@ -251,19 +257,13 @@ describe("reproveWaiting", () => {
     expect(readRules()).toHaveLength(1);
   });
 
-  test("a waiting candidate meets the gate as the log stands when it is proven", () => {
+  test("a waiting candidate that fails is judged by how often its kind recurred by then", () => {
     recordCandidate(kinded, [...ofKind(2), ...ordinary(5)]);
 
-    reproveWaiting([...ofKind(5), ...ordinary(20)]);
+    reproveWaiting([...ofKind(5), ...loud]);
 
-    expect(readRules()[0].opinionGate).toBeUndefined();
-  });
-
-  test("a widening carries no gate", () => {
-    recordCandidate({ ...kinded, widens: "r1" }, [corrections[0], ...ordinary(20)]);
-
-    expect(readRules()[0]).toMatchObject({ widens: "r1" });
-    expect(readRules()[0].opinionGate).toBeUndefined();
+    expect(readCandidates()[0]).toMatchObject({ verdict: "failed" });
+    expect(readRules()).toMatchObject([{ status: "draft", offer: "opinion-only" }]);
   });
 
   test("a waiting widening is proven again as a widening", () => {

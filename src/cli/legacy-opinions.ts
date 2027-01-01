@@ -1,11 +1,7 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { paths } from "../core/paths";
-import {
-  OPINION_CAP,
-  OPINION_CHARS,
-  recordRuleDecision,
-} from "../opinions/adaptation-rules";
+import { recordRuleDecision } from "../opinions/adaptation-rules";
 
 export interface LegacyOpinion {
   statement: string;
@@ -83,8 +79,7 @@ export function legacyOpinionLine(opinion: LegacyOpinion): string {
 
 export function legacyOpinionsAdvice(): string[] {
   return [
-    "Write the ones worth keeping with `pal cli rule add-opinion --kind K --when W --steering S`, then run `pal cli rule legacy-opinions --reviewed`.",
-    `The new store holds at most ${OPINION_CAP} opinions, ${OPINION_CHARS} characters together, and one opinion per correction kind.`,
+    "Write the ones worth keeping with `pal cli rule add-opinion --when W --steering S`, then run `pal cli rule legacy-opinions --reviewed`.",
   ];
 }
 

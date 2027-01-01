@@ -1690,7 +1690,7 @@
     {
       "name": "rule",
       "summary": "Review the rules PAL drafted from your corrections",
-      "details": "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
+      "details": "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one.",
       "commands": [
         {
           "name": "list",
@@ -1731,12 +1731,8 @@
         {
           "name": "add-opinion",
           "summary": "Write an opinion by hand; it is approved at once",
+          "details": "It applies everywhere unless --project names one project. The same words saved twice stay one opinion.",
           "options": [
-            {
-              "name": "kind",
-              "type": "string",
-              "description": "The correction kind it prevents"
-            },
             {
               "name": "when",
               "type": "string",
@@ -1748,9 +1744,38 @@
               "description": "The instruction, imperative"
             },
             {
+              "name": "project",
+              "type": "string",
+              "value": "[<slug>]",
+              "description": "Only in this project; with no slug, the project of this folder"
+            },
+            {
               "name": "evidence",
               "type": "string",
               "description": "Why it is needed"
+            },
+            {
+              "name": "kind",
+              "type": "string",
+              "description": "The correction kind it prevents, to see that kind's rate in list"
+            }
+          ]
+        },
+        {
+          "name": "scope",
+          "summary": "Move an opinion to one project, or back to everywhere",
+          "args": "<id>",
+          "options": [
+            {
+              "name": "project",
+              "type": "string",
+              "value": "[<slug>]",
+              "description": "Only in this project; with no slug, the project of this folder"
+            },
+            {
+              "name": "everywhere",
+              "type": "boolean",
+              "description": "In every project"
             }
           ]
         },
@@ -2591,7 +2616,7 @@
     {
       "name": "analyze",
       "summary": "PAL Learning Analysis — unified graduation + ratings report",
-      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --kind <kind> --when \"<situation>\" --steering \"<instruction>\"",
+      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --when \"<situation>\" --steering \"<instruction>\"",
       "options": [
         {
           "name": "actionable",
