@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { allEventsSince } from "../src/bronze/events";
 import { scopeOf } from "../src/progress/progress-tree";
-import { ROUND_COMMAND } from "../src/safety/minimum-prompt";
+import { endedLine, ROUND_COMMAND } from "../src/safety/minimum-prompt";
 import { newRun, type Run, readRun, writeRun } from "../src/safety/run-mode";
 import {
   MAX_STOP_BLOCKS,
@@ -78,8 +78,13 @@ describe("a stop past the floor with a target missed", () => {
   test("without a new round is asked for one", () => {
     start();
     stop();
-    expect(stop()).toContain("You stopped without logging a round");
-    expect(stop()).toContain("the floor passed at 16:30");
+    expect(stop()?.split("\n")).toEqual([
+      expect.stringContaining("the floor passed at 16:30"),
+      "You stopped without logging a round. Do one pass on the weakest part, check it against the bar, then log it.",
+      "Goal: a sharp brief",
+      expect.stringContaining(ROUND_COMMAND),
+      expect.stringContaining("Never raise a score to get out."),
+    ]);
   });
 
   test("whose round reaches the target is told to wrap up, then let through", () => {
@@ -120,7 +125,23 @@ describe("before the floor, and in a run that may not pass it", () => {
   test("a stop before the floor reads as it always did", () => {
     start();
     expect(stop(BEFORE)).toStartWith("Minimum run: 20 min left before the floor.");
-    expect(stop(BEFORE)).toContain("Only the user ends a minimum run early");
+    expect(stop(BEFORE)).toEndWith(
+      "Only the user ends a minimum run early; do not ask, decide and keep going."
+    );
+  });
+
+  test("the command's end line names the floor, and a miss only when it counted", () => {
+    const run = (extra: Partial<Run>) => {
+      start(extra);
+
+      return stored();
+    };
+    const after = "Ended the minimum run; its floor was 16:30.";
+    expect(endedLine(run({ latestEnd: undefined }), false)).toBe(after);
+    expect(endedLine(run({ rounds: [scored(9)] }), false)).toBe(after);
+    expect(endedLine(run({}), false)).toBe(
+      `${after} Targets missed: clarity is at 6/10 (target 9/10).`
+    );
   });
 
   test("a run started without a latest end stops at its floor, target missed or not", () => {
