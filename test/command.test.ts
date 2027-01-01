@@ -249,6 +249,15 @@ describe("dispatch", () => {
     expect(calls[0]?.values).toEqual(values);
   });
 
+  test.each([[["--near", ""]], [["--near="]]])(
+    "but an empty value, as an unset variable gives, is refused: %p",
+    async (args) => {
+      expect(await run("list", ...args)).toBe(1);
+      expect(err.join("\n")).toContain("--near is empty");
+      expect(calls).toEqual([]);
+    }
+  );
+
   test("an option that needs its value still refuses to stand alone", async () => {
     expect(await run("list", "--limit")).toBe(1);
     expect(await run("list", "--limit", "--near")).toBe(1);

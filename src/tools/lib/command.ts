@@ -9,7 +9,7 @@ import { type ParseArgsOptionDescriptor, parseArgs } from "node:util";
 export interface OptionSpec extends ParseArgsOptionDescriptor {
   description: string;
   value?: string;
-  /** May stand alone, which reads as an empty value. */
+  /** May stand alone, which reads as an empty value; an empty value itself is refused. */
   valueOptional?: boolean;
 }
 
@@ -135,12 +135,22 @@ function isFreeText(arg: string): boolean {
   return /\s/.test(arg);
 }
 
+/** An unset shell variable arrives as an empty value, which is no wish to leave the value out. */
+function refuseEmptyValues(args: string[], flags: string[]): void {
+  const empty = flags.find((flag) =>
+    args.some((arg, i) => arg === `${flag}=` || (arg === flag && args[i + 1] === ""))
+  );
+  if (empty) throw new UsageError(`${empty} is empty; give a value or only the flag`);
+}
+
 /** parseArgs refuses a string option without a value, so one that may stand alone gets an empty one. */
 function withEmptyValues(args: string[], options: OptionSpecs): string[] {
+  const flags = Object.keys(options)
+    .filter((name) => options[name]?.valueOptional)
+    .map((name) => `--${name}`);
+  refuseEmptyValues(args, flags);
   const standsAlone = (arg: string, next: string | undefined) =>
-    arg.startsWith("--") &&
-    options[arg.slice(2)]?.valueOptional === true &&
-    (next === undefined || next.startsWith("-"));
+    flags.includes(arg) && (next === undefined || next.startsWith("-"));
 
   return args.map((arg, index) => (standsAlone(arg, args[index + 1]) ? `${arg}=` : arg));
 }
