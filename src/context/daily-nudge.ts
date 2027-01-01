@@ -4,8 +4,11 @@ import { paths } from "../core/paths";
 import { isEnabled, isOptedIn } from "../core/settings";
 import { localDay } from "../core/wall-clock";
 import { loadEntityReviewNudge } from "../knowledge/entity-review";
+import { waitingDrafts } from "../opinions/adaptation-rules";
 import { loadAnalyzeNudge } from "../opinions/analyze-nudge";
+import { draftNudge } from "../opinions/draft-nudge";
 import { loadReactionAuditNudge } from "../opinions/reaction-audit";
+import { withCurrentProject } from "../progress/project-names";
 
 type ShownOn = Record<string, string>;
 
@@ -14,6 +17,8 @@ interface DueNudge {
   command: string;
   load: () => string;
   enabled?: () => boolean;
+  /** Passed on a single time, not again the next day. */
+  once?: true;
 }
 
 const DUE_NUDGES: DueNudge[] = [
@@ -30,8 +35,19 @@ function entityReviewNudge(): DueNudge {
   };
 }
 
+/** Each draft is its own reminder, and a reply that names its id has passed it on. */
+function ruleDraftNudges(): DueNudge[] {
+  return waitingDrafts().map((draft) => ({
+    key: `rule-draft:${draft.id}`,
+    command: draft.id,
+    load: () => draftNudge(withCurrentProject(draft)),
+    enabled: () => isEnabled("adaptationRules"),
+    once: true,
+  }));
+}
+
 function dueNudges(): DueNudge[] {
-  return [...DUE_NUDGES, entityReviewNudge()];
+  return [...DUE_NUDGES, entityReviewNudge(), ...ruleDraftNudges()];
 }
 
 function dueRemindersOn(): boolean {
@@ -68,6 +84,12 @@ export function pendingToday(
   return readShownOn()[key] === localDay(now) ? "" : reminder;
 }
 
+function pending({ key, load, once }: DueNudge, now: Date): string {
+  if (once) return readShownOn()[key] ? "" : load();
+
+  return pendingToday(key, load(), now);
+}
+
 export function acknowledgeMentioned(reply: string, now: Date = new Date()): void {
   const mentioned = dueNudges().filter((nudge) => reply.includes(nudge.command));
   if (!mentioned.length) return;
@@ -81,7 +103,7 @@ export function acknowledgeMentioned(reply: string, now: Date = new Date()): voi
 export function dueNudgeSections(now: Date = new Date()): string[] {
   return dueNudges()
     .filter(isSwitchedOn)
-    .map((nudge) => pendingToday(nudge.key, nudge.load(), now))
+    .map((nudge) => pending(nudge, now))
     .filter(Boolean);
 }
 
