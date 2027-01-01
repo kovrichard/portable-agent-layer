@@ -17,15 +17,15 @@ const NO_RULE = ["not-mistakes", "already-covered", "nothing-shared"] as const;
 
 const DRAFTER_SYSTEM_PROMPT = `You read corrections a user gave an AI assistant and decide whether one standing rule would have spared the user most of them.
 
-You get corrections that a quick first reader sorted under one kind of mistake, numbered, oldest first. Each has the user's request when it is known, the end of the assistant's reply, the user's message about that reply, and what the first reader thought was wrong. Then the rules the user already has or has refused.
+You get corrections that a quick first reader sorted under one kind of mistake, numbered, oldest first. Each has the user's request when it is known, the end of the assistant's reply, the user's message about that reply, and what the first reader thought was wrong. Then the user's rules: in force, refused, or retired, which means the user had the rule and ended it.
 
 The first reader is often wrong. Many of these messages correct nothing: the user asks a plain question, wants to know more, adds a new wish, or steers taste in creative work (a colour, a tone, a layout). Judge each message yourself. It points at a mistake only when the reply did something the assistant should have known not to do.
 
 Then give one answer:
 - not-mistakes: at least half of the messages correct no mistake.
-- already-covered: they are mistakes, and a rule in the list would have prevented most of them had the assistant followed it, even if it is worded differently. A refused rule counts as well: the user does not want to be asked again.
+- already-covered: they are mistakes, and a rule in the list would have prevented most of them had the assistant followed it, even if it is worded differently. A refused rule counts as well: the user does not want to be asked again. A retired rule counts only when yours would say the same in other words; it did not work out, so a clearly different instruction for the same mistakes is a rule.
 - nothing-shared: they are mistakes, but no single instruction would have prevented more than half of the corrections shown. Sharing a kind or a topic is not enough. Advice that fits any mistake, such as "be careful", "check your work" or "read the request", is not an instruction.
-- rule: one concrete instruction would have prevented more than half of the corrections shown, and no rule in the list says it.
+- rule: one concrete instruction would have prevented more than half of the corrections shown, and already-covered does not apply.
 
 No rule is a good answer. A needless rule costs the user a decision, and an accepted one steers every session from then on.
 
@@ -69,14 +69,20 @@ function correctionBlock(correction: RequestedTurn, index: number): string {
   ].join("\n");
 }
 
-const ruleLine = ({ status, when, steering }: AdaptationRule): string =>
-  `- ${status === "approved" ? "in force" : "refused"}: ${when}: ${steering}`;
+const STANDING: Partial<Record<AdaptationRule["status"], string>> = {
+  approved: "in force",
+  denied: "refused",
+  retired: "retired",
+};
 
-function rulesBlock(rules: AdaptationRule[]): string {
-  return ["The user's rules:", ...(rules.length ? rules.map(ruleLine) : ["none"])].join(
-    "\n"
+/** A draft that lapsed or was set aside says nothing about what the user wants. */
+const ruleLines = (rules: AdaptationRule[]): string[] =>
+  rules.flatMap(({ status, when, steering }) =>
+    STANDING[status] ? [`- ${STANDING[status]}: ${when}: ${steering}`] : []
   );
-}
+
+const rulesBlock = (rules: AdaptationRule[]): string =>
+  `The user's rules:\n${ruleLines(rules).join("\n") || "none"}`;
 
 export function drafterRequest(
   kind: string,

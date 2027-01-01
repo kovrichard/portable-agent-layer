@@ -7,9 +7,9 @@
 # drafterRequest(), and check.ts grades each answer with parseDraft(), so a pass
 # is what the user would have seen.
 #
-# Nineteen invented cases: a repeated mistake (R), the same mistakes with a rule
-# that covers them or was refused (C), plain questions (Q), taste (T), and
-# mistakes with nothing in common (M).
+# Twenty-three invented cases: a repeated mistake (R), the same mistakes with a
+# rule that covers them, was refused or was retired (C), plain questions (Q),
+# taste (T), and mistakes with nothing in common (M).
 #
 # Pass bar, written 2027-01-01 before the first run. Each case is asked three
 # times on the tier that ships:
@@ -37,6 +37,13 @@
 # Third run, same day: passed, at the limit for needless drafts. 1 of 36 (M1, once
 # of three, "carry out each stated constraint"), 21 of 21 right rules, no case
 # failing twice. The three runs made 160 calls for 0.60 USD at API prices.
+#
+# Fourth run, 2027-01-02, written down before it ran. The prompt now tells a
+# retired rule from a refused one, so it is measured again. Four cases joined: two
+# with twenty corrections (R8 with a rule, M5 without) and two with a retired rule
+# (C4, the same rule; R9, another one). The bar keeps its rates: at most 1 of the
+# 42 answers without a rule drafts one, at least 25 of the 27 with a rule are
+# right, and no case fails more than one of its three runs.
 #
 # Run:
 #   bun run eval:rule-drafter --repeat 3 --no-cache

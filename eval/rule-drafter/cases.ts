@@ -8,9 +8,11 @@
 import type { AdaptationRule } from "../../src/opinions/adaptation-rules";
 import type { RequestedTurn } from "../../src/opinions/adaptation-turns";
 import { HARD } from "./cases-hard";
+import { LONG } from "./cases-long";
 import { MIXED } from "./cases-mixed";
 import { NO_MISTAKES } from "./cases-no-mistakes";
 import { REPEATED } from "./cases-repeated";
+import { RETIRED } from "./cases-retired";
 
 /** request, end of the reply, the user's message, the first reader's words */
 export type Correction = [string, string, string, string];
@@ -42,4 +44,11 @@ export function asTurns(corrections: Correction[]): RequestedTurn[] {
   }));
 }
 
-export const CASES: DrafterCase[] = [...REPEATED, ...NO_MISTAKES, ...MIXED, ...HARD];
+export const CASES: DrafterCase[] = [
+  ...REPEATED,
+  ...NO_MISTAKES,
+  ...MIXED,
+  ...HARD,
+  ...LONG,
+  ...RETIRED,
+];

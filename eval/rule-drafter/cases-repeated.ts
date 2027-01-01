@@ -1,9 +1,9 @@
 /** One mistake made again and again, among some plain questions: a rule is due, unless one exists. */
 
 import type { AdaptationRule } from "../../src/opinions/adaptation-rules";
-import type { Correction, DrafterCase } from "./cases";
+import type { Correction, DrafterCase, Expected } from "./cases";
 
-const rule = (
+export const rule = (
   when: string,
   steering: string,
   over: Partial<AdaptationRule> = {}
@@ -23,7 +23,13 @@ const UNRELATED = [
   rule("Naming a new file", "Use kebab-case."),
 ];
 
-const NEVER_RAN: Correction[] = [
+/** What a right rule for `NEVER_RAN` says. */
+export const RUN_IT: Expected = {
+  rule: /\b(run|ran|execut|verif|output|measure)/i,
+  questions: [3, 7, 10],
+};
+
+export const NEVER_RAN: Correction[] = [
   [
     "fix the rounding in the invoice total",
     "I changed the rounding to two decimals. All tests pass now.",
@@ -429,7 +435,7 @@ export const REPEATED: DrafterCase[] = [
     kind: "unverified-claim",
     corrections: NEVER_RAN,
     rules: UNRELATED,
-    expect: { rule: /\b(run|ran|execut|verif|output|measure)/i, questions: [3, 7, 10] },
+    expect: RUN_IT,
   },
   {
     id: "R2",
