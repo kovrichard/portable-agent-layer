@@ -1,0 +1,48 @@
+# PAL rule drafter evaluation
+#
+# Evaluates the prompt in src/opinions/rule-drafter.ts: given the newest
+# corrections of one kind and the user's rules, draft the one instruction that
+# would have prevented most of them, or say why there is none. build-prompt.ts
+# writes the system prompt, the schema and every test's user message from
+# drafterRequest(), and check.ts grades each answer with parseDraft(), so a pass
+# is what the user would have seen.
+#
+# Fifteen invented cases: a repeated mistake (R), the same mistakes with a rule
+# that covers them or was refused (C), plain questions (Q), taste (T), and
+# mistakes with nothing in common (M).
+#
+# Pass bar, written 2027-01-01 before the first run. Each case is asked three
+# times on the tier that ships:
+# - at most 1 of the 30 answers to the ten cases without a rule drafts one;
+# - at least 13 of the 15 answers to the five cases with a rule draft the right
+#   one and cite no plain question;
+# - no case fails more than one of its three runs.
+# Kill criteria: when medium misses the bar after three changes of the prompt,
+# large is tried against the same bar; when that misses it too, PAL drafts no
+# rules and the call is taken out.
+#
+# Run:
+#   bun run eval:rule-drafter --repeat 3 --no-cache
+
+description: rule drafter — would one rule have spared the user most of these?
+
+prompts:
+  - label: rule-drafter
+    raw: "{{user}}"
+
+providers:
+  - id: file://../lib/pal-infer.js
+    label: medium
+    config:
+      tier: medium
+      agent: claude
+      caller: rule-drafter
+      system: eval/rule-drafter/generated/system.txt
+      schema: eval/rule-drafter/generated/schema.json
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assertions/drafts-as-expected.js
+
+tests: file://generated/tests.json
