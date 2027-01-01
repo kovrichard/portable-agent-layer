@@ -15,6 +15,7 @@ import {
   DEFAULT_UNATTENDED_RULES,
   describeRun,
   GIT_RULE,
+  latestEndLabel,
   newRun,
   PICKS_TASKS_IN_AGENDA,
   PICKS_TASKS_RULES,
@@ -50,6 +51,11 @@ function timebox(...args: string[]): Promise<number> {
 
 function unattended(...args: string[]): Promise<number> {
   return runCommand(unattendedCommand as Command, args, ["pal", "cli", "unattended"]);
+}
+
+function setMode(mode: "reactive" | "proactive"): void {
+  writeFileSync(settingsPath(), JSON.stringify({ mode: { default: mode } }));
+  reload();
 }
 
 function stored(): Run | null {
@@ -216,11 +222,6 @@ describe("pal cli unattended", () => {
 
 describe("an unattended run in a proactive project", () => {
   const PICKED = [...unattendedRules(false, [], true), GIT_RULE];
-
-  function setMode(mode: "reactive" | "proactive"): void {
-    writeFileSync(settingsPath(), JSON.stringify({ mode: { default: mode } }));
-    reload();
-  }
 
   beforeEach(() => setMode("proactive"));
 
@@ -549,5 +550,77 @@ describe("pal cli minimum", () => {
     await timebox("start", "--for", "15m");
     expect(await minimum("end")).toBe(1);
     expect(stored()?.kind).toBe("timebox");
+  });
+
+  test("a reactive project hears nothing of going on past the floor", async () => {
+    await startFloor();
+    expect(stored()?.latestEnd).toBeUndefined();
+    expect(printed.join("\n")).not.toContain("After the floor");
+    expect(printed.join("\n")).not.toContain("Before the first pass");
+    expect(minimumEvents()[0]).not.toHaveProperty("missed");
+  });
+
+  describe("in a proactive project", () => {
+    const TARGETS = ["--bar", "clarity: 9/10, reread", "--bar", "proof: 8/10, sources"];
+
+    function startPassing(...bar: string[]): Promise<number> {
+      return minimum("start", "--for", "30m", "--goal", GOAL, ...bar);
+    }
+
+    function round(scores: string): Promise<number> {
+      return minimum("round", "--scores", scores, "--weakest", "w", "--did", "d");
+    }
+
+    beforeEach(() => setMode("proactive"));
+
+    test("start sets the latest end to twice the floor and has the user told", async () => {
+      expect(await startPassing(...TARGETS)).toBe(0);
+      const run = stored() as Run;
+      const minutes = (iso = "") =>
+        (Date.parse(iso) - Date.parse(run.startedAt)) / 60_000;
+      expect(Math.round(minutes(run.until))).toBe(30);
+      expect(Math.round(minutes(run.latestEnd))).toBe(60);
+      expect(printed.join("\n")).toEndWith(
+        `\nBefore the first pass, write to the user in one short message, because they may still be there to object: the goal, the bar, the floor, and that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest. Any message from them after the floor ends it.`
+      );
+      expect(minimumEvents()).toMatchObject([{ change: "started", missed: 2 }]);
+    });
+
+    test("start refuses a bar without a target out of ten, naming it", async () => {
+      expect(await startPassing("--bar", "proof: 8/10, sources", "--bar", BAR)).toBe(1);
+      expect(errors.join("\n")).toContain(`Without one: ${BAR}`);
+      expect(stored()).toBeNull();
+    });
+
+    test("round refuses scores that leave a dimension out", async () => {
+      await startPassing(...TARGETS);
+      expect(await round("clarity: 6/10, evidence: 9/10")).toBe(1);
+      expect(errors.join("\n")).toContain('--scores lacks "proof: n/10"');
+      expect(stored()?.rounds).toEqual([]);
+      expect(await round("clarity: 9/10, proof: 7/10")).toBe(0);
+      expect(minimumEvents().at(-1)).toMatchObject({ change: "round", missed: 1 });
+    });
+
+    test("end says what was missed and keeps the reason", async () => {
+      await startPassing(...TARGETS);
+      await round("clarity: 9/10, proof: 7/10");
+      expect(await minimum("end", "--why", " ")).toBe(1);
+      expect(stored()).not.toBeNull();
+      printed = [];
+      expect(await minimum("end", "--why", "the sources are paywalled")).toBe(0);
+      expect(printed[0]).toEndWith("Targets missed: proof is at 7/10 (target 8/10).");
+      const ended = minimumEvents().at(-1);
+      expect(ended).toMatchObject({ change: "ended", missed: 1 });
+      expect(contentFor(ended?.id as string)).toMatchObject({
+        why: "the sources are paywalled",
+      });
+    });
+
+    test("a mode changed during the run does not change the run", async () => {
+      await startPassing(...TARGETS);
+      setMode("reactive");
+      expect(await round("clarity: 6/10")).toBe(1);
+      expect(stored()?.latestEnd).toBeDefined();
+    });
   });
 });

@@ -68,7 +68,7 @@ export async function getPromptContext(
   const userText = isSystemText(prompt) ? "" : prompt;
   const parts = [
     getWallClockReminder(),
-    withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
+    userText && withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
     userText &&
       withinBudget(() => scheduledPromptsReminder(process.cwd(), sessionId), BUDGET_MS),
     userText && withinBudget(() => promptRulesReminder(userText, sessionId), BUDGET_MS),

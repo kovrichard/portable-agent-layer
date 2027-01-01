@@ -16,6 +16,8 @@ interface ModeRules {
   actsUnasked: boolean;
   /** Whether an unattended run that finished its list goes on with tasks it picks itself. */
   runPicksTasks: boolean;
+  /** Whether a minimum run goes on after its floor while a score is under its target. */
+  runPassesFloor: boolean;
 }
 
 const REACTIVE_SCOPE = `## Scope
@@ -42,11 +44,13 @@ const RULES: Record<Mode, ModeRules> = {
     selfChecks: {},
     actsUnasked: false,
     runPicksTasks: false,
+    runPassesFloor: false,
   },
   proactive: {
     scope: PROACTIVE_SCOPE,
     actsUnasked: true,
     runPicksTasks: true,
+    runPassesFloor: true,
     selfChecks: {
       debugging:
         "Debugging something? If so, reproduce the failure before fixing and change one thing at a time — then look for the same cause elsewhere and fix that too, in its own commit.",
@@ -82,3 +86,6 @@ export const selfCheckWording = (cwd?: string): SteeringWording =>
   RULES[modeFor(cwd)].selfChecks;
 
 export const runPicksTasks = (cwd?: string): boolean => RULES[modeFor(cwd)].runPicksTasks;
+
+export const runPassesFloor = (cwd?: string): boolean =>
+  RULES[modeFor(cwd)].runPassesFloor;

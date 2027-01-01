@@ -49,6 +49,8 @@ export interface Run {
   bar?: string[];
   rounds?: MinimumRound[];
   roundsAtLastBlock?: number;
+  /** Set at the start when a minimum run goes on past its floor while a target is missed. */
+  latestEnd?: string;
 }
 
 const MINUTE_MS = 60_000;
@@ -216,8 +218,10 @@ export function newRun(fields: {
   picksTasks?: boolean;
   goal?: string;
   bar?: string[];
+  latestEnd?: Date;
 }): Run {
   return {
+    ...(fields.latestEnd ? { latestEnd: fields.latestEnd.toISOString() } : {}),
     ...(fields.estimateMinutes ? { estimateMinutes: fields.estimateMinutes } : {}),
     ...(fields.picksTasks ? { picksTasks: true } : {}),
     ...(fields.kind === "minimum"
@@ -246,6 +250,13 @@ export function newRun(fields: {
 export function untilLabel(run: Run): string {
   return localHourMinute(new Date(run.until));
 }
+
+/** Twice the floor, so a target that is never reached costs at most as much again. */
+export const latestEndFor = (start: Date, floor: Date): Date =>
+  new Date(2 * floor.getTime() - start.getTime());
+
+export const latestEndLabel = (run: Run): string =>
+  localHourMinute(new Date(run.latestEnd ?? run.until));
 
 export function minutesLeft(run: Run, now: Date = new Date()): number {
   return Math.max(0, Math.ceil((Date.parse(run.until) - now.getTime()) / MINUTE_MS));
@@ -284,6 +295,11 @@ function roundLine(round: MinimumRound): string {
 
 function minimumLines(run: Run): string[] {
   const lines: string[] = [];
+
+  if (run.latestEnd)
+    lines.push(
+      `After the floor it goes on while a score is under its target, until ${latestEndLabel(run)} at the latest.`
+    );
 
   if (run.goal) lines.push(`Goal: ${run.goal}`);
 

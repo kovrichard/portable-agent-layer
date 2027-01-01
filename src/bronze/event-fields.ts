@@ -321,6 +321,7 @@ export const EVENT_FIELDS = {
     "minutesLeft",
     "bar",
     "early",
+    "missed",
   ],
   worktree_pruned: ["branch"],
   worktree_prune_failed: ["branch"],

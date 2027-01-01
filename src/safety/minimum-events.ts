@@ -1,10 +1,11 @@
 /**
  * Each step of a minimum run, as one `minimum_run` event: the start, every
  * round, every push-back with its lens, the floor, the cap and the end. The
- * goal, bar and round text go to the content store.
+ * goal, bar, round text and the reason for an end go to the content store.
  */
 
 import { appendEvent, logQuietly } from "../bronze/events";
+import { missedTargets } from "./minimum-targets";
 import { minutesLeft, type Run } from "./run-mode";
 
 export type MinimumChange =
@@ -38,6 +39,7 @@ export function logMinimum(
         minutesLeft: minutesLeft(run, now),
         bar: run.bar?.length ?? 0,
         ...(detail.early !== undefined && { early: detail.early }),
+        ...(run.latestEnd && { missed: missedTargets(run).length }),
       },
       { ts: now.toISOString(), ...(detail.content && { content: detail.content }) }
     )
