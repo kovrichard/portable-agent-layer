@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { allEventsSince } from "../src/bronze/events";
 import { scopeOf } from "../src/progress/progress-tree";
 import { endedLine, ROUND_COMMAND } from "../src/safety/minimum-prompt";
+import { MAX_READER_CHECKS } from "../src/safety/minimum-targets";
 import { newRun, type Run, readRun, writeRun } from "../src/safety/run-mode";
 import {
   MAX_STOP_BLOCKS,
@@ -28,6 +29,11 @@ const scored = (score: number) => ({
   scores: `clarity: ${score}/10`,
   weakest: "the intro",
   did: "d",
+});
+
+const read = (own: number, reader: number) => ({
+  ...scored(own),
+  reader: { scores: `clarity: ${reader}/10`, findings: `clarity ${reader}/10, vague` },
 });
 
 function start(extra: Partial<Run> = {}): void {
@@ -87,17 +93,45 @@ describe("a stop past the floor with a target missed", () => {
     ]);
   });
 
-  test("whose round reaches the target is told to wrap up, then let through", () => {
+  test("whose own round reaches the target is sent to a fresh reader first", () => {
     start();
     stop();
     logRound(9);
-    expect(stop()).toContain("the floor is reached (2 rounds logged)");
-    expect(stop()).toBeNull();
+    expect(stop()).toStartWith(
+      "Minimum run: the floor passed at 16:30 and your scores say every target is reached, but nobody else has looked. Do a final check against the bar and log it"
+    );
+    expect(end("pal cli minimum end")).toContain("no fresh reader has scored the work");
+    expect(end('pal cli minimum end --why "w"')).toBeNull();
+    expect(end("bun test")).toBeNull();
   });
 
-  test("goes on again when the final check finds a target missed after all", () => {
-    start({ rounds: [scored(9)] });
-    expect(stop()).toContain("the floor is reached");
+  test("goes by the reader's scores, which it is given with what the reader found", () => {
+    start({ rounds: [read(9, 6)] });
+    expect(stop()).toContain("but clarity is at 6/10 (target 9/10). Go on");
+    expect(stop(PAST_FLOOR)).toContain("You stopped without logging a round");
+    start({ rounds: [read(9, 6)] });
+    expect(stop()).toContain("\nA fresh reader found: clarity 6/10, vague\n");
+  });
+
+  test("whose work the reader passes is told to summarise, then let through", () => {
+    start({ rounds: [read(9, 9)] });
+    expect(stop()).toBe(
+      "Minimum run: the floor is reached, and a fresh reader's scores reach every target (clarity: 9/10). Log no further round; summarise for the user: the goal, the final scores per bar dimension, what changed across the rounds, and what is still weakest. Give the reader's scores next to your own."
+    );
+    expect(stop()).toBeNull();
+    expect(end("pal cli minimum end")).toBeNull();
+  });
+
+  test.each([
+    ["the checks are used up", { readerChecks: MAX_READER_CHECKS }, "still weakest."],
+    [
+      "no reader can score it",
+      { readerOff: "no route" },
+      "No fresh reader scored the work (no route), so say that the scores are your own.",
+    ],
+  ])("goes by its own scores once %s", (_, extra, ending) => {
+    start({ rounds: [scored(9)], ...extra });
+    expect(stop()).toEndWith(ending);
     logRound(7);
     expect(stop()).toContain("clarity is at 7/10 (target 9/10)");
     logRound(9);
@@ -170,7 +204,7 @@ describe("ways out past the floor", () => {
   test("it needs none once the targets are reached or the latest end is there", () => {
     start();
     expect(end("pal cli minimum end", LATEST_END)).toBeNull();
-    logRound(9);
+    start({ rounds: [read(9, 9)] });
     expect(end("pal cli minimum end")).toBeNull();
   });
 

@@ -284,7 +284,7 @@ export const minimumCommand = group({
   summary:
     "Keep working at least until a floor time, improving the weakest part each pass",
   details:
-    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it.',
+    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it. When the agent says every target is reached, a fresh reader scores a copy of the work, at most twice, and its scores decide.',
   commands: {
     start: leaf({
       summary: "Start a minimum run with its goal and bar",

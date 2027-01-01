@@ -24,6 +24,8 @@ export interface MinimumRound {
   scores: string;
   weakest: string;
   did: string;
+  /** What a model that did not do the work made of it; its scores count instead of the agent's. */
+  reader?: { scores: string; findings: string };
 }
 
 export interface Run {
@@ -51,6 +53,10 @@ export interface Run {
   roundsAtLastBlock?: number;
   /** Set at the start when a minimum run goes on past its floor while a target is missed. */
   latestEnd?: string;
+  /** Counted when a check starts, so one that is cut off is paid for only once more. */
+  readerChecks?: number;
+  /** Why no fresh reader can score this run; its own scores then decide. */
+  readerOff?: string;
 }
 
 const MINUTE_MS = 60_000;
@@ -290,7 +296,9 @@ function timeLine(run: Run, now: Date): string {
 }
 
 function roundLine(round: MinimumRound): string {
-  return `${localHourMinute(new Date(round.at))} scores: ${round.scores}; weakest: ${round.weakest}; did: ${round.did}`;
+  const reader = round.reader ? `; fresh reader: ${round.reader.findings}` : "";
+
+  return `${localHourMinute(new Date(round.at))} scores: ${round.scores}; weakest: ${round.weakest}; did: ${round.did}${reader}`;
 }
 
 function minimumLines(run: Run): string[] {
@@ -298,7 +306,7 @@ function minimumLines(run: Run): string[] {
 
   if (run.latestEnd)
     lines.push(
-      `After the floor it goes on while a score is under its target, until ${latestEndLabel(run)} at the latest.`
+      `After the floor it goes on while a score is under its target, until ${latestEndLabel(run)} at the latest. A round logged then that says every target is reached is checked by a fresh reader PAL starts, at most twice, and the reader's scores decide. Give that command 5 minutes.`
     );
 
   if (run.goal) lines.push(`Goal: ${run.goal}`);

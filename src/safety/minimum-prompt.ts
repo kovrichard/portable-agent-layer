@@ -5,7 +5,12 @@
  * on the rounds logged, so a push-back that demands a missing round skips none.
  */
 
-import { missedTargets, missedText, targetsPastFloor } from "./minimum-targets";
+import {
+  awaitsReader,
+  missedTargets,
+  missedText,
+  targetsPastFloor,
+} from "./minimum-targets";
 import {
   isOver,
   latestEndLabel,
@@ -81,7 +86,11 @@ function lastRoundLines(run: Run): string[] {
   const round = lastRound(run);
   if (!round) return ["Last round: no round logged yet."];
 
-  return [`Last round scores: ${round.scores}`, `Weakest point: ${round.weakest}`];
+  return [
+    `Last round scores: ${round.scores}`,
+    `Weakest point: ${round.weakest}`,
+    ...(round.reader ? [`A fresh reader found: ${round.reader.findings}`] : []),
+  ];
 }
 
 function barLines(run: Run): string[] {
@@ -132,12 +141,17 @@ function passPrompt(run: Run, now: Date): string {
 const ASKED =
   "Your reply asks the user something. Questions belong in the intake, not the floor: pick the sensible default yourself, say which in the next round's --did, and keep going.";
 
-/** The push-back for a stop before the floor, or after it while a target keeps the run going; else null. */
+const readerRequest = (run: Run): string =>
+  `Minimum run: the floor passed at ${untilLabel(run)} and your scores say every target is reached, but nobody else has looked. Do a final check against the bar and log it with \`${ROUND_COMMAND}\`, giving the command 5 minutes: PAL has a fresh reader score the work, and its scores decide whether the run may end. Add --work "<file>" when the result is in a file git ignores or outside the repository.`;
+
+/** The push-back for a stop before the floor, or after it while a target or a missing check keeps the run going; else null. */
 export function minimumStopReason(
   run: Run,
   now: Date = new Date(),
   replyAsked = false
 ): string | null {
+  if (awaitsReader(run, now)) return readerRequest(run);
+
   if (isOver(run, now) && targetsPastFloor(run, now).length === 0) return null;
   const prompt = skippedRound(run) ? skippedRoundPrompt(run, now) : passPrompt(run, now);
 
@@ -173,6 +187,17 @@ export function endedLine(run: Run, early: boolean): string {
   return `${ended}${missedSentence(run, "Targets missed")}`;
 }
 
+const SUMMARISE =
+  "summarise for the user: the goal, the final scores per bar dimension, what changed across the rounds, and what is still weakest.";
+
 export function floorReachedMessage(run: Run): string {
-  return `Minimum run: the floor is reached (${run.rounds?.length ?? 0} rounds logged). Do a final check against the bar, log the final round with \`${ROUND_COMMAND}\`, then summarise for the user: the goal, the final scores per bar dimension, what changed across the rounds, and what is still weakest.${missedSentence(run, "It ends with a target missed, so say that too")}`;
+  const reader = lastRound(run)?.reader;
+
+  if (reader && missedTargets(run).length === 0)
+    return `Minimum run: the floor is reached, and a fresh reader's scores reach every target (${reader.scores}). Log no further round; ${SUMMARISE} Give the reader's scores next to your own.`;
+  const unread = run.readerOff
+    ? ` No fresh reader scored the work (${run.readerOff}), so say that the scores are your own.`
+    : "";
+
+  return `Minimum run: the floor is reached (${run.rounds?.length ?? 0} rounds logged). Do a final check against the bar, log the final round with \`${ROUND_COMMAND}\`, then ${SUMMARISE}${unread}${missedSentence(run, "It ends with a target missed, so say that too")}`;
 }
