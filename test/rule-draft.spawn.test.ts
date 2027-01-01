@@ -136,11 +136,12 @@ describe("what a correction costs", () => {
   });
 
   test("a draft of an earlier PAL does not hold the next one back", async () => {
-    earlierRule({ status: "draft" });
+    const old = earlierRule({ status: "draft" });
     correct(20);
     await draftRuleWhenDue();
 
-    expect(waitingDrafts()).toHaveLength(1);
+    expect(looks()).toHaveLength(1);
+    expect(waitingDrafts().map((draft) => draft.id)).not.toContain(old.id);
   });
 
   test("nothing is drafted while the rules from corrections are switched off", async () => {

@@ -28,6 +28,12 @@
 # drafts one, at least 19 of the 21 with a rule are right, and no case fails more
 # than one of its three runs.
 #
+# Second run, same day: missed, 54 of 57. M4 (five of twelve share a mistake) got
+# a rule all three times: "open the material the user supplied". It would have
+# prevented nine of the twelve, so the case was wrong, not the answer. M4 is
+# written anew with seven mistakes that one instruction cannot reach; the prompt
+# and the bar stay as they were.
+#
 # Run:
 #   bun run eval:rule-drafter --repeat 3 --no-cache
 
