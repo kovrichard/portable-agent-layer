@@ -39,12 +39,15 @@ Each draft prints as:
   widens: <id of an approved rule>        (only on a widening)
   trigger (<prompt|reply>): <pattern>
   steering: <steering>
+  scope: everywhere
   check: <how to tell the steering was followed>
   proof: fired on <n>/<n> corrections, <n>/<n> ordinary turns
   evidence: <line>
 ```
 
-- If the output is `No drafts waiting.`, tell the user that and stop.
+The last line, `Standing rules per session: …`, is the size of the opinions already approved, not a draft. Pass it on only when a `Warning:` follows it.
+
+- If the output starts with `No drafts waiting.`, tell the user that and stop.
 - Otherwise present every draft in the format under "Output format", then ask the user to approve or deny each one. Keep the ids from this listing; they are what a follow-up decision refers to.
 
 When the user asks about rules already decided (approved, denied, history, all rules), run `pal cli rule list --all` instead and present them the same way, showing each rule's status.
@@ -110,6 +113,6 @@ After each decision, output the CLI's result line (or error reason) verbatim and
 ## Do NOT use
 
 - To change the shipped contextual-steering hints. Those live under the `steering` key in `~/.pal/settings.json`, not in rules.
-- To write an opinion by hand or to end an approved rule or opinion. Those are `pal cli rule add-opinion` and `pal cli rule retire <id>`.
+- To write an opinion by hand, to keep one to a single project, or to end an approved rule or opinion. Those are `pal cli rule add-opinion`, `pal cli rule scope <id>` and `pal cli rule retire <id>`.
 - To edit, reword, or merge a draft. Editing is not supported; the only outcomes are approve or deny.
 - To approve or deny on the user's behalf because a draft "looks reasonable". Wait for the explicit decision.
