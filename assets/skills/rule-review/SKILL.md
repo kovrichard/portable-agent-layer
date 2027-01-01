@@ -18,7 +18,7 @@ metadata:
 
 # Rule review
 
-A rule is "in this situation (when), steer the assistant like this (steering)", backed by evidence from the user's past corrections. PAL drafts one when the user has corrected the same kind of mistake often enough, and waits for the answer before it drafts another. A draft steers nothing until the user approves it; then it is an opinion and steers every session it applies to. A denied draft stays on record so it is never drafted again, and PAL waits for twice as many corrections before it drafts for that kind again. A draft can only be approved or denied, never edited.
+A rule is "in this situation (when), steer the assistant like this (steering)", backed by evidence from the user's past corrections. PAL drafts one when the user has corrected the same kind of mistake often enough, and waits for the answer before it drafts another; a draft nobody answers lapses after the user has worked on several more days. A draft steers nothing until the user approves it; then it is an opinion and steers every session it applies to. A denied draft stays on record so it is never drafted again, and PAL waits for twice as many corrections before it drafts for that kind again. A draft can only be approved or denied, never edited.
 
 Your job: show the user the draft and record their decision. The decision is the user's alone. Never approve or deny a draft the user has not explicitly decided on.
 
@@ -50,7 +50,7 @@ The last line, `Standing rules per session: …`, is the size of the opinions al
 - If the output starts with `No drafts waiting.`, tell the user that and stop.
 - Otherwise present every draft in the format under "Output format", then ask the user to approve or deny each one. Keep the ids from this listing; they are what a follow-up decision refers to.
 
-When the user asks about rules already decided (approved, denied, history, all rules), run `pal cli rule list --all` instead and present them the same way, showing each rule's status. A rule marked `set-aside` is a draft an earlier version of PAL wrote; it waits for no answer and cannot be approved or denied. A rule with a `trigger` line, and maybe `check` and `proof`, comes from an earlier version too: once approved, it steers only when its trigger matches.
+When the user asks about rules already decided (approved, denied, history, all rules), run `pal cli rule list --all` instead and present them the same way, showing each rule's status. A rule marked `lapsed` is a draft the user never answered; it no longer waits, but they can still approve or deny it. A rule marked `set-aside` is a draft an earlier version of PAL wrote; it waits for no answer and cannot be approved or denied. A rule with a `trigger` line, and maybe `check` and `proof`, comes from an earlier version too: once approved, it steers only when its trigger matches.
 
 ### 2. Resolve which draft the user means
 
@@ -73,7 +73,7 @@ pal cli rule approve <id>
 pal cli rule deny <id>
 ```
 
-Report the CLI's result line verbatim, e.g. `Rule 3f9a1c2e approved, applies everywhere: <situation>`.
+Report the CLI's result line verbatim, e.g. `Rule 3f9a1c2e approved, applies everywhere: <situation>`. `approve` also prints the `Standing rules per session: …` line; pass that on only when a `Warning:` follows it. When an opinion with the same words exists, it says `Draft <id> says what an opinion already says, so it adds none.`; report that line too.
 
 If the command exits 1, report its reason verbatim. The reasons are:
 

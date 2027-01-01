@@ -224,7 +224,7 @@ Your setup should be able to travel with you.
 ## Features
 
 - **Memory across sessions**: when a session starts, PAL loads who you are, your active projects and where your last session's work stopped. When it ends, PAL saves a summary and any corrections for next time
-- **Learns from your corrections**: tell an agent it got something wrong and PAL labels the mistake. When the same kind keeps coming back, it drafts one rule and asks you once. Approve it with `pal cli rule approve` and every agent follows it from the next session
+- **Learns from your corrections**: tell an agent it got something wrong and PAL labels the mistake. When the same kind keeps coming back, it drafts one rule and asks you. Approve it with `pal cli rule approve` and every agent follows it from the next session
 - **Done means checked**: before the first change, the agent writes down what must be true at the end, and the work counts as done only when a tool has shown each item
 - **Built-in skills**: research, PDFs, slide decks, frontend design, humanizing text and more. See [Skills](#skills)
 - **Cross-agent**: one memory shared by Claude Code, opencode, Cursor, GitHub Copilot, Codex and Antigravity CLI
