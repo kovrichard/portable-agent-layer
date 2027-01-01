@@ -13,3 +13,10 @@ export function projectOpinions(cwd: string = sessionDir()): string {
 
   return names ? projectOpinionsContext(names) : "";
 }
+
+/** For text that outlives the session or reaches other projects. */
+export function withoutProjectOpinions(reminder: string): string {
+  const section = projectOpinions();
+
+  return section ? reminder.replace(`${section}\n`, "") : reminder;
+}

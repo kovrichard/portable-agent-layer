@@ -13,6 +13,7 @@ import type { AgentName } from "../core/agent-registry";
 import { isSubagentPayload } from "../core/hook-payload";
 import { platform } from "../core/paths";
 import type { AgentTarget } from "./context";
+import { withoutProjectOpinions } from "./project-opinions";
 
 export interface ContextEnvelope {
   /** Whether the agent parses stdout as JSON or reads it as raw text. */
@@ -115,9 +116,10 @@ export function copilotInstructions(context: string): string {
   return `---\napplyTo: "**"\n---\n\n${context}`;
 }
 
+/** Copilot loads the file in every folder, so one project's opinions stay out of it. */
 export function writeCopilotInstructions(context: string): void {
   const dir = resolve(platform.copilotDir(), "instructions");
   mkdirSync(dir, { recursive: true });
   const path = resolve(dir, "pal-session.instructions.md");
-  writeFileSync(path, copilotInstructions(context), "utf-8");
+  writeFileSync(path, copilotInstructions(withoutProjectOpinions(context)), "utf-8");
 }

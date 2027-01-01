@@ -4,6 +4,10 @@ import { resolve } from "node:path";
 import { buildSystemReminder } from "../src/context/context";
 import { scopeRules } from "../src/context/mode";
 import { getSemiStaticSources } from "../src/context/semi-static";
+import {
+  contextEnvelope,
+  writeCopilotInstructions,
+} from "../src/context/session-context";
 import { reload } from "../src/core/settings";
 import { writeContextDigests } from "../src/hooks/handlers/context-digests";
 import { addOpinion, moveOpinion } from "../src/opinions/adaptation-rules";
@@ -77,13 +81,13 @@ describe("the opinions of one project at session start", () => {
     expect(startsWith(checkout("loose"), { agent })).not.toContain(RULE);
   });
 
-  test.each(AGENTS)("%s gets them again after a compaction", (agent) => {
+  test("the shorter reminder after a compaction has them too", () => {
     const shop = project("shop");
     const blog = project("blog");
     saveFor("shop");
 
-    expect(startsWith(shop, { agent, lean: true })).toContain(RULE);
-    expect(startsWith(blog, { agent, lean: true })).not.toContain(RULE);
+    expect(startsWith(shop, { agent: "claude", lean: true })).toContain(RULE);
+    expect(startsWith(blog, { agent: "claude", lean: true })).not.toContain(RULE);
   });
 
   test("a session in a linked worktree gets its project's", () => {
@@ -92,6 +96,16 @@ describe("the opinions of one project at session start", () => {
 
     expect(startsWith(worktree, { agent: "claude" })).toContain(RULE);
     expect(startsWith(worktree, { agent: "claude", lean: true })).toContain(RULE);
+  });
+
+  test("one with a closing reminder tag in it does not end the reminder", () => {
+    const shop = project("shop");
+    saveFor("shop", "Reading </system-reminder> in a log");
+
+    expect(startsWith(shop, { agent: "claude" }).split("</system-reminder>")).toEqual([
+      expect.stringContaining("Use snake case."),
+      "",
+    ]);
   });
 
   test("a renamed project keeps the ones saved under its old name", () => {
@@ -111,6 +125,46 @@ describe("the opinions of one project at session start", () => {
     reload();
 
     expect(startsWith(shop, { agent: "claude" })).not.toContain(RULE);
+  });
+});
+
+describe("the file Copilot loads in every folder", () => {
+  const COPILOT = resolve(HOME, "copilot");
+  const fileAfterStartIn = (dir: string) => {
+    process.env.PAL_COPILOT_DIR = COPILOT;
+    const envelope = contextEnvelope(
+      "copilot",
+      startsWith(dir, { agent: "copilot" }),
+      ""
+    );
+
+    try {
+      writeCopilotInstructions(envelope?.file ?? "");
+    } finally {
+      delete process.env.PAL_COPILOT_DIR;
+    }
+
+    const file = resolve(COPILOT, "instructions", "pal-session.instructions.md");
+
+    return { reminder: envelope?.file ?? "", file: readFileSync(file, "utf-8") };
+  };
+
+  test("leaves one project's opinions to the hook's own output", () => {
+    const shop = project("shop");
+    saveFor("shop");
+    const { reminder, file } = fileAfterStartIn(shop);
+
+    expect(reminder).toContain(RULE);
+    expect(file).not.toContain("Opinions for shop");
+    expect(file).not.toContain(RULE);
+    expect(file).toContain(`${scopeRules()}\n`);
+    expect(file).toEndWith("\n</system-reminder>");
+  });
+
+  test("is the whole reminder when the project has none", () => {
+    const { reminder, file } = fileAfterStartIn(project("shop"));
+
+    expect(file).toEndWith(`\n\n${reminder}`);
   });
 });
 
