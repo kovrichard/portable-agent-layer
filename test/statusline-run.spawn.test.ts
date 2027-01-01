@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   clearRun,
+  latestEndLabel,
   newRun,
   type Run,
   type RunKind,
@@ -125,6 +126,21 @@ describe("the run line", () => {
     expect(line).toContain(`floor ${untilLabel(run)}`);
     expect(line).toContain("1 round");
     expect(line).not.toContain("1 rounds");
+  });
+
+  test("shows the latest end of a minimum run that goes on past its floor", () => {
+    const run = {
+      ...startRun("minimum", -5),
+      latestEnd: new Date(Date.now() + 25 * 60_000).toISOString(),
+    };
+    writeRun(run);
+    const [line] = runLines();
+
+    expect(line).toContain(`past its floor, until ${latestEndLabel(run)} at the latest`);
+    expect(line).toContain("25m left");
+
+    writeRun({ ...run, latestEnd: new Date(Date.now() - 60_000).toISOString() });
+    expect(runLines()).toEqual([]);
   });
 
   test("disappears once the run is ended", () => {

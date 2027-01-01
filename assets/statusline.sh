@@ -320,16 +320,19 @@ fi
 # PAL: The timebox, unattended or minimum run of this folder or of the project it is in
 RUN_JQ='
 def left: if . >= 60 then "\(. / 60 | floor)h\(. % 60)m" else "\(.)m" end;
+def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
 .scope as $scope
 | ($bindings[$scope] // "") as $root
-| (.until | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) as $until
+| (.until | seconds) as $end
+| (if .latestEnd and $end <= now then .latestEnd | seconds else $end end) as $until
 | select(.done != true and $until > now)
 | select($scope == $cwd or ($root != "" and ($cwd == $root or ($cwd | startswith($root + "/")))))
 | (($until - now) / 60 | ceil | left) as $left
 | ($until | strflocaltime("%H:%M")) as $at
 | if .kind == "minimum" then
     (.rounds // [] | length) as $n
-    | "🔁 minimum run · floor \($at) · \($left) left · \($n) round\(if $n == 1 then "" else "s" end)"
+    | (if $until > $end then "past its floor, until \($at) at the latest" else "floor \($at)" end) as $when
+    | "🔁 minimum run · \($when) · \($left) left · \($n) round\(if $n == 1 then "" else "s" end)"
   elif .kind == "unattended" then "🌙 unattended until \($at) · \($left) left"
   else "⏱ timebox until \($at) · \($left) left" end'
 RUN_LINES=()
