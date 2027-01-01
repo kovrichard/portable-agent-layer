@@ -7,11 +7,18 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { fetchAhead } from "../sync/ahead";
 import type { BlobStore } from "../sync/blob-store";
-import { currentEpoch, epochKey, keyOutlivesReader } from "./epoch";
+import {
+  currentEpoch,
+  type EpochKeys,
+  epochKey,
+  keptEpochKeys,
+  keyOutlivesReader,
+} from "./epoch";
 import type { Identity } from "./identity";
 import { entryHash, statesOf, type TeamLog } from "./log";
-import { can, type Epoch, type StreamPin } from "./log-rules";
+import { can, type StreamPin } from "./log-rules";
 import { sign, verifyAll } from "./pq";
 import { deriveKey, open, seal, sha384Hex } from "./seal";
 import {
@@ -68,14 +75,6 @@ const segmentPlace = (team: string, member: string, stream: string, seg: Segment
 const encoder = new TextEncoder();
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
-async function segmentKey(ctx: TeamContext, epoch: Epoch, place: string): Promise<Bytes> {
-  return deriveKey(
-    await epochKey(ctx.store, ctx.log, ctx.me, epoch, ctx.home),
-    ctx.log.team,
-    place
-  );
-}
-
 async function uploadSegment(
   ctx: TeamContext,
   stream: string,
@@ -85,8 +84,9 @@ async function uploadSegment(
   const epoch = currentEpoch(ctx.log);
   const ref = { seq, eid: epoch.eid, hash: "" };
   const place = segmentPlace(ctx.log.team, ctx.me.member, stream, ref);
+  const key = await epochKey(ctx.store, ctx.log, ctx.me, epoch, ctx.home);
   const blob = await seal(
-    await segmentKey(ctx, epoch, place),
+    await deriveKey(key, ctx.log.team, place),
     encoder.encode(lines.join("\n")),
     place
   );
@@ -199,17 +199,19 @@ async function fetchManifests(
   );
   const fetched: Received[] = [];
 
-  for (const name of names) {
-    if (!MANIFEST_NAME.test(name)) {
-      result.rejected.push(`${name}: not a stream id`);
-      continue;
-    }
+  for (const name of names.filter((n) => !MANIFEST_NAME.test(n)))
+    result.rejected.push(`${name}: not a stream id`);
 
-    const bytes = await ctx.store.get(name);
-    const parsed = bytes ? parseManifest(name, bytes) : null;
-    if (parsed) fetched.push(parsed);
-    else if (bytes) result.rejected.push(`${name}: not a manifest`);
-  }
+  await fetchAhead(
+    names.filter((n) => MANIFEST_NAME.test(n)),
+    (name) => ctx.store.get(name),
+    async (name, fetching) => {
+      const bytes = await fetching;
+      const parsed = bytes ? parseManifest(name, bytes) : null;
+      if (parsed) fetched.push(parsed);
+      else if (bytes) result.rejected.push(`${name}: not a manifest`);
+    }
+  );
 
   return fetched;
 }
@@ -334,10 +336,12 @@ type Taken = { gap: string } | { rejected: string } | { lines: number };
 async function takeSegment(
   ctx: TeamContext,
   manifest: Manifest,
-  ref: SegmentRef
+  ref: SegmentRef,
+  blob: Bytes | null,
+  keyOf: EpochKeys
 ): Promise<Taken> {
   const name = segmentName(manifest.member, manifest.stream, ref.seq);
-  const blob = await ctx.store.get(name);
+
   if (!blob) return { gap: name };
 
   if (sha384Hex(blob) !== ref.hash)
@@ -348,7 +352,7 @@ async function takeSegment(
 
   const place = segmentPlace(ctx.log.team, manifest.member, manifest.stream, ref);
   const lines = linesOf(
-    await open(await segmentKey(ctx, epoch, place), blob, place),
+    await open(await deriveKey(await keyOf(epoch), ctx.log.team, place), blob, place),
     manifest
   );
   const fresh = notYetHeld(ctx, manifest, lines);
@@ -364,23 +368,39 @@ async function takeSegment(
 const safely = (work: Promise<Taken>, key: string): Promise<Taken> =>
   work.catch((err: Error) => ({ rejected: `${key}: ${err.message}` }));
 
+const streamKey = ({ member, stream }: Manifest) => `${member}/${stream}`;
+
+const appliedOf = (state: StreamsState, manifest: Manifest) =>
+  state.applied[streamKey(manifest)] ?? { seq: 0, counter: 0 };
+
+const pendingOf = (state: StreamsState, manifest: Manifest): SegmentRef[] =>
+  manifest.segments
+    .filter((s) => s.seq > appliedOf(state, manifest).seq)
+    .sort((a, b) => a.seq - b.seq);
+
+const fetchSegments = (ctx: TeamContext, state: StreamsState, m: Manifest) =>
+  Promise.all(
+    pendingOf(state, m).map((s) => ctx.store.get(segmentName(m.member, m.stream, s.seq)))
+  );
+
 /** Takes in a stream's new segments in order, stopping at the first one missing or refused. */
 async function takeStream(
   ctx: TeamContext,
   state: StreamsState,
   r: Received,
+  fetched: Promise<(Bytes | null)[]>,
+  keyOf: EpochKeys,
   result: StreamsResult
 ) {
-  const key = `${r.manifest.member}/${r.manifest.stream}`;
-  const applied = state.applied[key] ?? { seq: 0, counter: 0 };
-  const pending = r.manifest.segments
-    .filter((s) => s.seq > applied.seq)
-    .sort((a, b) => a.seq - b.seq);
+  const key = streamKey(r.manifest);
+  const applied = { ...appliedOf(state, r.manifest) };
+  const take = async (ref: SegmentRef, i: number) =>
+    takeSegment(ctx, r.manifest, ref, (await fetched)[i], keyOf);
 
-  for (const ref of pending) {
+  for (const [i, ref] of pendingOf(state, r.manifest).entries()) {
     const taken =
       ref.seq === applied.seq + 1
-        ? await safely(takeSegment(ctx, r.manifest, ref), key)
+        ? await safely(take(ref, i), key)
         : { gap: `${key}: segment ${applied.seq + 1}` };
     if (!("lines" in taken)) {
       if ("gap" in taken) result.gaps.push(taken.gap);
@@ -400,13 +420,21 @@ async function pull(ctx: TeamContext, state: StreamsState, result: StreamsResult
   const received = await fetchManifests(ctx, streamId(ctx.home, ctx.log.team), result);
   const verdicts = signatureChecks(ctx, received);
   const lost = lostWriters(ctx.log);
+  const streams: Received[] = [];
 
   for (const [i, r] of received.entries()) {
-    const seen = state.applied[`${r.manifest.member}/${r.manifest.stream}`]?.counter ?? 0;
+    const seen = appliedOf(state, r.manifest).counter;
     const taken = admitted(ctx, r, verdicts[i], seen, lost);
     if ("refused" in taken) result.rejected.push(`${r.name}: ${taken.refused}`);
-    else await takeStream(ctx, state, taken, result);
+    else streams.push(taken);
   }
+
+  const keyOf = keptEpochKeys((e) => epochKey(ctx.store, ctx.log, ctx.me, e, ctx.home));
+  await fetchAhead(
+    streams,
+    (r) => fetchSegments(ctx, state, r.manifest),
+    (r, fetched) => takeStream(ctx, state, r, fetched, keyOf, result)
+  );
 }
 
 /** The manifest as this machine may take it in, or why it is refused. */

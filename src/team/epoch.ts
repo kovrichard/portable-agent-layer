@@ -103,6 +103,20 @@ function parseWrap(blob: Uint8Array, eid: string): { ct: string; sealed: string 
   }
 }
 
+export type EpochKeys = (epoch: Epoch) => Promise<Bytes>;
+
+/** Asks `keyOf` once per epoch, so a team key is downloaded once however many segments it opens. */
+export function keptEpochKeys(keyOf: EpochKeys): EpochKeys {
+  const kept = new Map<string, Promise<Bytes>>();
+
+  return (epoch) => {
+    const key = kept.get(epoch.eid) ?? keyOf(epoch);
+    kept.set(epoch.eid, key);
+
+    return key;
+  };
+}
+
 /** This member's copy of an epoch's key, checked against the log's commitment; given a home, the checked wrap is kept for `team repair`. */
 export async function epochKey(
   store: BlobStore,

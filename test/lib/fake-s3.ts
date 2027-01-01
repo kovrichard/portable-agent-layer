@@ -9,6 +9,10 @@ export interface FakeS3 {
   requests: { method: string; key: string; headers: Headers }[];
   pageSize: number;
   reset: (pageSize?: number) => void;
+  /** Keeps every request open for `ms`, so requests sent together overlap. */
+  hold: (ms: number) => void;
+  /** The most requests open at one moment. */
+  mostAtOnce: () => number;
 }
 
 const xml = (body: string, status = 200) =>
@@ -56,11 +60,18 @@ async function putReply(objects: Map<string, Uint8Array>, key: string, req: Requ
 export function fakeS3(bucket: string): FakeS3 {
   const fake = { objects: new Map(), requests: [], pageSize: 1000 } as Omit<
     FakeS3,
-    "endpoint" | "reset"
+    "endpoint" | "reset" | "hold" | "mostAtOnce"
   >;
+  let heldFor = 0;
+  let open = 0;
+  let most = 0;
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
+      most = Math.max(most, ++open);
+
+      if (heldFor) await Bun.sleep(heldFor);
+      open--;
       const url = new URL(req.url);
       const [, name, ...rest] = url.pathname.split("/");
       const key = decodeURIComponent(rest.join("/"));
@@ -85,5 +96,9 @@ export function fakeS3(bucket: string): FakeS3 {
       fake.requests.length = 0;
       fake.pageSize = pageSize;
     },
+    hold: (ms: number) => {
+      heldFor = ms;
+    },
+    mostAtOnce: () => most,
   });
 }

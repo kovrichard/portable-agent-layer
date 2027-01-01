@@ -5,6 +5,7 @@
  */
 
 import { S3Client } from "bun";
+import { atMost } from "./ahead";
 import type { AwsCredentials } from "./aws-credentials";
 import type { BlobStore } from "./blob-store";
 
@@ -15,6 +16,7 @@ export interface S3Place {
 }
 
 const PRECONDITION_FAILED = 412;
+const DOWNLOADS_AT_ONCE = 16;
 
 /** AWS by default, named outright so a stray S3_ENDPOINT cannot send the blobs elsewhere. */
 export function awsEndpoint(region: string): string {
@@ -98,6 +100,7 @@ export function s3Store(place: S3Place, credentials: AwsCredentials): BlobStore 
   const root = place.prefix ? `${place.prefix.replace(/\/+$/, "")}/` : "";
   const asked = <T>(work: () => Promise<T>) =>
     explained(work, place, regionOf(credentials));
+  const inTurn = atMost(DOWNLOADS_AT_ONCE);
 
   return {
     async put(name, data, options = {}) {
@@ -108,7 +111,9 @@ export function s3Store(place: S3Place, credentials: AwsCredentials): BlobStore 
     },
     async get(name) {
       try {
-        return new Uint8Array(await asked(() => client.file(root + name).arrayBuffer()));
+        return new Uint8Array(
+          await inTurn(() => asked(() => client.file(root + name).arrayBuffer()))
+        );
       } catch (err) {
         if (isMissing(err)) return null;
         throw err;

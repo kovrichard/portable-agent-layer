@@ -56,6 +56,7 @@ async function createKey(store: BlobStore, account: Key, id: string, path: strin
 
 export function fileKeys(store: BlobStore, account: Key): FileKeys {
   const keys = new Map<string, Key>();
+  const opened = new Map<string, Promise<{ path: string; dataKey: Key }>>();
 
   async function forPath(path: string) {
     const id = await fileId(account, path);
@@ -69,9 +70,11 @@ export function fileKeys(store: BlobStore, account: Key): FileKeys {
     return { id, dataKey };
   }
 
-  async function forId(id: string) {
-    const dataKey = keys.get(id) ?? (await storedKey(store, account, id));
-    const sealedPath = await store.get(`path/${id}`);
+  async function open(id: string) {
+    const [dataKey, sealedPath] = await Promise.all([
+      keys.get(id) ?? storedKey(store, account, id),
+      store.get(`path/${id}`),
+    ]);
     if (!dataKey || !sealedPath) throw new SyncCryptoError("tampered");
     const path = new TextDecoder().decode(
       await openBlob(dataKey, sealedPath, PATH_PLACE(id))
@@ -81,6 +84,14 @@ export function fileKeys(store: BlobStore, account: Key): FileKeys {
     keys.set(id, dataKey);
 
     return { path, dataKey };
+  }
+
+  /** Each id is looked up once, however many machines wrote to its file. */
+  function forId(id: string) {
+    const file = opened.get(id) ?? open(id);
+    opened.set(id, file);
+
+    return file;
   }
 
   return { forPath, forId };

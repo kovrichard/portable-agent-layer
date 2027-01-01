@@ -5,6 +5,7 @@
  * knows the id cannot be shown another team's log.
  */
 
+import { fetchAhead } from "../sync/ahead";
 import type { BlobStore } from "../sync/blob-store";
 import type { Identity } from "./identity";
 import {
@@ -113,12 +114,17 @@ async function fetchAll(store: BlobStore): Promise<Fetched[]> {
   const names = (await store.list("log/")).sort();
   const fetched: Fetched[] = [];
 
-  for (const [n, name] of names.entries()) {
-    if (name !== logName(n)) throw new LogError("tampered", `entry ${n} is missing`);
-    const bytes = await store.get(name);
-    if (!bytes) throw new LogError("tampered", `entry ${n} vanished`);
-    fetched.push(parseStored(bytes, n));
-  }
+  await fetchAhead(
+    names,
+    (name) => store.get(name),
+    async (name, fetching) => {
+      const n = fetched.length;
+      if (name !== logName(n)) throw new LogError("tampered", `entry ${n} is missing`);
+      const bytes = await fetching;
+      if (!bytes) throw new LogError("tampered", `entry ${n} vanished`);
+      fetched.push(parseStored(bytes, n));
+    }
+  );
 
   return fetched;
 }
