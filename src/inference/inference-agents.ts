@@ -11,6 +11,7 @@ import {
   streamJsonPrompt,
   writeInferenceAgent,
 } from "./antigravity-inference";
+import { claudeTools } from "./claude-tools";
 import { buildCliPrompt, injectJsonSchemaInstruction } from "./inference-prompt";
 import { type CliReply, inferenceViaCliSpawn, type SpawnPlace } from "./inference-spawn";
 import { type InferenceOptions, type InferenceResult, modelFor } from "./inference-types";
@@ -39,15 +40,6 @@ import { opencodeTierModel, writeInstructionFreeConfig } from "./opencode-config
  * line. System, user and any JSON-schema instruction all travel together on
  * stdin instead, the same way every other agent receives them.
  */
-const CLAUDE_WEB_TOOLS = "WebSearch,WebFetch";
-
-/** --tools alone makes the web tools visible; --allowed-tools spares them the prompt. */
-function claudeTools(opts: InferenceOptions): string[] {
-  return opts.web
-    ? ["--tools", CLAUDE_WEB_TOOLS, "--allowed-tools", CLAUDE_WEB_TOOLS]
-    : ["--tools", ""];
-}
-
 export function buildClaudeArgs(
   opts: InferenceOptions,
   systemPromptFile?: string
@@ -121,6 +113,7 @@ export async function inferenceViaClaudeSpawn(
   const mode = claudeAuthMode();
   const spawnClaude = (args: string[]) =>
     inferenceViaCliSpawn(bin, args, opts.user, opts, CLAUDE_REPLY, {
+      cwd: opts.readDir,
       env: claudeSpawnEnv(mode),
       logTag: `auth=${mode}`,
       claudeAuth: mode,

@@ -185,6 +185,7 @@ export const EVENT_FIELDS = {
     "commitType",
     "breaking",
     "revert",
+    "reverts",
     "merge",
     "tags",
     "coAuthors",
@@ -309,6 +310,7 @@ export const EVENT_FIELDS = {
     "minutesLeft",
     "estimateMin",
     "done",
+    "picksTasks",
   ],
   minimum_run: [
     "change",
@@ -319,6 +321,7 @@ export const EVENT_FIELDS = {
     "minutesLeft",
     "bar",
     "early",
+    "missed",
   ],
   worktree_pruned: ["branch"],
   worktree_prune_failed: ["branch"],

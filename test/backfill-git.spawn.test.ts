@@ -109,14 +109,25 @@ describe("git history becomes commit events", () => {
     commitFiles("feat!: drop the old flag\n\nCo-authored-by: Bob <bob@example.test>", {
       a: "x\n",
     });
-    commitFiles('Revert "feat!: drop the old flag"', { a: "" });
+    const dropped = run("rev-parse", "HEAD");
+    run("revert", "--no-edit", "HEAD");
 
     backfillEvents();
     const [breaking, revert] = [...commits()].sort((x, y) =>
       String(x.commitType).localeCompare(String(y.commitType))
     );
-    expect(breaking).toMatchObject({ breaking: true, coAuthors: 1, aiCoAuthored: false });
-    expect(revert).toMatchObject({ revert: true, commitType: null, deleted: 1 });
+    expect(breaking).toMatchObject({
+      breaking: true,
+      coAuthors: 1,
+      aiCoAuthored: false,
+      reverts: [],
+    });
+    expect(revert).toMatchObject({
+      revert: true,
+      reverts: [dropped],
+      commitType: null,
+      deleted: 1,
+    });
   });
 
   test("names, emails and the subject stay in the content store, out of the event", () => {

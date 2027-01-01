@@ -1164,6 +1164,12 @@
           "description": "Let the model search and read the web (Claude, Codex, Copilot)"
         },
         {
+          "name": "read-dir",
+          "type": "string",
+          "value": "<folder>",
+          "description": "Run in this folder and let the model read its files, changing none (Claude; Codex, which can also read outside it)"
+        },
+        {
           "name": "route",
           "type": "boolean",
           "description": "Print the agent, route and model as JSON instead of calling"
@@ -1894,6 +1900,25 @@
       ]
     },
     {
+      "name": "mode",
+      "summary": "How a project set to proactive is doing",
+      "commands": [
+        {
+          "name": "report",
+          "summary": "How much of the work done without being asked you kept",
+          "details": "Counts the commits that replies list under \"Done without being asked\" since the project was set to proactive (default: the project of this folder). A commit counts as rejected when it is reverted or when your next message in that session corrects the reply, whatever the correction is about; its kind and your words are printed, so you can judge it. It counts as kept once you wrote again without correcting.\n\nNot counted: commits you have not answered yet, commits you answered with a message PAL does not label (longer than 500 characters, or in paragraphs), commits no branch holds any more, and items listed without a commit. Many commits that no branch holds can mean that work was dropped, so look at them. A revert is recognised by the message git writes for it.\n\nUnused time is the approved time that was left when an unattended run was marked done, over the runs of an hour or more since 30 days before the switch. Runs that were never marked done, because you ended them, the agent crashed or it gave up, are only counted. It says how long a run worked, not whether the work was worth it: that is bar 1.",
+          "args": "[project]",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "progress",
       "summary": "The progress tree: what is active, parked, waiting, and where each piece stopped",
       "details": "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",
@@ -2180,9 +2205,13 @@
     },
     {
       "name": "unattended",
-      "summary": "Work without the user until a deadline: no questions, approved tasks only",
-      "details": "Example:\n  pal cli unattended start --until 05:30 --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. The rules, tasks and log come back after a compaction.",
+      "summary": "Work without the user until a deadline: no questions, approved tasks first",
+      "details": "Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.",
       "commands": [
+        {
+          "name": "rules",
+          "summary": "Show the rules a run started here would carry"
+        },
         {
           "name": "start",
           "summary": "Start an unattended run with the approved tasks",
@@ -2245,7 +2274,15 @@
         },
         {
           "name": "done",
-          "summary": "Every task and fallback is finished and the report is written"
+          "summary": "Every task and fallback is finished and the report is written",
+          "options": [
+            {
+              "name": "early",
+              "type": "string",
+              "value": "<why>",
+              "description": "Why nothing is left to do before the deadline; needed when the run picks its own tasks"
+            }
+          ]
         },
         {
           "name": "end",
@@ -2256,7 +2293,7 @@
     {
       "name": "minimum",
       "summary": "Keep working at least until a floor time, improving the weakest part each pass",
-      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early.",
+      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it. When the agent says every target is reached, a fresh reader scores a copy of the work, at most twice, and its scores decide.",
       "commands": [
         {
           "name": "start",
@@ -2283,9 +2320,9 @@
             {
               "name": "bar",
               "type": "string",
-              "value": "<dim: target, how checked>",
+              "value": "<dim: n/10, how checked>",
               "multiple": true,
-              "description": "A bar dimension with its target and check (repeat)"
+              "description": "A bar dimension with its target out of ten and check (repeat)"
             }
           ]
         },
@@ -2296,8 +2333,8 @@
             {
               "name": "scores",
               "type": "string",
-              "value": "<text>",
-              "description": "Score per bar dimension"
+              "value": "<dim: n/10, ...>",
+              "description": "Score per bar dimension, by its name"
             },
             {
               "name": "weakest",
@@ -2310,6 +2347,13 @@
               "type": "string",
               "value": "<text>",
               "description": "What this pass changed"
+            },
+            {
+              "name": "work",
+              "type": "string",
+              "value": "<file>",
+              "multiple": true,
+              "description": "A file the fresh reader must see that git ignores or that lies outside the repository (repeat)"
             }
           ]
         },
@@ -2319,7 +2363,15 @@
         },
         {
           "name": "end",
-          "summary": "End the run, before the floor only when the user asks"
+          "summary": "End the run, before the floor only when the user asks",
+          "options": [
+            {
+              "name": "why",
+              "type": "string",
+              "value": "<why>",
+              "description": "Why no further pass would reach a missed target; needed from the agent when one is missed after the floor"
+            }
+          ]
         }
       ]
     },

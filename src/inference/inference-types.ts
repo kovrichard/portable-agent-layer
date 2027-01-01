@@ -17,6 +17,8 @@ export interface InferenceOptions {
   sessionId?: string;
   /** Let the model search and read the web, and nothing else; a route that can't fails */
   web?: boolean;
+  /** Folder the model runs in and may read, changing nothing; a route that can't fails */
+  readDir?: string;
 }
 
 export interface InferenceResult {

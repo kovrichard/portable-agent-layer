@@ -7,6 +7,7 @@
  */
 
 import { dueNudgeReminder } from "../../context/daily-nudge";
+import { selfCheckWording } from "../../context/mode";
 import { observeRepoState } from "../../context/repo-state";
 import { getSkillReminder } from "../../context/skill-match";
 import { promptContextResponse } from "../../core/agent";
@@ -67,7 +68,7 @@ export async function getPromptContext(
   const userText = isSystemText(prompt) ? "" : prompt;
   const parts = [
     getWallClockReminder(),
-    withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
+    userText && withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
     userText &&
       withinBudget(() => scheduledPromptsReminder(process.cwd(), sessionId), BUDGET_MS),
     userText && withinBudget(() => promptRulesReminder(userText, sessionId), BUDGET_MS),
@@ -75,7 +76,8 @@ export async function getPromptContext(
     withinBudget(() => progressTreePromptLine(userText, undefined, sessionId), BUDGET_MS),
     userText && withinBudget(() => observeTurn(userText, sessionId), BUDGET_MS),
     withinBudget(() => dueNudgeReminder(), BUDGET_MS),
-    userText && getSteeringReminder(userText),
+    userText &&
+      withinBudget(() => getSteeringReminder(userText, selfCheckWording()), BUDGET_MS),
     userText && getSkillReminder(userText, sessionId ?? null),
     userText &&
       isEnabled("entityCards") &&

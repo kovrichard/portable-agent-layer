@@ -1,0 +1,8 @@
+{
+  "mode": {
+    "default": "reactive",
+    "projects": {
+      "my-shop": "proactive"
+    }
+  }
+}

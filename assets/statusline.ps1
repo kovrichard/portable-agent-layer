@@ -300,6 +300,8 @@ if (Test-Path $runDir) {
     try {
       $r = Get-Content $runJson.FullName -Raw | ConvertFrom-Json
       $until = [DateTimeOffset]::Parse($r.until)
+      $pastFloor = $r.latestEnd -and $until -le [DateTimeOffset]::UtcNow
+      if ($pastFloor) { $until = [DateTimeOffset]::Parse($r.latestEnd) }
       $leftMins = [math]::Ceiling(($until - [DateTimeOffset]::UtcNow).TotalMinutes)
       if ($r.done -eq $true -or $leftMins -le 0) { continue }
       $root = ""
@@ -312,7 +314,10 @@ if (Test-Path $runDir) {
         "minimum" {
           $n = @($r.rounds).Count
           $plural = if ($n -eq 1) { "" } else { "s" }
-          "[minimum run] floor $at - $left left - $n round$plural"
+          $when = if ($pastFloor) { "past its floor, until $at at the latest" }
+            elseif ($r.latestEnd) { "floor $at, $([TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($r.latestEnd), $principalZone).ToString("HH:mm")) at the latest" }
+            else { "floor $at" }
+          "[minimum run] $when - $left left - $n round$plural"
         }
         "unattended" { "[unattended] until $at - $left left" }
         default { "[timebox] until $at - $left left" }

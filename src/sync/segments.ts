@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { linesNotIn } from "../core/import-merge";
+import { fetchAhead } from "./ahead";
 import { orRefuse, type SyncContext, SyncRefusal } from "./context";
 import {
   openBlob,
@@ -126,23 +127,35 @@ function applyLines(ctx: SyncContext, path: string, id: string, text: string): b
   return true;
 }
 
-async function pullFile(ctx: SyncContext, machine: string, id: string, seq: number) {
-  const progress = `${machine}/${id}`;
-  const from = ctx.state.applied[progress] ?? 0;
-  if (seq <= from) return;
+interface Waiting {
+  machine: string;
+  id: string;
+  /** The last segment applied here, and the last one uploaded. */
+  from: number;
+  to: number;
+}
+
+const progressOf = ({ machine, id }: Waiting) => `${machine}/${id}`;
+
+async function fetchText(ctx: SyncContext, file: Waiting) {
+  const { machine, id, from, to } = file;
   const { path, dataKey } = await ctx.keys.forId(id);
   if (syncKindOf(path) !== "segments") throw new SyncRefusal("out-of-scope");
+  const seqs = Array.from({ length: to - from }, (_, i) => from + 1 + i);
   let text = "";
+  await fetchAhead(
+    seqs,
+    (seq) => ctx.store.get(`seg/${progressOf(file)}/${seq}`),
+    async (seq, fetched) => {
+      const blob = await fetched;
+      if (!blob) throw new SyncRefusal("missing");
+      text += new TextDecoder().decode(
+        await openBlob(dataKey, blob, { fileId: id, machine, seq })
+      );
+    }
+  );
 
-  for (let s = from + 1; s <= seq; s++) {
-    const blob = await ctx.store.get(`seg/${progress}/${s}`);
-    if (!blob) throw new SyncRefusal("missing");
-    text += new TextDecoder().decode(
-      await openBlob(dataKey, blob, { fileId: id, machine, seq: s })
-    );
-  }
-
-  if (applyLines(ctx, path, id, text)) ctx.state.applied[progress] = seq;
+  return { path, text };
 }
 
 function parseManifest(raw: Uint8Array): SignedManifest {
@@ -153,8 +166,12 @@ function parseManifest(raw: Uint8Array): SignedManifest {
   }
 }
 
-async function pullMachine(ctx: SyncContext, machine: string): Promise<void> {
-  const raw = await ctx.store.get(`manifest/${machine}`);
+/** The files a machine's verified manifest lists that have segments not yet applied here. */
+async function waitingFrom(
+  ctx: SyncContext,
+  machine: string,
+  raw: Uint8Array | null
+): Promise<Waiting[]> {
   if (!raw) throw new SyncRefusal("missing");
   const manifest = await verifyManifest(
     ctx.account,
@@ -162,17 +179,39 @@ async function pullMachine(ctx: SyncContext, machine: string): Promise<void> {
     ctx.state.seen[machine]
   );
   if (manifest.machine !== machine) throw new SyncRefusal("tampered");
-
-  for (const [id, seq] of Object.entries(manifest.files))
-    await orRefuse(ctx, `${machine}/${id}`, () => pullFile(ctx, machine, id, seq));
   ctx.state.seen[machine] = manifest.counter;
+
+  return Object.entries(manifest.files)
+    .map(([id, to]) => {
+      const from = ctx.state.applied[`${machine}/${id}`] ?? 0;
+
+      return { machine, id, from, to };
+    })
+    .filter(({ from, to }) => to > from);
 }
 
 export async function pullSegments(ctx: SyncContext): Promise<void> {
   const machines = (await ctx.store.list("manifest/"))
     .map((name) => name.slice("manifest/".length))
     .filter((machine) => machine !== ctx.machine);
+  const waiting: Waiting[] = [];
 
-  for (const machine of machines)
-    await orRefuse(ctx, machine, () => pullMachine(ctx, machine));
+  await fetchAhead(
+    machines,
+    (machine) => ctx.store.get(`manifest/${machine}`),
+    (machine, raw) =>
+      orRefuse(ctx, machine, async () => {
+        waiting.push(...(await waitingFrom(ctx, machine, await raw)));
+      })
+  );
+  await fetchAhead(
+    waiting,
+    (file) => fetchText(ctx, file),
+    (file, fetched) =>
+      orRefuse(ctx, progressOf(file), async () => {
+        const { path, text } = await fetched;
+        if (applyLines(ctx, path, file.id, text))
+          ctx.state.applied[progressOf(file)] = file.to;
+      })
+  );
 }

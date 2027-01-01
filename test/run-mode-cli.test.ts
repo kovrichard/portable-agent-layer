@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { allEventsSince, appendEvent } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
 import { minimumCommand, timeboxCommand, unattendedCommand } from "../src/cli/run-mode";
+import { reload, settingsPath } from "../src/core/settings";
 import { scopeOf } from "../src/progress/progress-tree";
 import {
   type RunEstimateRecord,
@@ -10,17 +11,23 @@ import {
   runEstimatesFile,
 } from "../src/safety/run-estimates";
 import {
+  agendaRequest,
   DEFAULT_UNATTENDED_RULES,
   describeRun,
   GIT_RULE,
+  latestEndLabel,
   newRun,
+  PICKS_TASKS_IN_AGENDA,
+  PICKS_TASKS_RULES,
   type Run,
   readRun,
+  unattendedRules,
   untilLabel,
+  writeRun,
 } from "../src/safety/run-mode";
 import { unattendedStopReason } from "../src/safety/run-mode-gate";
 import { type Command, runCommand } from "../src/tools/lib/command";
-import { freshTestDir } from "./lib/test-home";
+import { freshTestDir, outsideRepoHome } from "./lib/test-home";
 
 const RUN_SESSION = "night-session";
 let printed: string[];
@@ -29,6 +36,7 @@ let errors: string[];
 beforeEach(() => {
   mock.restore();
   process.env.PAL_HOME = freshTestDir(import.meta.file);
+  reload();
   process.env.PAL_AGENT = "claude";
   process.env.CLAUDE_CODE_SESSION_ID = RUN_SESSION;
   printed = [];
@@ -43,6 +51,11 @@ function timebox(...args: string[]): Promise<number> {
 
 function unattended(...args: string[]): Promise<number> {
   return runCommand(unattendedCommand as Command, args, ["pal", "cli", "unattended"]);
+}
+
+function setMode(mode: "reactive" | "proactive"): void {
+  writeFileSync(settingsPath(), JSON.stringify({ mode: { default: mode } }));
+  reload();
 }
 
 function stored(): Run | null {
@@ -162,7 +175,7 @@ describe("pal cli unattended", () => {
       report: "report.md",
       estimateMinutes: 90,
     });
-    expect(printed).toEqual([describeRun(run)]);
+    expect(printed).toEqual([describeRun(run), agendaRequest()]);
   });
 
   test("a time box is not an unattended run", async () => {
@@ -204,6 +217,109 @@ describe("pal cli unattended", () => {
     await startNight();
     expect(await unattended("end")).toBe(0);
     expect(stored()).toBeNull();
+  });
+});
+
+describe("an unattended run in a proactive project", () => {
+  const PICKED = [...unattendedRules(false, [], true), GIT_RULE];
+
+  beforeEach(() => setMode("proactive"));
+
+  test("carries the rules for picking its own tasks, and none that forbids it", async () => {
+    await startNight();
+    expect(stored()).toMatchObject({ picksTasks: true, rules: PICKED });
+    expect(PICKED).toEqual(expect.arrayContaining(PICKS_TASKS_RULES));
+    expect(PICKED.join("\n")).not.toContain("Do only the approved tasks");
+  });
+
+  test("rules prints them before the start, with what the agenda has to say", async () => {
+    expect(await unattended("rules")).toBe(0);
+    expect(printed.join("\n")).toBe(
+      [
+        "Rules of an unattended run here:",
+        ...PICKED.map((rule, i) => `  ${i + 1}. ${rule}`),
+        PICKS_TASKS_IN_AGENDA,
+      ].join("\n")
+    );
+    expect(stored()).toBeNull();
+  });
+
+  test("start asks for the agenda last, with the tasks the run would pick", async () => {
+    await startNight();
+    expect(printed.at(-1)).toBe(agendaRequest(true));
+    expect(agendaRequest(true)).toEndWith(PICKS_TASKS_IN_AGENDA);
+  });
+
+  test("a reactive project hears nothing of it", async () => {
+    setMode("reactive");
+    await unattended("rules");
+    await startNight();
+    expect(printed.at(-1)).toBe(agendaRequest());
+    expect(agendaRequest()).toContain(
+      "Before the first task, write the agenda to the user"
+    );
+    expect(stored()?.rules).toEqual([...DEFAULT_UNATTENDED_RULES, GIT_RULE]);
+    expect(stored()?.picksTasks).toBeUndefined();
+    expect(printed.join("\n")).not.toMatch(/picks? (?:its|your) own/);
+  });
+
+  test("outside git, where nothing undoes a picked task, it keeps to the approved ones", async () => {
+    spyOn(process, "cwd").mockReturnValue(outsideRepoHome(import.meta.file));
+    await startNight();
+    expect(stored()?.rules).toEqual(DEFAULT_UNATTENDED_RULES);
+    expect(stored()?.picksTasks).toBeUndefined();
+  });
+
+  test("done before the deadline is refused until it says why", async () => {
+    await startNight();
+    expect(await unattended("done")).toBe(1);
+    expect(await unattended("done", "--early", " ")).toBe(1);
+    expect(errors.join("\n")).toContain("480 min are left");
+    expect(stored()?.done).toBe(false);
+    expect(estimateRecords()).toEqual([]);
+
+    expect(await unattended("done", "--early", "every ticket needs the user")).toBe(0);
+    expect(stored()?.done).toBe(true);
+    expect(estimateRecords()).toEqual([
+      expect.objectContaining({
+        picksTasks: true,
+        doneEarly: "every ticket needs the user",
+      }),
+    ]);
+  });
+
+  test("done at the deadline needs no reason", async () => {
+    await startNight();
+    writeRun({ ...(stored() as Run), until: new Date().toISOString() });
+    expect(await unattended("done")).toBe(0);
+    expect(estimateRecords()[0]).toMatchObject({ picksTasks: true, doneEarly: null });
+  });
+
+  test("a run keeps the rules it was approved with when the mode changes under it", async () => {
+    await startNight();
+    setMode("reactive");
+    expect(await unattended("done")).toBe(1);
+    await unattended("end");
+
+    await startNight();
+    setMode("proactive");
+    expect(unattendedStopReason(process.cwd())).toContain(
+      "or a fallback when none is left"
+    );
+    expect(await unattended("done")).toBe(0);
+  });
+
+  test("bronze says which runs picked their own tasks, and why one ended early", async () => {
+    await startNight();
+    await unattended("done", "--early", "nothing left");
+    const events = allEventsSince(new Date(Date.now() - 60_000)).filter(
+      (e) => e.type === "deadline_run"
+    );
+    expect(events.map((e) => [e.change, e.picksTasks])).toEqual([
+      ["started", true],
+      ["done", true],
+    ]);
+    expect(contentFor(events[1]?.id as string)).toMatchObject({ early: "nothing left" });
   });
 });
 
@@ -271,6 +387,8 @@ describe("estimated against actual time", () => {
       tasks: ["t"],
       fallbacks: [],
       logEntries: 1,
+      picksTasks: false,
+      doneEarly: null,
     });
     expect(Date.parse(records[0].finishedAt as string)).toBeGreaterThanOrEqual(before);
   });
@@ -432,5 +550,77 @@ describe("pal cli minimum", () => {
     await timebox("start", "--for", "15m");
     expect(await minimum("end")).toBe(1);
     expect(stored()?.kind).toBe("timebox");
+  });
+
+  test("a reactive project hears nothing of going on past the floor", async () => {
+    await startFloor();
+    expect(stored()?.latestEnd).toBeUndefined();
+    expect(printed.join("\n")).not.toContain("After the floor");
+    expect(printed.join("\n")).not.toContain("Before the first pass");
+    expect(minimumEvents()[0]).not.toHaveProperty("missed");
+  });
+
+  describe("in a proactive project", () => {
+    const TARGETS = ["--bar", "clarity: 9/10, reread", "--bar", "proof: 8/10, sources"];
+
+    function startPassing(...bar: string[]): Promise<number> {
+      return minimum("start", "--for", "30m", "--goal", GOAL, ...bar);
+    }
+
+    function round(scores: string): Promise<number> {
+      return minimum("round", "--scores", scores, "--weakest", "w", "--did", "d");
+    }
+
+    beforeEach(() => setMode("proactive"));
+
+    test("start sets the latest end to twice the floor and has the user told", async () => {
+      expect(await startPassing(...TARGETS)).toBe(0);
+      const run = stored() as Run;
+      const minutes = (iso = "") =>
+        (Date.parse(iso) - Date.parse(run.startedAt)) / 60_000;
+      expect(Math.round(minutes(run.until))).toBe(30);
+      expect(Math.round(minutes(run.latestEnd))).toBe(60);
+      expect(printed.join("\n")).toEndWith(
+        `\nBefore the first pass, write to the user in one short message, because they may still be there to object: the goal, the bar, the floor, and that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest. Any message from them after the floor ends it.`
+      );
+      expect(minimumEvents()).toMatchObject([{ change: "started", missed: 2 }]);
+    });
+
+    test("start refuses a bar without a target out of ten, naming it", async () => {
+      expect(await startPassing("--bar", "proof: 8/10, sources", "--bar", BAR)).toBe(1);
+      expect(errors.join("\n")).toContain(`Without one: ${BAR}`);
+      expect(stored()).toBeNull();
+    });
+
+    test("round refuses scores that leave a dimension out", async () => {
+      await startPassing(...TARGETS);
+      expect(await round("clarity: 6/10, evidence: 9/10")).toBe(1);
+      expect(errors.join("\n")).toContain('--scores lacks "proof: n/10"');
+      expect(stored()?.rounds).toEqual([]);
+      expect(await round("clarity: 9/10, proof: 7/10")).toBe(0);
+      expect(minimumEvents().at(-1)).toMatchObject({ change: "round", missed: 1 });
+    });
+
+    test("end says what was missed and keeps the reason", async () => {
+      await startPassing(...TARGETS);
+      await round("clarity: 9/10, proof: 7/10");
+      expect(await minimum("end", "--why", " ")).toBe(1);
+      expect(stored()).not.toBeNull();
+      printed = [];
+      expect(await minimum("end", "--why", "the sources are paywalled")).toBe(0);
+      expect(printed[0]).toEndWith("Targets missed: proof is at 7/10 (target 8/10).");
+      const ended = minimumEvents().at(-1);
+      expect(ended).toMatchObject({ change: "ended", missed: 1 });
+      expect(contentFor(ended?.id as string)).toMatchObject({
+        why: "the sources are paywalled",
+      });
+    });
+
+    test("a mode changed during the run does not change the run", async () => {
+      await startPassing(...TARGETS);
+      setMode("reactive");
+      expect(await round("clarity: 6/10")).toBe(1);
+      expect(stored()?.latestEnd).toBeDefined();
+    });
   });
 });

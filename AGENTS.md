@@ -177,9 +177,11 @@ PAL uses a 3-tier system to keep the hook's dynamic output small while ensuring 
 | ---- | ---- | --- | ------- |
 | **1 — Operational** | CLAUDE.md / AGENTS.md — identity, modes, routing | Loaded natively by each agent at startup | On install / AGENTS.md change |
 | **2 — Semi-static** | Opinions, steering | `@imports` (Claude Code), `instructions[]` (opencode), `.mdc` rules (Cursor), `.instructions.md` (Copilot), plugin `rules/` (Antigravity) | Written at session stop by `writeContextDigests()` |
-| **3 — Dynamic** | Progress tree, relationship notes, active projects | Hook stdout via `LoadContext` → `buildSystemReminder()` | Injected fresh each session |
+| **3 — Dynamic** | Scope rules of the project's mode, progress tree, relationship notes, active projects | Hook stdout via `LoadContext` → `buildSystemReminder()` | Injected fresh each session |
 
 **Single registry.** All semi-static sources are defined in `src/context/semi-static.ts` via `getSemiStaticSources()`. Adding one entry there propagates automatically to: CLAUDE.md `@imports`, opencode `instructions[]`, Cursor `.mdc` filenames, Copilot `.instructions.md` filenames, Antigravity plugin rule filenames, and the session-stop digest writer. No other files need touching.
+
+**Rules that depend on the mode.** How much the agent does unasked is a setting per project (`mode`), while tier 2 is one file for all projects. So a rule that differs between reactive and proactive lives in `src/context/mode.ts`, once per mode, and never in `STEERING_RULES.md`: a session hears only its own mode's rules. Code asks that table for what it needs and never compares mode names, so a mode in between only adds a row. `pal cli mode report` reads the reply section the proactive rules ask for, so its heading is one constant (`src/core/unasked-section.ts`) that the rule and the reader share.
 
 ## Common workflows
 

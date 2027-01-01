@@ -64,6 +64,8 @@ defaultTest:
       description: "Output must be a parseable JSON object"
 
 tests:
+  - file://unasked.yaml
+
   # ── corrections ──
   - description: a claimed change the user cannot find
     vars:

@@ -2,7 +2,7 @@
  * What the hooks do while a run is on: refuse tool calls past the deadline,
  * refuse questions and delegation while unattended, keep an unattended agent
  * from stopping with work left, push a minimum run's agent back until its
- * floor, and say where the run stands.
+ * floor or its targets, and say where the run stands.
  */
 
 import { resolve } from "node:path";
@@ -10,11 +10,19 @@ import { replyAsks } from "../opinions/interaction";
 import { scopeOf } from "../progress/progress-tree";
 import { logDeadlineRun } from "./deadline-events";
 import { logMinimum } from "./minimum-events";
-import { floorReachedMessage, minimumStopReason, nextLensName } from "./minimum-prompt";
+import {
+  END_WITH_REASON,
+  endedLine,
+  floorReachedMessage,
+  minimumStopReason,
+  nextLensName,
+} from "./minimum-prompt";
+import { awaitsReader, missedText, targetsPastFloor } from "./minimum-targets";
 import {
   clearRun,
   describeRun,
   isOver,
+  latestEndLabel,
   minutesLeft,
   type Run,
   readRun,
@@ -88,8 +96,38 @@ function earlyEndMessage(run: Run, now: Date): string {
   return `Minimum run: the floor is at ${untilLabel(run)} (${minutesLeft(run, now)} min left). Only the user ends a minimum run early, by running \`pal cli minimum end\` themselves (in Claude Code: \`! pal cli minimum end\`, or from any terminal). Keep doing passes and logging rounds.`;
 }
 
+/** What still keeps the run going past its floor; the safety cap releases it there too. */
+function missedPastFloor(run: Run, now: Date) {
+  return run.stopBlocks >= MAX_STOP_BLOCKS ? [] : targetsPastFloor(run, now);
+}
+
+const givesReason = (command: string | undefined): boolean =>
+  /\s--why(?:[=\s]|$)/.test(command ?? "");
+
+const awaitsCheck = (run: Run, now: Date): boolean =>
+  run.stopBlocks < MAX_STOP_BLOCKS && awaitsReader(run, now);
+
+function pastFloorRefusal(run: Run, call: RunToolCall, now: Date): string | null {
+  const missed = missedPastFloor(run, now);
+  const endsUnexplained = endsMinimumRun(call.command) && !givesReason(call.command);
+
+  if (awaitsCheck(run, now))
+    return endsUnexplained
+      ? "Minimum run: no fresh reader has scored the work yet. Log a final round with `pal cli minimum round` first, in a call of its own with 5 minutes: PAL starts the reader, and its scores decide."
+      : null;
+
+  if (missed.length === 0) return null;
+
+  if (endsUnexplained)
+    return `Minimum run: ${missedText(missed)}, so it goes on until ${latestEndLabel(run)} at the latest. Do the next pass. When no pass you can do would raise a missed score, end it with the reason: \`${END_WITH_REASON}\`.`;
+
+  if (!ASK_TOOLS.has(call.tool.toLowerCase())) return null;
+
+  return `Minimum run: no questions while it is on. Pick the sensible default and note it in the next round's --did. When only the user can unblock a missed target, end the run with \`${END_WITH_REASON}\`, then ask.`;
+}
+
 function minimumRefusal(run: Run, call: RunToolCall, now: Date): string | null {
-  if (isOver(run, now)) return null;
+  if (isOver(run, now)) return pastFloorRefusal(run, call, now);
 
   if (endsMinimumRun(call.command)) return earlyEndMessage(run, now);
 
@@ -123,7 +161,14 @@ function stopMessage(run: Run, now: Date): string {
   if (isOver(run, now))
     return `Unattended run ended at ${untilLabel(run)}. Finalise the report${reportPlace(run)}, then run \`pal cli unattended done\`.`;
 
-  return `Unattended until ${untilLabel(run)} (${minutesLeft(run, now)} min left): the user is not here to take a reply. Log the step you finished, then take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run \`pal cli unattended done\`.`;
+  return `Unattended until ${untilLabel(run)} (${minutesLeft(run, now)} min left): the user is not here to take a reply. Log the step you finished, then ${nextStep(run)}`;
+}
+
+function nextStep(run: Run): string {
+  if (run.picksTasks)
+    return 'take the next approved task, a fallback, or, when none is left, a task you pick as the run\'s rules say (`pal cli unattended status`). Keep the draft report current. When nothing is left that you can finish alone and the report is written, run `pal cli unattended done --early "<why>"`.';
+
+  return "take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run `pal cli unattended done`.";
 }
 
 /** The reason to keep an unattended agent going, or null to let it stop. Counts each block. */
@@ -167,8 +212,9 @@ function pushBack(run: Run, reply: string, now: Date): string {
   };
   writeRun(blocked);
   logMinimum("blocked", blocked, now, { lens });
+  const endsBeforeFloor = blocked.stopBlocks >= MAX_STOP_BLOCKS && !isOver(run, now);
 
-  return blocked.stopBlocks >= MAX_STOP_BLOCKS ? `${reason}\n${LAST_PUSH_BACK}` : reason;
+  return endsBeforeFloor ? `${reason}\n${LAST_PUSH_BACK}` : reason;
 }
 
 /** The push-back for a minimum run's agent that tries to stop, or null to let it stop. Counts each block. */
@@ -178,7 +224,12 @@ export function minimumStopGate(
   now: Date = new Date()
 ): string | null {
   const run = runIn(cwd, now);
-  if (run?.kind !== "minimum" || run.done) return null;
+  if (run?.kind !== "minimum") return null;
+
+  if (missedPastFloor(run, now).length > 0 || awaitsCheck(run, now))
+    return pushBack(run, reply, now);
+
+  if (run.done) return null;
 
   if (isOver(run, now)) return finishAtFloor(run, now);
 
@@ -210,6 +261,14 @@ function promptLine(run: Run, now: Date): string {
   return `Unattended run until ${untilLabel(run)}, but the user just wrote: answer them. If they are back, run \`pal cli unattended end\`.`;
 }
 
+/** A message from the user ends the time past the floor, which the agent would otherwise not know. */
+function endedByMessage(run: Run, now: Date): string | null {
+  if (run.kind !== "minimum" || missedPastFloor(run, now).length === 0) return null;
+  logMinimum("ended", run, now, { early: false });
+
+  return `<system-reminder>The user wrote after the floor, so the minimum run is over. ${endedLine(run, false)} Answer them, and go on with the work only if they ask.</system-reminder>`;
+}
+
 /** The per-prompt line for the scope's run. A user prompt after the deadline means the run is over, so it is cleared. */
 export function runModePromptLine(cwd: string, now: Date = new Date()): string | null {
   const run = runIn(cwd, now);
@@ -218,7 +277,7 @@ export function runModePromptLine(cwd: string, now: Date = new Date()): string |
   if (isOver(run, now)) {
     clearRun(run.scope);
 
-    return null;
+    return endedByMessage(run, now);
   }
 
   return `<system-reminder>${promptLine(run, now)}</system-reminder>`;

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { scopeOf } from "../src/progress/progress-tree";
+import { clearRun, newRun, readRun, writeRun } from "../src/safety/run-mode";
 import { answerGitAsNotACheckout } from "./lib/fake-git";
 import {
   captureStdout,
@@ -73,6 +75,7 @@ describe("injectPromptContext handler", () => {
   beforeEach(async () => {
     await setSettings({ dynamicContext: everyPromptOff });
     writeFileSync(resolve(TEST_HOME, "memory", "schedules.json"), "[]");
+    clearRun(scopeOf(process.cwd()));
   });
 
   test("a due reminder rides along once the user opts in", async () => {
@@ -104,6 +107,30 @@ describe("injectPromptContext handler", () => {
     const prompted = await captureStdout(() => injectPromptContext("anything goes here"));
     expect(notified).not.toContain("suggest night tasks");
     expect(prompted).toContain("(00:00–24:00, user) suggest night tasks");
+  });
+
+  test("a finished background task is not the user writing, so it neither ends a run nor speaks for them", async () => {
+    const scope = scopeOf(process.cwd());
+    const startedAt = new Date(Date.now() - 3_600_000);
+    const notify = async () => {
+      const { injectPromptContext } = await loadHandlers();
+
+      return captureStdout(() =>
+        injectPromptContext("<task-notification>done</task-notification>")
+      );
+    };
+    const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
+    writeRun(newRun({ kind: "unattended", scope, until: inMinutes(30), now: startedAt }));
+    expect(await notify()).not.toContain("the user just wrote");
+
+    writeRun(newRun({ kind: "minimum", scope, until: inMinutes(-1), now: startedAt }));
+    await notify();
+    expect(readRun(scope)).not.toBeNull();
+
+    const { injectPromptContext } = await loadHandlers();
+    await captureStdout(() => injectPromptContext("how far are you?"));
+    expect(readRun(scope)).toBeNull();
   });
 
   test("the wall clock rides along even when nothing else matches", async () => {
