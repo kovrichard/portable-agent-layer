@@ -174,6 +174,13 @@ describe("opinionEffect", () => {
       expect(opinionEffectOf(undecided, [undecided], turns, now)).toBeNull();
     });
 
+    test("an opinion of one project has none, since the turns are of every project", () => {
+      const turns = [correction(at(-1), "status-quo-bias")];
+      const inDemo = rule({ project: "demo" });
+
+      expect(opinionEffectOf(inDemo, [inDemo], turns, new Date(at(5)))).toBeNull();
+    });
+
     test("the control leaves out every opinion's kind, not a trigger rule's", () => {
       const own = rule({});
       const rules = [

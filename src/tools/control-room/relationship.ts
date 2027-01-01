@@ -21,7 +21,7 @@ import {
 } from "../../opinions/correction-rates";
 import { type RuleEffect, readRuleEvents, ruleEffects } from "../../opinions/rule-effect";
 import { ordinaryTurnsNeeded } from "../../opinions/rule-proof";
-import { canonicalProjectName } from "../../progress/project-aliases";
+import { withCurrentProject } from "../../progress/project-names";
 import type { WriteOutcome } from "./writes";
 
 const WINDOW_DAYS = 30;
@@ -87,8 +87,7 @@ export function relationship(now: Date = new Date()): RelationshipView {
     windowDays: WINDOW_DAYS,
     drafts: withStatus("draft"),
     active: withStatus("approved").map((rule) => ({
-      ...rule,
-      ...(rule.project && { project: canonicalProjectName(rule.project) }),
+      ...withCurrentProject(rule),
       effect: effects[rule.id] ?? NO_EFFECT,
       opinionEffect: opinionEffectOf(rule, rules, opinionTurns, now),
     })),

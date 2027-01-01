@@ -26,7 +26,7 @@ import {
   type OpinionEffect,
   opinionEffectOf,
 } from "../opinions/correction-rates";
-import { projectNamesAt } from "../progress/project-names";
+import { projectNamesAt, withCurrentProject } from "../progress/project-names";
 import { group, leaf, runCommand } from "../tools/lib/command";
 import {
   legacyOpinionLine,
@@ -46,7 +46,7 @@ type DecideResult = ReturnType<typeof decideRule>;
 export const ruleCommand = group({
   summary: "Review the rules PAL drafted from your corrections",
   details:
-    "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one.",
+    "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
   commands: {
     list: leaf({
       summary: "Drafts waiting for a decision",
@@ -105,7 +105,7 @@ function cmdList(all: boolean, json: boolean): number {
   const rules = readRules().filter((r) => all || r.status === "draft");
 
   if (json) {
-    console.log(JSON.stringify(rules, null, 2));
+    console.log(JSON.stringify(rules.map(withCurrentProject), null, 2));
 
     return 0;
   }

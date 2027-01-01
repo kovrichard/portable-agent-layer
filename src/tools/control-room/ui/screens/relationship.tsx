@@ -171,7 +171,10 @@ function windowsLine({ before, after }: Pick<OpinionEffect, "before" | "after">)
 
 function effectRows(rule: ActiveRule): [string, string | undefined][] {
   const opinion = rule.opinionEffect;
-  if (!opinion) return [["effect", firingLine(rule)]];
+  if (!opinion)
+    return rule.delivery === "always"
+      ? [["kind", rule.kind]]
+      : [["effect", firingLine(rule)]];
 
   return [
     ["kind", opinion.kind],

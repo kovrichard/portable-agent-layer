@@ -44,8 +44,11 @@ const currentProject = ({ project }: AdaptationRule): string | null =>
 
 export function scopeName(rule: AdaptationRule): string {
   const project = currentProject(rule);
+  if (project === null) return "everywhere";
 
-  return project === null ? "everywhere" : `project ${project}`;
+  return projectNames(project)
+    ? `project ${project}`
+    : `project ${project}, which no longer exists, so this steers nowhere`;
 }
 
 export function appliesWhere(rule: AdaptationRule): string {

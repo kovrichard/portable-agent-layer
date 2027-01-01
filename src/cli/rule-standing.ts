@@ -46,8 +46,10 @@ function printSaved(rule: AdaptationRule, change: string, scope: RuleScope): num
 
 function add(input: OpinionInput, scope: RuleScope): number {
   const { rule, unchanged } = addOpinion(input, scope);
+  if (!unchanged) return printSaved(rule, "saved,", scope);
+  const savedWider = scope !== null && rule.project === undefined;
 
-  return printSaved(rule, unchanged ? "was already saved," : "saved,", scope);
+  return printSaved(rule, savedWider ? "already" : "was already saved,", scope);
 }
 
 function move(id: string, scope: RuleScope): number {
@@ -76,7 +78,8 @@ export const addOpinionCommand = leaf({
     evidence: { type: "string", description: "Why it is needed" },
     kind: {
       type: "string",
-      description: "The correction kind it prevents, to see that kind's rate in list",
+      description:
+        "The correction kind it prevents; list shows that kind's rate for a rule that applies everywhere",
     },
   },
   run: ({ values: { when, steering, project, evidence, kind } }) =>

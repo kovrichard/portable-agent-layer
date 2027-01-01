@@ -1,16 +1,30 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
 import { runRule } from "../src/cli/rule";
-import { addDraft, readRules } from "../src/opinions/adaptation-rules";
-import { mainCheckoutOf } from "../src/progress/main-checkout";
+import {
+  addDraft,
+  projectOpinionsContext,
+  readRules,
+} from "../src/opinions/adaptation-rules";
 import { renameProject } from "../src/progress/project-rename";
-import { writeProject } from "../src/progress/projects";
+import { deleteProject, writeProject } from "../src/progress/projects";
 import { captureConsole } from "./lib/console-capture";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
+import { outsideRepoHome } from "./lib/test-home";
 
 const HOME = projectsHome(import.meta.file);
+
+function checkout(): string {
+  const dir = resolve(outsideRepoHome(import.meta.file), "checkout");
+  mkdirSync(resolve(dir, ".git"), { recursive: true });
+
+  return realpathSync(dir);
+}
+
+const HERE = checkout();
 
 beforeEach(() => {
   removeOnceReleased(resolve(HOME, "records"));
@@ -21,16 +35,19 @@ function register(name: string, path?: string): void {
   writeProject(fakeProject({ name, path, remote: `github.com/demo/${name}` }));
 }
 
-const registerHere = (name: string) => register(name, mainCheckoutOf(process.cwd()));
+const registerHere = (name: string) => register(name, HERE);
 
 async function rule(...args: string[]) {
+  const started = process.cwd();
   const output = captureConsole();
+  process.chdir(HERE);
 
   try {
     const code = await runRule(args);
 
     return { code, log: output.log.join("\n").split("\n"), error: output.error.join("") };
   } finally {
+    process.chdir(started);
     output.restore();
   }
 }
@@ -96,6 +113,31 @@ describe("pal cli rule add-opinion --project", () => {
     ]);
     expect(repeated.log[0]).toContain("was already saved, applies in project new only");
   });
+
+  test("what already applies everywhere is not saved again for a project", async () => {
+    register("demo");
+    await add("Naming a file");
+    const [{ id }] = readRules();
+    const { code, log } = await add("Naming a file", "--project", "demo");
+
+    expect(code).toBe(0);
+    expect(log[0]).toBe(`Rule ${id} already applies everywhere: Naming a file`);
+    expect(scopes()).toEqual([["Naming a file", "everywhere"]]);
+  });
+
+  test("an empty slug is an error, not this folder's project", async () => {
+    registerHere("here");
+
+    expect((await add("Naming a file", "--project", "")).error).toStartWith(
+      "error: --project is empty"
+    );
+    expect(readRules()).toEqual([]);
+  });
+
+  test("a situation of spaces only is refused", async () => {
+    expect((await add("   ")).error).toStartWith("error: --when is required");
+    expect(readRules()).toEqual([]);
+  });
 });
 
 describe("pal cli rule scope", () => {
@@ -160,6 +202,29 @@ describe("pal cli rule list", () => {
       "  scope: project new",
       "  scope: everywhere",
     ]);
+  });
+
+  test("--json names a renamed project as it is called now", async () => {
+    register("old");
+    await add("Everywhere one");
+    await add("Project one", "--project", "old");
+    renameProject("old", "new");
+
+    const { log } = await rule("list", "--all", "--json");
+
+    expect(
+      JSON.parse(log.join("\n")).map((r: { project?: string }) => r.project)
+    ).toEqual([undefined, "new"]);
+  });
+
+  test("says when a rule's project is gone, so that it steers nowhere", async () => {
+    register("demo");
+    await add("Naming a file", "--project", "demo");
+    deleteProject("demo");
+
+    expect((await rule("list", "--all")).log).toContain(
+      "  scope: project demo, which no longer exists, so this steers nowhere"
+    );
   });
 });
 
@@ -242,5 +307,53 @@ describe("the size of the rules", () => {
     );
 
     expect(log).toHaveLength(2);
+  });
+});
+
+describe("the reminder a project's rules travel in", () => {
+  const LIMIT = 10_000;
+  const started = (day: number, besidesRules: number) =>
+    appendEvent(
+      "context_injected",
+      {
+        instructionsChars: 50_000,
+        semiStaticChars: 0,
+        dynamicChars: besidesRules + 700,
+        rulesChars: 900,
+        reminderRulesChars: 700,
+      },
+      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}` }
+    );
+  const listed = async () => (await rule("list")).log.slice(3);
+
+  test("warns once they push it over what Claude Code passes on, and by how much", async () => {
+    registerHere("here");
+    await add("Naming a file", "--project");
+    const rules = projectOpinionsContext(["here"]).length;
+    started(1, LIMIT - rules);
+    expect(await listed()).toEqual([]);
+    started(2, LIMIT - rules + 1);
+
+    expect(await listed()).toEqual([
+      "Warning: with its rules, a session-start reminder of project here is about 10,001 characters, 1 over the 10,000 Claude Code passes on. It then shows only the first 2,000, so rules and the progress tree go missing. Retire or shorten some: `pal cli rule list --all`, then `pal cli rule retire <id>`.",
+    ]);
+  });
+
+  test("a rule that goes over it is saved all the same", async () => {
+    register("demo");
+    started(1, LIMIT);
+    const { code, log } = await add("Naming a file", "--project", "demo");
+
+    expect(code).toBe(0);
+    expect(log[2]).toStartWith("Warning: with its rules, ");
+    expect(readRules()).toHaveLength(1);
+  });
+
+  test("a project without rules of its own is not what makes it too long", async () => {
+    registerHere("here");
+    await add("Everywhere one");
+    started(1, LIMIT * 2);
+
+    expect(await listed()).toEqual([]);
   });
 });
