@@ -128,6 +128,20 @@ describe("the run line", () => {
     expect(line).not.toContain("1 rounds");
   });
 
+  test("shows from the start until when a minimum run may pass its floor", () => {
+    const run = {
+      ...startRun("minimum", 30),
+      latestEnd: new Date(Date.now() + 60 * 60_000).toISOString(),
+    };
+    writeRun(run);
+    const [line] = runLines();
+
+    expect(line).toContain(
+      `floor ${untilLabel(run)}, ${latestEndLabel(run)} at the latest`
+    );
+    expect(line).toContain("30m left");
+  });
+
   test("shows the latest end of a minimum run that goes on past its floor", () => {
     const run = {
       ...startRun("minimum", -5),

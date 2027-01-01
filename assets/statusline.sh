@@ -331,7 +331,9 @@ def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
 | ($until | strflocaltime("%H:%M")) as $at
 | if .kind == "minimum" then
     (.rounds // [] | length) as $n
-    | (if $until > $end then "past its floor, until \($at) at the latest" else "floor \($at)" end) as $when
+    | (if $until > $end then "past its floor, until \($at) at the latest"
+       elif .latestEnd then "floor \($at), \(.latestEnd | seconds | strflocaltime("%H:%M")) at the latest"
+       else "floor \($at)" end) as $when
     | "🔁 minimum run · \($when) · \($left) left · \($n) round\(if $n == 1 then "" else "s" end)"
   elif .kind == "unattended" then "🌙 unattended until \($at) · \($left) left"
   else "⏱ timebox until \($at) · \($left) left" end'

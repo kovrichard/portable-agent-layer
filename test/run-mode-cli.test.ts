@@ -556,7 +556,7 @@ describe("pal cli minimum", () => {
     await startFloor();
     expect(stored()?.latestEnd).toBeUndefined();
     expect(printed.join("\n")).not.toContain("After the floor");
-    expect(printed.join("\n")).not.toContain("write the user");
+    expect(printed.join("\n")).not.toContain("Before the first pass");
     expect(minimumEvents()[0]).not.toHaveProperty("missed");
   });
 
@@ -580,8 +580,8 @@ describe("pal cli minimum", () => {
         (Date.parse(iso) - Date.parse(run.startedAt)) / 60_000;
       expect(Math.round(minutes(run.until))).toBe(30);
       expect(Math.round(minutes(run.latestEnd))).toBe(60);
-      expect(printed.join("\n")).toContain(
-        `write the user one short message: the goal, the bar, the floor, that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest, and that any message from them after the floor ends it.`
+      expect(printed.join("\n")).toEndWith(
+        `\nBefore the first pass, write to the user in one short message, because they may still be there to object: the goal, the bar, the floor, and that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest. Any message from them after the floor ends it.`
       );
       expect(minimumEvents()).toMatchObject([{ change: "started", missed: 2 }]);
     });

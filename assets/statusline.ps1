@@ -314,7 +314,9 @@ if (Test-Path $runDir) {
         "minimum" {
           $n = @($r.rounds).Count
           $plural = if ($n -eq 1) { "" } else { "s" }
-          $when = if ($pastFloor) { "past its floor, until $at at the latest" } else { "floor $at" }
+          $when = if ($pastFloor) { "past its floor, until $at at the latest" }
+            elseif ($r.latestEnd) { "floor $at, $([TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($r.latestEnd), $principalZone).ToString("HH:mm")) at the latest" }
+            else { "floor $at" }
           "[minimum run] $when - $left left - $n round$plural"
         }
         "unattended" { "[unattended] until $at - $left left" }

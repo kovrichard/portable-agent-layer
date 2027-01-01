@@ -156,7 +156,7 @@ export function firstPassRequest(run: Run): string {
 
   if (!run.latestEnd) return pass;
 
-  return `Before the first pass, write the user one short message: the goal, the bar, the floor, that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest, and that any message from them after the floor ends it.\n${pass}`;
+  return `${pass}\nBefore the first pass, write to the user in one short message, because they may still be there to object: the goal, the bar, the floor, and that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest. Any message from them after the floor ends it.`;
 }
 
 function missedSentence(run: Run, opening: string): string {
