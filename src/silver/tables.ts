@@ -23,6 +23,7 @@ import { questionAnswersTable } from "./question-answers";
 import { questionCallsTable } from "./question-calls";
 import { replyModesTable } from "./reply-modes";
 import { revertsTable } from "./reverts";
+import { ruleDraftsTable } from "./rule-drafts";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
 import { settingKeysTable, settingValuesTable } from "./setting-changes";
@@ -69,6 +70,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   questionCallsTable as SilverTable<unknown, unknown>,
   replyModesTable as SilverTable<unknown, unknown>,
   revertsTable as SilverTable<unknown, unknown>,
+  ruleDraftsTable as SilverTable<unknown, unknown>,
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
   settingKeysTable as SilverTable<unknown, unknown>,

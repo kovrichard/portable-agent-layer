@@ -345,12 +345,7 @@ async function prefsWrite(request: Request): Promise<Response> {
   return failure ? json({ error: failure }, 400) : json(writePrefs(body as PrefUpdate));
 }
 
-const PAGE_DECISIONS: readonly PageDecision[] = [
-  "approved",
-  "denied",
-  "opinion",
-  "retired",
-];
+const PAGE_DECISIONS: readonly PageDecision[] = ["approved", "denied", "retired"];
 
 /** Decide a rule draft or retire a rule — the same rules `pal cli rule` reaches. */
 async function ruleWrite(request: Request): Promise<Response> {

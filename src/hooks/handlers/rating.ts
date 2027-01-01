@@ -9,19 +9,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { emitRating } from "../../bronze/signals";
-import { logDebug } from "../../core/log";
 import { paths } from "../../core/paths";
 import { isSystemText, stripInjectedTags } from "../../core/prompt-text";
 import { spawnDetachedInference } from "../../inference/detached-inference";
 import { canInfer } from "../../inference/inference";
 import { judge } from "../../inference/judge";
-import {
-  readCandidates,
-  recordCandidate,
-  reproveWaiting,
-} from "../../opinions/adaptation-candidates";
-import { readRules } from "../../opinions/adaptation-rules";
-import { appendTurn, readTurns, withRequests } from "../../opinions/adaptation-turns";
+import { appendTurn } from "../../opinions/adaptation-turns";
 import { needsCorrectionKind, withCorrectionKind } from "../../opinions/correction-kind";
 import { replyEnd } from "../../opinions/interaction-samples";
 import {
@@ -39,14 +32,7 @@ import {
   settledLabel,
   turnFromLabels,
 } from "../../opinions/reaction-rating";
-import {
-  canRepeat,
-  canWiden,
-  correctionsToDraftFrom,
-  drafterRequest,
-  parseDraft,
-} from "../../opinions/rule-drafter";
-import { ruleRecurringJudgment } from "../lib/shadow-judgments";
+import { draftRuleWhenDue } from "./rule-draft";
 
 /** Read cached last assistant response (written by StopOrchestrator), looked up by session */
 function getLastResponse(sessionId?: string): string {
@@ -69,8 +55,6 @@ function getLastResponse(sessionId?: string): string {
 
   return "";
 }
-
-// ── Explicit Rating Detection ──
 
 /**
  * Parse explicit rating pattern from prompt.
@@ -105,8 +89,6 @@ export function parseExplicitRating(
 
   return { rating, comment: rest };
 }
-
-// ── Praise Fast-Path ──
 
 const POSITIVE_PRAISE_WORDS = new Set([
   "excellent",
@@ -160,8 +142,6 @@ function isPraise(prompt: string): boolean {
     (words.length === 2 && words.every((w) => POSITIVE_PRAISE_WORDS.has(w)))
   );
 }
-
-// ── Implicit Rating ──
 
 function handleImplicitReaction(message: string, sentAt: Date, sessionId?: string): void {
   const trimmed = message.trim();
@@ -218,31 +198,7 @@ async function labelCorrectionKind(
   );
 }
 
-function knownRules() {
-  const waiting = readCandidates().filter((candidate) => candidate.verdict === "waiting");
-
-  return [
-    ...readRules(),
-    ...waiting.map((candidate) => ({ ...candidate, status: "candidate" })),
-  ];
-}
-
-/** @lintignore exercised directly by test/shadow-rule-recurring.spawn.test.ts */
-export async function draftRuleCandidate(sessionId?: string): Promise<void> {
-  const turns = withRequests(readTurns());
-  reproveWaiting(turns);
-  const corrections = correctionsToDraftFrom(turns);
-  const known = knownRules();
-  if (!canRepeat(corrections) && !canWiden(corrections, known)) return;
-  const result = await judge(
-    ruleRecurringJudgment(corrections, drafterRequest(corrections, known, sessionId))
-  );
-  const candidate = parseDraft(result.fallbackOutput, corrections, known);
-  if (candidate) recordCandidate(candidate, turns);
-  else logDebug("rule-drafter", `no candidate: ${result.fallbackOutput ?? ""}`);
-}
-
-/** Background mode: label the reaction, check a possible correction, name a confirmed one's kind, store the rating. */
+/** Background mode: label the reaction, check a possible correction, name a confirmed one's kind, store the rating, and look for a rule when that kind is due. */
 async function runReactionRatingAndStore(
   message: string,
   reply: string,
@@ -271,14 +227,12 @@ async function runReactionRatingAndStore(
 
     if (turn) appendTurn(withCorrectionKind(turn, kind), sentAt);
 
-    if (turn?.confirmed) await draftRuleCandidate(sessionId);
+    if (turn?.confirmed) await draftRuleWhenDue(sessionId);
   } catch (err) {
     const { logError } = await import("../../core/log");
     logError("rating:reaction-child", err);
   }
 }
-
-// ── Main Export ──
 
 export function captureRating(
   message: string,

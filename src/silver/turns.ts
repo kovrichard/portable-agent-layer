@@ -10,6 +10,7 @@ const KEPT = new Set<string>([
   "session",
   "channel",
   "runtime",
+  "project",
   ...EVENT_FIELDS.turn,
 ]);
 
@@ -18,7 +19,7 @@ const slimTurns = (events: LoggedEvent[]) => firstPerId(events.map((e) => slim(e
 export const turnsTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "turns",
   summary: "Every message the user sent, measured, without its text",
-  version: 1,
+  version: 2,
   window: "all",
   types: ["turn"],
   fromMonth: slimTurns,

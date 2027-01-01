@@ -10,6 +10,7 @@ import {
   loadHandlers,
   setSettings,
 } from "./lib/inject-retrieval-fixture";
+import { earlierRule } from "./lib/rules";
 
 const TEST_HOME = injectRetrievalHome(import.meta.file);
 answerGitAsNotACheckout(import.meta.path);
@@ -202,14 +203,11 @@ describe("injectPromptContext handler", () => {
   });
 
   test("a subagent's hand-back matches no rule, lesson, skill or self-check", async () => {
-    const { addDraft, decideRule } = await import("../src/opinions/adaptation-rules");
-    const rule = addDraft({
+    earlierRule({
       when: "The user reports a broken build",
       trigger: { side: "prompt", pattern: "build is broken" },
       steering: "Read the failing output first.",
-      evidence: [],
     });
-    decideRule(rule.id, "approved");
     seedSkillIndex();
     seedCapture(
       "20260415-100000_db-mock",

@@ -13,6 +13,7 @@ import { deleteProject, writeProject } from "../src/progress/projects";
 import { captureConsole } from "./lib/console-capture";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
+import { draftInput } from "./lib/rules";
 import { outsideRepoHome } from "./lib/test-home";
 
 const HOME = projectsHome(import.meta.file);
@@ -209,7 +210,7 @@ describe("pal cli rule list", () => {
     await add("Everywhere one");
     await add("Project one", "--project", "old");
     renameProject("old", "new");
-    addDraft({ when: "Draft", steering: "s", evidence: [] });
+    addDraft(draftInput());
 
     const { log } = await rule("list", "--all");
 
