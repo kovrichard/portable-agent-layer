@@ -172,7 +172,7 @@ describe("the context-injections silver table", () => {
         instructionsChars: 11,
         semiStaticChars: 22,
         dynamicChars: 33,
-        charsBesidesRules: 6,
+        besidesRules: { all: 6, reminder: 3 },
       },
       {
         session: "lonely",
@@ -181,7 +181,7 @@ describe("the context-injections silver table", () => {
         instructionsChars: 5,
         semiStaticChars: 10,
         dynamicChars: 15,
-        charsBesidesRules: 30,
+        besidesRules: { all: 30, reminder: 15 },
       },
     ]);
   });
@@ -190,15 +190,22 @@ describe("the context-injections silver table", () => {
     const started = (ts: string, session: string, dynamicChars: number) =>
       appendEvent(
         "context_injected",
-        { instructionsChars: 100, semiStaticChars: 60, dynamicChars, rulesChars: 50 },
+        {
+          instructionsChars: 100,
+          semiStaticChars: 60,
+          dynamicChars,
+          rulesChars: 50,
+          reminderRulesChars: 30,
+        },
         { ts, session }
       );
     expect(newestStartBesidesRules()).toBeNull();
+    started("2026-10-01T09:00:00.000Z", "older", 8_000);
     started("2026-10-02T10:00:00.000Z", "new", 40);
     started("2026-10-02T12:00:00.000Z", "new", 9_000);
     started("2026-10-01T10:00:00.000Z", "old", 7_000);
 
-    expect(newestStartBesidesRules()).toBe(150);
+    expect(newestStartBesidesRules()).toEqual({ all: 150, reminder: 10 });
   });
 
   test("dates a session by its earliest injection even when that was logged later", () => {

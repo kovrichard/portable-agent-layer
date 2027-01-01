@@ -82,6 +82,7 @@ export const EVENT_FIELDS = {
     "semiStaticChars",
     "dynamicChars",
     "rulesChars",
+    "reminderRulesChars",
   ],
   hook_timing: ["hook", "totalMs", "handlers"],
   advisor_call: [

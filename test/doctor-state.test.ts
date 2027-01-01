@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { appendEvent } from "../src/bronze/events";
 import {
   bindingDriftFinding,
   bindingFinding,
@@ -9,6 +10,9 @@ import {
   unknownSettingsKeys,
   unresolvedDependencies,
 } from "../src/cli/doctor/state";
+import { addOpinion, projectOpinionsContext } from "../src/opinions/adaptation-rules";
+import { deleteProject, writeProject } from "../src/progress/projects";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 let HOME: string;
@@ -163,6 +167,37 @@ describe("the sync quarantine", () => {
     write(resolve(HOME, "backups/sync-quarantine/telos/GOALS.md.local"), "mine");
 
     expect(stateFindings().map((f) => f.id)).toContain("sync.quarantine");
+  });
+});
+
+describe("the rules of each project", () => {
+  const opinion = (when: string) => ({ when, steering: "Do it so.", evidence: [] });
+  const reminderOf = (dynamicChars: number) =>
+    appendEvent("context_injected", { dynamicChars }, { session: "s1" });
+
+  test("warn for the projects whose reminder they make too long, and no other", () => {
+    for (const name of ["shop", "blog", "gone"])
+      writeProject(fakeProject({ name, path: undefined, remote: "r" }));
+    addOpinion(opinion("Long ".repeat(40)), ["shop"]);
+    addOpinion(opinion("Long too ".repeat(40)), ["shop"]);
+    addOpinion(opinion("Long and gone ".repeat(40)), ["gone"]);
+    addOpinion(opinion("Short"), ["blog"]);
+    addOpinion(opinion("Everywhere ".repeat(40)));
+    deleteProject("gone");
+    expect(byId("rules.reminder")).toBeUndefined();
+    reminderOf(9_800);
+    const over = 9_800 + projectOpinionsContext(["shop"]).length - 10_000;
+
+    expect(stateFindings().filter((f) => f.id === "rules.reminder")).toEqual([
+      {
+        id: "rules.reminder",
+        severity: "warn",
+        title: `The rules of project shop make its session-start reminder about ${over} characters longer than Claude Code passes on, so part of it goes missing`,
+        fix: {
+          say: "Retire or shorten some: `pal cli rule list --all`, then `pal cli rule retire <id>`",
+        },
+      },
+    ]);
   });
 });
 

@@ -23,13 +23,11 @@ function charsIn(files: InjectedFile[]): number {
   return files.reduce((sum, file) => sum + file.text.length, 0);
 }
 
-/** The user's opinions among the other tiers' chars; Codex gets the everywhere ones in the reminder too. */
-function opinionChars(reminder: string): number {
-  const inReminder = [opinionsContext(), projectOpinions()].filter((section) =>
-    reminder.includes(section)
-  );
-
-  return [readFileSafe(opinionsDigestPath()), ...inReminder].join("").length;
+/** The user's opinions inside the reminder; Codex gets the everywhere ones there too. */
+function opinionCharsIn(reminder: string): number {
+  return [opinionsContext(), projectOpinions()]
+    .filter((section) => reminder.includes(section))
+    .join("").length;
 }
 
 /** Chars, not tokens: no tokenizer runs at session start. */
@@ -41,13 +39,15 @@ export function logContextInjected(
   logQuietly("context_injected", () => {
     const instructions = buildClaudeMd();
     const semiStatic = semiStaticTexts();
+    const reminderRulesChars = opinionCharsIn(reminder);
     appendEvent(
       "context_injected",
       {
         instructionsChars: instructions.length,
         semiStaticChars: charsIn(semiStatic),
         dynamicChars: reminder.length,
-        rulesChars: opinionChars(reminder),
+        rulesChars: readFileSafe(opinionsDigestPath()).length + reminderRulesChars,
+        reminderRulesChars,
       },
       {
         ts: now.toISOString(),

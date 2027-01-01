@@ -2,6 +2,12 @@ import type { LoggedEvent } from "../bronze/events";
 import { lastPerId } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
+/** Chars PAL itself put in, without the opinions the user saved. */
+interface BesidesRules {
+  all: number;
+  reminder: number;
+}
+
 /** What PAL injected into one session at its start, every injection after a compaction added. */
 export interface InjectedSession {
   session: string;
@@ -10,8 +16,8 @@ export interface InjectedSession {
   instructionsChars: number;
   semiStaticChars: number;
   dynamicChars: number;
-  /** All tiers of the first injection alone, without the opinions the user saved. */
-  charsBesidesRules: number;
+  /** Of the first injection alone. */
+  besidesRules: BesidesRules;
 }
 
 const charsOf = (value: unknown) => (typeof value === "number" ? value : 0);
@@ -26,7 +32,7 @@ function together(seen: InjectedSession, s: InjectedSession): InjectedSession {
     instructionsChars: seen.instructionsChars + s.instructionsChars,
     semiStaticChars: seen.semiStaticChars + s.semiStaticChars,
     dynamicChars: seen.dynamicChars + s.dynamicChars,
-    charsBesidesRules: first.charsBesidesRules,
+    besidesRules: first.besidesRules,
   };
 }
 
@@ -46,12 +52,15 @@ interface Injection extends InjectedSession {
   id: string;
 }
 
-/** An event from before rulesChars was recorded counts the opinions, at most 1,600 chars then, as PAL's own. */
-const besidesRules = (e: LoggedEvent): number =>
-  charsOf(e.instructionsChars) +
-  charsOf(e.semiStaticChars) +
-  charsOf(e.dynamicChars) -
-  charsOf(e.rulesChars);
+/** An event from before the rules were recorded counts them, at most 1,600 chars then, as PAL's own. */
+const besidesRules = (e: LoggedEvent): BesidesRules => ({
+  all:
+    charsOf(e.instructionsChars) +
+    charsOf(e.semiStaticChars) +
+    charsOf(e.dynamicChars) -
+    charsOf(e.rulesChars),
+  reminder: charsOf(e.dynamicChars) - charsOf(e.reminderRulesChars),
+});
 
 /** An injection with no session counts as a session of its own. */
 const injectionOf = (e: LoggedEvent): Injection => ({
@@ -62,7 +71,7 @@ const injectionOf = (e: LoggedEvent): Injection => ({
   instructionsChars: charsOf(e.instructionsChars),
   semiStaticChars: charsOf(e.semiStaticChars),
   dynamicChars: charsOf(e.dynamicChars),
-  charsBesidesRules: besidesRules(e),
+  besidesRules: besidesRules(e),
 });
 
 const onePerInjection = (injections: Injection[]) => lastPerId(injections, (i) => i.id);
@@ -78,7 +87,7 @@ export const injectedSessionsOf = (events: LoggedEvent[]): InjectedSession[] =>
 export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]> = {
   name: "context-injections",
   summary: "The context PAL injected into each session, in characters per tier",
-  version: 4,
+  version: 5,
   window: "all",
   types: ["context_injected"],
   fromMonth: (events) => onePerInjection(events.map(injectionOf)),
@@ -89,10 +98,10 @@ export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]>
 export const injectedSessions = (asOf?: Date): InjectedSession[] =>
   readSilver(contextInjectionsTable, asOf);
 
-/** What PAL itself put in at the newest session's start, in chars; null while none is recorded. */
-export function newestStartBesidesRules(): number | null {
+/** Null while no session start is recorded. */
+export function newestStartBesidesRules(): BesidesRules | null {
   const sessions = injectedSessions();
   if (sessions.length === 0) return null;
 
-  return sessions.reduce((a, b) => (b.since > a.since ? b : a)).charsBesidesRules;
+  return sessions.reduce((a, b) => (b.since > a.since ? b : a)).besidesRules;
 }

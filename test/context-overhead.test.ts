@@ -9,7 +9,6 @@ import {
   opinionsContext,
   projectOpinionsContext,
 } from "../src/opinions/adaptation-rules";
-import { mainCheckoutOf } from "../src/progress/main-checkout";
 import { writeProject } from "../src/progress/projects";
 import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
@@ -47,6 +46,7 @@ function writeMemory(path: string[], content: string) {
 beforeEach(() => {
   home = freshTestDir(import.meta.file);
   process.env.PAL_HOME = home;
+  delete process.env.CLAUDE_PROJECT_DIR;
   mkdirSync(resolve(home, "memory"), { recursive: true });
   reload();
 });
@@ -73,19 +73,20 @@ describe("logContextInjected", () => {
     addOpinion({ when: "In the shop", steering: "Do it so.", evidence: [] }, ["shop"]);
     const digest = opinionsContext();
     writeMemory(["relationship", "opinions-context.md"], digest);
-    writeProject(
-      fakeProject({ name: "shop", path: mainCheckoutOf(process.cwd()), remote: "r" })
-    );
+    const shop = resolve(home, "shop");
+    mkdirSync(resolve(shop, ".git"), { recursive: true });
+    writeProject(fakeProject({ name: "shop", path: shop, remote: "r" }));
+    process.env.CLAUDE_PROJECT_DIR = shop;
     const project = projectOpinionsContext(["shop"]);
 
     logContextInjected(null, `Scope\n${project}`, NOW);
     logContextInjected(null, `Scope\n${project}\n${digest}`, NOW);
     logContextInjected(null, "Scope", NOW);
 
-    expect(injected().map((event) => event.rulesChars)).toEqual([
-      digest.length + project.length,
-      digest.length * 2 + project.length,
-      digest.length,
+    expect(injected().map((e) => [e.rulesChars, e.reminderRulesChars])).toEqual([
+      [digest.length + project.length, project.length],
+      [digest.length * 2 + project.length, digest.length + project.length],
+      [digest.length, 0],
     ]);
   });
 

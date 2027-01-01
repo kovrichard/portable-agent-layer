@@ -13,6 +13,12 @@ export function projectNames(name: string): ProjectNames | null {
   return project ? [project.name, ...(project.aliases ?? [])] : null;
 }
 
+/** For showing a rule, which keeps the name its project had when it was saved. */
+export const withCurrentProject = <R extends { project?: string }>(rule: R): R =>
+  rule.project === undefined
+    ? rule
+    : { ...rule, project: canonicalProjectName(rule.project) };
+
 /** Of the project a folder belongs to, a linked worktree included. */
 export const projectNamesAt = (cwd: string): ProjectNames | null =>
   projectNames(scopeOf(cwd));
