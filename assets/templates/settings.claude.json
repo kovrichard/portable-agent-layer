@@ -296,7 +296,6 @@
     }
   },
   "enabledPlugins": {
-    "dark-factory@pal": false,
     "pal-status@pal": true
   }
 }

@@ -41,7 +41,6 @@ const USER_OWNED_SETTINGS = [
 const PAL_KEYED_SETTINGS = {
   extraKnownMarketplaces: "pal-wins",
   enabledPlugins: "user-wins",
-  env: "user-wins",
 } as const;
 
 type KeyedEntries = Record<string, unknown>;

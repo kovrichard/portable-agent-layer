@@ -10,8 +10,6 @@ import { outsideRepoHome, testHome } from "./lib/test-home";
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
 const ROOT = testHome(import.meta.file);
-const STEP = resolve(import.meta.dir, "../assets/plugins/dark-factory/scripts/step.mjs");
-const COMMANDS = ["baseline", "prove-red", "snapshot", "test-edits", "unplanned"];
 
 const editingAgent = {
   tool_name: "Agent",
@@ -42,54 +40,13 @@ function linkedWorktreeOf(main: string, name: string): string {
   return dir;
 }
 
-function runStepCli(args: string[]) {
-  const r = spawnSync("node", [STEP, ...args], {
-    encoding: "utf-8",
-    env: { ...process.env, DARK_FACTORY_HOME: resolve(ROOT, "factory") },
-  });
-
-  return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
-}
-
 beforeAll(() => {
   removeOnceReleased(ROOT);
   mkdirSync(ROOT, { recursive: true });
 });
 
-describe("step.mjs usage", () => {
-  test("no command prints a usage line naming all five commands and exits 2", () => {
-    const r = runStepCli([]);
-    expect(r.code).toBe(2);
-
-    for (const command of COMMANDS) expect(r.stderr).toContain(command);
-    expect(r.stderr).toContain("usage: step.mjs");
-  });
-
-  test("an unknown command prints the usage line and exits 2", () => {
-    const r = runStepCli(["frobnicate", "t1"]);
-    expect(r.code).toBe(2);
-
-    for (const command of COMMANDS) expect(r.stderr).toContain(command);
-  });
-
-  test("every command without a task id prints the usage line and exits 2", () => {
-    for (const command of COMMANDS) {
-      const r = runStepCli([command]);
-      expect(r.code).toBe(2);
-      expect(r.stderr).toContain("usage: step.mjs");
-    }
-  });
-
-  test("an unknown task prints one JSON line naming it and exits 1", () => {
-    const r = runStepCli(["snapshot", "no-such-task"]);
-    expect(r.code).toBe(1);
-    expect(r.stdout.trim().split("\n")).toHaveLength(1);
-    expect(JSON.parse(r.stdout).message).toContain("no-such-task");
-  });
-});
-
 describe("the subagent isolation guard in a git checkout", () => {
-  test("in the main checkout an editing agent is still refused with today's message", () => {
+  test("in the main checkout an editing agent is refused", () => {
     const main = makeRepo("main");
     expect(isolationRefusal(editingAgent, main)).toContain('isolation: "worktree"');
   });
