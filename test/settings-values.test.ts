@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SchemaNode } from "../src/cli/doctor/state";
-import { settingsValueProblems } from "../src/cli/settings-values";
+import { type SchemaNode, settingsValueProblems } from "../src/cli/settings-values";
 
 const schema: SchemaNode = {
   type: "object",

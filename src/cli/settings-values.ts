@@ -1,4 +1,15 @@
-import type { SchemaNode } from "./doctor/state";
+export interface SchemaNode {
+  type?: string;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  description?: string;
+  default?: unknown;
+  examples?: unknown[];
+  properties?: Record<string, SchemaNode>;
+  additionalProperties?: boolean | SchemaNode;
+  items?: SchemaNode;
+}
 
 type Tree = Record<string, unknown>;
 

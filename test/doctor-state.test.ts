@@ -82,6 +82,17 @@ describe("PAL's own state", () => {
     expect(unknown[0].title).toContain("dynamicContext.retiredTwo");
   });
 
+  test("a level PAL does not know warns, because it quietly counts as reactive", () => {
+    healthyHome();
+    settings({ ...IDENTITY, mode: { projects: { shop: "proactiv" } } });
+
+    const finding = byId("settings.values");
+    expect(finding?.severity).toBe("warn");
+    expect(finding?.title).toContain(
+      'mode.projects.shop must be one of "reactive", "proactive", "delivering", "autonomous"'
+    );
+  });
+
   test("keys a pending migration removes are left to that migration", () => {
     healthyHome();
     settings({ ...IDENTITY, dynamicContext: { learningDigest: true, retiredOne: true } });

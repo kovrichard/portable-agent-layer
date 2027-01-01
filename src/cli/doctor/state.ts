@@ -13,21 +13,9 @@ import {
   readLegacyOpinions,
 } from "../legacy-opinions";
 import { retiredKeysIn } from "../migrations/v7-retired-settings-keys";
+import { type SchemaNode, settingsValueProblems } from "../settings-values";
 import { type Finding, failing, optional, passed, warning } from "./finding";
 import { backupSizeFindings, rawSizeFindings } from "./storage";
-
-export interface SchemaNode {
-  type?: string;
-  enum?: unknown[];
-  minimum?: number;
-  maximum?: number;
-  description?: string;
-  default?: unknown;
-  examples?: unknown[];
-  properties?: Record<string, SchemaNode>;
-  additionalProperties?: boolean | SchemaNode;
-  items?: SchemaNode;
-}
 
 interface UnknownKey {
   path: string;
@@ -134,6 +122,18 @@ function unknownKeysFinding(keys: UnknownKey[]): Finding {
   );
 }
 
+/** PAL falls back without a word on a value it does not know, such as a misspelled level. */
+function valuesFinding(problems: string[]): Finding {
+  if (problems.length === 0)
+    return passed("settings.values", "Every setting holds a value PAL knows");
+
+  return warning(
+    "settings.values",
+    `PAL does not know a value in the settings file and uses its default: ${problems.join("; ")}`,
+    { say: "Set it again: pal cli settings set <key> <value>" }
+  );
+}
+
 function settingsFindings(): Finding[] {
   const path = settingsPath();
   if (!existsSync(path))
@@ -174,7 +174,13 @@ function settingsFindings(): Finding[] {
     ? unknownSettingsKeys(settings, schema).filter((k) => !leftToMigration.has(k.path))
     : [];
 
-  return [identityFinding(settings), unknownKeysFinding(unknown)];
+  const problems = schema ? settingsValueProblems(settings, schema) : [];
+
+  return [
+    identityFinding(settings),
+    unknownKeysFinding(unknown),
+    valuesFinding(problems),
+  ];
 }
 
 function telosFindings(home: string): Finding[] {
