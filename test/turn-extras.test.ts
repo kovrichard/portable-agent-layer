@@ -60,6 +60,13 @@ describe("responseModeOf", () => {
     expect(responseModeOf("══════ PAL ══════\n🗣️ hi")).toBe("MINIMAL");
   });
 
+  test.each([
+    ["no spaces", "═PAL|NATIVE═"],
+    ["wide spaces", "══  PAL  |  NATIVE  ══"],
+  ])("reads a header written with %s", (_, header) => {
+    expect(responseModeOf(header)).toBe("NATIVE");
+  });
+
   test("a reply without a header has no mode", () => {
     expect(responseModeOf("Just text.")).toBeNull();
   });

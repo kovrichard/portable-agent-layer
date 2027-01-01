@@ -43,6 +43,15 @@ describe("files no PAL reads any more", () => {
     expect(existsSync(at(path))).toBe(false);
   });
 
+  test("the clean-up names what it removes", () => {
+    for (const named of [
+      "ALGORITHM run cache",
+      "last algorithm review",
+      "content folder",
+    ])
+      expect(deadStateFiles().description).toContain(named);
+  });
+
   test("removes the threads file once every open thread is in the progress tree", () => {
     write(at("memory", "state", "threads.jsonl"), thread("resolved"));
 
