@@ -37,7 +37,7 @@ type Setup = {
   ci?: { state: string; failed: string[] }[];
 };
 
-type Spawn = { status: number; stdout: string; stderr: string };
+type Spawn = { status: number | null; stdout: string; stderr: string };
 
 function runGit(
   cwd: string,
