@@ -4,7 +4,8 @@
  * isolation from PAL's hooks are the same ones PAL's background calls use.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { inference, plannedInferenceRoute } from "../inference/inference";
 import { INFERENCE_TIERS, type InferenceTier } from "../inference/models";
@@ -19,6 +20,7 @@ interface InferValues {
   timeout?: string;
   caller?: string;
   web?: boolean;
+  "read-dir"?: string;
   route?: boolean;
 }
 
@@ -80,6 +82,15 @@ function schemaFrom(path: string | undefined): Record<string, unknown> | undefin
   return schema;
 }
 
+function folderFrom(path: string | undefined): string | undefined {
+  if (path === undefined) return undefined;
+
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory())
+    throw new InferInputError(`--read-dir ${path} is not a folder.`);
+
+  return resolve(path);
+}
+
 function requestFrom(values: InferValues, stdin: string): Parameters<Infer>[0] {
   return {
     user: promptOf(stdin),
@@ -89,6 +100,7 @@ function requestFrom(values: InferValues, stdin: string): Parameters<Infer>[0] {
     timeout: timeoutMs(values.timeout),
     caller: values.caller ?? "cli-infer",
     web: values.web ?? false,
+    readDir: folderFrom(values["read-dir"]),
   };
 }
 
@@ -173,6 +185,12 @@ export const inferCommand = leaf({
     web: {
       type: "boolean",
       description: "Let the model search and read the web (Claude, Codex, Copilot)",
+    },
+    "read-dir": {
+      type: "string",
+      value: "<folder>",
+      description:
+        "Run in this folder and let the model read its files, changing none (Claude; Codex, which can also read outside it)",
     },
     route: {
       type: "boolean",

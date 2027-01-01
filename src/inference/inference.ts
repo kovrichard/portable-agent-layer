@@ -174,6 +174,19 @@ function canSearchWeb(): boolean {
   return isCopilot() && hasCopilotBinary();
 }
 
+/** Routes known to read files in the folder they run in and to change none. */
+export const canReadFiles = (): boolean =>
+  (isClaude() && hasClaudeBinary()) || (isCodex() && hasCodexBinary());
+
+/** What the call asks for beyond a plain answer that this agent cannot do. */
+function unsupportedBy(agent: string, opts: InferenceOptions): string | null {
+  if (opts.web && !canSearchWeb()) return `web research is not available on ${agent} yet`;
+
+  return opts.readDir && !canReadFiles()
+    ? `reading files is not available on ${agent} yet`
+    : null;
+}
+
 /** True if any inference path is currently usable (subscription CLI OR API key). */
 export function canInfer(): boolean {
   if (isClaude() && hasClaudeBinary()) return true;
@@ -331,7 +344,8 @@ const INFERENCE_ROUTES: RouteCandidate[] = [
       buildCodexArgs(opts),
       buildCliPrompt(opts),
       opts,
-      CODEX_REPLY
+      CODEX_REPLY,
+      { cwd: opts.readDir }
     )
   ),
   keyRoute("openai-api", () => isCodex() && hasOpenAiKey(), inferenceViaOpenAiApi),
@@ -369,10 +383,11 @@ async function routeInference(opts: InferenceOptions): Promise<InferenceResult> 
   const session = opts.sessionId ?? "-";
   const tag = `caller=${caller} sessionId=${session}`;
 
-  if (opts.web && !canSearchWeb()) {
-    logDebug("inference", `${tag} refuse: no web route agent=${agent}`);
+  const unsupported = unsupportedBy(agent, opts);
+  if (unsupported) {
+    logDebug("inference", `${tag} refuse: ${unsupported}`);
 
-    return { success: false, error: `web research is not available on ${agent} yet` };
+    return { success: false, error: unsupported };
   }
 
   for (const route of INFERENCE_ROUTES) {

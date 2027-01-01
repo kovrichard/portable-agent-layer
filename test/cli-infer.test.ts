@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { inferFromCli, routeFromCli } from "../src/cli/infer";
 import type { inference } from "../src/inference/inference";
 import { freshTestDir } from "./lib/test-home";
@@ -90,6 +90,19 @@ describe("pal cli infer", () => {
     await inferFromCli({}, "q", infer);
     await inferFromCli({ web: true }, "q", infer);
     expect(calls.map((c) => c.web)).toEqual([false, true]);
+  });
+
+  test("passes on a folder to read as a full path, and refuses what is none", async () => {
+    const { calls, infer } = recording({ success: true, output: "ok" });
+
+    await inferFromCli({}, "q", infer);
+    await inferFromCli({ "read-dir": relative(process.cwd(), dir) }, "q", infer);
+    expect(calls.map((c) => c.readDir)).toEqual([undefined, dir]);
+
+    const missing = resolve(dir, "missing");
+    expect(await inferFromCli({ "read-dir": missing }, "q", infer)).toBe(1);
+    expect(printed.err.join("\n")).toContain(`--read-dir ${missing} is not a folder.`);
+    expect(calls).toHaveLength(2);
   });
 
   test("exits 1 with the route's error when inference fails", async () => {

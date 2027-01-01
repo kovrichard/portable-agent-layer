@@ -1164,6 +1164,12 @@
           "description": "Let the model search and read the web (Claude, Codex, Copilot)"
         },
         {
+          "name": "read-dir",
+          "type": "string",
+          "value": "<folder>",
+          "description": "Run in this folder and let the model read its files, changing none (Claude; Codex, which can also read outside it)"
+        },
+        {
           "name": "route",
           "type": "boolean",
           "description": "Print the agent, route and model as JSON instead of calling"
