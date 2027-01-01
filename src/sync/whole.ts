@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { recordAdoptedActor } from "../bronze/actor-adoption";
 import { ACTOR_PATH } from "../core/actor";
+import { fetchAhead } from "./ahead";
 import { orRefuse, type SyncContext, SyncRefusal } from "./context";
 import { fileId, openBlob, sealBlob } from "./crypto";
 import { syncKindOf } from "./scope";
@@ -84,19 +85,18 @@ function leaveLocal(ctx: SyncContext, path: string, version: number): void {
   ctx.state.whole[path] = { hash: "", version };
 }
 
-async function pullFile(ctx: SyncContext, id: string, version: number): Promise<void> {
+/** The file's path and its incoming bytes, or no bytes when the path stays local. */
+async function fetchVersion(ctx: SyncContext, id: string, version: number) {
   const { path, dataKey } = await ctx.keys.forId(id);
   const kind = syncKindOf(path);
 
-  if (kind === null) return leaveLocal(ctx, path, version);
+  if (kind === null) return { path, incoming: null };
 
   if (kind !== "whole") throw new SyncRefusal("out-of-scope");
-
-  if (version <= (ctx.state.whole[path]?.version ?? 0)) return;
   const blob = await ctx.store.get(`whole/${id}/${version}`);
   if (!blob) throw new SyncRefusal("missing");
 
-  settle(ctx, path, await openBlob(dataKey, blob, wholePlace(id, version)), version);
+  return { path, incoming: await openBlob(dataKey, blob, wholePlace(id, version)) };
 }
 
 function latestVersions(names: string[]): Map<string, number> {
@@ -122,11 +122,20 @@ async function agreedVersionsById(ctx: SyncContext): Promise<Map<string, number>
 
 export async function pullWhole(ctx: SyncContext): Promise<void> {
   const agreed = await agreedVersionsById(ctx);
+  const newer = [...latestVersions(await ctx.store.list("whole/"))].filter(
+    ([id, version]) => version > (agreed.get(id) ?? 0)
+  );
 
-  for (const [id, version] of latestVersions(await ctx.store.list("whole/"))) {
-    if (version <= (agreed.get(id) ?? 0)) continue;
-    await orRefuse(ctx, id, () => pullFile(ctx, id, version));
-  }
+  await fetchAhead(
+    newer,
+    ([id, version]) => fetchVersion(ctx, id, version),
+    ([id, version], fetched) =>
+      orRefuse(ctx, id, async () => {
+        const { path, incoming } = await fetched;
+        if (incoming) settle(ctx, path, incoming, version);
+        else leaveLocal(ctx, path, version);
+      })
+  );
 }
 
 async function pushFile(ctx: SyncContext, path: string): Promise<void> {
