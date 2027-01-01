@@ -7,6 +7,7 @@
 
 import type { AdaptationRule } from "../../src/opinions/adaptation-rules";
 import type { RequestedTurn } from "../../src/opinions/adaptation-turns";
+import { HARD } from "./cases-hard";
 import { MIXED } from "./cases-mixed";
 import { NO_MISTAKES } from "./cases-no-mistakes";
 import { REPEATED } from "./cases-repeated";
@@ -41,4 +42,4 @@ export function asTurns(corrections: Correction[]): RequestedTurn[] {
   }));
 }
 
-export const CASES: DrafterCase[] = [...REPEATED, ...NO_MISTAKES, ...MIXED];
+export const CASES: DrafterCase[] = [...REPEATED, ...NO_MISTAKES, ...MIXED, ...HARD];

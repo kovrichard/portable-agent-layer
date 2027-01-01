@@ -7,7 +7,7 @@
 # drafterRequest(), and check.ts grades each answer with parseDraft(), so a pass
 # is what the user would have seen.
 #
-# Fifteen invented cases: a repeated mistake (R), the same mistakes with a rule
+# Nineteen invented cases: a repeated mistake (R), the same mistakes with a rule
 # that covers them or was refused (C), plain questions (Q), taste (T), and
 # mistakes with nothing in common (M).
 #
@@ -20,6 +20,13 @@
 # Kill criteria: when medium misses the bar after three changes of the prompt,
 # large is tried against the same bar; when that misses it too, PAL drafts no
 # rules and the call is taken out.
+#
+# First run, 2027-01-01, medium on claude-sonnet-5-6: 45 of 45, no rule drafted
+# without need, 15 of 15 right rules. Cases that clean leave open how the prompt
+# does near the line, so four harder ones (cases-hard.ts) joined, with the bar
+# raised in step before they ran: at most 1 of the 36 answers without a rule
+# drafts one, at least 19 of the 21 with a rule are right, and no case fails more
+# than one of its three runs.
 #
 # Run:
 #   bun run eval:rule-drafter --repeat 3 --no-cache
