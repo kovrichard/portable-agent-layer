@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { appendEvent } from "../bronze/events";
+import { withoutReminderTags } from "../core/prompt-text";
 import { readRuleLog, saveRule } from "./rule-log";
 
 /** "merged" is a widening whose trigger was folded into the rule it widens. */
@@ -91,7 +92,7 @@ export function opinionsIn(scope: RuleScope): AdaptationRule[] {
 }
 
 function opinionLine(rule: Pick<AdaptationRule, "when" | "steering">): string {
-  return `- ${rule.when}: ${rule.steering}`;
+  return withoutReminderTags(`- ${rule.when}: ${rule.steering}`);
 }
 
 function opinionsSection(scope: RuleScope, heading: string[]): string {
@@ -232,11 +233,15 @@ export interface OpinionInput {
   evidence: string[];
 }
 
+/** A project also hears what applies everywhere, so the same words there count too. */
 function sameWordsIn(
   scope: RuleScope,
-  { when, steering }: OpinionInput
+  { when, steering }: OpinionInput,
+  besides?: string
 ): AdaptationRule | undefined {
-  return opinionsIn(scope).find((r) => r.when === when && r.steering === steering);
+  return [...opinionsIn(scope), ...opinionsIn(null)].find(
+    (r) => r.id !== besides && r.when === when && r.steering === steering
+  );
 }
 
 function placed(opinion: AdaptationRule, scope: RuleScope): AdaptationRule {
@@ -274,7 +279,7 @@ export function moveOpinion(id: string, scope: RuleScope): DecideResult {
     };
 
   if (isIn(scope, rule)) return { ok: true, rule, unchanged: true };
-  const twin = sameWordsIn(scope, rule);
+  const twin = sameWordsIn(scope, rule, id);
   if (twin)
     return {
       ok: false,
