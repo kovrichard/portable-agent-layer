@@ -183,10 +183,23 @@ describe("ways out past the floor", () => {
     expect(end("bun test")).toBeNull();
   });
 
-  test("a message from the user ends it", () => {
+  test("a message from the user ends it, which the agent is told and the log keeps", () => {
     start();
-    expect(runModePromptLine(CWD, PAST_FLOOR)).toBeNull();
+    expect(runModePromptLine(CWD, PAST_FLOOR)).toBe(
+      "<system-reminder>The user wrote after the floor, so the minimum run is over. Ended the minimum run; its floor was 16:30. Targets missed: clarity is at 6/10 (target 9/10). Answer them, and go on with the work only if they ask.</system-reminder>"
+    );
     expect(stop()).toBeNull();
+    expect(allEventsSince(NOW).filter((e) => e.type === "minimum_run")).toMatchObject([
+      { change: "ended", early: false, missed: 1 },
+    ]);
+  });
+
+  test("a message after a run that was not going on is only a message", () => {
+    start({ rounds: [scored(9)] });
+    expect(runModePromptLine(CWD, PAST_FLOOR)).toBeNull();
+    start();
+    expect(runModePromptLine(CWD, LATEST_END)).toBeNull();
+    expect(stop(LATEST_END)).toBeNull();
   });
 });
 

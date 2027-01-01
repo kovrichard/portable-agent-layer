@@ -12,6 +12,7 @@ import { logDeadlineRun } from "./deadline-events";
 import { logMinimum } from "./minimum-events";
 import {
   END_WITH_REASON,
+  endedLine,
   floorReachedMessage,
   minimumStopReason,
   nextLensName,
@@ -249,6 +250,14 @@ function promptLine(run: Run, now: Date): string {
   return `Unattended run until ${untilLabel(run)}, but the user just wrote: answer them. If they are back, run \`pal cli unattended end\`.`;
 }
 
+/** A message from the user ends the time past the floor, which the agent would otherwise not know. */
+function endedByMessage(run: Run, now: Date): string | null {
+  if (run.kind !== "minimum" || missedPastFloor(run, now).length === 0) return null;
+  logMinimum("ended", run, now, { early: false });
+
+  return `<system-reminder>The user wrote after the floor, so the minimum run is over. ${endedLine(run, false)} Answer them, and go on with the work only if they ask.</system-reminder>`;
+}
+
 /** The per-prompt line for the scope's run. A user prompt after the deadline means the run is over, so it is cleared. */
 export function runModePromptLine(cwd: string, now: Date = new Date()): string | null {
   const run = runIn(cwd, now);
@@ -257,7 +266,7 @@ export function runModePromptLine(cwd: string, now: Date = new Date()): string |
   if (isOver(run, now)) {
     clearRun(run.scope);
 
-    return null;
+    return endedByMessage(run, now);
   }
 
   return `<system-reminder>${promptLine(run, now)}</system-reminder>`;
