@@ -128,7 +128,7 @@ function change(owner: LevelOwner, mode: Mode): void {
 export const setLevelCommand = leaf({
   summary: "See or change the level: with a slider in a terminal, or by its name",
   args: "[level]",
-  details: `Levels, each adding to the one before:\n${LEVEL_ROWS}\n\nIt changes the project of this folder, or the default when the folder belongs to no project.`,
+  details: `Levels, each adding to the one before:\n${LEVEL_ROWS}\n\nIt changes the project of this folder, or the default when the folder belongs to no project. Only you can change a level: PAL refuses it when an agent tries.`,
   options: {
     default: { type: "boolean", description: "The level of projects without their own" },
     project: { type: "string", description: "Another project, by its name" },

@@ -1882,7 +1882,7 @@
         {
           "name": "set",
           "summary": "See or change the level: with a slider in a terminal, or by its name",
-          "details": "Levels, each adding to the one before:\n  reactive    Does what you asked and offers the rest.\n  proactive   Also does local work that serves the goal, when it can be fully undone.\n  delivering  Also pushes its own branches, opens pull requests and settles open questions. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n  autonomous  Also merges, releases, deletes and spends, within the limits you set. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n\nIt changes the project of this folder, or the default when the folder belongs to no project.",
+          "details": "Levels, each adding to the one before:\n  reactive    Does what you asked and offers the rest.\n  proactive   Also does local work that serves the goal, when it can be fully undone.\n  delivering  Also pushes its own branches, opens pull requests and settles open questions. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n  autonomous  Also merges, releases, deletes and spends, within the limits you set. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n\nIt changes the project of this folder, or the default when the folder belongs to no project. Only you can change a level: PAL refuses it when an agent tries.",
           "args": "[level]",
           "options": [
             {

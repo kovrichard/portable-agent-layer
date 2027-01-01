@@ -28,6 +28,32 @@ function home(...segments: string[]): string {
   return join(homedir(), ...segments);
 }
 
+describe("an agent and its own level", () => {
+  test.each([
+    "pal cli mode set autonomous",
+    "pal cli mode set --project shop delivering",
+    "PAL_HOME=/tmp/x pal cli mode set 'proactive'",
+    "pal cli status && pal cli mode set reactive",
+    "pal cli settings set mode.default autonomous",
+    `pal cli settings set mode.projects '{"shop":"autonomous"}'`,
+    "pal cli settings set 'mode' '{}'",
+  ])("cannot run %s", (command) => {
+    expect(checkBashCommand(command)).toStartWith("Only the user changes how much PAL");
+  });
+
+  test.each([
+    "pal cli mode",
+    "pal cli mode set --help",
+    "pal cli mode report",
+    "pal cli settings get mode",
+    "pal cli settings set modelTiers.small x",
+    'git commit -m "docs: pal cli mode set autonomous"',
+    "grep -rn 'pal cli mode set proactive' docs",
+  ])("can still run %s", (command) => {
+    expect(checkBashCommand(command)).toBeNull();
+  });
+});
+
 describe("checkBashCommand", () => {
   // --- Dangerous commands (always blocked) ---
 
