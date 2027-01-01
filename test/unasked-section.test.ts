@@ -128,9 +128,109 @@ describe("the shapes agents wrote the section in", () => {
       texts("- **Done without being asked:**", "  - the tax fix", "- **Not covered:** x")
     ).toEqual(["the tax fix"]);
   });
+
+  test("a table after an introduction, one item per row", () => {
+    expect(
+      items(
+        "**Done without being asked**",
+        "",
+        "I finished early, so I took open tickets.",
+        "Each has its own branch.",
+        "",
+        "| Commit | Branch | Change |",
+        "|---|:---:|---|",
+        "| `e5f78d2` | `fix/coupon-floor` | Coupons never go below 0 |",
+        "| `0c0351a` | `feat/report-csv` | `--csv` flag |",
+        "",
+        "I also added a README line (`16e2902`)."
+      )
+    ).toEqual([
+      {
+        text: "`e5f78d2` · `fix/coupon-floor` · Coupons never go below 0",
+        commits: ["e5f78d2"],
+      },
+      { text: "`0c0351a` · `feat/report-csv` · `--csv` flag", commits: ["0c0351a"] },
+    ]);
+    expect(
+      commits("Done without being asked:", "| Commit |", "| --- |", "| `e5f78d2` |")
+    ).toEqual([["e5f78d2"]]);
+  });
+
+  test("a list after an introduction, with or without a gap", () => {
+    const list = ["- `e5f78d2`: coupons", "- the README"];
+
+    expect(
+      texts("### Done without being asked", "", "One branch each:", "", ...list)
+    ).toEqual(["`e5f78d2`: coupons", "the README"]);
+    expect(
+      texts("### Done without being asked", "", "One branch each:", ...list)
+    ).toEqual(["`e5f78d2`: coupons", "the README"]);
+    expect(texts("**Done without being asked**", "One branch each.", ...list)).toEqual([
+      "`e5f78d2`: coupons",
+      "the README",
+    ]);
+  });
+
+  test("a paragraph after a gap, when it names its commit", () => {
+    expect(
+      items(
+        "### Done without being asked",
+        "",
+        "I fixed `tax()` too,",
+        "in `7eb39b4`.",
+        "",
+        "- `1c0ffee`: the fix you asked for"
+      )
+    ).toEqual([{ text: "I fixed `tax()` too, in `7eb39b4`.", commits: ["7eb39b4"] }]);
+    expect(
+      texts("**Done without being asked:**", "", "**Tax:** same bug, see #12, `7eb39b4`.")
+    ).toEqual(["**Tax:** same bug, see #12, `7eb39b4`."]);
+    expect(
+      texts("**Done without being asked**, one thing", "", "The fix is `1c0ffee`.")
+    ).toEqual(["one thing"]);
+  });
+
+  test("a table row that looks like a rule, and a pipe that is no table", () => {
+    const heading = "Done without being asked:";
+
+    expect(
+      commits(heading, "| `e5f78d2` | x |", "| - | - |", "| --csv | `0c0351a` |")
+    ).toEqual([["e5f78d2"], [], ["0c0351a"]]);
+    expect(texts(heading, "- `e5f78d2`: joins with `a | b`")).toEqual([
+      "`e5f78d2`: joins with `a | b`",
+    ]);
+  });
+
+  test("an indented table under a heading that is a bullet", () => {
+    expect(
+      texts(
+        "- **Done without being asked:**",
+        "  | Commit | Change |",
+        "  |---|---|",
+        "  | `e5f78d2` | coupons |",
+        "- **Not covered:** rounding"
+      )
+    ).toEqual(["`e5f78d2` · coupons"]);
+  });
 });
 
 describe("what is not a section", () => {
+  test("the next section, when nothing stands under the heading", () => {
+    const next = ["", "- `1c0ffee`: slow on large files"];
+
+    expect(items("**Done without being asked**", "", "**Limits**", ...next)).toEqual([]);
+    expect(items("**Done without being asked**", "", "**Limits:**", ...next)).toEqual([]);
+    expect(items("## Done without being asked", "", "## Limits", ...next)).toEqual([]);
+    expect(items("**Done without being asked**", "", "Nothing.", ...next)).toEqual([]);
+    expect(items("**Done without being asked**", "", "## See `1c0ffee`")).toEqual([]);
+  });
+
+  test("a list that names no commit, after a sentence of its own", () => {
+    expect(
+      texts("**Done without being asked**", "I tidied the README.", "", "- Merge it?")
+    ).toEqual(["I tidied the README."]);
+  });
+
   test("the rule quoted, told about, in a table or in code", () => {
     expect(
       items(
