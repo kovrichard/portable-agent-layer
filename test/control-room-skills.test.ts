@@ -157,7 +157,7 @@ describe("the Skills page", () => {
     ]);
   });
 
-  test("a skill of a plugin PAL ships is PAL's; another plugin's is not", () => {
+  test("an old use of the retired dark factory's skill stays PAL's; another plugin's is not", () => {
     logged(
       loaded("dark-factory:po", "2026-11-02T10:00:00.000Z"),
       loaded("plugin:x", "2026-11-02T11:00:00.000Z")
