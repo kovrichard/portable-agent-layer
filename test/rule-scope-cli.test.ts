@@ -297,6 +297,15 @@ describe("the size of the rules", () => {
     expect(readRules()).toHaveLength(2);
   });
 
+  test("says so when what the rules outweigh is another project's session start", async () => {
+    registerHere("here");
+    injected(10);
+
+    expect((await add("Naming a file", "--project")).log[2]).toEndWith(
+      "This is an estimate from another project's newest session start, as none is recorded here yet."
+    );
+  });
+
   test("never warns while PAL has recorded no session start", async () => {
     const { log } = await rule(
       "add-opinion",
@@ -312,7 +321,7 @@ describe("the size of the rules", () => {
 
 describe("the reminder a project's rules travel in", () => {
   const LIMIT = 10_000;
-  const started = (day: number, besidesRules: number) =>
+  const started = (day: number, besidesRules: number, project = "here") =>
     appendEvent(
       "context_injected",
       {
@@ -322,7 +331,7 @@ describe("the reminder a project's rules travel in", () => {
         rulesChars: 900,
         reminderRulesChars: 700,
       },
-      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}` }
+      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}`, project }
     );
   const listed = async () => (await rule("list")).log.slice(3);
 
@@ -336,6 +345,29 @@ describe("the reminder a project's rules travel in", () => {
 
     expect(await listed()).toEqual([
       "Warning: with its rules, a session-start reminder of project here is about 10,001 characters, 1 over the 10,000 Claude Code passes on. It then shows only the first 2,000, so rules and the progress tree go missing. Retire or shorten some: `pal cli rule list --all`, then `pal cli rule retire <id>`.",
+    ]);
+  });
+
+  test("warns from the project's own newest start, whichever project was worked on last", async () => {
+    registerHere("here");
+    await add("Naming a file", "--project");
+    started(1, LIMIT);
+    started(2, 0, "other");
+
+    expect(await listed()).toEqual([
+      expect.stringMatching(/^Warning: with its rules, .*<id>`\.$/),
+    ]);
+  });
+
+  test("says the warning is an estimate when it takes another project's start", async () => {
+    registerHere("here");
+    await add("Naming a file", "--project");
+    started(1, LIMIT, "other");
+
+    expect(await listed()).toEqual([
+      expect.stringMatching(
+        /<id>`\. This is an estimate from another project's newest session start, as none is recorded here yet\.$/
+      ),
     ]);
   });
 

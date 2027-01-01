@@ -172,8 +172,8 @@ describe("the sync quarantine", () => {
 
 describe("the rules of each project", () => {
   const opinion = (when: string) => ({ when, steering: "Do it so.", evidence: [] });
-  const reminderOf = (dynamicChars: number) =>
-    appendEvent("context_injected", { dynamicChars }, { session: "s1" });
+  const reminderOf = (dynamicChars: number, project = "shop") =>
+    appendEvent("context_injected", { dynamicChars }, { session: project, project });
 
   test("warn for the projects whose reminder they make too long, and no other", () => {
     for (const name of ["shop", "blog", "gone"])
@@ -198,6 +198,16 @@ describe("the rules of each project", () => {
         },
       },
     ]);
+  });
+
+  test("a warning from another project's session start says that it is an estimate", () => {
+    writeProject(fakeProject({ name: "shop", path: undefined, remote: "r" }));
+    addOpinion(opinion("Long ".repeat(40)), ["shop"]);
+    reminderOf(10_000, "blog");
+
+    expect(byId("rules.reminder")?.title).toEndWith(
+      "goes missing. This is an estimate from another project's newest session start, as none is recorded here yet"
+    );
   });
 });
 

@@ -7,14 +7,13 @@ import { auditBindings, type BindingIssue } from "../../progress/binding-audit";
 import { bindingDrift, hasBindingHistory } from "../../progress/binding-history";
 import type { BindingChange } from "../../progress/bindings";
 import { quarantineCount } from "../../sync/status";
-import { count } from "../../tools/lib/report-rows";
 import {
   type LegacyOpinions,
   opinionCount,
   readLegacyOpinions,
 } from "../legacy-opinions";
 import { retiredKeysIn } from "../migrations/v7-retired-settings-keys";
-import { projectsOverHookLimit, SHORTEN_RULES } from "../rule-size";
+import { cutOffReminders, SHORTEN_RULES } from "../rule-size";
 import { type SchemaNode, settingsValueProblems } from "../settings-values";
 import { type Finding, failing, optional, passed, warning } from "./finding";
 import { backupSizeFindings, rawSizeFindings } from "./storage";
@@ -388,12 +387,8 @@ export function syncQuarantineFindings(home: string): Finding[] {
 }
 
 function projectRulesFindings(): Finding[] {
-  return projectsOverHookLimit().map(({ project, over }) =>
-    warning(
-      "rules.reminder",
-      `The rules of project ${project} make its session-start reminder about ${count(over)} characters longer than Claude Code passes on, so part of it goes missing`,
-      { say: SHORTEN_RULES }
-    )
+  return cutOffReminders().map((title) =>
+    warning("rules.reminder", title, { say: SHORTEN_RULES })
   );
 }
 

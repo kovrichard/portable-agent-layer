@@ -12,6 +12,8 @@ interface BesidesRules {
 export interface InjectedSession {
   session: string;
   machine: string;
+  /** As it was named when the session started; null outside a project. */
+  project: string | null;
   since: string;
   instructionsChars: number;
   semiStaticChars: number;
@@ -28,6 +30,7 @@ function together(seen: InjectedSession, s: InjectedSession): InjectedSession {
   return {
     session: s.session,
     machine: seen.machine,
+    project: first.project,
     since: first.since,
     instructionsChars: seen.instructionsChars + s.instructionsChars,
     semiStaticChars: seen.semiStaticChars + s.semiStaticChars,
@@ -67,6 +70,7 @@ const injectionOf = (e: LoggedEvent): Injection => ({
   id: e.id,
   session: e.session ?? e.id,
   machine: e.machine,
+  project: e.project,
   since: e.ts,
   instructionsChars: charsOf(e.instructionsChars),
   semiStaticChars: charsOf(e.semiStaticChars),
@@ -87,7 +91,7 @@ export const injectedSessionsOf = (events: LoggedEvent[]): InjectedSession[] =>
 export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]> = {
   name: "context-injections",
   summary: "The context PAL injected into each session, in characters per tier",
-  version: 5,
+  version: 6,
   window: "all",
   types: ["context_injected"],
   fromMonth: (events) => onePerInjection(events.map(injectionOf)),
@@ -98,10 +102,25 @@ export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]>
 export const injectedSessions = (asOf?: Date): InjectedSession[] =>
   readSilver(contextInjectionsTable, asOf);
 
-/** Null while no session start is recorded. */
-export function newestStartBesidesRules(): BesidesRules | null {
-  const sessions = injectedSessions();
-  if (sessions.length === 0) return null;
+/** Every name a project has had; null for the folders outside any project. */
+type ProjectOrNone = readonly string[] | null;
 
-  return sessions.reduce((a, b) => (b.since > a.since ? b : a)).besidesRules;
+interface NewestStart extends BesidesRules {
+  /** None is recorded there yet, so this is the newest start of any other place. */
+  elsewhere: boolean;
+}
+
+const newestOf = (sessions: InjectedSession[]): InjectedSession | undefined =>
+  sessions.toSorted((a, b) => a.since.localeCompare(b.since)).at(-1);
+
+const startedIn = (names: ProjectOrNone, { project }: InjectedSession): boolean =>
+  project === null ? names === null : (names?.includes(project) ?? false);
+
+/** Null while no session start is recorded anywhere. */
+export function newestStartBesidesRules(names: ProjectOrNone): NewestStart | null {
+  const sessions = injectedSessions();
+  const own = newestOf(sessions.filter((s) => startedIn(names, s)));
+  const start = own ?? newestOf(sessions);
+
+  return start ? { ...start.besidesRules, elsewhere: own === undefined } : null;
 }
