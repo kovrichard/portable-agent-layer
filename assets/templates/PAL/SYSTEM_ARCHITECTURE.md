@@ -389,7 +389,7 @@ LoadContext.ts
   │
   └─► Build system-reminder (dynamic sections only):
       1. Scope rules of the project's mode (first, so a cut-off reminder still has them)
-      2. Opinions of this project only (every agent, also after a compaction)
+      2. Opinions of this project only (every agent; see below for a compaction)
       3. loadAtStartup files (user-configured)
       4. Progress tree
       5. Due nudges (learning analysis; Cursor only)
@@ -397,6 +397,10 @@ LoadContext.ts
       7. Active projects
       8. Steering rules (Codex only)
 ```
+
+After a compaction only Claude Code and Codex run the session-start hook again, and get a shorter reminder: the scope rules, this project's opinions and where the work stands. opencode builds the full reminder anew for every message, so it never loses it. Cursor, Copilot and Antigravity keep what the compaction summary kept.
+
+For Copilot the reminder is also written to `~/.copilot/instructions/pal-session.instructions.md`, without this project's opinions, because Copilot loads that file in every folder.
 
 ### Injection Budget
 
@@ -406,6 +410,7 @@ Design rules for anything injected by a hook (Tier 3 and per-prompt reminders):
 - Stay under 10,000 characters per hook output.
 - Put what matters most in the first 2,000 characters, in case a future change crosses the cap.
 - Measure before adding a section: pipe a SessionStart payload into `LoadContext.ts` and count the bytes.
+- A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`HOOK_OUTPUT_LIMIT` in `src/context/compact-recall.ts`).
 
 Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them. Other agents' limits are not documented here; check them before relying on the same budget.
 
