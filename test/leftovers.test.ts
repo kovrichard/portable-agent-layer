@@ -201,12 +201,14 @@ describe("allow rules for retired pal cli verbs", () => {
 
 describe("a doc PAL no longer ships", () => {
   test.each([
-    ["opinion-tracking-doc", "OPINION_TRACKING.md"],
-    ["algorithm-doc", "ALGORITHM.md"],
-  ])("%s is removed and the other docs stay", (id, name) => {
+    ["opinion-tracking-doc", "OPINION_TRACKING.md", "no longer ships"],
+    ["algorithm-doc", "ALGORITHM.md", "the conditions of finished work"],
+  ])("%s is removed, saying why, and the other docs stay", (id, name, why) => {
     write(at("home", "docs", name), "old");
     write(at("home", "docs", "STEERING_RULES.md"), "keep");
 
+    expect(leftover(id).description).toStartWith(`Remove ${name} — `);
+    expect(leftover(id).description).toContain(why);
     expect(cleanUp(id)).toEqual([at("home", "docs", name)]);
     expect(existsSync(at("home", "docs", "STEERING_RULES.md"))).toBe(true);
   });
