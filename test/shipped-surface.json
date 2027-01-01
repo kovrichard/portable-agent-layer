@@ -38,6 +38,7 @@
     ".claude/settings.json#hook=SessionClose.ts",
     ".claude/settings.json#hook=SkillGuard.ts",
     ".claude/settings.json#hook=StopOrchestrator.ts",
+    ".claude/settings.json#hook=SubagentStop.ts",
     ".claude/settings.json#hook=UserPromptOrchestrator.ts",
     ".claude/settings.json#permissions.allow[]=Bash(bun ~/.pal/skills/*/tools/*.ts *)",
     ".claude/settings.json#permissions.allow[]=Bash(bun ~/.pal/tools/*.ts *)",

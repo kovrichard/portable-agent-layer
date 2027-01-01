@@ -295,6 +295,7 @@ export const EVENT_FIELDS = {
     "estimateMin",
     "done",
     "picksTasks",
+    "subagents",
   ],
   minimum_run: [
     "change",
