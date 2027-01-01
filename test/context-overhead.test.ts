@@ -4,6 +4,14 @@ import { resolve } from "node:path";
 import { buildClaudeMd } from "../src/context/claude-md";
 import { logContextInjected } from "../src/context/context-overhead";
 import { reload } from "../src/core/settings";
+import {
+  addOpinion,
+  opinionsContext,
+  projectOpinionsContext,
+} from "../src/opinions/adaptation-rules";
+import { mainCheckoutOf } from "../src/progress/main-checkout";
+import { writeProject } from "../src/progress/projects";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 let home: string;
@@ -57,6 +65,27 @@ describe("logContextInjected", () => {
         semiStaticChars: "model".length + "lessons".length,
         dynamicChars: "reminder".length,
       },
+    ]);
+  });
+
+  test("counts the user's opinions once for each tier that carries them", () => {
+    addOpinion({ when: "Anywhere", steering: "Do it so.", evidence: [] });
+    addOpinion({ when: "In the shop", steering: "Do it so.", evidence: [] }, ["shop"]);
+    const digest = opinionsContext();
+    writeMemory(["relationship", "opinions-context.md"], digest);
+    writeProject(
+      fakeProject({ name: "shop", path: mainCheckoutOf(process.cwd()), remote: "r" })
+    );
+    const project = projectOpinionsContext(["shop"]);
+
+    logContextInjected(null, `Scope\n${project}`, NOW);
+    logContextInjected(null, `Scope\n${project}\n${digest}`, NOW);
+    logContextInjected(null, "Scope", NOW);
+
+    expect(injected().map((event) => event.rulesChars)).toEqual([
+      digest.length + project.length,
+      digest.length * 2 + project.length,
+      digest.length,
     ]);
   });
 

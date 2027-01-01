@@ -3,17 +3,26 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeDir } from "../src/bronze/bronze";
 import { appendImportLog } from "../src/bronze/import-log";
+import { projectOpinions } from "../src/context/project-opinions";
 import { writeContextDigests } from "../src/hooks/handlers/context-digests";
 import { queueForReview, type ReviewItem } from "../src/knowledge/entity-extraction";
 import { pendingReviews, rejectReview } from "../src/knowledge/entity-review";
 import { readCandidates, recordCandidate } from "../src/opinions/adaptation-candidates";
-import { addDraft, decideRule, readRules } from "../src/opinions/adaptation-rules";
+import {
+  addDraft,
+  addOpinion,
+  decideRule,
+  readRules,
+} from "../src/opinions/adaptation-rules";
 import { appendTurn, readTurns } from "../src/opinions/adaptation-turns";
 import { writeBinding } from "../src/progress/bindings";
+import { renameProject } from "../src/progress/project-rename";
+import { writeProject } from "../src/progress/projects";
 import { appendProjectHistory } from "../src/progress/work-tracking";
 import { directoryStore } from "../src/sync/blob-store";
 import { randomKey } from "../src/sync/crypto";
 import { syncOnce } from "../src/sync/sync";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 type Machine = "A" | "B";
@@ -174,5 +183,29 @@ describe("two machines in normal use", () => {
     expect(on("B", view)).toEqual(a);
     expect(a.rules).toHaveLength(4);
     expect(a.pending).toEqual(["A2", "B1", "B2"]);
+  });
+
+  test("a project's opinion reaches the other machine's checkout, also after a rename there", async () => {
+    const checkouts = { A: resolve(dir, "a-code"), B: resolve(dir, "b-code") };
+    const heard = (machine: Machine) =>
+      on(machine, () => projectOpinions(checkouts[machine]));
+    on("A", () => {
+      writeProject(fakeProject({ name: "shop", path: undefined, remote: "r" }));
+      writeBinding("shop", checkouts.A);
+      addOpinion({ when: "Naming", steering: "Snake case.", evidence: [] }, ["shop"]);
+    });
+    await converge();
+    on("B", () => writeBinding("shop", checkouts.B));
+
+    expect(on("B", readRules).map((r) => r.project)).toEqual(["shop"]);
+    expect(heard("B")).toContain("- Naming: Snake case.");
+    on("B", () => renameProject("shop", "store"));
+    await sync("B");
+    await sync("A");
+
+    expect([heard("A"), heard("B")]).toEqual([
+      expect.stringContaining("- Naming: Snake case."),
+      expect.stringContaining("- Naming: Snake case."),
+    ]);
   });
 });

@@ -2,8 +2,10 @@ import { relative } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
 import { type HookTurnPayload, hookSessionId } from "../core/hook-payload";
 import { palHome } from "../core/paths";
+import { opinionsContext } from "../opinions/adaptation-rules";
 import { buildClaudeMd } from "./claude-md";
-import { getSemiStaticSources, readFileSafe } from "./semi-static";
+import { projectOpinions } from "./project-opinions";
+import { getSemiStaticSources, opinionsDigestPath, readFileSafe } from "./semi-static";
 
 interface InjectedFile {
   path: string;
@@ -21,6 +23,15 @@ function charsIn(files: InjectedFile[]): number {
   return files.reduce((sum, file) => sum + file.text.length, 0);
 }
 
+/** The user's opinions among the other tiers' chars; Codex gets the everywhere ones in the reminder too. */
+function opinionChars(reminder: string): number {
+  const inReminder = [opinionsContext(), projectOpinions()].filter((section) =>
+    reminder.includes(section)
+  );
+
+  return [readFileSafe(opinionsDigestPath()), ...inReminder].join("").length;
+}
+
 /** Chars, not tokens: no tokenizer runs at session start. */
 export function logContextInjected(
   payload: HookTurnPayload | null,
@@ -36,6 +47,7 @@ export function logContextInjected(
         instructionsChars: instructions.length,
         semiStaticChars: charsIn(semiStatic),
         dynamicChars: reminder.length,
+        rulesChars: opinionChars(reminder),
       },
       {
         ts: now.toISOString(),

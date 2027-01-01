@@ -57,7 +57,7 @@
       "description": "Dynamic context sections injected at session start. Set a key to false to disable it; an absent key takes its default, which is on except for the opt-ins.",
       "additionalProperties": false,
       "properties": {
-        "opinions": { "type": "boolean", "default": true, "description": "Tracked user opinions." },
+        "opinions": { "type": "boolean", "default": true, "description": "Opinions in the session-start reminder: the project's own, and on Codex the everywhere ones too." },
         "projects": { "type": "boolean", "default": true, "description": "Active projects list." },
         "contextualSteering": { "type": "boolean", "default": true, "description": "Prompt-time steering self-checks (see the steering section)." },
         "skillMatching": {
