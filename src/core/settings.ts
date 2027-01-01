@@ -7,6 +7,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Mode } from "./modes";
 import { palHome } from "./paths";
 
 // ── Types ──
@@ -15,8 +16,6 @@ interface Identity {
   ai: { name: string; fullName: string; displayName: string; catchphrase: string };
   principal: { name: string; timezone: string };
 }
-
-export type Mode = "reactive" | "proactive";
 
 export interface PalSettingsData {
   /** How much the agent does without being asked; a project's entry wins over the default. */

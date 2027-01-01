@@ -1,7 +1,8 @@
 /**
- * pal cli mode — how a project set to proactive is doing.
+ * pal cli mode — how much PAL does on its own, and how that is going.
  *
  * Subcommands:
+ *   set [level]                 See or change the level, with a slider in a terminal
  *   report [project] [--json]   How much of the unasked work the user kept
  */
 
@@ -18,6 +19,7 @@ import { readAllProjects } from "../progress/projects";
 import { workDone } from "../silver/work-done";
 import { backfillGit, heldCommits } from "../tools/lib/backfill/git";
 import { group, leaf, UsageError } from "../tools/lib/command";
+import { setLevelCommand } from "./mode-level";
 
 const TEXT_SHOWN = 100;
 
@@ -151,7 +153,7 @@ function printReport(project: string, json: boolean): number {
   const lines = report
     ? formatReport(report)
     : [
-        `${project} was never set to proactive. To do it: pal cli settings set mode.projects.${project} proactive`,
+        `${project} was never set to proactive. To do it: pal cli mode set proactive --project ${project}`,
       ];
   console.log(json ? JSON.stringify(report, null, 2) : lines.join("\n"));
 
@@ -159,9 +161,10 @@ function printReport(project: string, json: boolean): number {
 }
 
 export const modeCommand = group({
-  summary: "How a project set to proactive is doing",
-  fallback: "report",
+  summary: "How much PAL does on its own, per project, and how that is going",
+  fallback: "set",
   commands: {
+    set: setLevelCommand,
     report: leaf({
       summary: "How much of the work done without being asked you kept",
       args: "[project]",

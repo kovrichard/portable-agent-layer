@@ -120,4 +120,4 @@ PAL is designed to work identically across:
 - **Add startup files:** Append to `~/.pal/settings.json → loadAtStartup.files`
 - **Add user context:** Create files in `~/.pal/telos/`
 - **Toggle dynamic context:** Set keys in `~/.pal/settings.json → dynamicContext` to `false`
-- **Choose how much the agent does unasked:** `pal cli settings set mode.default <reactive|proactive>`, or for one project `mode.projects.<name>`; a new session picks it up. `pal cli mode report` counts how much of the unasked work you kept
+- **Choose how much the agent does on its own:** `pal cli mode` opens a slider for the project of this folder, `pal cli mode --default` for every project without a level of its own; a new session picks it up. Only the user changes it. The levels are `reactive` (the default), `proactive`, `delivering` and `autonomous`; the last two are not switched on yet and work like `proactive`. `pal cli mode report` counts how much of the unasked work you kept

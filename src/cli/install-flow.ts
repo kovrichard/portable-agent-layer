@@ -140,6 +140,7 @@ async function downloadChromium(): Promise<Done | null> {
 async function askSetupQuestions(): Promise<boolean> {
   const { scaffoldTelos, scaffoldPalSettings } = await import("../targets/scaffold");
   const { promptIdentity } = await import("./setup-identity");
+  const { promptMode } = await import("./setup-mode");
   const { promptAttribution } = await import("./setup-attribution");
   const { promptAutoUpdate } = await import("./setup-auto-update");
   const { noticeTelemetry } = await import("./setup-telemetry");
@@ -147,6 +148,7 @@ async function askSetupQuestions(): Promise<boolean> {
   scaffoldPalSettings();
   const asked = [
     await promptIdentity(),
+    await promptMode(),
     await promptAttribution(),
     await promptAutoUpdate(),
     await noticeTelemetry(),
