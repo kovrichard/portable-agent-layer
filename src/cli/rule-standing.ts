@@ -8,7 +8,7 @@ import {
   type RuleScope,
 } from "../opinions/adaptation-rules";
 import { CORRECTION_KINDS, type CorrectionKindName } from "../opinions/correction-kind";
-import { projectNamesAt } from "../progress/project-names";
+import { projectNamesAt, scopeOfRule } from "../progress/project-names";
 import { leaf, UsageError } from "../tools/lib/command";
 import { appliesWhere, askedProject, askedScope } from "./rule-scope";
 import { ruleSizeLines } from "./rule-size";
@@ -44,12 +44,26 @@ function printSaved(rule: AdaptationRule, change: string, scope: RuleScope): num
   return 0;
 }
 
-function add(input: OpinionInput, scope: RuleScope): number {
-  const { rule, unchanged } = addOpinion(input, scope);
-  if (!unchanged) return printSaved(rule, "saved,", scope);
+function printAlreadySaved(rule: AdaptationRule, scope: RuleScope): number {
   const savedWider = scope !== null && rule.project === undefined;
 
   return printSaved(rule, savedWider ? "already" : "was already saved,", scope);
+}
+
+function add(input: OpinionInput, scope: RuleScope): number {
+  const { rule, unchanged } = addOpinion(input, scope);
+
+  return unchanged ? printAlreadySaved(rule, scope) : printSaved(rule, "saved,", scope);
+}
+
+/** What a yes to a draft left: its own opinion, or the one that said the same before. */
+export function printApproved(id: string, rule: AdaptationRule): number {
+  const scope = scopeOfRule(rule);
+
+  if (rule.id === id) return printSaved(rule, "approved,", scope);
+  console.log(`Draft ${id} says what an opinion already says, so it adds none.`);
+
+  return printAlreadySaved(rule, scope);
 }
 
 function move(id: string, scope: RuleScope): number {

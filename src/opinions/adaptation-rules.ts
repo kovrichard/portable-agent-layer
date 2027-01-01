@@ -13,10 +13,13 @@ import { withoutReminderTags } from "../core/prompt-text";
 import { readRuleLog, saveRule } from "./rule-log";
 
 /**
- * "merged" is a wider trigger an earlier PAL folded into the rule it widens.
+ * "lapsed" is a draft nobody answered; it waits no longer, but can still be answered.
+ * "merged" is a draft folded into a rule that says the same, or into the one whose
+ * trigger it widened in an earlier PAL.
  * "set-aside" is never written: it is how a draft of an earlier PAL reads.
  */
-type RuleStatus = "draft" | "approved" | "denied" | "retired" | "merged" | "set-aside";
+type RuleStatus =
+  "draft" | "lapsed" | "approved" | "denied" | "retired" | "merged" | "set-aside";
 type Decision = "approved" | "denied";
 
 export interface RuleTrigger {
@@ -84,7 +87,7 @@ export function isTriggerRule(
 const asItStands = (rule: AdaptationRule): AdaptationRule =>
   rule.status === "draft" && !rule.draftedFrom ? { ...rule, status: "set-aside" } : rule;
 
-/** Every rule but the widenings already folded into the rule they widen. */
+/** Every rule but the drafts already folded into another rule. */
 export function readRules(): AdaptationRule[] {
   return readRuleLog<AdaptationRule>()
     .filter((rule) => rule.status !== "merged")
@@ -93,6 +96,9 @@ export function readRules(): AdaptationRule[] {
 
 export const waitingDrafts = (): AdaptationRule[] =>
   readRules().filter((rule) => rule.status === "draft");
+
+export const isAnswerable = ({ status }: AdaptationRule): boolean =>
+  status === "draft" || status === "lapsed";
 
 /** A project's current name, then its former ones: a rule keeps the name it was saved under. */
 export type ProjectNames = readonly [string, ...string[]];
@@ -192,27 +198,72 @@ export function recordRuleDecision(
   appendEvent("rule_decision", { rule, decision, scope });
 }
 
-export function decideRule(id: string, decision: Decision): DecideResult {
-  const rule = readRules().find((r) => r.id === id);
-  if (!rule) return { ok: false, reason: `No rule with id ${id}` };
+type Worded = Pick<AdaptationRule, "when" | "steering">;
 
-  if (rule.status !== "draft") return { ok: false, reason: whyNoDraft(rule) };
-  const result = replaceRule(decided(rule, decision));
-  const scope = decision === "approved" ? (rule.project ?? null) : undefined;
-  recordRuleDecision(id, decision, scope);
-
-  return result;
-}
+const saysTheSame =
+  ({ when, steering }: Worded) =>
+  (rule: Worded): boolean =>
+    rule.when.trim() === when.trim() && rule.steering.trim() === steering.trim();
 
 /** A project also hears what applies everywhere, so the same words there count too. */
 function sameWordsIn(
   scope: RuleScope,
-  { when, steering }: OpinionInput,
+  words: Worded,
   besides?: string
 ): AdaptationRule | undefined {
-  return [...opinionsIn(scope), ...opinionsIn(null)].find(
-    (r) => r.id !== besides && r.when === when && r.steering === steering
-  );
+  return [...opinionsIn(scope), ...opinionsIn(null)]
+    .filter((rule) => rule.id !== besides)
+    .find(saysTheSame(words));
+}
+
+/** Words the user turned down or retired anywhere are not asked again; an approved rule answers only where it steers. */
+export const isAnsweredAlready = (words: Worded, scope: RuleScope): boolean =>
+  readRules()
+    .filter(saysTheSame(words))
+    .some(
+      (rule) =>
+        rule.status === "denied" ||
+        rule.status === "retired" ||
+        (rule.status === "approved" && (isIn(scope, rule) || isIn(null, rule)))
+    );
+
+/** A yes to words that already steer there closes the draft and leaves the one rule. */
+function approve(rule: AdaptationRule, scope: RuleScope): Decided {
+  const saved = sameWordsIn(scope, rule);
+  const approved = decided(rule, "approved");
+
+  if (!saved) return replaceRule(approved);
+  saveRule({ ...approved, status: "merged" });
+
+  return { ok: true, rule: saved, unchanged: true };
+}
+
+const scopeAsSaved = ({ project }: AdaptationRule): RuleScope =>
+  project === undefined ? null : [project];
+
+/** `scopeOf` may know former names of the rule's project, which hold the same words as well. */
+export function decideRule(
+  id: string,
+  decision: Decision,
+  scopeOf: (rule: AdaptationRule) => RuleScope = scopeAsSaved
+): DecideResult {
+  const rule = readRules().find((r) => r.id === id);
+  if (!rule) return { ok: false, reason: `No rule with id ${id}` };
+
+  if (!isAnswerable(rule)) return { ok: false, reason: whyNoDraft(rule) };
+  const approves = decision === "approved";
+  const result = approves
+    ? approve(rule, scopeOf(rule))
+    : replaceRule(decided(rule, decision));
+  recordRuleDecision(id, decision, approves ? (rule.project ?? null) : undefined);
+
+  return result;
+}
+
+/** Neither a no nor a yes: the draft stops waiting, so that it holds back no other. */
+export function lapseDraft(draft: AdaptationRule): void {
+  saveRule({ ...draft, status: "lapsed" });
+  recordRuleDecision(draft.id, "lapsed");
 }
 
 function placed(opinion: AdaptationRule, scope: RuleScope): AdaptationRule {

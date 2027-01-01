@@ -8,6 +8,7 @@ import {
   addDraft,
   addOpinion,
   decideRule,
+  lapseDraft,
   readRules,
   waitingDrafts,
 } from "../src/opinions/adaptation-rules";
@@ -17,7 +18,7 @@ import { renameProject } from "../src/progress/project-rename";
 import { deleteProject, writeProject } from "../src/progress/projects";
 import { claudeReplying, writeFakeBin } from "./fixtures/fake-bin";
 import { fakeProject } from "./lib/projects-lib-fixture";
-import { draftInput, earlierRule } from "./lib/rules";
+import { draftInput, draftWaitingSince, earlierRule } from "./lib/rules";
 import { modelHome } from "./lib/shadow-judgments";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 
@@ -61,15 +62,18 @@ interface Seeded {
   kind?: string;
   project?: string | null;
   from?: number;
+  daysAgo?: number;
 }
+
+const daysBefore = (time: number, days: number) => time - days * 86_400_000;
 
 /** Corrections one second apart, each in a session of its own, in one project or none. */
 function correct(
   count: number,
-  { kind = KIND, project = null, from = 0 }: Seeded = {}
+  { kind = KIND, project = null, from = 0, daysAgo = 0 }: Seeded = {}
 ): void {
   for (let n = from; n < from + count; n++) {
-    const at = new Date(started + n * 1000);
+    const at = new Date(daysBefore(started, daysAgo) + n * 1000);
     appendEvent(
       "turn",
       {},
@@ -144,6 +148,43 @@ describe("what a correction costs", () => {
     expect(waitingDrafts().map((draft) => draft.id)).not.toContain(old.id);
   });
 
+  test("a draft nobody answered lapses, and then another kind gets its turn", async () => {
+    const old = draftWaitingSince(new Date(daysBefore(started, 20)).toISOString());
+
+    for (let n = 19; n > 12; n--) correct(1, { kind: "other", from: n, daysAgo: n });
+    correct(20, { kind: "stopped-short" });
+    await draftRuleWhenDue();
+
+    expect(readRules()[0]).toEqual({ ...old, status: "lapsed" });
+    expect(looks()).toEqual([["stopped-short", "drafted", expect.any(String)]]);
+  });
+
+  test("corrections count for half a year, and no longer", async () => {
+    correct(20, { daysAgo: 185 });
+    await draftRuleWhenDue();
+    expect(looks()).toEqual([]);
+    correct(20, { daysAgo: 175 });
+    await draftRuleWhenDue();
+
+    expect(all("rule_draft")).toMatchObject([{ outcome: "drafted", counted: 20 }]);
+  });
+
+  test("corrections and looks stamped later than now are left out", async () => {
+    correct(1, { daysAgo: -5 });
+    correct(19, { from: 1 });
+    appendEvent(
+      "rule_draft",
+      { kind: KIND, outcome: "not-mistakes" },
+      { ts: new Date(daysBefore(started, -5)).toISOString() }
+    );
+    await draftRuleWhenDue();
+    expect(calls()).toEqual([]);
+    correct(1, { from: 20 });
+    await draftRuleWhenDue();
+
+    expect(calls()).toHaveLength(1);
+  });
+
   test("nothing is drafted while the rules from corrections are switched off", async () => {
     writeFileSync(
       resolve(home, "memory", "pal-settings.json"),
@@ -172,6 +213,33 @@ describe("what a correction costs", () => {
     expect(looks()).toEqual([[KIND, outcome, null]]);
     expect(calls()).toHaveLength(1);
   });
+
+  const sameWords = {
+    when: "Reporting a test result",
+    steering: "Quote the run.",
+    evidence: [],
+  };
+  test.each([
+    ["refused", () => earlierRule({ ...sameWords, status: "denied" })],
+    ["retired", () => earlierRule({ ...sameWords, status: "retired" })],
+    ["approved", () => earlierRule(sameWords)],
+    ["saved as an opinion", () => addOpinion(sameWords)],
+    ["saved for the project's former name", () => addOpinion(sameWords, ["old"])],
+  ])(
+    "words the user already %s are not drafted again, whatever the model says",
+    async (_, answered) => {
+      register("old");
+      answered();
+      renameProject("old", "shop");
+      correct(20, { project: "shop" });
+      await draftRuleWhenDue();
+      await draftRuleWhenDue();
+
+      expect(waitingDrafts()).toEqual([]);
+      expect(looks()).toEqual([[KIND, "already-answered", null]]);
+      expect(calls()).toHaveLength(1);
+    }
+  );
 
   test("the answer itself is kept in the event text", async () => {
     correct(20);
@@ -265,7 +333,7 @@ describe("what the draft says", () => {
 });
 
 describe("the rules the call sees", () => {
-  test("are those that reach the corrections, never a set-aside draft", async () => {
+  test("are those that reach the corrections, never a draft that lapsed or was set aside", async () => {
     register("shop");
     register("blog");
     const rule = (when: string) => ({ when, steering: "Do it so.", evidence: [] });
@@ -275,6 +343,8 @@ describe("the rules the call sees", () => {
     earlierRule({ when: "With a trigger" });
     earlierRule({ when: "Set aside", status: "draft" });
     earlierRule({ when: "Turned down", status: "denied" });
+    earlierRule({ when: "Ended", status: "retired" });
+    lapseDraft(draftWaitingSince("2026-10-01T10:00:00.000Z"));
     correct(20, { project: "shop" });
     await draftRuleWhenDue();
 
@@ -284,6 +354,7 @@ describe("the rules the call sees", () => {
         "- in force: In the shop: Do it so.",
         "- in force: With a trigger: Show the test output.",
         "- refused: Turned down: Show the test output.",
+        "- retired: Ended: Show the test output.",
       ].join("\n")
     );
   });

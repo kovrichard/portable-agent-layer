@@ -6,12 +6,14 @@
  */
 
 import { appendEvent } from "../../bronze/events";
+import { lapseUnanswered } from "../../context/draft-reminders";
 import { isEnabled } from "../../core/settings";
 import { inference } from "../../inference/inference";
 import type { InferenceResult } from "../../inference/inference-types";
 import {
   type AdaptationRule,
   addDraft,
+  isAnsweredAlready,
   readRules,
   waitingDrafts,
 } from "../../opinions/adaptation-rules";
@@ -29,7 +31,7 @@ import {
   parseDraft,
   shownOf,
 } from "../../opinions/rule-drafter";
-import { withCurrentProject } from "../../progress/project-names";
+import { scopeOfRule, withCurrentProject } from "../../progress/project-names";
 import { projectsOfTurns } from "../../progress/turn-projects";
 import { ruleDraftEvents } from "../../silver/rule-drafts";
 
@@ -37,16 +39,17 @@ import { ruleDraftEvents } from "../../silver/rule-drafts";
 const COUNTED_DAYS = 180;
 
 function dueNow(): DueKind<RequestedTurn> | null {
+  lapseUnanswered();
+
   if (waitingDrafts().length > 0) return null;
 
   return dueKind(withRequests(readTurns(COUNTED_DAYS)), ruleDraftEvents());
 }
 
-/** The rules that could have spared these corrections, and the ones the user turned down. */
+/** The rules that apply, or applied, where these corrections were made. */
 function rulesReaching(projects: (string | null)[]): AdaptationRule[] {
   return readRules()
     .map(withCurrentProject)
-    .filter((rule) => rule.status !== "set-aside")
     .filter((rule) => rule.project === undefined || projects.includes(rule.project));
 }
 
@@ -71,7 +74,7 @@ function saveDraft(kind: string, rule: DraftedRule, shown: number): string {
 }
 
 interface Outcome {
-  outcome: DraftVerdict["outcome"] | "failed" | "overtaken";
+  outcome: DraftVerdict["outcome"] | "failed" | "already-answered" | "overtaken";
   rule?: string;
 }
 
@@ -80,10 +83,14 @@ function settle(kind: string, shown: RequestedTurn[], answer: InferenceResult): 
   if (!answer.success) return { outcome: "failed" };
   const verdict = parseDraft(answer.output ?? "", shown);
   if (verdict.outcome !== "drafted") return verdict;
+  const { rule } = verdict;
+
+  if (isAnsweredAlready(rule, scopeOfRule(scopeOf(rule.cited))))
+    return { outcome: "already-answered" };
 
   return waitingDrafts().length > 0
     ? { outcome: "overtaken" }
-    : { outcome: "drafted", rule: saveDraft(kind, verdict.rule, shown.length) };
+    : { outcome: "drafted", rule: saveDraft(kind, rule, shown.length) };
 }
 
 export async function draftRuleWhenDue(session?: string): Promise<void> {

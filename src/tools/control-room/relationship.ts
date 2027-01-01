@@ -17,7 +17,7 @@ import {
   opinionEffectOf,
 } from "../../opinions/correction-rates";
 import { type RuleEffect, readRuleEvents, ruleEffects } from "../../opinions/rule-effect";
-import { withCurrentProject } from "../../progress/project-names";
+import { scopeOfRule, withCurrentProject } from "../../progress/project-names";
 import type { WriteOutcome } from "./writes";
 
 const WINDOW_DAYS = 30;
@@ -88,7 +88,8 @@ export function relationship(now: Date = new Date()): RelationshipView {
 
 export function decideFromPage(id: string, decision: PageDecision): WriteOutcome {
   const known = readRules().some((rule) => rule.id === id);
-  const result = decision === "retired" ? retireRule(id) : decideRule(id, decision);
+  const result =
+    decision === "retired" ? retireRule(id) : decideRule(id, decision, scopeOfRule);
   if (result.ok) return { ok: true, changed: true };
 
   return { ok: false, status: known ? 409 : 404, error: result.reason };

@@ -1690,7 +1690,7 @@
     {
       "name": "rule",
       "summary": "Review the rules PAL drafted from your corrections",
-      "details": "When you have corrected one kind of mistake often enough, PAL drafts one rule and tells you once. A draft steers nothing until it is approved, and a denied draft is never drafted again. Each no doubles how many corrections of that kind PAL waits for, each yes halves it. A draft marked set-aside is from an earlier PAL, which drafted after every correction; it waits for nothing.\n\nAn approved draft is an opinion: it steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
+      "details": "When you have corrected one kind of mistake often enough, PAL drafts one rule, tells you, and reminds you on three later days you work. A draft steers nothing until it is approved, and a denied draft is never drafted again. Each no doubles how many corrections of that kind PAL waits for, each yes halves it. A draft you never answer lapses, which is neither: list --all still shows it, and approve and deny still work. A draft marked set-aside is from an earlier PAL, which drafted after every correction; it waits for nothing.\n\nAn approved draft is an opinion: it steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
       "aliases": {
         "opinion": "approve"
       },

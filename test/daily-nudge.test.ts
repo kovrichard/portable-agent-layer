@@ -6,6 +6,7 @@ import {
   dueNudgeReminder,
   pendingToday,
 } from "../src/context/daily-nudge";
+import { notePassedOn } from "../src/context/draft-reminders";
 import { paths } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { queueForReview } from "../src/knowledge/entity-extraction";
@@ -30,6 +31,7 @@ beforeEach(() => {
   HOME = freshTestDir(import.meta.file);
   mkdirSync(resolve(HOME, "memory", "state"), { recursive: true });
   process.env.PAL_HOME = HOME;
+  delete process.env.CLAUDE_CODE_ENTRYPOINT;
   reload();
 });
 
@@ -166,7 +168,6 @@ describe("the entity review reminder", () => {
 
 describe("the reminder of a waiting rule draft", () => {
   const morning = new Date("2026-12-28T08:00:00Z");
-  const nextWeek = new Date("2027-01-04T08:00:00Z");
 
   test("says the rule, its project as it is called now, how often it came up and both answers", () => {
     writeProject(fakeProject({ name: "store", path: undefined, remote: "r" }));
@@ -190,23 +191,11 @@ describe("the reminder of a waiting rule draft", () => {
     expect(reminder).not.toContain("</system-reminder>");
   });
 
-  test("comes until one reply passed it on, and never again", () => {
+  test("rests once a reply passed it on", () => {
     const { id } = addDraft(draftInput());
-    acknowledgeMentioned("Done, all green.", morning);
-    expect(dueNudgeReminder(nextWeek)).toContain(id);
-    acknowledgeMentioned(`PAL suggests a rule: \`pal cli rule approve ${id}\``, nextWeek);
+    notePassedOn(`PAL suggests a rule: \`pal cli rule approve ${id}\``, morning);
 
-    expect(dueNudgeReminder(nextWeek)).toBeNull();
-    expect(dueNudgeReminder(new Date("2027-02-01T08:00:00Z"))).toBeNull();
-  });
-
-  test("a later draft gets a reminder of its own", () => {
-    const first = addDraft(draftInput());
-    acknowledgeMentioned(`\`pal cli rule deny ${first.id}\``, morning);
-    decideRule(first.id, "denied");
-    const second = addDraft(draftInput());
-
-    expect(dueNudgeReminder(morning)).toContain(second.id);
+    expect(dueNudgeReminder(morning)).toBeNull();
   });
 
   test("a decided draft and a draft of an earlier PAL have none", () => {

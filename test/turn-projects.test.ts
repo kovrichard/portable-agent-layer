@@ -39,6 +39,17 @@ test("a turn belongs to the project its own message was sent from", () => {
   ]);
 });
 
+test("two sessions in two projects at the same moment keep their own", () => {
+  logged("a", "shop", at(0, 90));
+  logged("b", "blog", at(0, 10));
+  logged("a", "shop", at(1, 10));
+  logged("b", "blog", at(1, 90));
+
+  expect(
+    projectsOfTurns([turn("a", 0), turn("b", 0), turn("a", 1), turn("b", 1)])
+  ).toEqual(["shop", "blog", "shop", "blog"]);
+});
+
 test("the message may have been logged a moment before the turn", () => {
   logged("early", "shop", new Date(Date.parse(at(0)) - 5).toISOString());
 

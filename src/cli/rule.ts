@@ -14,6 +14,7 @@
 import {
   type AdaptationRule,
   decideRule,
+  isAnswerable,
   isOpinion,
   readRules,
   retireRule,
@@ -26,7 +27,11 @@ import {
   type OpinionEffect,
   opinionEffectOf,
 } from "../opinions/correction-rates";
-import { projectNamesAt, withCurrentProject } from "../progress/project-names";
+import {
+  projectNamesAt,
+  scopeOfRule,
+  withCurrentProject,
+} from "../progress/project-names";
 import { group, leaf, runCommand } from "../tools/lib/command";
 import {
   legacyOpinionLine,
@@ -37,16 +42,16 @@ import {
   readLegacyOpinions,
   reviewedMessage,
 } from "./legacy-opinions";
-import { appliesWhere, scopeName } from "./rule-scope";
+import { scopeName } from "./rule-scope";
 import { ruleSizeLines } from "./rule-size";
-import { addOpinionCommand, scopeCommand } from "./rule-standing";
+import { addOpinionCommand, printApproved, scopeCommand } from "./rule-standing";
 
 type DecideResult = ReturnType<typeof decideRule>;
 
 export const ruleCommand = group({
   summary: "Review the rules PAL drafted from your corrections",
   details:
-    "When you have corrected one kind of mistake often enough, PAL drafts one rule and tells you once. A draft steers nothing until it is approved, and a denied draft is never drafted again. Each no doubles how many corrections of that kind PAL waits for, each yes halves it. A draft marked set-aside is from an earlier PAL, which drafted after every correction; it waits for nothing.\n\nAn approved draft is an opinion: it steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
+    "When you have corrected one kind of mistake often enough, PAL drafts one rule, tells you, and reminds you on three later days you work. A draft steers nothing until it is approved, and a denied draft is never drafted again. Each no doubles how many corrections of that kind PAL waits for, each yes halves it. A draft you never answer lapses, which is neither: list --all still shows it, and approve and deny still work. A draft marked set-aside is from an earlier PAL, which drafted after every correction; it waits for nothing.\n\nAn approved draft is an opinion: it steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
   aliases: { opinion: "approve" },
   commands: {
     list: leaf({
@@ -60,7 +65,10 @@ export const ruleCommand = group({
     approve: leaf({
       summary: "Approve a draft, so it steers every session it applies to",
       args: "<id>",
-      run: ({ positionals }) => report(decideRule(positionals[0], "approved")),
+      run: ({ positionals: [id] }) =>
+        report(decideRule(id, "approved", scopeOfRule), (rule) =>
+          printApproved(id, rule)
+        ),
     }),
     deny: leaf({
       summary: "Deny a draft; it stays on record so it is not drafted again",
@@ -140,9 +148,12 @@ function formatRule(rule: AdaptationRule, measure: Measure): string {
 const countLine = ({ cited, shown }: NonNullable<AdaptationRule["draftedFrom"]>) =>
   `${cited} of the newest ${shown} corrections of its kind`;
 
-const decisionLines = ({ id, status }: AdaptationRule): string[] =>
-  status === "draft"
-    ? [`  accept: pal cli rule approve ${id}`, `  refuse: pal cli rule deny ${id}`]
+const decisionLines = (rule: AdaptationRule): string[] =>
+  isAnswerable(rule)
+    ? [
+        `  accept: pal cli rule approve ${rule.id}`,
+        `  refuse: pal cli rule deny ${rule.id}`,
+      ]
     : [];
 
 function effectLines(rule: AdaptationRule, { turns, rules }: Measure): string[] {
@@ -166,22 +177,20 @@ function formatProof(proof: TriggerProof): string {
   return `fired on ${proof.firedCorrections}/${proof.corrections} corrections, ${proof.firedOrdinary}/${proof.ordinary} ordinary turns`;
 }
 
-function resultLine(rule: AdaptationRule): string {
-  const where = isOpinion(rule) ? `, ${appliesWhere(rule)}` : "";
-
-  return `Rule ${rule.id} ${rule.status}${where}: ${rule.when}`;
-}
-
-function report(result: DecideResult): number {
-  if (!result.ok) {
-    console.error(result.reason);
-
-    return 1;
-  }
-
-  console.log(resultLine(result.rule));
+function printEnded({ id, status, when }: AdaptationRule): number {
+  console.log(`Rule ${id} ${status}: ${when}`);
 
   return 0;
+}
+
+function report(
+  result: DecideResult,
+  print: (rule: AdaptationRule) => number = printEnded
+): number {
+  if (result.ok) return print(result.rule);
+  console.error(result.reason);
+
+  return 1;
 }
 
 function cmdLegacyOpinions(): number {

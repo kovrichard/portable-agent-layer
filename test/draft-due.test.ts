@@ -46,6 +46,12 @@ const answered = (kind: string, decision: string, at: number) => [
   event("rule_decision", day(at), { rule: `${kind} ${at}`, decision }),
 ];
 
+/** A draft made on one day that nobody answered until it lapsed on another. */
+const lapsed = (kind: string, drafted: number, at: number) => [
+  event("rule_draft", day(drafted), { kind, outcome: "drafted", rule: `${kind} lapsed` }),
+  event("rule_decision", day(at), { rule: `${kind} lapsed`, decision: "lapsed" }),
+];
+
 /** How many corrections after the answers make the kind due. */
 function numberAfter(...decisions: string[]): number {
   const events = decisions.flatMap((decision, n) =>
@@ -53,7 +59,7 @@ function numberAfter(...decisions: string[]): number {
   );
 
   for (let count = 1; count <= 500; count++)
-    if (dueKind(run("no-verdict", count), events)) return count;
+    if (dueKind(run("no-verdict", count), events, new Date(day(500)))) return count;
 
   return Number.POSITIVE_INFINITY;
 }
@@ -100,6 +106,35 @@ describe("when a kind of correction is due for a rule", () => {
       expect(dueKind(run("no-verdict", 36), events)?.corrections).toHaveLength(20);
     }
   );
+
+  test("a lapsed draft starts the count of its kind again, from the day it lapsed", () => {
+    const events = [
+      ...answered("no-verdict", "approved", 1),
+      ...lapsed("no-verdict", 2, 12),
+    ];
+
+    expect(dueKind(run("no-verdict", 22), events)).toBeNull();
+    expect(dueKind(run("no-verdict", 23), events)?.corrections).toHaveLength(10);
+    expect(dueKind(run("stopped-short", 20), events)?.corrections).toHaveLength(20);
+  });
+
+  test("a correction stamped later than now is not counted yet", () => {
+    const now = new Date(day(19));
+
+    expect(dueKind(run("no-verdict", 19), [], now)).toBeNull();
+    expect(
+      dueKind([...run("no-verdict", 19), ...run("no-verdict", 9, 900)], [], now)
+    ).toBe(null);
+    expect(dueKind(run("no-verdict", 20), [], now)?.corrections).toHaveLength(20);
+  });
+
+  test("a look stamped later than now does not hide the corrections made until then", () => {
+    const events = [looked("no-verdict", 900)];
+
+    expect(dueKind(run("no-verdict", 20), events, new Date(day(30)))?.kind).toBe(
+      "no-verdict"
+    );
+  });
 
   test("looking at one kind leaves the count of the others", () => {
     const events = [looked("no-verdict", 30)];
@@ -156,6 +191,24 @@ describe("the number a kind has to reach", () => {
     const events = answered("no-verdict", "denied", -1);
 
     expect(dueKind(run("stopped-short", 20), events)?.number).toBe(20);
+  });
+
+  test("a lapse is neither a no nor a yes", () => {
+    expect(numberAfter("lapsed")).toBe(20);
+    expect(numberAfter("denied", "lapsed")).toBe(40);
+    expect(numberAfter("approved", "lapsed")).toBe(10);
+  });
+
+  test("an answer given after the lapse still counts", () => {
+    const events = [
+      ...lapsed("no-verdict", -9, -3),
+      event("rule_decision", day(-2), {
+        rule: "no-verdict lapsed",
+        decision: "approved",
+      }),
+    ];
+
+    expect(dueKind(run("no-verdict", 10), events)?.number).toBe(10);
   });
 
   test("no answer yet, or no rule found, leaves it as it was", () => {

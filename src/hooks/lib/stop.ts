@@ -23,6 +23,7 @@ import {
   withFinalReply,
 } from "../../bronze/transcript";
 import { acknowledgeMentioned } from "../../context/daily-nudge";
+import { lapseUnanswered, notePassedOn } from "../../context/draft-reminders";
 import {
   hookFinalReply,
   hookSessionId,
@@ -301,6 +302,8 @@ function recordFinalReply(
       lines ? turnNarration(lines, reply) : messagesNarration(messages, reply)
     );
     acknowledgeMentioned(reply);
+    notePassedOn(reply);
+    lapseUnanswered();
   } catch (err) {
     logError("runStopHandlers:recordReply", err);
   }

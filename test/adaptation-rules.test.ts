@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { eventsSince } from "../src/bronze/events";
 import {
   type AdaptationRule,
   addDraft,
   addOpinion,
   decideRule,
+  isAnsweredAlready,
   isOpinion,
   isTriggerRule,
+  lapseDraft,
   moveOpinion,
   type OpinionInput,
   opinionsContext,
@@ -268,11 +271,111 @@ describe("decideRule", () => {
   });
 
   test("nine drafts of one kind can all be approved", () => {
-    const approved = Array.from({ length: 9 }, () =>
-      decideRule(addDraft(draft).id, "approved")
-    );
+    for (let n = 1; n <= 9; n++)
+      decideRule(addDraft({ ...draft, when: `Case ${n}` }).id, "approved");
 
-    expect(approved.filter((result) => result.ok)).toHaveLength(9);
+    expect(readRules().filter(isOpinion)).toHaveLength(9);
+  });
+
+  const words = { when: draft.when, steering: ` ${draft.steering}\n`, evidence: [] };
+
+  test("a yes to words an opinion already says closes the draft and adds none", () => {
+    const { rule: saved } = addOpinion(words);
+    const { id } = addDraft(draft);
+
+    expect(decideRule(id, "approved")).toEqual({
+      ok: true,
+      rule: saved,
+      unchanged: true,
+    });
+    expect(readRules()).toEqual([saved]);
+    expect(waitingDrafts()).toEqual([]);
+  });
+
+  test("the same words in another project, or only there, are no double", () => {
+    addOpinion(words, ["blog"]);
+    decideRule(addDraft({ ...draft, project: "shop" }).id, "approved");
+    decideRule(addDraft(draft).id, "approved");
+
+    expect(readRules().map((r) => [r.status, r.project ?? "everywhere"])).toEqual([
+      ["approved", "blog"],
+      ["approved", "shop"],
+      ["approved", "everywhere"],
+    ]);
+  });
+
+  test("a former name of the draft's project counts as the same project", () => {
+    addOpinion(words, ["old"]);
+    const { id } = addDraft({ ...draft, project: "new" });
+    decideRule(id, "approved", () => ["new", "old"]);
+
+    expect(readRules()).toHaveLength(1);
+  });
+});
+
+describe("a draft nobody answered", () => {
+  test("leaves the drafts that wait and stays on record, with an event", () => {
+    const waiting = addDraft(draft);
+    lapseDraft(waiting);
+
+    expect(waitingDrafts()).toEqual([]);
+    expect(readRules()).toEqual([{ ...waiting, status: "lapsed" }]);
+    expect(opinionsContext()).toBe("");
+    expect(eventsSince("rule_decision", new Date(0))).toMatchObject([
+      { rule: waiting.id, decision: "lapsed" },
+    ]);
+  });
+
+  test.each(["approved", "denied"] as const)("can still be %s later", (decision) => {
+    const waiting = addDraft(draft);
+    lapseDraft(waiting);
+
+    expect(decideRule(waiting.id, decision).ok).toBe(true);
+    expect(readRules().map((r) => r.status)).toEqual([decision]);
+  });
+});
+
+describe("words the user has answered before", () => {
+  const spaced = { when: ` ${draft.when}`, steering: `${draft.steering} ` };
+  const everywhere = () => isAnsweredAlready(spaced, null);
+
+  test("are those of a refused, a retired and an approved rule, spaces aside", () => {
+    expect(everywhere()).toBe(false);
+    const { id } = addDraft(draft);
+    expect(everywhere()).toBe(false);
+    decideRule(id, "denied");
+    expect(everywhere()).toBe(true);
+  });
+
+  test("are those of a saved opinion, and stay so once it is retired", () => {
+    const { rule } = addOpinion({ ...draft, evidence: [] });
+    expect(everywhere()).toBe(true);
+    retireRule(rule.id);
+    expect(everywhere()).toBe(true);
+  });
+
+  test("are those of an approved rule with a trigger", () => {
+    earlierRule({ when: draft.when, steering: draft.steering });
+
+    expect(everywhere()).toBe(true);
+  });
+
+  test("are not those of a draft that lapsed or was set aside, or other words", () => {
+    lapseDraft(addDraft(draft));
+    earlierRule({ when: draft.when, steering: draft.steering, status: "draft" });
+    decideRule(addDraft({ ...draft, steering: "Another." }).id, "denied");
+    decideRule(addDraft({ ...draft, when: "Another." }).id, "denied");
+
+    expect(everywhere()).toBe(false);
+  });
+
+  test("an opinion of one project answers only there, a refusal everywhere", () => {
+    addOpinion({ ...draft, evidence: [] }, ["blog"]);
+    expect(isAnsweredAlready(draft, ["shop"])).toBe(false);
+    expect(isAnsweredAlready(draft, ["weblog", "blog"])).toBe(true);
+    decideRule(addDraft({ ...draft, project: "blog" }).id, "denied");
+
+    expect(isAnsweredAlready(draft, ["shop"])).toBe(true);
   });
 });
 

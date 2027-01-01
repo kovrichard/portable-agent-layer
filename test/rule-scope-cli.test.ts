@@ -388,6 +388,39 @@ describe("the reminder a project's rules travel in", () => {
     ]);
   });
 
+  test("approving a draft prints what add-opinion prints: the sizes and the warning", async () => {
+    register("old");
+    started(1, LIMIT, "new");
+    await add("Naming a file", "--project", "old");
+    renameProject("old", "new");
+    const { id } = addDraft(
+      draftInput({ when: "Naming a folder", steering: "Do it so.", project: "new" })
+    );
+    const approved = await rule("approve", id);
+
+    expect(approved.log[0]).toBe(
+      `Rule ${id} approved, applies in project new only: Naming a folder`
+    );
+    expect(approved.log[1]).toMatch(
+      /^Standing rules per session: 0 .* everywhere, 2 \(about \d+ tokens\) in project new$/
+    );
+    expect(approved.log[2]).toStartWith("Warning: with its rules, ");
+  });
+
+  test("approving words the project's opinion has under its former name adds none", async () => {
+    register("old");
+    await add("Naming a file", "--project", "old");
+    renameProject("old", "new");
+    const { id } = addDraft(
+      draftInput({ when: "Naming a file", steering: "Do it so.", project: "new" })
+    );
+
+    expect((await rule("approve", id)).log[1]).toContain(
+      "was already saved, applies in project new only"
+    );
+    expect(readRules()).toHaveLength(1);
+  });
+
   test("a rule that goes over it is saved all the same", async () => {
     register("demo");
     started(1, LIMIT);

@@ -84,17 +84,35 @@ describe("what the one call is given", () => {
     expect(userText(shown)).not.toContain("start x");
   });
 
-  test("the rules in force and the ones the user turned down", () => {
+  test("the rules in force, the refused and the retired ones, each called what it is", () => {
     const text = userText(corrections(1), [
       rule({}),
       rule({ when: "Naming a file", status: "denied", delivery: undefined }),
       rule({ when: "Sending mail", status: "retired" }),
     ]);
 
-    expect(text).toContain("- in force: Deleting files: Ask first.");
-    expect(text).toContain("- refused: Naming a file: Ask first.");
-    expect(text).toContain("- refused: Sending mail: Ask first.");
+    expect(text.split("The user's rules:\n")[1]).toBe(
+      [
+        "- in force: Deleting files: Ask first.",
+        "- refused: Naming a file: Ask first.",
+        "- retired: Sending mail: Ask first.",
+      ].join("\n")
+    );
+  });
+
+  test("no draft that lapsed or was set aside, as the user said nothing about it", () => {
+    const unanswered = [rule({ status: "lapsed" }), rule({ status: "set-aside" })];
+
+    expect(userText(corrections(1), unanswered)).toEndWith("The user's rules:\nnone");
     expect(userText(corrections(1))).toEndWith("The user's rules:\nnone");
+  });
+
+  test("that a retired rule bars only the same rule, while a refused one bars its topic", () => {
+    const { system } = drafterRequest("no-verdict", corrections(1), []);
+
+    expect(system).toContain(
+      "A refused rule counts as well: the user does not want to be asked again. A retired rule counts only when yours would say the same in other words; it did not work out, so a clearly different instruction for the same mistakes is a rule."
+    );
   });
 
   test("a tier, never a model", () => {

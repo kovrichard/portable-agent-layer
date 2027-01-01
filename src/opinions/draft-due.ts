@@ -2,6 +2,7 @@
  * When PAL looks for a rule: once the confirmed corrections of one kind, counted
  * since it last looked at that kind, reach the kind's number. The user's answers
  * to earlier drafts of the kind set the number: a no doubles it, a yes halves it.
+ * A draft that lapsed unanswered starts the count again and leaves the number.
  *
  * The bounds follow from what one look can tell, not from how often anybody
  * corrects. About half of the labelled corrections are plain questions or taste,
@@ -43,17 +44,27 @@ function nextNumber(number: number, answer: Answer): number {
 const looksAt = (kind: string, events: DraftEvent[]) =>
   events.filter((e) => e.type === "rule_draft" && e.kind === kind);
 
-function answerTo(rule: unknown, events: DraftEvent[]): Answer | undefined {
-  return events
-    .filter((e) => e.type === "rule_decision" && e.rule === rule)
+const decisionsOn = (rule: unknown, events: DraftEvent[]) =>
+  events.filter((e) => e.type === "rule_decision" && e.rule === rule);
+
+const answerTo = (rule: unknown, events: DraftEvent[]): Answer | undefined =>
+  decisionsOn(rule, events)
     .map((e) => ANSWERS[String(e.decision)])
     .find((answer) => answer !== undefined);
-}
 
 function numberOf(kind: string, events: DraftEvent[]): number {
   return looksAt(kind, events)
     .flatMap((look) => answerTo(look.rule, events) ?? [])
     .reduce(nextNumber, START);
+}
+
+/** The newest look at the kind, or the lapse of its draft when that came after. */
+function countedSince(kind: string, events: DraftEvent[]): string {
+  const look = looksAt(kind, events).at(-1);
+  if (!look) return "";
+  const lapse = decisionsOn(look.rule, events).find((e) => e.decision === "lapsed");
+
+  return lapse?.ts ?? look.ts;
 }
 
 function countedKind(turn: Turn): string | null {
@@ -68,7 +79,7 @@ function countOf<T extends Turn>(
   turns: T[],
   events: DraftEvent[]
 ): DueKind<T> {
-  const since = looksAt(kind, events).at(-1)?.ts ?? "";
+  const since = countedSince(kind, events);
 
   return {
     kind,
@@ -79,14 +90,24 @@ function countOf<T extends Turn>(
 
 const progress = ({ corrections, number }: DueKind) => corrections.length / number;
 
+/** A stamp from a clock that runs ahead would be counted again after every look, or hide every correction until then. */
+const stampedBy = (now: Date) => {
+  const latest = now.toISOString();
+
+  return ({ ts }: { ts: string }) => ts <= latest;
+};
+
 /** The kind furthest past its number; `turns` and `events` are oldest first. */
 export function dueKind<T extends Turn>(
   turns: T[],
-  events: DraftEvent[]
+  events: DraftEvent[],
+  now: Date = new Date()
 ): DueKind<T> | null {
-  const kinds = new Set(turns.flatMap((turn) => countedKind(turn) ?? []));
+  const made = turns.filter(stampedBy(now));
+  const known = events.filter(stampedBy(now));
+  const kinds = new Set(made.flatMap((turn) => countedKind(turn) ?? []));
   const [first] = [...kinds]
-    .map((kind) => countOf(kind, turns, events))
+    .map((kind) => countOf(kind, made, known))
     .sort((a, b) => progress(b) - progress(a));
 
   return first && progress(first) >= 1 ? first : null;

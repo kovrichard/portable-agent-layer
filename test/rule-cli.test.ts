@@ -5,6 +5,7 @@ import {
   type DraftInput,
   decideRule,
   isOpinion,
+  lapseDraft,
   readRules,
 } from "../src/opinions/adaptation-rules";
 import { writeProject } from "../src/progress/projects";
@@ -130,13 +131,47 @@ describe("pal cli rule approve / deny", () => {
 
       expect(await runRule([command, everywhere.id])).toBe(0);
       expect(await runRule([command, inShop.id])).toBe(0);
-      expect(printed).toEqual([
+      expect(printed.map((text) => text.split("\n")[0])).toEqual([
         `Rule ${everywhere.id} approved, applies everywhere: Claiming work is finished`,
         `Rule ${inShop.id} approved, applies in project shop only: Naming a file`,
       ]);
       expect(readRules().filter(isOpinion)).toHaveLength(2);
     }
   );
+
+  test("approve says when an opinion already says it, and keeps the one", async () => {
+    await runRule([
+      "add-opinion",
+      "--when",
+      "Naming a file",
+      "--steering",
+      "Show the evidence.",
+    ]);
+    const [{ id: saved }] = readRules();
+    const { id } = seed("Naming a file");
+    printed = [];
+
+    expect(await runRule(["approve", id])).toBe(0);
+    expect(printed.join("\n").split("\n").slice(0, 3)).toEqual([
+      `Draft ${id} says what an opinion already says, so it adds none.`,
+      `Rule ${saved} was already saved, applies everywhere: Naming a file`,
+      expect.stringMatching(/^Standing rules per session: 1 \(about \d+ tokens\)/),
+    ]);
+    expect(readRules().map((r) => r.id)).toEqual([saved]);
+  });
+
+  test("a lapsed draft leaves the list, and --all shows it with both answers", async () => {
+    const draft = seed("Claiming work is finished");
+    lapseDraft(draft);
+
+    await runRule(["list"]);
+    expect(printed.join("\n")).toStartWith("No drafts waiting.");
+    printed = [];
+    await runRule(["list", "--all"]);
+    const lines = printed.join("\n").split("\n");
+    expect(lines).toContain(`${draft.id}  [lapsed]  Claiming work is finished`);
+    expect(lines).toContain(`  accept: pal cli rule approve ${draft.id}`);
+  });
 
   test("deny records the denial", async () => {
     const rule = seed("Claiming work is finished");

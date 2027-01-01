@@ -204,6 +204,7 @@ export const EVENT_FIELDS = {
   setting: ["key", "change"],
   prune: ["store", "outcome", "bytes", "keep", "olderThanDays", "trigger"],
   rule_draft: ["kind", "outcome", "rule", "counted", "number"],
+  rule_draft_shown: ["rule"],
   rule_decision: ["rule", "decision", "scope"],
   calibration_label: ["deck", "item", "answer"],
   decision: ["words"],
