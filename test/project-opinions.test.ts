@@ -161,6 +161,14 @@ describe("the file Copilot loads in every folder", () => {
     expect(file).toEndWith("\n</system-reminder>");
   });
 
+  test("reads as if the project had none, with no stray text where they stood", () => {
+    const shop = project("shop");
+    const without = fileAfterStartIn(shop).file;
+    saveFor("shop");
+
+    expect(fileAfterStartIn(shop).file).toBe(without);
+  });
+
   test("is the whole reminder when the project has none", () => {
     const { reminder, file } = fileAfterStartIn(project("shop"));
 

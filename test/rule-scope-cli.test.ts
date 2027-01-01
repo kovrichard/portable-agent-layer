@@ -134,6 +134,22 @@ describe("pal cli rule add-opinion --project", () => {
     expect(readRules()).toEqual([]);
   });
 
+  test("an empty value of another option is not blamed on --project", async () => {
+    registerHere("here");
+    const { code, error } = await add("Naming a file", "--project", "--evidence", "");
+
+    expect([code, error]).toEqual([0, ""]);
+    expect(scopes()).toEqual([["Naming a file", "here"]]);
+  });
+
+  test("the same words with spaces around them are already saved", async () => {
+    await add("Naming a file");
+    const { log } = await add("  Naming a file\n");
+
+    expect(log[0]).toContain("was already saved, ");
+    expect(readRules()).toHaveLength(1);
+  });
+
   test("a situation of spaces only is refused", async () => {
     expect((await add("   ")).error).toStartWith("error: --when is required");
     expect(readRules()).toEqual([]);
