@@ -11,7 +11,6 @@
 
 import { appendFileSync } from "node:fs";
 import { reflectionsFile } from "../../bronze/bronze";
-import { recordAlgorithmReflectionQuietly } from "../../progress/algorithm-runs";
 import { progressSession } from "../../progress/progress-session";
 import { buildReflection, intOr, reflectionLine } from "../lib/algorithm-reflect";
 import { leaf, runCommand, UsageError } from "../lib/command";
@@ -99,7 +98,6 @@ function reflectionsPath(): string {
 function appendReflection(reflection: ReturnType<typeof buildReflection>): undefined {
   const path = reflectionsPath();
   appendFileSync(path, reflectionLine(reflection), "utf-8");
-  recordAlgorithmReflectionQuietly();
   emit.receipt(path, {
     passed: reflection.criteria_passed,
     of: reflection.criteria_count,

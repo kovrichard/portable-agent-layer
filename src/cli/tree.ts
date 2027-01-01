@@ -14,7 +14,6 @@ import {
   type OptionSpecs,
 } from "../tools/lib/command";
 import { adviseCommand } from "./advise";
-import { algorithmRunCommand } from "./algorithm-run";
 import { authCommand } from "./auth";
 import { backupsCommand } from "./backups";
 import { builtinTools } from "./builtin-tools";
@@ -277,7 +276,6 @@ const localStoreCommands = {
 const effectReportCommands = {
   correction: correctionCommand,
   compaction: compactionCommand,
-  "algorithm-run": algorithmRunCommand,
   mode: modeCommand,
 };
 

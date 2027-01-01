@@ -288,7 +288,6 @@ describe("pal cli silver", () => {
       [
         "advice-texts — The text of every advice the advisor gave, by its advisor_call id (all of bronze)",
         "advisor-events — Every advisor call and the user's rating of it (all of bronze)",
-        "algorithm-runs — Every ALGORITHM run change, its node, turn and verdict (all of bronze)",
         "answer-labels — What the user meant by each answer in their own words: agreed, picked another option, rejected all, asked back, a new direction or unrelated (all of bronze)",
         "bug-signals — Every shadow signal that PAL itself may be broken, without its message (all of bronze)",
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
@@ -353,7 +352,6 @@ describe("pal cli silver", () => {
       [
         "advice-texts",
         "advisor-events",
-        "algorithm-runs",
         "answer-labels",
         "bug-signals",
         "calibration-labels",
