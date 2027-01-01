@@ -11,133 +11,29 @@ import { storeDir } from "../bronze/bronze";
 import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
+import type {
+  ArtifactKind,
+  EventPayload,
+  NodeArtifact,
+  NodeStatus,
+  ScopeTree,
+  WorkEvent,
+  WorkNode,
+} from "./progress-tree-types";
 import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
 
-export type NodeStatus = "active" | "parked" | "waiting" | "done";
-
-export type ArtifactKind =
-  "commit" | "branch" | "pr" | "artifact" | "file" | "run" | "link" | "worktree" | "isc";
-
-export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
-  "commit",
-  "branch",
-  "pr",
-  "artifact",
-  "file",
-  "run",
-  "link",
-  "worktree",
-  "isc",
-];
-
-interface NodeLinks {
-  /** An ISC id; nodes linked before ids were strings hold the old number. */
-  isc?: string | number;
-  commitment?: string;
-}
-
-interface EventBase {
-  id: string;
-  ts: string;
-  scope: string;
-  node: string;
-  session?: string;
-}
-
-export type WorkEvent = EventBase &
-  (
-    | { type: "open"; title: string; parent: string | null; links?: NodeLinks }
-    | { type: "enter" }
-    | { type: "park"; stoppedAt?: string }
-    | { type: "wait"; on: string }
-    | { type: "done"; summary?: string }
-    | { type: "stopped"; text: string; auto?: true }
-    | { type: "decide"; text: string; why?: string }
-    | { type: "attach"; kind: ArtifactKind; ref: string; label?: string }
-    | { type: "follow-up"; text: string; due?: string }
-    | { type: "git-cursor"; branch: string; head: string; worktrees?: string[] }
-    | {
-        type: "pr-settled";
-        ref: string;
-        state: "merged" | "closed";
-        at: string;
-        stoppedAt?: string;
-        closes?: string[];
-      }
-  );
-
-type Payload<T extends WorkEvent["type"]> = Omit<
-  Extract<WorkEvent, { type: T }>,
-  keyof EventBase | "type"
->;
-
-interface Decision {
-  ts: string;
-  text: string;
-  why?: string;
-}
-
-interface Artifact {
-  ts: string;
-  kind: ArtifactKind;
-  ref: string;
-  label?: string;
-}
-
-interface FollowUp {
-  ts: string;
-  text: string;
-  due?: string;
-}
-
-export interface SettledPr {
-  ref: string;
-  state: "merged" | "closed";
-  at: string;
-  closes: string[];
-}
-
-export interface WorkNode {
-  id: string;
-  title: string;
-  parent: string | null;
-  status: NodeStatus;
-  stoppedAt: string | null;
-  waitingOn: string | null;
-  summary: string | null;
-  decisions: Decision[];
-  artifacts: Artifact[];
-  followUps: FollowUp[];
-  settledPrs: SettledPr[];
-  links: NodeLinks;
-  opened: string;
-  updated: string;
-}
-
-interface GitCursor {
-  branch: string;
-  head: string;
-  worktrees?: string[];
-}
+export {
+  ARTIFACT_KINDS,
+  type ArtifactKind,
+  type NodeStatus,
+  type ScopeTree,
+  type SettledPr,
+  type WorkEvent,
+  type WorkNode,
+} from "./progress-tree-types";
 
 export const PROJECT_ROOT = "root";
-
-/**
- * One project's tree: `root` is the project itself, the parent of every
- * top-level node, shared by all sessions and never stored. `active` is the
- * viewing session's node (null while it sits at the root); `lanes` holds every
- * session's, keyed by session ("" for none), and `laneSeen` when each last wrote.
- */
-export interface ScopeTree {
-  scope: string;
-  root: WorkNode;
-  active: string | null;
-  lanes: Map<string, string>;
-  laneSeen: Map<string, string>;
-  nodes: Map<string, WorkNode>;
-  gitCursor: GitCursor | null;
-}
 
 const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
 
@@ -196,7 +92,7 @@ export function appendEvent<T extends WorkEvent["type"]>(
   scope: string,
   node: string,
   type: T,
-  payload: Payload<T>,
+  payload: EventPayload<T>,
   file: string = progressTreeFile(),
   now: Date = new Date(),
   session: string | undefined = progressSession()
@@ -215,7 +111,7 @@ export function appendEvent<T extends WorkEvent["type"]>(
   return event;
 }
 
-function addArtifact(node: WorkNode, artifact: Artifact): void {
+function addArtifact(node: WorkNode, artifact: NodeArtifact): void {
   const known = node.artifacts.find((a) => sameArtifact(a, artifact));
   if (!known) node.artifacts.push(artifact);
   else known.label ??= artifact.label;
