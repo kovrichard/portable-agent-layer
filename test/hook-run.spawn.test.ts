@@ -25,7 +25,11 @@ function hookRuns(): Record<string, unknown>[] {
     .filter((e) => e.type === "hook_run");
 }
 
-function runHook(file: string, stdin: string, env: Record<string, string> = {}): number {
+function runHook(
+  file: string,
+  stdin: string,
+  env: Record<string, string> = {}
+): number | null {
   const result = Bun.spawnSync(["bun", resolve(HOOKS, file), "--agent=claude"], {
     stdin: new TextEncoder().encode(stdin),
     env: { ...process.env, PAL_HOME: home, PAL_AGENT: "claude", ...env },
