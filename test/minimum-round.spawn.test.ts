@@ -8,7 +8,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { delimiter, dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { allEventsSince } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
 import { logRound } from "../src/cli/minimum-round";
@@ -16,7 +16,7 @@ import type { InferenceOptions, InferenceResult } from "../src/inference/inferen
 import { scopeOf } from "../src/progress/progress-tree";
 import { copyForReader } from "../src/safety/reader-copy";
 import { clearRun, newRun, type Run, readRun, writeRun } from "../src/safety/run-mode";
-import { writeFakeBin } from "./fixtures/fake-bin";
+import { prependPath, writeFakeBin } from "./fixtures/fake-bin";
 import { linkFile } from "./lib/links";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { outsideRepoHome } from "./lib/test-home";
@@ -90,7 +90,9 @@ const lastEvent = () =>
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => resolve(entry.parentPath, entry.name).slice(dir.length + 1))
+    .map((entry) =>
+      relative(dir, resolve(entry.parentPath, entry.name)).split(sep).join("/")
+    )
     .sort();
 }
 
@@ -389,6 +391,7 @@ describe("the real command", () => {
   function roundCommand(claude: string) {
     const bin = folder("bin");
     writeFakeBin(bin, "claude", claude);
+    prependPath(bin);
     const temp = folder("temp");
     const { PAL_INFERENCE_DISABLED: _, ...env } = process.env;
     const args = ["--scores", REACHED, "--weakest", "w", "--did", "d"];
@@ -399,7 +402,6 @@ describe("the real command", () => {
         env: {
           ...env,
           PAL_AGENT: "claude",
-          PATH: `${bin}${delimiter}${env.PATH}`,
           TMPDIR: temp,
           TEMP: temp,
         },
