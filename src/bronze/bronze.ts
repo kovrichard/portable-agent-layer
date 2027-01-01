@@ -408,6 +408,3 @@ export function archivePathIn(path: string, home: string = palHome()): string {
 export function storeDir(name: StoreName, home: string = palHome()): string {
   return ensureDir(storeLocation(name, home));
 }
-
-export const reflectionsFile = () =>
-  resolve(storeDir("reflections"), "algorithm-reflections.jsonl");

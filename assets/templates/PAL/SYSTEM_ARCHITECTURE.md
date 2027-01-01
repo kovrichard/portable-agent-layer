@@ -54,7 +54,7 @@ No platform-specific code without a portable fallback. Path resolution, shell co
 
 **The Algorithm is the gravitational center — everything else exists to serve it.**
 
-PAL is built around a universal pattern for accomplishing any task: **Current State → Ideal State** via verifiable criteria. This pattern applies at every scale.
+PAL is built around a universal pattern for accomplishing any task: **Current State → Ideal State** via verifiable criteria. This pattern applies at every scale. The Algorithm states it as the conditions of finished work and leaves the steps to the agent.
 
 Everything feeds back into improving The Algorithm:
 - The **Memory System** captures signals from every interaction
@@ -388,7 +388,7 @@ LoadContext.ts
       1. Scope rules of the project's mode (first, so a cut-off reminder still has them)
       2. loadAtStartup files (user-configured)
       3. Progress tree
-      4. Due nudges (algorithm review, learning analysis; Cursor only)
+      4. Due nudges (learning analysis; Cursor only)
       5. Opinions (Codex only; other agents load them natively)
       6. Active projects
       7. Steering rules (Codex only)
@@ -553,6 +553,6 @@ All paths resolve through `src/core/paths.ts`:
 | Hook files | PascalCase | `LoadContext.ts`, `StopOrchestrator.ts` |
 | Handler files | kebab-case | `session-name.ts`, `work-learning.ts` |
 | Library files | kebab-case | `text-similarity.ts`, `signal-trends.ts` |
-| Tool files | kebab-case | `algorithm-reflect.ts`, `token-cost.ts` |
+| Tool files | kebab-case | `session-summary.ts`, `token-cost.ts` |
 | Memory files | date-prefixed | `2026-03-24.md`, `2026-03-24_weekly.md` |
-| Template files | UPPER_SNAKE | `ALGORITHM.md`, `MEMORY_SYSTEM.md` |
+| Template files | UPPER_SNAKE | `STEERING_RULES.md`, `MEMORY_SYSTEM.md` |

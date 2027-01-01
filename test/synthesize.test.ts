@@ -20,28 +20,6 @@ function writeRatings(rows: { ts: string; rating: number }[]) {
   );
 }
 
-function writeReflections(rows: Record<string, unknown>[]) {
-  const dir = resolve(HOME, "memory", "learning", "reflections");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    resolve(dir, "algorithm-reflections.jsonl"),
-    `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`
-  );
-}
-
-function reflection(over: Record<string, unknown> = {}) {
-  return {
-    timestamp: iso(1),
-    task: "a task",
-    criteria_count: 4,
-    criteria_passed: 4,
-    criteria_failed: 0,
-    sentiment: 8,
-    q1: "an observation",
-    ...over,
-  };
-}
-
 function writeSession(dateYmd: string, body: string) {
   const year = dateYmd.slice(0, 4);
   const month = dateYmd.slice(4, 6);
@@ -146,86 +124,11 @@ describe("synthesize — ratings", () => {
   });
 });
 
-describe("synthesize — algorithm reflections", () => {
-  test("reports zeros with no reflections", () => {
-    expect(synthesize(7).algorithm).toEqual({
-      reflectionCount: 0,
-      avgSentiment: 0,
-      passRate: 0,
-      criteriaTotal: 0,
-      criteriaPassed: 0,
-      recentObservations: [],
-    });
-  });
-
-  test("sums criteria and derives the pass rate as a percentage", () => {
-    writeReflections([
-      reflection({ criteria_count: 4, criteria_passed: 4 }),
-      reflection({ criteria_count: 6, criteria_passed: 3 }),
-    ]);
-
-    const { criteriaTotal, criteriaPassed, passRate } = synthesize(7).algorithm;
-
-    expect(criteriaTotal).toBe(10);
-    expect(criteriaPassed).toBe(7);
-    expect(passRate).toBe(70);
-  });
-
-  test("reports a zero pass rate when no criteria were recorded", () => {
-    writeReflections([reflection({ criteria_count: 0, criteria_passed: 0 })]);
-
-    expect(synthesize(7).algorithm.passRate).toBe(0);
-  });
-
-  test("rounds average sentiment to one decimal", () => {
-    writeReflections([reflection({ sentiment: 8 }), reflection({ sentiment: 9 })]);
-
-    expect(synthesize(7).algorithm.avgSentiment).toBe(8.5);
-  });
-
-  test("keeps only the three most recent observations", () => {
-    writeReflections([
-      reflection({ q1: "first" }),
-      reflection({ q1: "second" }),
-      reflection({ q1: "third" }),
-      reflection({ q1: "fourth" }),
-    ]);
-
-    const observations = synthesize(7).algorithm.recentObservations;
-
-    expect(observations.map((o) => o.observation)).toEqual(["second", "third", "fourth"]);
-  });
-
-  test("carries the task, cwd and date onto each observation", () => {
-    writeReflections([reflection({ task: "the task", cwd: "/somewhere" })]);
-
-    const [observation] = synthesize(7).algorithm.recentObservations;
-
-    expect(observation.task).toBe("the task");
-    expect(observation.cwd).toBe("/somewhere");
-    expect(observation.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  });
-
-  test("excludes reflections older than the window", () => {
-    writeReflections([
-      reflection({ timestamp: iso(1) }),
-      reflection({ timestamp: iso(40) }),
-    ]);
-
-    expect(synthesize(7).algorithm.reflectionCount).toBe(1);
-  });
-});
-
 describe("synthesize — session learnings", () => {
   test("no longer reads the retired session-learning files", () => {
     writeSession(ymd(1), "title: Recent");
 
-    expect(Object.keys(synthesize(7)).sort()).toEqual([
-      "algorithm",
-      "days",
-      "ratings",
-      "timestamp",
-    ]);
+    expect(Object.keys(synthesize(7)).sort()).toEqual(["days", "ratings", "timestamp"]);
   });
 });
 

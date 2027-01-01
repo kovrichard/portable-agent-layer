@@ -8,10 +8,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ratingsFile } from "../../bronze/signals";
 import { paths } from "../../core/paths";
-import {
-  isMaintainerEnv,
-  loadAlgorithmReviewNudge,
-} from "../../opinions/algorithm-review";
 import { loadAnalyzeNudge } from "../../opinions/analyze-nudge";
 import { type AgendaMove, readAgenda } from "../../progress/agenda-store";
 import { parseIscs } from "../../progress/isc-line";
@@ -69,7 +65,7 @@ export interface AgendaView {
 }
 
 export interface DueBadge {
-  state: "due" | "clear" | "n/a";
+  state: "due" | "clear";
   detail: string;
 }
 
@@ -87,15 +83,9 @@ export interface SignalView {
     lowCount: number;
     trend: string;
   } | null;
-  algorithm: {
-    reflectionCount: number;
-    passRate: number;
-    avgSentiment: number;
-  } | null;
   series: RatingPoint[];
   due: {
     analysis: DueBadge;
-    algorithmReview: DueBadge;
   };
 }
 
@@ -244,13 +234,8 @@ export function badgeFromNudge(nudge: string): DueBadge {
   return { state: "due", detail };
 }
 
-export function dueBadges(now: Date = new Date(), maintainer = isMaintainerEnv()) {
-  return {
-    analysis: badgeFromNudge(loadAnalyzeNudge(now)),
-    algorithmReview: maintainer
-      ? badgeFromNudge(loadAlgorithmReviewNudge(now))
-      : { state: "n/a" as const, detail: "only in a maintainer checkout" },
-  };
+export function dueBadges(now: Date = new Date()) {
+  return { analysis: badgeFromNudge(loadAnalyzeNudge(now)) };
 }
 
 export function ratingSeries(limit = SERIES_LENGTH): RatingPoint[] {
@@ -285,18 +270,10 @@ function readSynthesis(): Record<string, unknown> | null {
 export function signal(now: Date = new Date()): SignalView {
   const s = readSynthesis();
   const ratings = s?.ratings as SignalView["ratings"] | undefined;
-  const algorithm = s?.algorithm as SignalView["algorithm"] | undefined;
 
   return {
     synthesizedAt: typeof s?.timestamp === "string" ? s.timestamp : null,
     ratings: ratings ?? null,
-    algorithm: algorithm
-      ? {
-          reflectionCount: algorithm.reflectionCount,
-          passRate: algorithm.passRate,
-          avgSentiment: algorithm.avgSentiment,
-        }
-      : null,
     series: ratingSeries(),
     due: dueBadges(now),
   };

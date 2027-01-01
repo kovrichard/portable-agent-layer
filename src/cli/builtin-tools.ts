@@ -7,8 +7,6 @@
  * that calls it.
  */
 
-import { command as algorithmReflect } from "../tools/agent/algorithm-reflect";
-import { command as algorithmSynthesize } from "../tools/agent/algorithm-synthesize";
 import { command as analyze } from "../tools/agent/analyze";
 import { command as interaction } from "../tools/agent/interaction";
 import { command as project } from "../tools/agent/project";
@@ -16,8 +14,6 @@ import { command as synthesize } from "../tools/agent/synthesize";
 import type { Command } from "../tools/lib/command";
 
 export const builtinTools: Record<string, Command> = {
-  "algorithm-reflect": algorithmReflect,
-  "algorithm-synthesize": algorithmSynthesize,
   analyze,
   interaction,
   project,

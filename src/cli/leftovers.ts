@@ -224,7 +224,14 @@ const wisdomContext = retiredContextSource({
   digest: () => resolve(paths.memory(), "wisdom", "context.md"),
 });
 
-const RETIRED_VERBS = ["relationship-note", "wisdom-frame", "handoff-note", "thread"];
+const RETIRED_VERBS = [
+  "relationship-note",
+  "wisdom-frame",
+  "handoff-note",
+  "thread",
+  "algorithm-reflect",
+  "algorithm-synthesize",
+];
 
 const isRetiredVerbRule = (rule: string) =>
   RETIRED_VERBS.some(
@@ -238,8 +245,7 @@ const settingsWithRetiredVerbs = () =>
 
 const retiredVerbRules: Leftover = {
   id: "retired-verb-rules",
-  description:
-    "Remove the allow rules for the relationship-note, wisdom-frame, handoff-note and thread verbs — those commands are gone",
+  description: `Remove the allow rules for the verbs ${RETIRED_VERBS.join(", ")} — those commands are gone`,
   find: () =>
     settingsWithRetiredVerbs().flatMap((path) =>
       allowRulesIn(path).filter(isRetiredVerbRule)
@@ -254,15 +260,28 @@ const retiredVerbRules: Leftover = {
   },
 };
 
-const opinionTrackingDoc = () => resolve(palHome(), "docs", "OPINION_TRACKING.md");
+function retiredDoc(id: string, name: string, why: string): Leftover {
+  const doc = () => resolve(palHome(), "docs", name);
 
-const opinionTrackingDocCopy: Leftover = {
-  id: "opinion-tracking-doc",
-  description:
-    "Remove OPINION_TRACKING.md — it described the opinion skill, which no longer ships",
-  find: () => (existsSync(opinionTrackingDoc()) ? [opinionTrackingDoc()] : []),
-  remove: () => unlinkSync(opinionTrackingDoc()),
-};
+  return {
+    id,
+    description: `Remove ${name} — ${why}`,
+    find: () => (existsSync(doc()) ? [doc()] : []),
+    remove: () => unlinkSync(doc()),
+  };
+}
+
+const opinionTrackingDocCopy = retiredDoc(
+  "opinion-tracking-doc",
+  "OPINION_TRACKING.md",
+  "it described the opinion skill, which no longer ships"
+);
+
+const algorithmDocCopy = retiredDoc(
+  "algorithm-doc",
+  "ALGORITHM.md",
+  "its steps gave way to the conditions of finished work in the agent's instructions"
+);
 
 const debugLog = () => resolve(paths.debug(), "debug.log");
 
@@ -342,6 +361,7 @@ function deadFiles(): string[] {
     ...pendingFailureFiles(),
     resolve(palHome(), OLD_TOKEN_USAGE),
     resolve(paths.cache(), "algorithm-runs.json"),
+    resolve(paths.state(), "algorithm-review.json"),
     ...(threadsMovedToTree() ? [oldThreads()] : []),
   ].filter((path) => existsSync(path));
 }
@@ -352,7 +372,7 @@ const deadFolders = () =>
 const deadStateFiles: Leftover = {
   id: "dead-state-files",
   description:
-    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, the ALGORITHM run cache silver replaced, and the empty content folder",
+    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, the ALGORITHM run cache silver replaced, the mark of the last algorithm review, and the empty content folder",
   find: () => [...deadFiles(), ...deadFolders()],
   remove() {
     for (const path of deadFiles()) unlinkSync(path);
@@ -418,6 +438,7 @@ export const LEFTOVERS: Leftover[] = [
   wisdomContext,
   retiredVerbRules,
   opinionTrackingDocCopy,
+  algorithmDocCopy,
   debugLogPrev,
   cachesInState,
   deadStateFiles,

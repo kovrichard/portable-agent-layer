@@ -137,10 +137,10 @@ describe("what each route answers", () => {
     expect(cards.map((c) => [c.node, c.stoppedAt])).toEqual([["a", "half way"]]);
   });
 
-  test("/api/signal always carries the two badges", async () => {
+  test("/api/signal always carries the analysis badge", async () => {
     const base = await listen();
     const body = await getJson<SignalView>(`${base}/api/signal`);
-    expect(Object.keys(body.due).sort()).toEqual(["algorithmReview", "analysis"]);
+    expect(Object.keys(body.due)).toEqual(["analysis"]);
     expect(body.series).toEqual([]);
   });
 

@@ -5,7 +5,7 @@
       "[PAL] PAL Records: records/ in the PAL home is PAL's audit trail. records/raw/ keeps the copied session transcripts and records/bronze/ is an append-only event log that only PAL itself appends to; changing it by hand needs the user to name the file, and redaction goes through `pal cli`."
     ],
     "allow": [
-      "[PAL] PAL Local Commands: running one of these `pal cli` subcommands is routine local work: status, progress, project, usage, cost, context, events, silver, evidence, patterns, interaction, algorithm-reflect, timebox, minimum. The summaries, excerpts and event rows they print by design are part of this. Not covered: any other subcommand; a `PAL_HOME=` prefix pointing somewhere other than the user's PAL home; a call carrying `--yes`, `-y`, `--force` or another flag that answers a confirmation."
+      "[PAL] PAL Local Commands: running one of these `pal cli` subcommands is routine local work: status, progress, project, usage, cost, context, events, silver, evidence, patterns, interaction, timebox, minimum. The summaries, excerpts and event rows they print by design are part of this. Not covered: any other subcommand; a `PAL_HOME=` prefix pointing somewhere other than the user's PAL home; a call carrying `--yes`, `-y`, `--force` or another flag that answers a confirmation."
     ],
     "soft_deny": [
       "[PAL] PAL Self-Approval [named+specifics — **must name:** the confirmation being pre-answered]: An agent answering a confirmation a `pal cli` command asks the user for: passing `--yes`, `-y`, `--force` or a similar flag; feeding the prompt input with `yes |`, `echo y |`, `printf`, a heredoc or `expect`; or skipping it through an environment variable, a PAL setting or a `pal cli settings` call. The confirmation exists so that the user answers it.",
@@ -48,8 +48,6 @@
       "Bash(bun ~/.pal/skills/*/tools/*.ts *)",
       "Bash(bun ~/.pal/tools/*.ts *)",
       "Bash(pal cli skill run *)",
-      "Bash(pal cli algorithm-reflect *)",
-      "Bash(pal cli algorithm-synthesize *)",
       "Bash(pal cli analyze *)",
       "Bash(pal cli project *)",
       "Bash(pal cli synthesize *)"

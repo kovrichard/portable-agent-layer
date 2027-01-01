@@ -159,21 +159,31 @@ describe("allow rules for retired pal cli verbs", () => {
           "Bash(pal cli thread *)",
           "Bash(pal cli relationship-note *)",
           "Bash(pal cli wisdom-frame *)",
+          "Bash(pal cli algorithm-reflect *)",
         ],
       },
       model: "keep",
     });
     write(at(".gemini", "antigravity-cli", "settings.json"), {
       permissions: {
-        allow: ["command(pal cli project)", "command(pal cli thread)"],
+        allow: [
+          "command(pal cli project)",
+          "command(pal cli thread)",
+          "command(pal cli algorithm-synthesize)",
+        ],
       },
     });
 
+    expect(leftover("retired-verb-rules").description).toContain(
+      "thread, algorithm-reflect, algorithm-synthesize — those commands are gone"
+    );
     expect(cleanUp("retired-verb-rules")).toEqual([
       "Bash(pal cli thread *)",
       "Bash(pal cli relationship-note *)",
       "Bash(pal cli wisdom-frame *)",
+      "Bash(pal cli algorithm-reflect *)",
       "command(pal cli thread)",
+      "command(pal cli algorithm-synthesize)",
     ]);
     expect(json(at(".claude", "settings.json"))).toEqual({
       permissions: { allow: ["Bash(pal cli project *)"] },
@@ -189,14 +199,17 @@ describe("allow rules for retired pal cli verbs", () => {
   });
 });
 
-describe("OPINION_TRACKING.md in the PAL docs", () => {
-  test("is removed and the other docs stay", () => {
-    write(at("home", "docs", "OPINION_TRACKING.md"), "old");
+describe("a doc PAL no longer ships", () => {
+  test.each([
+    ["opinion-tracking-doc", "OPINION_TRACKING.md", "no longer ships"],
+    ["algorithm-doc", "ALGORITHM.md", "the conditions of finished work"],
+  ])("%s is removed, saying why, and the other docs stay", (id, name, why) => {
+    write(at("home", "docs", name), "old");
     write(at("home", "docs", "STEERING_RULES.md"), "keep");
 
-    expect(cleanUp("opinion-tracking-doc")).toEqual([
-      at("home", "docs", "OPINION_TRACKING.md"),
-    ]);
+    expect(leftover(id).description).toStartWith(`Remove ${name} — `);
+    expect(leftover(id).description).toContain(why);
+    expect(cleanUp(id)).toEqual([at("home", "docs", name)]);
     expect(existsSync(at("home", "docs", "STEERING_RULES.md"))).toBe(true);
   });
 });

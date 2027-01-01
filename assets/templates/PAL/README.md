@@ -4,7 +4,7 @@ PAL is a persistent, cross-platform, cross-agent layer for portable AI workflows
 
 ## How It Works
 
-**CLAUDE.md** (or the agent equivalent) is the entry point — generated from a template by the CLI installer. It defines execution modes, The Algorithm routing, and the context routing table. The agent loads it natively every session. A SessionStart hook keeps it fresh automatically.
+**CLAUDE.md** (or the agent equivalent) is the entry point — generated from a template by the CLI installer. It defines the execution modes, The Algorithm's conditions, and the context routing table. The agent loads it natively every session. A SessionStart hook keeps it fresh automatically.
 
 **The PAL home directory (`~/.pal/`)** contains all system documentation, user context (TELOS), memory, and tools. The rest of the system lives in the PAL package (`src/`) and the agent's config directory (`~/.claude/`, `~/.config/opencode/`, `~/.cursor/`, `~/.copilot/`, `~/.codex/`, or `~/.gemini/`).
 
@@ -13,7 +13,6 @@ PAL is a persistent, cross-platform, cross-agent layer for portable AI workflows
 ```
 ~/.pal/                            # PAL home
   docs/                            # System documentation (engine-managed)
-    ALGORITHM.md                   # The execution engine (4-phase)
     MEMORY_SYSTEM.md               # Memory guidelines
     STEERING_RULES.md              # Behavioral rules
     WORK_TRACKING.md               # Work tracking reference
@@ -48,14 +47,14 @@ The four data folders, `memory/`, `records/`, `work/` and `state/`, are describe
 
 ## Core Subsystems
 
-### The Algorithm (`ALGORITHM.md`)
-The 4-phase execution engine: Observe, Plan, Execute, Verify. Transitions from CURRENT STATE to IDEAL STATE via verifiable criteria. Used for all complex work.
+### The Algorithm
+Five conditions that say when complex work is finished: done was written down first, premises were checked, the reach is known, two failed fixes led to a new diagnosis, and every item has evidence. How to get there is the agent's judgment. They stand in the agent's instructions, under the ALGORITHM mode.
 
 ### Three Execution Modes
 Every response uses exactly one mode:
 - **MINIMAL** — Greetings, acknowledgments
 - **NATIVE** — Simple, quick tasks
-- **ALGORITHM** — Multi-step, complex work (invokes the full 4-phase engine)
+- **ALGORITHM** — Multi-step, complex work (finished when The Algorithm's conditions hold)
 
 ### Skills (`assets/skills/`)
 Bundled skills installed into the agent's skill directory. Each has a `SKILL.md` defining triggers, workflows, and capabilities. Skills are the primary capability unit — they tell the AI what it can do and when to do it.

@@ -34,11 +34,6 @@ import { spawnDetachedInference } from "../../inference/detached-inference";
 import { transcriptLines } from "../../opinions/claim-log";
 import { recordReply } from "../../opinions/interaction";
 import { messagesNarration, turnNarration } from "../../opinions/turn-narration";
-import {
-  recordAlgorithmTurnQuietly,
-  type TurnLines,
-  turnTexts,
-} from "../../progress/algorithm-runs";
 import { startHookTiming } from "../../usage/hook-timing";
 import { autoBackup } from "../handlers/backup";
 import { writeContextDigests } from "../handlers/context-digests";
@@ -158,14 +153,12 @@ async function runTurnStop(
 
   logDebug("stopTurn", "No readable transcript; filing only the final reply");
   fileFinalReply(payload);
-  const finalReply = hookFinalReply(payload) ?? "";
-  recordAlgorithmTurnQuietly(hookSessionId(payload), [finalReply], "final-reply");
 }
 
 interface RunStopHandlersOptions {
   lastAssistantMessage?: string;
   sessionId?: string;
-  turnLines?: TurnLines;
+  turnLines?: () => readonly string[] | null;
 }
 
 /** Run all stop handlers on the newest messages of the transcript */
@@ -184,16 +177,8 @@ export async function runStopHandlers(
   // Cache last assistant response (session-scoped)
   cacheLastResponse(messages, options.lastAssistantMessage, options.sessionId);
 
-  const turnLines = readOnce(options.turnLines);
-
-  if (options.sessionId) recordFinalReply(messages, options.sessionId, turnLines);
-
-  recordAlgorithmTurnQuietly(
-    options.sessionId,
-    turnTexts(messages),
-    "transcript",
-    turnLines
-  );
+  if (options.sessionId)
+    recordFinalReply(messages, options.sessionId, options.turnLines?.() ?? null);
 
   // Always persist last exchange — drives CompactRecover + "Pick Up Where You Left Off"
   if (options.sessionId) persistLastExchange(messages, options.sessionId);
@@ -302,25 +287,13 @@ function cacheLastResponse(
   }
 }
 
-/** The transcript tail is read at most once per stop, by whichever handler asks first. */
-function readOnce(turnLines: TurnLines | undefined): TurnLines {
-  let read: { lines: readonly string[] | null } | undefined;
-
-  return () => {
-    read ??= { lines: turnLines?.() ?? null };
-
-    return read.lines;
-  };
-}
-
 function recordFinalReply(
   messages: Message[],
   sessionId: string,
-  turnLines: TurnLines
+  lines: readonly string[] | null
 ): void {
   try {
     const reply = extractContent(extractLastAssistant(messages));
-    const lines = turnLines();
     recordReply(
       sessionId,
       reply,

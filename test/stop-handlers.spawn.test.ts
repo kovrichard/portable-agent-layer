@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { eventsSince } from "../src/bronze/events";
+import { contentFor } from "../src/bronze/evidence";
 import type { Message } from "../src/bronze/transcript";
 import { runStopHandlers } from "../src/hooks/lib/stop";
 import { sandboxContextRuleDirs } from "./lib/context-rule-dirs";
@@ -71,6 +73,25 @@ describe("runStopHandlers — the final reply", () => {
       readFileSync(resolve(HOME, "state", "interaction-sessions.json"), "utf-8")
     );
     expect(tracks["s-shape"].reply).toMatchObject({ listItems: 2, asked: true });
+  });
+
+  test("keeps what the agent thought on the way, read from the transcript's lines", async () => {
+    const thought = { type: "thinking", thinking: "where is it defined?" };
+    const line = JSON.stringify({ type: "assistant", message: { content: [thought] } });
+
+    await runStopHandlers(transcriptOf("ask", "the answer"), {
+      sessionId: "s-thought",
+      turnLines: () => [line],
+    });
+
+    const [reply] = eventsSince("reply", new Date(0));
+    expect(contentFor(String(reply?.id))?.thinking).toEqual(["where is it defined?"]);
+  });
+
+  test("records no reply for a stop that names no session", async () => {
+    await runStopHandlers(transcriptOf("ask", "the answer"));
+
+    expect(eventsSince("reply", new Date(0))).toEqual([]);
   });
 
   test("a reply that passes on a due reminder clears it for the day", async () => {

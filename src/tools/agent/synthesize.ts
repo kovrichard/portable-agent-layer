@@ -2,7 +2,7 @@
 /**
  * Synthesize — Aggregate recent PAL activity into compact state for hook injection.
  *
- * Deterministic (no LLM call). Reads reflections and ratings, then writes
+ * Deterministic (no LLM call). Reads the ratings, then writes
  * compact JSON state that the control room's signal view reads.
  *
  * Usage:
@@ -14,7 +14,6 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { reflectionsFile } from "../../bronze/bronze";
 import { ratingsFile } from "../../bronze/signals";
 import { paths } from "../../core/paths";
 import { leaf, runCommand, UsageError } from "../lib/command";
@@ -35,19 +34,6 @@ interface SynthesisState {
     recentAvg: number;
     lowCount: number;
     trend: "improving" | "declining" | "stable";
-  };
-  algorithm: {
-    reflectionCount: number;
-    avgSentiment: number;
-    passRate: number;
-    criteriaTotal: number;
-    criteriaPassed: number;
-    recentObservations: {
-      date: string;
-      cwd?: string;
-      task: string;
-      observation: string;
-    }[];
   };
 }
 
@@ -75,10 +61,6 @@ function daysAgo(days: number): Date {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 }
 
-function formatDate(iso: string): string {
-  return iso.slice(0, 10);
-}
-
 function readJsonl<T>(path: string): T[] {
   if (!existsSync(path)) return [];
 
@@ -93,57 +75,6 @@ function readJsonl<T>(path: string): T[] {
 }
 
 // ── Data readers ──
-
-interface Reflection {
-  timestamp: string;
-  cwd?: string;
-  task: string;
-  criteria_count: number;
-  criteria_passed: number;
-  criteria_failed: number;
-  sentiment: number;
-  q1: string;
-}
-
-function getAlgorithmStats(since: Date): SynthesisState["algorithm"] {
-  const reflections = readJsonl<Reflection>(reflectionsFile()).filter(
-    (r) => new Date(r.timestamp) >= since
-  );
-
-  if (reflections.length === 0) {
-    return {
-      reflectionCount: 0,
-      avgSentiment: 0,
-      passRate: 0,
-      criteriaTotal: 0,
-      criteriaPassed: 0,
-      recentObservations: [],
-    };
-  }
-
-  const avgSentiment =
-    reflections.reduce((s, r) => s + r.sentiment, 0) / reflections.length;
-  const criteriaTotal = reflections.reduce((s, r) => s + r.criteria_count, 0);
-  const criteriaPassed = reflections.reduce((s, r) => s + r.criteria_passed, 0);
-  const passRate =
-    criteriaTotal > 0 ? Math.round((criteriaPassed / criteriaTotal) * 100) : 0;
-
-  const recentObservations = reflections.slice(-3).map((r) => ({
-    date: formatDate(r.timestamp),
-    cwd: r.cwd,
-    task: r.task,
-    observation: r.q1,
-  }));
-
-  return {
-    reflectionCount: reflections.length,
-    avgSentiment: Math.round(avgSentiment * 10) / 10,
-    passRate,
-    criteriaTotal,
-    criteriaPassed,
-    recentObservations,
-  };
-}
 
 interface Rating {
   ts: string;
@@ -207,13 +138,11 @@ export function writeSynthesis(state: SynthesisState): string {
 export function synthesize(days: number): SynthesisState {
   const since = daysAgo(days);
   const ratings = getRatingStats(since);
-  const algorithm = getAlgorithmStats(since);
 
   return {
     timestamp: new Date().toISOString(),
     days,
     ratings,
-    algorithm,
   };
 }
 
@@ -269,7 +198,6 @@ function synthesizeUnlessFresh(days: number, force: boolean): undefined {
         success: true,
         path: sp,
         ratings: state.ratings.count,
-        reflections: state.algorithm.reflectionCount,
         message: `Synthesis written (${days}-day window)`,
       },
       null,

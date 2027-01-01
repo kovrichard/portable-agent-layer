@@ -28,7 +28,6 @@ import { appendProjectHistory, writeSession } from "../src/progress/work-trackin
 import { recordRunEstimate } from "../src/safety/run-estimates";
 import type { TeamLog } from "../src/team/log";
 import { appendTeamEvent, recordLog } from "../src/team/team-bronze";
-import { run as algorithmReflect } from "../src/tools/agent/algorithm-reflect";
 import { taskIsaCommands } from "../src/tools/agent/project-task-isa";
 import { freshTestDir } from "./lib/test-home";
 
@@ -225,7 +224,10 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
       new Date("2026-11-15T10:30:00.000Z")
     ),
   reflections: () =>
-    algorithmReflect(["--task", "t", "--q1", "a", "--q2", "b", "--q3", "c"]),
+    writeFileSync(
+      resolve(storeDir("reflections"), "algorithm-reflections.jsonl"),
+      '{"task":"t"}\n'
+    ),
   "progress-tree": () =>
     appendProgressEvent("pal", "a", "open", { title: "registry check", parent: null }),
   "sessions-archive": archiveOneSession,
