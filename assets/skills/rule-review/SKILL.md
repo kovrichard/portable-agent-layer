@@ -18,9 +18,9 @@ metadata:
 
 # Rule review
 
-An adaptation rule is "when this situation happens (trigger), steer the assistant like this (steering)", backed by evidence from the user's past corrections. PAL drafts them; every rule starts as a draft and steers nothing until the user approves it. A denied draft stays on record so it is never drafted again. A draft can only be approved or denied, never edited.
+A rule is "in this situation (when), steer the assistant like this (steering)", backed by evidence from the user's past corrections. PAL drafts one when the user has corrected the same kind of mistake often enough, and waits for the answer before it drafts another. A draft steers nothing until the user approves it; then it is an opinion and steers every session it applies to. A denied draft stays on record so it is never drafted again, and PAL waits for twice as many corrections before it drafts for that kind again. A draft can only be approved or denied, never edited.
 
-Your job: show the user the drafts and record their decision. The decision is the user's alone. Never approve or deny a draft the user has not explicitly decided on.
+Your job: show the user the draft and record their decision. The decision is the user's alone. Never approve or deny a draft the user has not explicitly decided on.
 
 ## Workflow
 
@@ -36,13 +36,13 @@ Each draft prints as:
 
 ```
 <id>  [draft]  <situation>
-  widens: <id of an approved rule>        (only on a widening)
-  trigger (<prompt|reply>): <pattern>
   steering: <steering>
-  scope: everywhere
-  check: <how to tell the steering was followed>
-  proof: fired on <n>/<n> corrections, <n>/<n> ordinary turns
+  scope: <everywhere | project <name>>
+  kind: <kind of mistake>
+  drafted from: <n> of the newest <n> corrections of its kind
   evidence: <line>
+  accept: pal cli rule approve <id>
+  refuse: pal cli rule deny <id>
 ```
 
 The last line, `Standing rules per session: …`, is the size of the opinions already approved, not a draft. Pass it on only when a `Warning:` follows it.
@@ -50,7 +50,7 @@ The last line, `Standing rules per session: …`, is the size of the opinions al
 - If the output starts with `No drafts waiting.`, tell the user that and stop.
 - Otherwise present every draft in the format under "Output format", then ask the user to approve or deny each one. Keep the ids from this listing; they are what a follow-up decision refers to.
 
-When the user asks about rules already decided (approved, denied, history, all rules), run `pal cli rule list --all` instead and present them the same way, showing each rule's status.
+When the user asks about rules already decided (approved, denied, history, all rules), run `pal cli rule list --all` instead and present them the same way, showing each rule's status. A rule marked `set-aside` is a draft an earlier version of PAL wrote; it waits for no answer and cannot be approved or denied. A rule with a `trigger` line, and maybe `check` and `proof`, comes from an earlier version too: once approved, it steers only when its trigger matches.
 
 ### 2. Resolve which draft the user means
 
@@ -73,13 +73,17 @@ pal cli rule approve <id>
 pal cli rule deny <id>
 ```
 
-Report the CLI's result line verbatim, e.g. `Rule 3f9a1c2e approved: <situation>`.
+Report the CLI's result line verbatim, e.g. `Rule 3f9a1c2e approved, applies everywhere: <situation>`.
 
-If the command exits 1, report its reason verbatim. The reasons are `No rule with id <id>` and `Rule <id> was already <approved|denied>`. On the first, re-run `pal cli rule list` and show the current ids. On the second, say the draft was already decided and leave it.
+If the command exits 1, report its reason verbatim. The reasons are:
+
+- `No rule with id <id>`: run `pal cli rule list` again and show the current ids.
+- `Rule <id> was already <approved|denied|retired>`: say the draft was already decided and leave it.
+- `Rule <id> was set aside; …`: the draft is from an earlier version of PAL. If the user wants it to steer, offer `pal cli rule add-opinion` with its situation and steering.
 
 ### 4. Handle requests to change a draft
 
-Editing a draft is not supported, so never offer it and never rewrite a draft's text yourself. When the user wants a different wording, scope, or steering, say so and give the two options: deny the draft, or approve it as is. Then wait for that decision.
+Editing a draft is not supported, so never offer it and never rewrite a draft's text yourself. When the user wants a different wording or steering, say so and give the two options: deny the draft, or approve it as is. Then wait for that decision. When only the scope is wrong, the draft can be approved and then moved with `pal cli rule scope <id>`.
 
 ## Output format
 
@@ -89,15 +93,11 @@ Present each draft as one compact block, nothing else in between:
 Draft <id>
   When:     <situation>
   Steer:    <steering>
-  Check:    <check>
-  Proof:    fired on <n>/<n> corrections, <n>/<n> ordinary turns
+  Applies:  <everywhere | in project <name> only>
+  From:     <n> of the newest <n> <kind> corrections
   Evidence: <evidence line>
             <evidence line>
 ```
-
-The proof is the trigger replayed over the last 30 days of turns: how many of the user's confirmed corrections it would have caught, and how many ordinary turns it would have fired on needlessly. Omit the Check or Proof line when the listing has none.
-
-A draft with a `widens:` line is not a new rule. An approved rule missed a correction because its trigger did not match the user's wording, and the draft is that rule with a wider trigger. Add a line `Widens:   rule <id>; approving replaces its trigger with the one above` under When. Approving it updates the approved rule and the draft disappears; the CLI then reports `Rule <id> now triggers on: <pattern> (widened by <draft id>)`. Report that line verbatim too. Denying it leaves the approved rule as it was.
 
 Follow the list with one question, e.g. "Approve or deny each? Reply with the id and your decision." After a single draft, "Approve or deny <id>?" is enough.
 
