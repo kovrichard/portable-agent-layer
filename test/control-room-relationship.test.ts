@@ -4,12 +4,14 @@ import {
   addDraft,
   addOpinion,
   decideRule,
+  lapseDraft,
   readRules,
 } from "../src/opinions/adaptation-rules";
 import { appendTurn, type TurnInput } from "../src/opinions/adaptation-turns";
 import { ruleEventsPath } from "../src/opinions/rule-effect";
 import { renameProject } from "../src/progress/project-rename";
 import { writeProject } from "../src/progress/projects";
+import { attention } from "../src/tools/control-room/attention";
 import { decideFromPage, relationship } from "../src/tools/control-room/relationship";
 import { fakeProject } from "./lib/projects-lib-fixture";
 import { draftInput, earlierRule } from "./lib/rules";
@@ -149,6 +151,29 @@ describe("decideFromPage", () => {
     expect(decideFromPage(draft.id, "retired")).toEqual({ ok: true, changed: true });
     expect(readRules()[0].status).toBe("retired");
     expect(decideFromPage(draft.id, "retired")).toMatchObject({ ok: false, status: 409 });
+  });
+
+  test("a draft nobody answered leaves the page's lists and the bell", () => {
+    const draft = addDraft(rule);
+    const inBell = () =>
+      attention(NOW).items.some((item) => item.id === `rule:${draft.id}`);
+    expect(inBell()).toBe(true);
+    lapseDraft(draft);
+
+    const { drafts, active, denied } = relationship(NOW);
+    expect([drafts, active, denied]).toEqual([[], [], []]);
+    expect(inBell()).toBe(false);
+  });
+
+  test("a yes to words the project has under its former name adds no double", () => {
+    writeProject(fakeProject({ name: "old", path: undefined, remote: "r" }));
+    const words = { when: rule.when, steering: rule.steering, evidence: [] };
+    const saved = addOpinion(words, ["old"]).rule;
+    renameProject("old", "new");
+    const draft = addDraft({ ...rule, project: "new" });
+
+    expect(decideFromPage(draft.id, "approved")).toEqual({ ok: true, changed: true });
+    expect(relationship(NOW).active.map((r) => r.id)).toEqual([saved.id]);
   });
 
   test("an unknown id is a 404", () => {
