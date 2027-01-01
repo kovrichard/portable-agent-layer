@@ -4,6 +4,7 @@
  * Subcommands:
  *   set [level]                 See or change the level, with a slider in a terminal
  *   report [project] [--json]   How much of the unasked work the user kept
+ *   powers [--days n] [--json]  Which power of the higher levels has earned to open
  */
 
 import {
@@ -20,6 +21,7 @@ import { workDone } from "../silver/work-done";
 import { backfillGit, heldCommits } from "../tools/lib/backfill/git";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { setLevelCommand } from "./mode-level";
+import { powersCommand } from "./mode-powers";
 
 const TEXT_SHOWN = 100;
 
@@ -176,5 +178,6 @@ export const modeCommand = group({
       run: ({ positionals: [project = scopeOf(process.cwd())], values }) =>
         printReport(project, values.json === true),
     }),
+    powers: powersCommand,
   },
 });

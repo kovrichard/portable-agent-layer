@@ -5,14 +5,12 @@
  */
 
 import { DEFAULT_MODE, isMode, type Mode } from "../core/modes";
+import type { Power } from "../core/powers";
 import { sessionDir } from "../core/session-dir";
 import { type PalSettingsData, raw } from "../core/settings";
 import { UNASKED_HEADING } from "../core/unasked-section";
 import type { SteeringWording } from "../opinions/steering";
 import { scopeOf } from "../progress/progress-tree";
-
-/** What an agent can do that git or PAL cannot fully undo, or that the user would otherwise settle. */
-type Power = "push" | "decide" | "merge" | "release" | "delete" | "spend";
 
 /**
  * 2027-01-01: no power acts yet. Each opens after 30 logged requests with at least

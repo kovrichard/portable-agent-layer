@@ -1909,6 +1909,23 @@
               "description": "Machine-readable output"
             }
           ]
+        },
+        {
+          "name": "powers",
+          "summary": "How often PAL asked to push, merge, release, delete or spend, and your answers",
+          "details": "Covers every project. It reads what already happened and changes nothing: no power acts on its own yet. One may open once 30 clear answers are at least 90% yes and no refusal was about harm, so read the refusals.\n\nOnly a plain yes or no counts as clear. Any other message, such as a question back or a new topic, is \"something else\". Both counts use only the messages PAL labels, so longer ones (over 500 characters, or in paragraphs) are missing. Used counts shell commands of the last 30 days at most. \"Never\" means PAL found no message that names it, so a wider go-ahead such as \"do this end to end\" counts as never. A command inside a script, a plain rm, and a plain git push while main is checked out are not recognised for what they are.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "description": "Window in days (default 60)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
         }
       ]
     },

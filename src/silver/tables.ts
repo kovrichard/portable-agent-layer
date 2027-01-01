@@ -16,6 +16,7 @@ import { machineNamesTable } from "./machines";
 import { modelCallRowsTable } from "./model-call-rows";
 import { modelCallsTable } from "./model-calls";
 import { palInferenceTable } from "./pal-inference";
+import { powerUsesTable } from "./power-uses";
 import { projectActivityTable } from "./project-activity";
 import { projectChangesTable } from "./project-changes";
 import { questionAnswersTable } from "./question-answers";
@@ -61,6 +62,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   modelCallRowsTable as SilverTable<unknown, unknown>,
   modelCallsTable as SilverTable<unknown, unknown>,
   palInferenceTable as SilverTable<unknown, unknown>,
+  powerUsesTable as SilverTable<unknown, unknown>,
   projectActivityTable as SilverTable<unknown, unknown>,
   projectChangesTable as SilverTable<unknown, unknown>,
   questionAnswersTable as SilverTable<unknown, unknown>,
