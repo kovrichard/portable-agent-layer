@@ -90,17 +90,16 @@ You cannot end the run before the floor: the gate refuses your `pal cli minimum 
 
 From the floor on, the hook answers a stop by the rules `start` printed. Once it says "the floor is reached":
 
-1. Do a final check against every bar dimension, running each tool check again.
-2. Log the final round with `pal cli minimum round`.
-3. Run `pal cli minimum end` so the state is explicit.
-4. Write the summary below and stop.
+1. Do a final check against every bar dimension, running each tool check again, and log it with `pal cli minimum round`. Skip this step when the hook says to log no further round.
+2. Run `pal cli minimum end` so the state is explicit.
+3. Write the summary below and stop.
 
 ## Output format
 
 The final message, each part one line or a short list:
 
 - **Goal** — the sentence the run started with.
-- **Final scores** — one score per bar dimension, from the final round.
+- **Final scores** — one score per bar dimension, from the final round, with a fresh reader's score next to your own when the run had one.
 - **What changed** — the number of rounds and the main change of each, in order.
 - **Still weakest** — the weakest part now, and what a further pass would do about it.
 - **How it was checked** — the checks that were run and their results (test counts, sources read, the comparison made).

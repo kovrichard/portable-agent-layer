@@ -9,7 +9,7 @@ import { missedTargets } from "./minimum-targets";
 import { minutesLeft, type Run } from "./run-mode";
 
 export type MinimumChange =
-  "started" | "round" | "blocked" | "floor" | "capped" | "ended";
+  "started" | "round" | "read" | "unread" | "blocked" | "floor" | "capped" | "ended";
 
 interface MinimumEventDetail {
   lens?: string | null;

@@ -4,12 +4,10 @@
  */
 
 import { runPassesFloor, runPicksTasks } from "../context/mode";
-import { progressSession } from "../progress/progress-session";
-import { scopeOf } from "../progress/progress-tree";
 import { logDeadlineRun, logRunStarted } from "../safety/deadline-events";
 import { logMinimum } from "../safety/minimum-events";
 import { endedLine, firstPassRequest } from "../safety/minimum-prompt";
-import { scoreProblem, targetProblem } from "../safety/minimum-targets";
+import { targetProblem } from "../safety/minimum-targets";
 import { recordRunEstimate } from "../safety/run-estimates";
 import {
   agendaRequest,
@@ -33,6 +31,15 @@ import {
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { gatherRunStats } from "../tools/lib/run-stats";
 import { isInGitRepo } from "../usage/session-events";
+import { minimumRound } from "./minimum-round";
+import {
+  currentScope,
+  noRun,
+  refuseFor,
+  required,
+  runOf,
+  withCurrentSession,
+} from "./run-common";
 
 const FOR = {
   type: "string",
@@ -51,28 +58,12 @@ const REPORT = {
     "Where the report goes; edits to a local path still run after the deadline",
 } as const;
 
-function currentScope(): string {
-  return scopeOf(process.cwd());
-}
-
 function deadline(values: { for?: string; until?: string }): Date {
   try {
     return deadlineFrom(values);
   } catch (err) {
     throw new UsageError((err as Error).message);
   }
-}
-
-function runOf(kind: RunKind): Run | null {
-  const run = readRun(currentScope());
-
-  return run?.kind === kind ? run : null;
-}
-
-function noRun(kind: RunKind): number {
-  console.error(`No ${kind} run in ${currentScope()}.`);
-
-  return 1;
 }
 
 function refuseIfRunning(): void {
@@ -100,15 +91,6 @@ function statsUntil(run: Run, at: Date) {
   };
 
   return gatherRunStats(window, process.cwd());
-}
-
-/** A run that outlives its session (a restart after a crash) keeps every session it worked in. */
-function withCurrentSession(run: Run): Run {
-  const session = progressSession();
-  const sessions = run.sessions ?? [];
-  if (!session || sessions.includes(session)) return run;
-
-  return { ...run, sessions: [...sessions, session] };
 }
 
 function recordFinished(run: Run): void {
@@ -252,10 +234,6 @@ function markDone(values: { early?: string }): number {
   return 0;
 }
 
-function refuseFor(problem: string | null): void {
-  if (problem) throw new UsageError(problem);
-}
-
 function startMinimum(values: {
   for?: string;
   until?: string;
@@ -289,33 +267,6 @@ function startMinimum(values: {
   return 0;
 }
 
-function required(value: string | undefined, flag: string): string {
-  if (!value?.trim()) throw new UsageError(`give ${flag}`);
-
-  return value;
-}
-
-function logRound(values: { scores?: string; weakest?: string; did?: string }): number {
-  const round = {
-    scores: required(values.scores, "--scores"),
-    weakest: required(values.weakest, "--weakest"),
-    did: required(values.did, "--did"),
-  };
-  const found = runOf("minimum");
-  if (!found) return noRun("minimum");
-
-  if (found.latestEnd) refuseFor(scoreProblem(found.bar ?? [], round.scores));
-  const now = new Date();
-  const run = withCurrentSession(found);
-  const rounds = [...(run.rounds ?? []), { at: now.toISOString(), ...round }];
-  const logged = { ...run, rounds };
-  writeRun(logged);
-  logMinimum("round", logged, now, { content: round });
-  console.log(`Round ${rounds.length} logged.`);
-
-  return 0;
-}
-
 function endMinimum(values: { why?: string }): number {
   const why = values.why === undefined ? undefined : required(values.why, "--why");
   const run = runOf("minimum");
@@ -333,7 +284,7 @@ export const minimumCommand = group({
   summary:
     "Keep working at least until a floor time, improving the weakest part each pass",
   details:
-    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it.',
+    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it. When the agent says every target is reached, a fresh reader scores a copy of the work, at most twice, and its scores decide.',
   commands: {
     start: leaf({
       summary: "Start a minimum run with its goal and bar",
@@ -350,20 +301,7 @@ export const minimumCommand = group({
       },
       run: ({ values }) => startMinimum(values),
     }),
-    round: leaf({
-      summary:
-        "Log a finished pass: scores against the bar, the weakest part, what changed",
-      options: {
-        scores: {
-          type: "string",
-          value: "<dim: n/10, ...>",
-          description: "Score per bar dimension, by its name",
-        },
-        weakest: { type: "string", value: "<text>", description: "The weakest part now" },
-        did: { type: "string", value: "<text>", description: "What this pass changed" },
-      },
-      run: ({ values }) => logRound(values),
-    }),
+    round: minimumRound,
     status: leaf({
       summary: "Show the goal, bar, rounds and time to the floor",
       run: () => printStatus("minimum"),

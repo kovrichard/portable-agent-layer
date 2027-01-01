@@ -17,7 +17,7 @@ import {
   minimumStopReason,
   nextLensName,
 } from "./minimum-prompt";
-import { missedText, targetsPastFloor } from "./minimum-targets";
+import { awaitsReader, missedText, targetsPastFloor } from "./minimum-targets";
 import {
   clearRun,
   describeRun,
@@ -104,11 +104,21 @@ function missedPastFloor(run: Run, now: Date) {
 const givesReason = (command: string | undefined): boolean =>
   /\s--why(?:[=\s]|$)/.test(command ?? "");
 
+const awaitsCheck = (run: Run, now: Date): boolean =>
+  run.stopBlocks < MAX_STOP_BLOCKS && awaitsReader(run, now);
+
 function pastFloorRefusal(run: Run, call: RunToolCall, now: Date): string | null {
   const missed = missedPastFloor(run, now);
+  const endsUnexplained = endsMinimumRun(call.command) && !givesReason(call.command);
+
+  if (awaitsCheck(run, now))
+    return endsUnexplained
+      ? "Minimum run: no fresh reader has scored the work yet. Log a final round with `pal cli minimum round` first, in a call of its own with 5 minutes: PAL starts the reader, and its scores decide."
+      : null;
+
   if (missed.length === 0) return null;
 
-  if (endsMinimumRun(call.command) && !givesReason(call.command))
+  if (endsUnexplained)
     return `Minimum run: ${missedText(missed)}, so it goes on until ${latestEndLabel(run)} at the latest. Do the next pass. When no pass you can do would raise a missed score, end it with the reason: \`${END_WITH_REASON}\`.`;
 
   if (!ASK_TOOLS.has(call.tool.toLowerCase())) return null;
@@ -216,7 +226,8 @@ export function minimumStopGate(
   const run = runIn(cwd, now);
   if (run?.kind !== "minimum") return null;
 
-  if (missedPastFloor(run, now).length > 0) return pushBack(run, reply, now);
+  if (missedPastFloor(run, now).length > 0 || awaitsCheck(run, now))
+    return pushBack(run, reply, now);
 
   if (run.done) return null;
 

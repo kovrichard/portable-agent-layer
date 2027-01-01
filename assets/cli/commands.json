@@ -1164,6 +1164,12 @@
           "description": "Let the model search and read the web (Claude, Codex, Copilot)"
         },
         {
+          "name": "read-dir",
+          "type": "string",
+          "value": "<folder>",
+          "description": "Run in this folder and let the model read its files, changing none (Claude; Codex, which can also read outside it)"
+        },
+        {
           "name": "route",
           "type": "boolean",
           "description": "Print the agent, route and model as JSON instead of calling"
@@ -2287,7 +2293,7 @@
     {
       "name": "minimum",
       "summary": "Keep working at least until a floor time, improving the weakest part each pass",
-      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it.",
+      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it. When the agent says every target is reached, a fresh reader scores a copy of the work, at most twice, and its scores decide.",
       "commands": [
         {
           "name": "start",
@@ -2341,6 +2347,13 @@
               "type": "string",
               "value": "<text>",
               "description": "What this pass changed"
+            },
+            {
+              "name": "work",
+              "type": "string",
+              "value": "<file>",
+              "multiple": true,
+              "description": "A file the fresh reader must see that git ignores or that lies outside the repository (repeat)"
             }
           ]
         },
