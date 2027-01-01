@@ -45,6 +45,8 @@ function streamed(): Record<string, unknown>[] {
 
 function fixtureDb(): Database {
   const db = new Database(dbPath, { create: true });
+  // 2027-01-01: every insert waited for the disk, and a busy one pushed a test past its 5 s
+  db.run("PRAGMA synchronous = OFF");
   db.run(
     "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)"
   );
