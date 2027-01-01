@@ -298,7 +298,7 @@ The user's data sits in four folders under `~/.pal/`. Each holds one kind of dat
 | `memory/` | What PAL learned and recalls: knowledge, opinions, wisdom, adaptation rules, who the user is and their machines | yes | yes |
 | `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, ratings, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
 | `work/` | The user's work, one folder per store: projects with their session history (`projects/`), history from unregistered folders (`unbound-history/`), the progress tree, task ISAs (`tasks/`), scheduled prompts (`schedules/`) | yes | yes |
-| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
+| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks, the day stale items were last closed. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
 
 Beside them, `settings.json` is the user's configuration, `cache/` holds what is rebuilt on the next read, and `backups/` holds the archives and manifests that migrations write.
 
@@ -330,6 +330,8 @@ work/                              # The user's work, one folder per store
 ```
 Session interaction
   │
+  ├─► [SessionStart, the day's first] Items nobody returns to ──► closed as stale in work/progress-tree/events.jsonl
+  │
   ├─► [Prompt] Rating capture ──► records/ratings/ratings.jsonl
   │
   ├─► [Stop] Session intelligence (Haiku) ──► projects/<slug>/ history, progress-tree stopped-at
@@ -338,6 +340,18 @@ Session interaction
   │
   └─► [Stop] Synthesis ──► cache/synthesis.json (read by the control room)
 ```
+
+### Items Closed as Stale
+
+The progress tree (`pal cli progress`) closes an item by itself when nobody returns to it. Closed as stale is a state of its own, not finished: it leaves the lists and the session text, nothing that counts finished work counts it, and its tickets stay as they are.
+
+- **When.** After a number of days on which the item's project was worked on and nobody touched the item or anything under it. Calendar days do not count, so a project at rest closes nothing.
+- **The limit is learned.** Over all projects, each time an unfinished item was left alone is one case. After `d` such days the chance of a return is (cases of `d` or more days that ended with a return + 1) / (cases of `d` or more days + 2), and the limit is the first `d` from 5 to 60 where it is below 5%. Without history it is 60.
+- **What counts as a return.** Someone's work: open, enter, park, wait, done, a hand-written stopped, decide, attach (commits PAL attached included), follow-up. What PAL writes by itself does not count and makes no worked day: where git stood, how a PR ended, the note at a session's end, a closing.
+- **Never closed.** What waits on the user, what a session is on (the one starting, or one that wrote in the last two hours), and what has an open item under it.
+- **Coming back.** Entering a closed item, recording on it, or opening something under it brings it back with all its notes, and counts as a return in the limit.
+
+It runs at the first session start of the day, over every project. Each project's closings are one line of its log and one `work_stale` event in bronze. The next session of a project says how many were closed; `pal cli progress stale` shows the limit, the numbers behind it and the closed items.
 
 ### Opinion Lifecycle
 

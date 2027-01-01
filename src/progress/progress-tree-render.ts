@@ -38,11 +38,19 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-function label(node: WorkNode): string {
+export function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export function label(node: WorkNode): string {
   return `${node.title} [${node.id}]`;
 }
 
-function stoppedClause(node: WorkNode): string {
+export function statusText(status: WorkNode["status"]): string {
+  return status === "stale" ? "closed as stale" : status;
+}
+
+export function stoppedClause(node: WorkNode): string {
   return node.stoppedAt
     ? ` — stopped at: ${node.stoppedAt}`
     : " — no stopped-at recorded";
@@ -71,7 +79,7 @@ export function renderNodeDetail(
     ...activePath({ ...tree, active: node.id }).map((n) => n.title),
   ].join(" › ");
   const lines = [
-    `${label(node)} — ${node.status}`,
+    `${label(node)} — ${statusText(node.status)}${suffix(" on ", node.closedAsStale?.slice(0, 10))}`,
     `Path: ${path}`,
     `Stopped at: ${node.stoppedAt ?? "(not recorded)"}`,
   ];
@@ -120,6 +128,7 @@ const MARK: Record<WorkNode["status"], string> = {
   parked: "‖",
   waiting: "?",
   done: "✓",
+  stale: "~",
 };
 
 const MERGED_MARK = "✓?";
@@ -132,9 +141,29 @@ function idleSinceById(tree: ScopeTree, now: Date): Map<string, string> {
   return new Map(idleElsewhere(tree, now).map(({ node, since }) => [node.id, since]));
 }
 
+interface ClosedToList {
+  done?: boolean;
+  stale?: boolean;
+}
+
+function isListed(node: WorkNode, closed: ClosedToList): boolean {
+  if (node.status === "done") return closed.done === true;
+
+  return node.status !== "stale" || closed.stale === true;
+}
+
+function staleNotListed(tree: ScopeTree, closed: ClosedToList): string[] {
+  const hidden = closed.stale ? 0 : nodesWithStatus(tree, "stale").length;
+
+  return hidden
+    ? [`${counted(hidden, "item")} closed as stale: pal cli progress list --stale`]
+    : [];
+}
+
+/** What sits under an item that is not listed takes its place, so no open item is out of sight. */
 export function renderTreeList(
   tree: ScopeTree,
-  includeDone: boolean,
+  closed: ClosedToList = {},
   now: Date = new Date(),
   tickets: Map<string, string> = new Map()
 ): string {
@@ -147,18 +176,22 @@ export function renderTreeList(
   };
   const lines: string[] = [];
   const walk = (node: WorkNode, depth: number) => {
-    if (node.status === "done" && !includeDone) return;
+    const listed = isListed(node, closed);
     const since = idle.get(node.id);
     const stop = node.status === "done" ? "" : stoppedClause(node);
-    lines.push(
-      `${"  ".repeat(depth)}${markOf(node)} ${label(node)}${since ? idleClause(since) : ""}${stop}`,
-      ...nodeTicketRows(node, tickets).map((row) => `${"  ".repeat(depth + 1)}${row}`)
-    );
 
-    for (const child of childrenOf(tree, node.id)) walk(child, depth + 1);
+    if (listed)
+      lines.push(
+        `${"  ".repeat(depth)}${markOf(node)} ${label(node)}${since ? idleClause(since) : ""}${stop}`,
+        ...nodeTicketRows(node, tickets).map((row) => `${"  ".repeat(depth + 1)}${row}`)
+      );
+
+    for (const child of childrenOf(tree, node.id))
+      walk(child, listed ? depth + 1 : depth);
   };
 
   for (const top of childrenOf(tree, tree.root.id)) walk(top, 1);
+  lines.push(...staleNotListed(tree, closed));
 
   return lines.length
     ? [`◆ ${tree.root.title}`, ...lines].join("\n")
@@ -236,18 +269,28 @@ function finishedRows(tree: ScopeTree, now: Date): string[] {
     .map((n) => `${label(n)}${suffix(" — ", n.summary)}`);
 }
 
+function staleNews(closed: number): string[] {
+  return closed
+    ? [
+        `Closed as stale since last time: ${counted(closed, "item")} nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back.`,
+      ]
+    : [];
+}
+
 /** What a new or compacted session needs to pick the work back up without digging. */
 export function renderSessionContext(
   tree: ScopeTree,
   now: Date = new Date(),
-  closeProposals: CloseProposal[] = []
+  closeProposals: CloseProposal[] = [],
+  closedAsStale = 0
 ): string {
   if (tree.nodes.size === 0) return "";
   const nodes = [...tree.nodes.values()];
-  const open = nodes.filter((n) => n.status !== "done");
+  const open = nodes.filter((n) => n.status !== "done" && n.status !== "stale");
   const lines = [
     `## Progress tree — ${tree.scope}`,
     ...activeSection(tree),
+    ...staleNews(closedAsStale),
     ...listSection(
       "Active in other sessions:",
       activeElsewhere(tree, now).map((n) => `${label(n)}${stoppedClause(n)}`)

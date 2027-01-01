@@ -11,6 +11,7 @@ import { storeDir } from "../bronze/bronze";
 import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
+import { closeAsStale, isHeld, isSomeonesWork, touch } from "./progress-tree-touch";
 import type {
   ArtifactKind,
   EventPayload,
@@ -152,6 +153,7 @@ function emptyNode(
     links: {},
     opened: ts,
     updated: ts,
+    closedAsStale: null,
   };
 }
 
@@ -182,10 +184,6 @@ function activate(tree: ScopeTree, node: WorkNode, lane: string): void {
   tree.lanes.set(lane, node.id);
 }
 
-function heldElsewhere(tree: ScopeTree, node: WorkNode): boolean {
-  return [...tree.lanes.values()].includes(node.id);
-}
-
 /** Finishing a detour hands the work back to the nearest unfinished ancestor no other session holds. */
 function returnToParent(tree: ScopeTree, node: WorkNode, lane: string): void {
   let parent = node.parent ? tree.nodes.get(node.parent) : undefined;
@@ -193,7 +191,7 @@ function returnToParent(tree: ScopeTree, node: WorkNode, lane: string): void {
   while (parent && parent.status === "done")
     parent = parent.parent ? tree.nodes.get(parent.parent) : undefined;
 
-  if (parent && !heldElsewhere(tree, parent)) activate(tree, parent, lane);
+  if (parent && !isHeld(tree, parent)) activate(tree, parent, lane);
 }
 
 const RECORDS: readonly WorkEvent["type"][] = [
@@ -203,16 +201,28 @@ const RECORDS: readonly WorkEvent["type"][] = [
   "follow-up",
 ];
 
-/** A session at its project root that records on a parked node has picked that work back up. */
-function wakeOnRecord(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
+function isFreeToPickUp(tree: ScopeTree, node: WorkNode): boolean {
+  return node.status === "parked" && !isHeld(tree, node);
+}
+
+/**
+ * Someone's work brings back an item closed as stale, and a session at its project
+ * root that records on it, or on a parked node, has picked that work back up.
+ */
+function wake(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
+  const wasStale = node.status === "stale";
   const lane = laneOf(event);
+
+  if (isSomeonesWork(event)) touch(tree, node, event.ts);
+  const cameBack = wasStale && node.status !== "stale";
+
   if (!RECORDS.includes(event.type) || tree.lanes.has(lane)) return;
 
-  if (node.status === "parked" && !heldElsewhere(tree, node)) activate(tree, node, lane);
+  if (cameBack || isFreeToPickUp(tree, node)) activate(tree, node, lane);
 }
 
 function applyToNode(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
-  wakeOnRecord(tree, node, event);
+  wake(tree, node, event);
 
   switch (event.type) {
     case "enter":
@@ -288,11 +298,18 @@ function apply(tree: ScopeTree, event: WorkEvent): void {
     return;
   }
 
+  if (event.type === "stale") {
+    closeAsStale(tree, event);
+
+    return;
+  }
+
   if (event.type === "open") {
     const parent = event.parent ?? PROJECT_ROOT;
     const node = emptyNode(event.node, event.title, parent, event.ts);
     node.links = event.links ?? {};
     tree.nodes.set(node.id, node);
+    touch(tree, node, event.ts);
     activate(tree, node, laneOf(event));
 
     return;
@@ -313,6 +330,7 @@ export function buildTree(
     active: null,
     lanes: new Map(),
     laneSeen: new Map(),
+    touched: new Map(),
     nodes: new Map(),
     gitCursor: null,
   };
@@ -346,7 +364,7 @@ function heldByOthers(
 
   for (const [lane, id] of tree.lanes) {
     const node = tree.nodes.get(id);
-    if (!node || id === tree.active) continue;
+    if (!node || node.status === "stale" || id === tree.active) continue;
     const since = tree.laneSeen.get(lane) ?? node.updated;
     if (now.getTime() - Date.parse(since) < IDLE_AFTER_MS) busy.push(node);
     else idle.push({ node, since });

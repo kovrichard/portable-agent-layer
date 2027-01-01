@@ -1,6 +1,7 @@
 /** What the progress tree's log holds, and the tree it replays to. */
 
-export type NodeStatus = "active" | "parked" | "waiting" | "done";
+/** `stale` is closed by PAL because nobody returned to it, which is not finished. */
+export type NodeStatus = "active" | "parked" | "waiting" | "done" | "stale";
 
 export type ArtifactKind =
   "commit" | "branch" | "pr" | "artifact" | "file" | "run" | "link" | "worktree" | "isc";
@@ -51,7 +52,15 @@ export type WorkEvent = EventBase &
         stoppedAt?: string;
         closes?: string[];
       }
+    /** Names no node of its own, so a PAL from before it reads past it. */
+    | { type: "stale"; after: number; items: StaleItem[] }
   );
+
+/** `touched` is when the closing machine saw the last work on it; later work it had not seen yet keeps the item open. */
+export interface StaleItem {
+  node: string;
+  touched: string;
+}
 
 export type EventPayload<T extends WorkEvent["type"]> = Omit<
   Extract<WorkEvent, { type: T }>,
@@ -99,6 +108,7 @@ export interface WorkNode {
   links: NodeLinks;
   opened: string;
   updated: string;
+  closedAsStale: string | null;
 }
 
 interface GitCursor {
@@ -112,6 +122,7 @@ interface GitCursor {
  * top-level node, shared by all sessions and never stored. `active` is the
  * viewing session's node (null while it sits at the root); `lanes` holds every
  * session's, keyed by session ("" for none), and `laneSeen` when each last wrote.
+ * `touched` is when someone last worked on each node or on anything under it.
  */
 export interface ScopeTree {
   scope: string;
@@ -119,6 +130,7 @@ export interface ScopeTree {
   active: string | null;
   lanes: Map<string, string>;
   laneSeen: Map<string, string>;
+  touched: Map<string, string>;
   nodes: Map<string, WorkNode>;
   gitCursor: GitCursor | null;
 }
