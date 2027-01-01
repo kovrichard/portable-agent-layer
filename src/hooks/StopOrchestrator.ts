@@ -15,6 +15,7 @@ import { stopBlockResponse } from "../core/agent";
 import {
   enterHookWorkspace,
   hookFinalReply,
+  runningSubagentsOf,
   type StopTurnPayload,
 } from "../core/hook-payload";
 import { logError } from "../core/log";
@@ -69,7 +70,9 @@ try {
 }
 
 try {
-  const keepGoing = runStopReason(process.cwd(), hookFinalReply(payload) ?? "");
+  const reply = hookFinalReply(payload) ?? "";
+  const running = runningSubagentsOf(payload);
+  const keepGoing = runStopReason(process.cwd(), reply, new Date(), running);
   if (keepGoing) {
     process.stdout.write(stopBlockResponse(keepGoing));
     process.exit(0);

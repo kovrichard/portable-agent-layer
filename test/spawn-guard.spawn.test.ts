@@ -98,6 +98,7 @@ describe("spawn-guard integration — hook entry-points short-circuit when spawn
     "src/hooks/AgentResponse.ts",
     "src/hooks/PromptTransformed.ts",
     "src/hooks/StopDeferred.ts",
+    "src/hooks/SubagentStop.ts",
   ] as const;
 
   for (const hookPath of HOOKS_TO_GUARD) {

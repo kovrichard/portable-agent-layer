@@ -9,7 +9,8 @@ import { isAbsolute } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
 import { minutesLeft, type Run } from "./run-mode";
 
-export type DeadlineChange = "started" | "logged" | "blocked" | "done" | "ended";
+export type DeadlineChange =
+  "started" | "logged" | "blocked" | "waiting" | "done" | "ended";
 
 export function logDeadlineRun(
   change: DeadlineChange,
@@ -29,6 +30,7 @@ export function logDeadlineRun(
         estimateMin: run.estimateMinutes ?? null,
         done: run.done,
         picksTasks: run.picksTasks === true,
+        subagents: run.subagents ?? 0,
       },
       { ts: now.toISOString(), project: projectOf(run), ...(content && { content }) }
     )
