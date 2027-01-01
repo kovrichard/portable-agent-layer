@@ -37,6 +37,12 @@ describe("an agent and its own level", () => {
     "pal cli settings set mode.default autonomous",
     `pal cli settings set mode.projects '{"shop":"autonomous"}'`,
     "pal cli settings set 'mode' '{}'",
+    "rtk pal cli mode set autonomous",
+    "timeout 5 env CI=1 pal cli mode set autonomous",
+    "(pal cli mode set autonomous)",
+    "~/.bun/bin/pal cli mode set autonomous",
+    "bun src/cli/index.ts cli mode set autonomous",
+    "bun run ~/git/pal/src/cli/index.ts cli settings set mode.default autonomous",
   ])("cannot run %s", (command) => {
     expect(checkBashCommand(command)).toStartWith("Only the user changes how much PAL");
   });
@@ -49,6 +55,7 @@ describe("an agent and its own level", () => {
     "pal cli settings set modelTiers.small x",
     'git commit -m "docs: pal cli mode set autonomous"',
     "grep -rn 'pal cli mode set proactive' docs",
+    "bun run sandbox .test/levels -- cli mode set autonomous",
   ])("can still run %s", (command) => {
     expect(checkBashCommand(command)).toBeNull();
   });
