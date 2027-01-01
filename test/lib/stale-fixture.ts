@@ -45,10 +45,10 @@ export function projectWorkedOn(days: number[], scope = SCOPE): void {
   });
 }
 
-/** 40 items nobody returned to in another project, which teach PAL its shortest limit, 5 worked days, and keep it there after one return. */
+/** 40 items nobody returned to in another project before day 0, which teach PAL its shortest limit, 5 worked days, and keep it there after one return. */
 export function habitOfNotReturning(): void {
-  for (let i = 0; i < 40; i++) open(on(0), `left${i}`, null, { scope: "habits" });
-  projectWorkedOn([1, 2, 3, 4, 5, 6], "habits");
+  for (let i = 0; i < 40; i++) open(on(-10), `left${i}`, null, { scope: "habits" });
+  projectWorkedOn([-9, -8, -7, -6, -5, -4], "habits");
 }
 
 /** An item opened on day 0 in a project worked on for the 5 days after it, seen on day 5. */

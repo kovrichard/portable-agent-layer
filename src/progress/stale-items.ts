@@ -1,183 +1,142 @@
 /**
- * Closes the items of the progress tree nobody returns to. It runs at the first
- * session start of the day, over every project, and only adds to the log: an item
- * comes back with all its notes as soon as someone works on it again.
+ * Closes the items of the progress tree nobody returns to, and takes a closing
+ * back. Both only add to the log, one line per project, so a reader sees all of a
+ * project's closings or none.
  */
 
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import { appendEvent as appendBronzeEvent, logQuietly } from "../bronze/events";
-import { logError } from "../core/log";
-import { stateDir } from "../core/paths";
 import { progressSession } from "./progress-session";
-import { activeElsewhere, appendEvent, buildTree, readEvents } from "./progress-tree";
-import { withAncestors } from "./progress-tree-touch";
-import type { ScopeTree, StaleItem, WorkEvent, WorkNode } from "./progress-tree-types";
-import {
-  daysAfter,
-  type StaleLimit,
-  staleLimit,
-  stretchesLeftAlone,
-  workedDays,
-} from "./stale-limit";
+import { appendEvent, nodesWithStatus } from "./progress-tree";
+import type { ScopeTree, WorkNode } from "./progress-tree-types";
+import type { StaleLimit } from "./stale-limit";
+import { readStale, type StaleOptions, type StalePass } from "./stale-pass";
 
-export interface StaleOptions {
-  file?: string;
-  now?: Date;
-  session?: string;
-}
+type Change = "announced" | "closed" | "undone";
 
-interface Project {
-  scope: string;
-  events: WorkEvent[];
-  days: string[];
-}
-
-function projectsIn(events: WorkEvent[]): Project[] {
-  const byScope = new Map<string, WorkEvent[]>();
-
-  for (const event of events) {
-    const held = byScope.get(event.scope);
-    if (held) held.push(event);
-    else byScope.set(event.scope, [event]);
-  }
-
-  return [...byScope].map(([scope, own]) => ({
-    scope,
-    events: own,
-    days: workedDays(own),
-  }));
-}
-
-function limitOver(projects: Project[]): StaleLimit {
-  return staleLimit(
-    projects.flatMap(({ events, days }) => stretchesLeftAlone(events, days))
-  );
-}
-
-/** The limit the user's own habits give now, and every project's tree. */
-export function readStale(
-  events: WorkEvent[] = readEvents(),
-  session: string | undefined = progressSession()
-): { limit: StaleLimit; trees: ScopeTree[] } {
-  const projects = projectsIn(events);
-
-  return {
-    limit: limitOver(projects),
-    trees: projects.map(({ scope, events: own }) => buildTree(scope, own, session)),
-  };
-}
-
-function itemsInUse(tree: ScopeTree, now: Date): Set<string> {
-  const elsewhere = activeElsewhere(tree, now).map((node) => node.id);
-
-  return new Set(tree.active ? [...elsewhere, tree.active] : elsewhere);
-}
-
-/** What nobody came back to for `limit` worked days, leaving out what waits on the user, what a session is on, and everything above an item that stays open. */
-function goneStale(
-  tree: ScopeTree,
-  days: string[],
-  limit: number,
-  now: Date
-): WorkNode[] {
-  const inUse = itemsInUse(tree, now);
-  const isStale = (node: WorkNode) =>
-    node.status !== "waiting" &&
-    !inUse.has(node.id) &&
-    daysAfter(days, tree.touched.get(node.id) ?? node.opened) >= limit;
-  const unfinished = [...tree.nodes.values()].filter(
-    (node) => node.status !== "done" && node.status !== "stale"
-  );
-  const staysOpen = new Set(
-    unfinished
-      .filter((node) => !isStale(node))
-      .flatMap((node) => withAncestors(tree, node))
-      .map((node) => node.id)
-  );
-
-  return unfinished.filter((node) => !staysOpen.has(node.id));
-}
-
-function recordInBronze(
-  scope: string,
-  items: StaleItem[],
-  limit: StaleLimit,
-  session: string | undefined
+/** A pass is PAL's own act; taking a closing back is the user's. */
+function audit(
+  change: Change,
+  scope: string | null,
+  items: unknown[],
+  session: string | undefined,
+  limit?: StaleLimit
 ): void {
+  const numbers = limit && {
+    afterDays: limit.days,
+    leftAlone: limit.leftAlone,
+    returned: limit.returned,
+  };
   logQuietly("work_stale", () =>
     appendBronzeEvent(
       "work_stale",
-      {
-        items: items.length,
-        afterDays: limit.days,
-        leftAlone: limit.leftAlone,
-        returned: limit.returned,
-      },
+      { change, items: items.length, ...numbers },
       {
         session: session ?? null,
-        project: isAbsolute(scope) ? null : scope,
-        attribution: { authority: "agent" },
+        project: scope === null || isAbsolute(scope) ? null : scope,
         content: { scope, items },
+        ...(change !== "undone" && { attribution: { authority: "agent" } }),
       }
     )
   );
 }
 
-export interface StaleClosing {
-  limit: StaleLimit;
-  closed: number;
+export interface StaleCount {
+  items: number;
+  projects: number;
 }
 
-/** Each project's closings are one line of its log, so a reader sees all of them or none. */
-export function closeStaleItems(options: StaleOptions = {}): StaleClosing {
-  const { file, now = new Date(), session = progressSession() } = options;
-  const projects = projectsIn(readEvents(file));
-  const limit = limitOver(projects);
-  let closed = 0;
+function countGone({ projects }: StalePass): StaleCount {
+  const withGone = projects.filter(({ gone }) => gone.length > 0);
 
-  for (const { scope, events, days } of projects) {
-    const tree = buildTree(scope, events, session);
-    const items = goneStale(tree, days, limit.days, now).map((node) => ({
+  return {
+    items: withGone.reduce((sum, { gone }) => sum + gone.length, 0),
+    projects: withGone.length,
+  };
+}
+
+export function closeStaleItems(
+  options: StaleOptions = {},
+  pass: StalePass = readStale(options)
+): StaleCount {
+  const { file, now = new Date(), session = progressSession() } = options;
+
+  for (const { tree, gone } of pass.projects) {
+    if (!gone.length) continue;
+    const items = gone.map((node) => ({
       node: node.id,
       touched: tree.touched.get(node.id) ?? node.opened,
     }));
-    if (!items.length) continue;
-    appendEvent(scope, "", "stale", { after: limit.days, items }, file, now, session);
-    recordInBronze(scope, items, limit, session);
-    closed += items.length;
+    appendEvent(
+      tree.scope,
+      "",
+      "stale",
+      { after: pass.limit.days, items },
+      file,
+      now,
+      session
+    );
+    audit("closed", tree.scope, items, session, pass.limit);
   }
 
-  return { limit, closed };
+  return countGone(pass);
 }
 
-const claimsDir = () => resolve(stateDir(), "stale-work", "days");
+/** Records what the next pass would close, and closes nothing. Null when that is nothing. */
+export function announceStaleItems(
+  options: StaleOptions,
+  pass: StalePass
+): StaleCount | null {
+  const count = countGone(pass);
+  if (!count.items) return null;
+  const items = pass.projects.flatMap(({ tree, gone }) =>
+    gone.map((node) => ({ scope: tree.scope, node: node.id }))
+  );
+  audit("announced", null, items, options.session ?? progressSession(), pass.limit);
 
-/** One file per day, which only one process can create, so two sessions starting at once never both close. */
-function claimDay(day: string): boolean {
-  const dir = claimsDir();
-  mkdirSync(dir, { recursive: true });
-
-  try {
-    writeFileSync(resolve(dir, day), "", { flag: "wx" });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw err;
-  }
-
-  for (const earlier of readdirSync(dir).filter((name) => name < day))
-    rmSync(resolve(dir, earlier), { force: true });
-
-  return true;
+  return count;
 }
 
-/** An item can only go stale when its project gains a worked day, so once a day is enough. */
-export function closeStaleItemsOncePerDay(options: StaleOptions = {}): void {
-  const now = options.now ?? new Date();
+export interface StaleUndoing extends StaleCount {
+  closedOn: string;
+  stillClosed: number;
+}
 
-  try {
-    if (claimDay(now.toISOString().slice(0, 10))) closeStaleItems({ ...options, now });
-  } catch (err) {
-    logError("progress:stale", err);
+const closedIn = (trees: ScopeTree[]): WorkNode[] =>
+  trees.flatMap((tree) => nodesWithStatus(tree, "stale"));
+
+/** A pass gives all its closings one time, by which the newest one is told apart. */
+export function takeBackNewestClosing(
+  trees: ScopeTree[],
+  options: StaleOptions = {}
+): StaleUndoing | null {
+  const { file, now = new Date(), session = progressSession() } = options;
+  const closed = closedIn(trees);
+  const newest = closed
+    .map((node) => node.closedAsStale ?? "")
+    .sort()
+    .at(-1);
+  if (!newest) return null;
+  const ofNewest = trees
+    .map(({ scope, nodes }) => ({
+      scope,
+      items: [...nodes.values()]
+        .filter((node) => node.closedAsStale === newest)
+        .map((node) => node.id),
+    }))
+    .filter(({ items }) => items.length > 0);
+
+  for (const { scope, items } of ofNewest) {
+    appendEvent(scope, "", "stale-undone", { items }, file, now, session);
+    audit("undone", scope, items, session);
   }
+
+  const items = ofNewest.reduce((sum, project) => sum + project.items.length, 0);
+
+  return {
+    closedOn: newest.slice(0, 10),
+    items,
+    projects: ofNewest.length,
+    stillClosed: closed.length - items,
+  };
 }

@@ -40,13 +40,14 @@ export function isHeld(tree: ScopeTree, node: WorkNode): boolean {
   return [...tree.lanes.values()].includes(node.id);
 }
 
-function bringBack(tree: ScopeTree, node: WorkNode): void {
+/** As it would be now had it never been closed. */
+export function bringBack(tree: ScopeTree, node: WorkNode): void {
   node.status = isHeld(tree, node) ? "active" : "parked";
   node.closedAsStale = null;
 }
 
-/** Work on an item is work on everything it sits under, so none of them stays closed as stale. */
-export function touch(tree: ScopeTree, node: WorkNode, ts: string): void {
+/** From `ts` on the item and what it sits under are left alone anew, so none of them stays closed as stale. */
+export function startLeftAlone(tree: ScopeTree, node: WorkNode, ts: string): void {
   for (const item of withAncestors(tree, node)) {
     tree.touched.set(item.id, ts);
 
@@ -54,19 +55,9 @@ export function touch(tree: ScopeTree, node: WorkNode, ts: string): void {
   }
 }
 
-const CLOSABLE: ReadonlySet<WorkNode["status"]> = new Set(["active", "parked"]);
+/** Work on an item is work on everything it sits under. */
+export function touch(tree: ScopeTree, node: WorkNode, ts: string): void {
+  startLeftAlone(tree, node, ts);
 
-/** A session that held the item keeps holding it, so its next record brings the item back. */
-export function closeAsStale(
-  tree: ScopeTree,
-  event: Extract<WorkEvent, { type: "stale" }>
-): void {
-  for (const { node: id, touched } of event.items) {
-    const node = tree.nodes.get(id);
-    if (!node || !CLOSABLE.has(node.status)) continue;
-
-    if ((tree.touched.get(id) ?? "") > touched) continue;
-    node.status = "stale";
-    node.closedAsStale = event.ts;
-  }
+  for (const item of withAncestors(tree, node)) item.keptOpen = false;
 }

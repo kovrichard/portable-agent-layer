@@ -87,7 +87,8 @@ function parsePrView(stdout: string): PrView | null {
   }
 }
 
-function unsettledPrRefs(node: WorkNode): string[] {
+/** The node's PRs PAL has not recorded as merged or closed. */
+export function unsettledPrRefs(node: WorkNode): string[] {
   const settled = new Set(node.settledPrs.map((pr) => pr.ref));
   const refs = node.artifacts.filter((a) => a.kind === "pr").map((a) => a.ref);
 

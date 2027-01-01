@@ -1,9 +1,17 @@
-/** How `pal cli progress stale` explains itself: the limit, the numbers behind it, and what was closed. */
+/** How PAL explains closing stale items: the limit and its numbers, what was or would be closed, and what was taken back. */
 
 import { nodesWithStatus } from "./progress-tree";
 import { counted, label, stoppedClause } from "./progress-tree-render";
 import type { ScopeTree, WorkNode } from "./progress-tree-types";
+import { CLOSING_SETTING } from "./stale-daily";
+import type { StaleCount, StaleUndoing } from "./stale-items";
 import { LONGEST_LIMIT, type StaleLimit } from "./stale-limit";
+import type { StaleProject } from "./stale-pass";
+
+const setClosing = (on: boolean) =>
+  `pal cli settings set dynamicContext.${CLOSING_SETTING} ${on}`;
+
+export const CLOSING_IS_OFF = `Closing is turned off: ${setClosing(true)} turns it on.`;
 
 const percent = (share: number) => `${(100 * share).toFixed(1)}%`;
 
@@ -24,14 +32,20 @@ function renderLimit(limit: StaleLimit): string[] {
 const dayOf = (ts: string | null | undefined) => (ts ?? "").slice(0, 10);
 
 function staleRow(tree: ScopeTree, node: WorkNode): string {
-  return `- ${label(node)} (closed ${dayOf(node.closedAsStale)}, last worked on ${dayOf(tree.touched.get(node.id))})${stoppedClause(node)}`;
+  const facts = [
+    node.closedAsStale && `closed ${dayOf(node.closedAsStale)}`,
+    `last worked on ${dayOf(tree.touched.get(node.id))}`,
+    node.followUps.length > 0 && counted(node.followUps.length, "follow-up"),
+  ].filter(Boolean);
+
+  return `- ${label(node)} (${facts.join(", ")})${stoppedClause(node)}`;
 }
 
 function newestClosingFirst(a: WorkNode, b: WorkNode): number {
   return (b.closedAsStale ?? "").localeCompare(a.closedAsStale ?? "");
 }
 
-function closedIn(tree: ScopeTree): string[] {
+function closedIn({ tree }: StaleProject): string[] {
   const closed = nodesWithStatus(tree, "stale").sort(newestClosingFirst);
   if (!closed.length) return [`Nothing is closed as stale in ${tree.scope}.`];
 
@@ -42,25 +56,63 @@ function closedIn(tree: ScopeTree): string[] {
   ];
 }
 
-function elsewhere(trees: ScopeTree[]): string[] {
-  const closed = trees.reduce(
-    (sum, tree) => sum + nodesWithStatus(tree, "stale").length,
-    0
-  );
+function wouldCloseIn({ tree, gone }: StaleProject): string[] {
+  if (!gone.length) return [`The next pass would close nothing in ${tree.scope}.`];
 
-  return closed
-    ? [`${counted(closed, "more item")} in other projects: pal cli progress stale --all`]
+  return [
+    `The next pass would close in ${tree.scope}: ${gone.length}`,
+    ...gone.map((node) => staleRow(tree, node)),
+  ];
+}
+
+interface Shown {
+  limit: StaleLimit;
+  shown: StaleProject[];
+  othersCount: number;
+}
+
+function elsewhere(count: number, command: string): string[] {
+  return count
+    ? [`${counted(count, "more item")} in other projects: ${command} --all`]
     : [];
 }
 
-export function renderStale(
-  limit: StaleLimit,
-  shown: ScopeTree[],
-  others: ScopeTree[] = []
-): string {
+export function renderStale({ limit, shown, othersCount }: Shown): string {
   const closed = shown.length
     ? shown.flatMap(closedIn)
     : ["Nothing is closed as stale here."];
 
-  return [...renderLimit(limit), ...closed, ...elsewhere(others)].join("\n");
+  return [
+    ...renderLimit(limit),
+    ...closed,
+    ...elsewhere(othersCount, "pal cli progress stale"),
+  ].join("\n");
+}
+
+export function renderPreview({ limit, shown, othersCount }: Shown): string {
+  const next = shown.length
+    ? shown.flatMap(wouldCloseIn)
+    : ["The next pass would close nothing here."];
+
+  return [
+    ...renderLimit(limit),
+    ...next,
+    ...elsewhere(othersCount, "pal cli progress stale --preview"),
+  ].join("\n");
+}
+
+export function renderAnnouncement({ items, projects }: StaleCount): string {
+  return `PAL will close items nobody comes back to, from the first session of the next day on: ${counted(items, "item")} in ${counted(projects, "project")} as of now. Nothing is closed yet. Tell the user once: pal cli progress stale --preview --all shows them, ${setClosing(false)} turns it off.`;
+}
+
+export function renderUndoing(undone: StaleUndoing | null): string {
+  if (!undone) return "Nothing is closed as stale, so nothing to take back.";
+  const { closedOn, items, stillClosed } = undone;
+  const [are, they, them] =
+    items === 1 ? ["is", "it was", "it"] : ["are", "they were", "them"];
+  const rest = stillClosed
+    ? `\n${counted(stillClosed, "item")} from earlier passes ${stillClosed === 1 ? "is" : "are"} still closed; the same command takes back the one before.`
+    : "";
+
+  return `Took back the closing of ${closedOn}: ${counted(items, "item")} ${are} open again as ${they}, and ${items === 1 ? "stays" : "stay"} open until someone works on ${them}.${rest}`;
 }

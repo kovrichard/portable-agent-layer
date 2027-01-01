@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { appendFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
 import { readEvents, type WorkEvent } from "../src/progress/progress-tree";
-import { closeStaleItemsOncePerDay, readStale } from "../src/progress/stale-items";
+import { readStale } from "../src/progress/stale-pass";
 import {
   closeOn,
   habitOfNotReturning,
@@ -30,7 +32,8 @@ describe("an item nobody came back to", () => {
     habitOfNotReturning();
     open(on(0), "x");
     projectWorkedOn([1, 2, 3, 4]);
-    expect(closeOn(4).limit.days).toBe(5);
+    expect(readStale({ now: on(4, 14) }).limit.days).toBe(5);
+    closeOn(4);
     expect(statusOf("x")).toBe("open");
 
     record(on(5), "busy-pal", "stopped", { text: "day 5" });
@@ -132,6 +135,36 @@ describe("an item that never closes", () => {
     closeOn(5, 16);
     expect(statusOf("x")).toBe("stale");
   });
+
+  test("is one with a pull request PAL has not recorded as merged or closed", () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "attach", { kind: "pr", ref: "#7" });
+    record(on(0), "x", "attach", { kind: "pr", ref: "#8" });
+    const settle = (ref: string) =>
+      record(on(0, 11), "x", "pr-settled", {
+        ref,
+        state: "closed",
+        at: on(0, 11).toISOString(),
+      });
+    settle("#7");
+    closeOn(5);
+    expect(statusOf("x")).toBe("open");
+
+    settle("#8");
+    closeOn(5);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("is one with a follow-up due today or later", () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "follow-up", { text: "without a date" });
+    record(on(0), "x", "follow-up", { text: "ask the vendor", due: "2026-10-06" });
+    closeOn(5);
+    expect(statusOf("x")).toBe("open");
+
+    closeOn(6);
+    expect(statusOf("x")).toBe("stale");
+  });
 });
 
 describe("an item closed as stale", () => {
@@ -148,6 +181,8 @@ describe("an item closed as stale", () => {
     "a decision on it": () => record(on(6), "x", "decide", { text: "go on" }),
     "attaching to it": () =>
       record(on(6), "x", "attach", { kind: "commit", ref: "abc1234" }),
+    "a follow-up on it": () =>
+      record(on(6), "x", "follow-up", { text: "ask the vendor" }),
     "opening something under it": () => open(on(6), "new", "x"),
     "parking it": () => record(on(6), "x", "park", {}),
   };
@@ -190,11 +225,20 @@ describe("an item closed as stale", () => {
     expect([statusOf("parent"), statusOf("child")]).toEqual(["open", "open"]);
   });
 
-  test("is not brought back by what PAL writes by itself", () => {
+  test("comes back by waiting on the user, which is a return", () => {
     closedX();
-    const note = { text: "Done: a summary", auto: true } as const;
-    record(on(6), "x", "stopped", note);
-    record(on(6), "x", "stopped", note, { session: "newcomer" });
+    record(on(6), "x", "wait", { on: "a decision" });
+
+    expect(treeOf().nodes.get("x")).toMatchObject({
+      status: "waiting",
+      closedAsStale: null,
+    });
+    expect(treeOf().touched.get("x")).toBe(on(6).toISOString());
+    expect(readStale().limit.returned).toBe(1);
+  });
+
+  test("is not brought back by how its PR ended", () => {
+    closedX();
     record(on(6), "x", "pr-settled", {
       ref: "#1",
       state: "merged",
@@ -202,6 +246,45 @@ describe("an item closed as stale", () => {
     });
 
     expect(statusOf("x")).toBe("stale");
+  });
+
+  describe("when a resumed session's end note lands on it", () => {
+    const noteOn = (day: number) =>
+      record(on(day), "x", "stopped", { text: "Done: a summary", auto: true });
+
+    test("is open again, and what it sits under with it", () => {
+      habitOfNotReturning();
+      open(on(0), "parent");
+      open(on(0), "x", "parent");
+      projectWorkedOn([1, 2, 3, 4, 5]);
+      closeOn(5);
+      noteOn(6);
+
+      expect([statusOf("parent"), statusOf("x")]).toEqual(["open", "open"]);
+      expect(treeOf().nodes.get("x")?.stoppedAt).toBe("Done: a summary");
+    });
+
+    test("does not count as a return", () => {
+      closedX();
+      const before = readStale().limit;
+      noteOn(6);
+
+      expect(readStale().limit).toEqual(before);
+    });
+
+    test("closes again only after that many worked days from the note", () => {
+      closedX();
+      noteOn(6);
+
+      for (const day of [7, 8, 9, 10])
+        record(on(day), "busy-pal", "stopped", { text: `day ${day}` });
+      closeOn(10);
+      expect(statusOf("x")).toBe("open");
+
+      record(on(11), "busy-pal", "stopped", { text: "day 11" });
+      closeOn(11);
+      expect(statusOf("x")).toBe("stale");
+    });
   });
 
   test("can be finished, which is then what it is", () => {
@@ -253,29 +336,54 @@ describe("a log merged from two machines", () => {
   });
 });
 
-describe("when it runs", () => {
-  const closedOn = (day: number) =>
-    closeStaleItemsOncePerDay({ now: on(day, 14), session: "closer" });
-
-  test("once a day, at the first session's start", () => {
+describe("a log with lines that are off", () => {
+  test("is read past a closing without items, or with one that is no item", () => {
     leftAloneLongEnough();
-    closedOn(5);
-    const first = closings().length;
-    open(on(0), "late");
-    closedOn(5);
-    expect(closings()).toHaveLength(first);
-    expect(statusOf("late")).toBe("open");
+    appendFileSync(
+      resolve(process.env.PAL_HOME ?? "", "work/progress-tree/events.jsonl"),
+      [
+        { type: "stale", after: 5 },
+        { type: "stale", after: 5, items: [null, 3, {}] },
+        { type: "stale-undone" },
+      ]
+        .map((line) => ({
+          id: "odd",
+          ts: on(5).toISOString(),
+          scope: SCOPE,
+          node: "",
+          ...line,
+        }))
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join("")
+    );
 
-    closedOn(6);
-    expect(statusOf("late")).toBe("stale");
-  });
-
-  test("a second pass finds nothing left to write", () => {
-    leftAloneLongEnough();
+    expect(statusOf("x")).toBe("open");
     closeOn(5);
-    const written = readEvents().length;
-
-    expect(closeOn(5).closed).toBe(0);
-    expect(readEvents()).toHaveLength(written);
+    expect(statusOf("x")).toBe("stale");
   });
+
+  test("counts no worked day that is still to come", () => {
+    habitOfNotReturning();
+    open(on(0), "x");
+    projectWorkedOn([1, 2, 3, 20, 21, 22]);
+    closeOn(3);
+
+    expect(statusOf("x")).toBe("open");
+  });
+
+  test("learns nothing from a return that is still to come", () => {
+    leftAloneLongEnough();
+    record(on(30), "x", "enter", {});
+
+    expect(readStale({ now: on(5, 14) }).limit.returned).toBe(0);
+  });
+});
+
+test("a second pass finds nothing left to write", () => {
+  leftAloneLongEnough();
+  closeOn(5);
+  const written = readEvents().length;
+
+  expect(closeOn(5).items).toBe(0);
+  expect(readEvents()).toHaveLength(written);
 });

@@ -52,8 +52,9 @@ export type WorkEvent = EventBase &
         stoppedAt?: string;
         closes?: string[];
       }
-    /** Names no node of its own, so a PAL from before it reads past it. */
+    /** These two name no node of their own, so a PAL from before them reads past them. */
     | { type: "stale"; after: number; items: StaleItem[] }
+    | { type: "stale-undone"; items: string[] }
   );
 
 /** `touched` is when the closing machine saw the last work on it; later work it had not seen yet keeps the item open. */
@@ -109,6 +110,8 @@ export interface WorkNode {
   opened: string;
   updated: string;
   closedAsStale: string | null;
+  /** The user took its closing back, so it stays open until someone works on it. */
+  keptOpen: boolean;
 }
 
 interface GitCursor {

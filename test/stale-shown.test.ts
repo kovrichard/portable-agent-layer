@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { runProgress } from "../src/cli/progress";
-import { loadProgressTreeContext } from "../src/progress/progress-tree-context";
+import { readEvents } from "../src/progress/progress-tree";
 import {
   renderPromptLine,
   renderSessionContext,
@@ -20,7 +18,6 @@ import {
   leftAloneLongEnough,
   on,
   open,
-  projectWorkedOn,
   record,
   SCOPE,
   statusOf,
@@ -191,6 +188,63 @@ describe("pal cli progress stale", () => {
     expect(await progress("stale", "--all")).toContain("Closed as stale in habits: 40");
   });
 
+  test("counts each item's follow-ups, which are out of sight with it", async () => {
+    closedX(() => {
+      record(on(0), "x", "follow-up", { text: "ask the vendor" });
+      record(on(0), "x", "follow-up", { text: "tell the client" });
+    });
+
+    expect(await progress("stale")).toContain(
+      "- Item x [x] (closed 2026-10-06, last worked on 2026-10-01, 2 follow-ups)"
+    );
+  });
+
+  test("closes nothing and writes nothing by being looked at", async () => {
+    leftAloneLongEnough();
+    const before = readEvents().length;
+    const text = await progress("stale");
+
+    expect(text).toContain("Nothing is closed as stale in pal.");
+    expect(statusOf("x")).toBe("open");
+    expect(readEvents()).toHaveLength(before);
+  });
+
+  test("--preview names what the next pass would close, and closes nothing", async () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "follow-up", { text: "ask the vendor" });
+    const before = readEvents().length;
+    const text = await progress("stale", "--preview");
+
+    expect(text).toContain("The next pass would close in pal: 1");
+    expect(text).toContain("- Item x [x] (last worked on 2026-10-01, 1 follow-up)");
+    expect(text).toContain(
+      "40 more items in other projects: pal cli progress stale --preview --all"
+    );
+    expect(await progress("stale", "--preview", "--all")).toContain(
+      "The next pass would close in habits: 40"
+    );
+    expect(statusOf("x")).toBe("open");
+    expect(readEvents()).toHaveLength(before);
+  });
+
+  test("--preview says so when there is nothing to close, and --json lists the items", async () => {
+    closedX();
+    expect(await progress("stale", "--preview")).toContain(
+      "The next pass would close nothing in pal."
+    );
+    record(on(0), "late", "open", { title: "Item late", parent: null });
+    const { wouldClose } = JSON.parse(await progress("stale", "--preview", "--json"));
+    expect(wouldClose.map((item: { id: string }) => item.id)).toEqual(["late"]);
+  });
+
+  test("takes one of --close, --preview and --undo at a time", async () => {
+    closedX();
+    expect(await progress("stale", "--undo", "--preview")).toContain(
+      "one of --close, --preview and --undo"
+    );
+    expect(statusOf("x")).toBe("stale");
+  });
+
   test("--close closes now what has gone stale", async () => {
     leftAloneLongEnough();
     expect(await progress("stale", "--close")).toContain("Closed 41 items as stale now.");
@@ -210,6 +264,7 @@ describe("pal cli progress stale", () => {
         closedAsStale: on(5, 14).toISOString(),
         lastWorkedOn: on(0).toISOString(),
         stoppedAt: null,
+        followUps: 0,
       },
     ]);
   });
@@ -240,42 +295,5 @@ describe("finding and bringing back", () => {
     expect(await progress("open", "Invoice import")).toContain(
       "- Vendor invoice import [y] (closed as stale) · pal cli progress enter y"
     );
-  });
-});
-
-describe("the first session of a day", () => {
-  let folder: string;
-
-  beforeEach(() => {
-    folder = resolve(process.env.PAL_HOME ?? "", "some-folder");
-    mkdirSync(folder, { recursive: true });
-  });
-
-  const sessionStarts = () => loadProgressTreeContext(folder, "starting", () => null);
-
-  /** Counted back from today, because a session start reads the clock itself. */
-  function leftAloneUntilToday(): void {
-    const today = Math.floor((Date.now() - on(0, 0).getTime()) / 86_400_000);
-    const workedOn = [8, 7, 6, 5, 4, 3].map((ago) => today - ago);
-
-    for (let i = 0; i < 40; i++)
-      open(on(today - 9), `left${i}`, null, { scope: "habits" });
-    projectWorkedOn(workedOn, "habits");
-    open(on(today - 9), "x", null, { scope: folder });
-    projectWorkedOn(workedOn, folder);
-  }
-
-  test("closes what went stale and tells it once, with the way back", () => {
-    leftAloneUntilToday();
-    expect(sessionStarts()).toContain(
-      "Closed as stale since last time: 1 item nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back."
-    );
-    expect(statusOf("x", folder)).toBe("stale");
-    expect(sessionStarts()).not.toContain("Closed as stale");
-  });
-
-  test("says nothing when nothing was closed", () => {
-    open(new Date(), "x", null, { scope: folder });
-    expect(sessionStarts()).not.toContain("Closed as stale");
   });
 });

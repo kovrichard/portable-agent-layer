@@ -11,7 +11,7 @@ import { storeDir } from "../bronze/bronze";
 import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
-import { closeAsStale, isHeld, isSomeonesWork, touch } from "./progress-tree-touch";
+import { isHeld, isSomeonesWork, startLeftAlone, touch } from "./progress-tree-touch";
 import type {
   ArtifactKind,
   EventPayload,
@@ -23,6 +23,7 @@ import type {
 } from "./progress-tree-types";
 import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
+import { replayStale } from "./stale-replay";
 
 export {
   ARTIFACT_KINDS,
@@ -154,6 +155,7 @@ function emptyNode(
     opened: ts,
     updated: ts,
     closedAsStale: null,
+    keptOpen: false,
   };
 }
 
@@ -206,19 +208,20 @@ function isFreeToPickUp(tree: ScopeTree, node: WorkNode): boolean {
 }
 
 /**
- * Someone's work brings back an item closed as stale, and a session at its project
- * root that records on it, or on a parked node, has picked that work back up.
+ * Someone's work brings back an item closed as stale, and so does the note at a
+ * resumed session's end. A session at its project root that records on it, or on
+ * a parked node, has picked that work back up.
  */
 function wake(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
   const wasStale = node.status === "stale";
   const lane = laneOf(event);
 
   if (isSomeonesWork(event)) touch(tree, node, event.ts);
-  const cameBack = wasStale && node.status !== "stale";
+  else if (wasStale) startLeftAlone(tree, node, event.ts);
 
   if (!RECORDS.includes(event.type) || tree.lanes.has(lane)) return;
 
-  if (cameBack || isFreeToPickUp(tree, node)) activate(tree, node, lane);
+  if (wasStale || isFreeToPickUp(tree, node)) activate(tree, node, lane);
 }
 
 function applyToNode(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
@@ -298,11 +301,7 @@ function apply(tree: ScopeTree, event: WorkEvent): void {
     return;
   }
 
-  if (event.type === "stale") {
-    closeAsStale(tree, event);
-
-    return;
-  }
+  if (replayStale(tree, event)) return;
 
   if (event.type === "open") {
     const parent = event.parent ?? PROJECT_ROOT;
