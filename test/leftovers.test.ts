@@ -159,21 +159,31 @@ describe("allow rules for retired pal cli verbs", () => {
           "Bash(pal cli thread *)",
           "Bash(pal cli relationship-note *)",
           "Bash(pal cli wisdom-frame *)",
+          "Bash(pal cli algorithm-reflect *)",
         ],
       },
       model: "keep",
     });
     write(at(".gemini", "antigravity-cli", "settings.json"), {
       permissions: {
-        allow: ["command(pal cli project)", "command(pal cli thread)"],
+        allow: [
+          "command(pal cli project)",
+          "command(pal cli thread)",
+          "command(pal cli algorithm-synthesize)",
+        ],
       },
     });
 
+    expect(leftover("retired-verb-rules").description).toContain(
+      "thread, algorithm-reflect, algorithm-synthesize — those commands are gone"
+    );
     expect(cleanUp("retired-verb-rules")).toEqual([
       "Bash(pal cli thread *)",
       "Bash(pal cli relationship-note *)",
       "Bash(pal cli wisdom-frame *)",
+      "Bash(pal cli algorithm-reflect *)",
       "command(pal cli thread)",
+      "command(pal cli algorithm-synthesize)",
     ]);
     expect(json(at(".claude", "settings.json"))).toEqual({
       permissions: { allow: ["Bash(pal cli project *)"] },

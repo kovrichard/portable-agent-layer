@@ -28,8 +28,6 @@ function run(command: string, args: string[]) {
  * fails the moment a tool joins the registry without one.
  */
 const READ_ONLY_ARGS: Record<string, string[]> = {
-  "algorithm-reflect": ["--help"],
-  "algorithm-synthesize": [],
   analyze: ["--help"],
   interaction: ["report"],
   project: ["list"],
@@ -67,24 +65,6 @@ describe("pal cli <tool> — the tilde-free path to a built-in tool", () => {
  * the assertion Phase 2's doc rewrite actually rests on.
  */
 const WRITE_CASES: Record<string, string[]> = {
-  "algorithm-reflect": [
-    "--task",
-    "close the verb gap",
-    "--criteria",
-    "5",
-    "--passed",
-    "5",
-    "--failed",
-    "0",
-    "--sentiment",
-    "8",
-    "--q1",
-    "test write paths, not just --help",
-    "--q2",
-    "a differential harness per tool",
-    "--q3",
-    "proved dispatch, not behaviour",
-  ],
   synthesize: ["--force", "--days", "7"],
   analyze: ["--actionable"],
 };

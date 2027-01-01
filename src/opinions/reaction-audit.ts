@@ -1,12 +1,12 @@
 /**
  * Reaction-rule audit cadence and comparison. Maintainer-only: the nudge fires
- * solely in a PAL checkout (see algorithm-review.ts), and the audit never edits
+ * solely in a PAL checkout (see core/maintainer.ts), and the audit never edits
  * the rules, it only reports where a model's reading disagrees with them.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { isMaintainerEnv } from "../core/maintainer";
 import { movedOutOfState, paths } from "../core/paths";
-import { isMaintainerEnv } from "./algorithm-review";
 import type { Reaction } from "./interaction-reaction";
 import { type ReactionSample, readSamples } from "./interaction-samples";
 

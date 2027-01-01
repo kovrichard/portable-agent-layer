@@ -164,10 +164,8 @@ describe("signal", () => {
     });
   });
 
-  test("the algorithm-review badge is not applicable outside a maintainer checkout", () => {
-    const due = dueBadges(NOW, false);
-    expect(due.algorithmReview.state).toBe("n/a");
-    expect(due.analysis.state).toBe("due");
+  test("the learning analysis is due when it never ran", () => {
+    expect(dueBadges(NOW).analysis.state).toBe("due");
   });
 
   test("the rating series is the tail of ratings.jsonl, bad lines skipped", () => {

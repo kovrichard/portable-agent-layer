@@ -30,8 +30,6 @@
       "command(rtk smart)",
       "command(rtk gain)",
       "command(pal cli skill run)",
-      "command(pal cli algorithm-reflect)",
-      "command(pal cli algorithm-synthesize)",
       "command(pal cli analyze)",
       "command(pal cli project)",
       "command(pal cli synthesize)"

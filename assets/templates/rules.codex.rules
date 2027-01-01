@@ -15,18 +15,6 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["bun", "~/.pal/tools/algorithm-reflect.ts"],
-    decision = "allow",
-    justification = "PAL Algorithm reflection logging is part of the installed PAL workflow",
-    match = [
-        "bun ~/.pal/tools/algorithm-reflect.ts --task work --criteria 1 --passed 1 --failed 0 --sentiment 8",
-    ],
-    not_match = [
-        "bun ~/.pal/tools/project.ts list",
-    ],
-)
-
-prefix_rule(
     pattern = [
         "bun",
         [
@@ -61,23 +49,10 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["pal", "cli", "algorithm-reflect"],
-    decision = "allow",
-    justification = "PAL Algorithm reflection logging is part of the installed PAL workflow",
-    match = [
-        "pal cli algorithm-reflect --task work --criteria 1 --passed 1 --failed 0 --sentiment 8",
-    ],
-    not_match = [
-        "pal cli project list",
-    ],
-)
-
-prefix_rule(
     pattern = [
         "pal",
         "cli",
         [
-            "algorithm-synthesize",
             "analyze",
             "synthesize",
         ],

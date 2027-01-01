@@ -136,7 +136,6 @@ export default {
     "!src/tools/session-summary.ts",
     "!src/tools/agent/analyze.ts",
     "!src/tools/token-cost.ts",
-    "!src/tools/agent/algorithm-reflect.ts",
     "!src/tools/skill-doctor.ts",
     // Not glue: ~25 spawned subcommands that read a project, transform it, write
     // it back and print. The transforms they call are in src/tools/lib/project-isc.ts,
@@ -180,8 +179,8 @@ export default {
   // symlink. Every entry below is either a symlink farm (agent config dirs, the installed
   // test homes, the vendored skill node_modules) or bulk the suite never reads.
   ignorePatterns: [
-    // Kept, minus its one symlink: algorithm-review.test.ts asserts on the real presence
-    // of .agents/skills/algorithm-update/SKILL.md to detect a maintainer checkout.
+    // Kept, minus its one symlink: maintainer.test.ts asserts on the real presence
+    // of .agents/skills/reaction-audit/SKILL.md to detect a maintainer checkout.
     ".agents/skills/klint-rules",
     ".claude",
     ".codex",
