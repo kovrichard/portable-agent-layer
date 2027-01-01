@@ -118,16 +118,18 @@ describe("a stop held by an unattended run", () => {
 });
 
 describe("a stop before a minimum run's floor", () => {
-  function startMinimumRun(untilOffsetMs: number) {
+  function startMinimumRun(untilOffsetMs: number, latestEndOffsetMs?: number) {
     const now = new Date();
+    const after = (ms: number) => new Date(now.getTime() + ms);
     writeRun(
       newRun({
         kind: "minimum",
         scope: scopeOf(repo),
-        until: new Date(now.getTime() + untilOffsetMs),
-        now: new Date(now.getTime() - 3_600_000),
+        until: after(untilOffsetMs),
+        now: after(-3_600_000),
         goal: "a tight launch post",
         bar: ["clarity: 9/10, reread against the brief"],
+        latestEnd: latestEndOffsetMs === undefined ? undefined : after(latestEndOffsetMs),
       })
     );
   }
@@ -148,6 +150,15 @@ describe("a stop before a minimum run's floor", () => {
 
     expect(stop().stdout).toContain("the floor is reached");
     expect(stop("Summary.", true).stdout).not.toContain('"decision":"block"');
+  });
+
+  test("past the floor is sent back every time while a target keeps the run going", () => {
+    startMinimumRun(-60_000, 3_600_000);
+
+    for (const active of [false, true])
+      expect(stop("Done.", active).stdout).toContain(
+        "but clarity has no score yet (target 9/10)"
+      );
   });
 });
 

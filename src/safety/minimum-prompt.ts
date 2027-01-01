@@ -5,7 +5,15 @@
  * on the rounds logged, so a push-back that demands a missing round skips none.
  */
 
-import { isOver, type MinimumRound, minutesLeft, type Run } from "./run-mode";
+import { missedTargets, missedText, targetsPastFloor } from "./minimum-targets";
+import {
+  isOver,
+  latestEndLabel,
+  type MinimumRound,
+  minutesLeft,
+  type Run,
+  untilLabel,
+} from "./run-mode";
 
 export interface Lens {
   name: string;
@@ -49,6 +57,10 @@ export const ROUND_COMMAND =
 const ONLY_THE_USER =
   "Only the user ends a minimum run early; do not ask, decide and keep going.";
 
+export const END_WITH_REASON = 'pal cli minimum end --why "<why>"';
+
+const HONEST_WAY_OUT = `When no pass you can do would raise a missed score, or only the user can unblock it, run \`${END_WITH_REASON}\` and say why in your summary. Never raise a score to get out.`;
+
 export function lensFor(blocks: number): Lens {
   return LENSES[blocks % LENSES.length] as Lens;
 }
@@ -81,11 +93,17 @@ function barLines(run: Run): string[] {
 }
 
 function header(run: Run, now: Date): string {
+  if (isOver(run, now))
+    return `Minimum run: the floor passed at ${untilLabel(run)}, but ${missedText(targetsPastFloor(run, now))}. Go on until every target is reached, until ${latestEndLabel(run)} at the latest.`;
+
   return `Minimum run: ${minutesLeft(run, now)} min left before the floor. You may not stop yet.`;
 }
 
-function footer(): string[] {
-  return [`When the pass is done, log it: \`${ROUND_COMMAND}\``, ONLY_THE_USER];
+function footer(run: Run, now: Date): string[] {
+  return [
+    `When the pass is done, log it: \`${ROUND_COMMAND}\``,
+    isOver(run, now) ? HONEST_WAY_OUT : ONLY_THE_USER,
+  ];
 }
 
 function skippedRoundPrompt(run: Run, now: Date): string {
@@ -93,7 +111,7 @@ function skippedRoundPrompt(run: Run, now: Date): string {
     header(run, now),
     "You stopped without logging a round. Do one pass on the weakest part, check it against the bar, then log it.",
     `Goal: ${run.goal ?? ""}`,
-    ...footer(),
+    ...footer(run, now),
   ].join("\n");
 }
 
@@ -107,20 +125,20 @@ function passPrompt(run: Run, now: Date): string {
     ...lastRoundLines(run),
     `Next pass, lens "${lens.name}": ${lens.text}`,
     "Then fix the weakest part you find, and score honestly: a score that only rises is not a check.",
-    ...footer(),
+    ...footer(run, now),
   ].join("\n");
 }
 
 const ASKED =
   "Your reply asks the user something. Questions belong in the intake, not the floor: pick the sensible default yourself, say which in the next round's --did, and keep going.";
 
-/** The push-back for a stop before the floor, or null once the floor has passed. */
+/** The push-back for a stop before the floor, or after it while a target keeps the run going; else null. */
 export function minimumStopReason(
   run: Run,
   now: Date = new Date(),
   replyAsked = false
 ): string | null {
-  if (isOver(run, now)) return null;
+  if (isOver(run, now) && targetsPastFloor(run, now).length === 0) return null;
   const prompt = skippedRound(run) ? skippedRoundPrompt(run, now) : passPrompt(run, now);
 
   return replyAsked ? `${ASKED}\n${prompt}` : prompt;
@@ -131,6 +149,30 @@ export function nextLensName(run: Run): string | null {
   return skippedRound(run) ? null : lensFor(roundCount(run)).name;
 }
 
+/** What `start` asks for: the user hears of the latest end before the run can pass its floor. */
+export function firstPassRequest(run: Run): string {
+  const pass =
+    "Do a pass, check it against the bar, then log it with `pal cli minimum round`. Stopping before the floor is refused.";
+
+  if (!run.latestEnd) return pass;
+
+  return `Before the first pass, write the user one short message: the goal, the bar, the floor, that the run goes on after it while a score is under its target, until ${latestEndLabel(run)} at the latest, and that any message from them after the floor ends it.\n${pass}`;
+}
+
+function missedSentence(run: Run, opening: string): string {
+  const missed = run.latestEnd ? missedTargets(run) : [];
+
+  return missed.length ? ` ${opening}: ${missedText(missed)}.` : "";
+}
+
+export function endedLine(run: Run, early: boolean): string {
+  const ended = early
+    ? `Ended the minimum run before its floor at ${untilLabel(run)}.`
+    : `Ended the minimum run; its floor was ${untilLabel(run)}.`;
+
+  return `${ended}${missedSentence(run, "Targets missed")}`;
+}
+
 export function floorReachedMessage(run: Run): string {
-  return `Minimum run: the floor is reached (${run.rounds?.length ?? 0} rounds logged). Do a final check against the bar, log the final round with \`${ROUND_COMMAND}\`, then summarise for the user: the goal, the final scores per bar dimension, what changed across the rounds, and what is still weakest.`;
+  return `Minimum run: the floor is reached (${run.rounds?.length ?? 0} rounds logged). Do a final check against the bar, log the final round with \`${ROUND_COMMAND}\`, then summarise for the user: the goal, the final scores per bar dimension, what changed across the rounds, and what is still weakest.${missedSentence(run, "It ends with a target missed, so say that too")}`;
 }

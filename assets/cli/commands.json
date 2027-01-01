@@ -2287,7 +2287,7 @@
     {
       "name": "minimum",
       "summary": "Keep working at least until a floor time, improving the weakest part each pass",
-      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early.",
+      "details": "Example:\n  pal cli minimum start --for 30m --goal \"…\" --bar \"clarity: 9/10, reread against the brief\"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round's weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent's own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it.",
       "commands": [
         {
           "name": "start",
@@ -2314,9 +2314,9 @@
             {
               "name": "bar",
               "type": "string",
-              "value": "<dim: target, how checked>",
+              "value": "<dim: n/10, how checked>",
               "multiple": true,
-              "description": "A bar dimension with its target and check (repeat)"
+              "description": "A bar dimension with its target out of ten and check (repeat)"
             }
           ]
         },
@@ -2327,8 +2327,8 @@
             {
               "name": "scores",
               "type": "string",
-              "value": "<text>",
-              "description": "Score per bar dimension"
+              "value": "<dim: n/10, ...>",
+              "description": "Score per bar dimension, by its name"
             },
             {
               "name": "weakest",
@@ -2350,7 +2350,15 @@
         },
         {
           "name": "end",
-          "summary": "End the run, before the floor only when the user asks"
+          "summary": "End the run, before the floor only when the user asks",
+          "options": [
+            {
+              "name": "why",
+              "type": "string",
+              "value": "<why>",
+              "description": "Why no further pass would reach a missed target; needed from the agent when one is missed after the floor"
+            }
+          ]
         }
       ]
     },

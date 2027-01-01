@@ -3,11 +3,13 @@
  * deadline or a floor for the current project or folder. The hooks enforce it.
  */
 
-import { runPicksTasks } from "../context/mode";
+import { runPassesFloor, runPicksTasks } from "../context/mode";
 import { progressSession } from "../progress/progress-session";
 import { scopeOf } from "../progress/progress-tree";
 import { logDeadlineRun, logRunStarted } from "../safety/deadline-events";
 import { logMinimum } from "../safety/minimum-events";
+import { endedLine, firstPassRequest } from "../safety/minimum-prompt";
+import { scoreProblem, targetProblem } from "../safety/minimum-targets";
 import { recordRunEstimate } from "../safety/run-estimates";
 import {
   agendaRequest,
@@ -16,6 +18,7 @@ import {
   describeRun,
   estimateMinutesFrom,
   isOver,
+  latestEndFor,
   minutesLeft,
   newRun,
   numbered,
@@ -249,6 +252,10 @@ function markDone(values: { early?: string }): number {
   return 0;
 }
 
+function refuseFor(problem: string | null): void {
+  if (problem) throw new UsageError(problem);
+}
+
 function startMinimum(values: {
   for?: string;
   until?: string;
@@ -260,23 +267,24 @@ function startMinimum(values: {
   if (!values.goal?.trim()) throw new UsageError("give what the run is for with --goal");
 
   if (!values.bar?.length)
-    throw new UsageError(
-      'give each bar dimension with --bar "<dim: target, how checked>"'
-    );
+    throw new UsageError('give each bar dimension with --bar "<dim: n/10, how checked>"');
+  const passesFloor = runPassesFloor(process.cwd());
+
+  if (passesFloor) refuseFor(targetProblem(values.bar));
   const now = new Date();
+  const until = deadline(values);
   const run = newRun({
     kind: "minimum",
     scope: currentScope(),
-    until: deadline(values),
+    until,
     now,
     goal: values.goal,
     bar: values.bar,
+    latestEnd: passesFloor ? latestEndFor(now, until) : undefined,
   });
   writeRun(withCurrentSession(run));
   logMinimum("started", run, now, { content: { goal: run.goal, bar: run.bar } });
-  console.log(
-    `${describeRun(run, now)}\nDo a pass, check it against the bar, then log it with \`pal cli minimum round\`. Stopping before the floor is refused.`
-  );
+  console.log(`${describeRun(run, now)}\n${firstPassRequest(run)}`);
 
   return 0;
 }
@@ -295,6 +303,8 @@ function logRound(values: { scores?: string; weakest?: string; did?: string }): 
   };
   const found = runOf("minimum");
   if (!found) return noRun("minimum");
+
+  if (found.latestEnd) refuseFor(scoreProblem(found.bar ?? [], round.scores));
   const now = new Date();
   const run = withCurrentSession(found);
   const rounds = [...(run.rounds ?? []), { at: now.toISOString(), ...round }];
@@ -306,18 +316,15 @@ function logRound(values: { scores?: string; weakest?: string; did?: string }): 
   return 0;
 }
 
-function endMinimum(): number {
+function endMinimum(values: { why?: string }): number {
+  const why = values.why === undefined ? undefined : required(values.why, "--why");
   const run = runOf("minimum");
   if (!run) return noRun("minimum");
   const now = new Date();
   const early = !isOver(run, now);
-  logMinimum("ended", run, now, { early });
+  logMinimum("ended", run, now, { early, ...(why && { content: { why } }) });
   clearRun(run.scope);
-  console.log(
-    early
-      ? `Ended the minimum run before its floor at ${untilLabel(run)}.`
-      : `Ended the minimum run; its floor was ${untilLabel(run)}.`
-  );
+  console.log(endedLine(run, early));
 
   return 0;
 }
@@ -326,7 +333,7 @@ export const minimumCommand = group({
   summary:
     "Keep working at least until a floor time, improving the weakest part each pass",
   details:
-    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early.',
+    'Example:\n  pal cli minimum start --for 30m --goal "…" --bar "clarity: 9/10, reread against the brief"\n\nBefore the floor, a stop is sent back with the goal, the bar, the last round\'s weakest point and a rotating lens (fresh-context critic, skeptic, simplify, …). Questions and the agent\'s own end are refused, so only you can end it early. In a project set to proactive, the run goes on after the floor while a score is under its target, for at most as long again; your next message ends it.',
   commands: {
     start: leaf({
       summary: "Start a minimum run with its goal and bar",
@@ -337,8 +344,8 @@ export const minimumCommand = group({
         bar: {
           type: "string",
           multiple: true,
-          value: "<dim: target, how checked>",
-          description: "A bar dimension with its target and check (repeat)",
+          value: "<dim: n/10, how checked>",
+          description: "A bar dimension with its target out of ten and check (repeat)",
         },
       },
       run: ({ values }) => startMinimum(values),
@@ -349,8 +356,8 @@ export const minimumCommand = group({
       options: {
         scores: {
           type: "string",
-          value: "<text>",
-          description: "Score per bar dimension",
+          value: "<dim: n/10, ...>",
+          description: "Score per bar dimension, by its name",
         },
         weakest: { type: "string", value: "<text>", description: "The weakest part now" },
         did: { type: "string", value: "<text>", description: "What this pass changed" },
@@ -363,7 +370,15 @@ export const minimumCommand = group({
     }),
     end: leaf({
       summary: "End the run, before the floor only when the user asks",
-      run: endMinimum,
+      options: {
+        why: {
+          type: "string",
+          value: "<why>",
+          description:
+            "Why no further pass would reach a missed target; needed from the agent when one is missed after the floor",
+        },
+      },
+      run: ({ values }) => endMinimum(values),
     }),
   },
 });

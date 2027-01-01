@@ -2,7 +2,7 @@
  * What the hooks do while a run is on: refuse tool calls past the deadline,
  * refuse questions and delegation while unattended, keep an unattended agent
  * from stopping with work left, push a minimum run's agent back until its
- * floor, and say where the run stands.
+ * floor or its targets, and say where the run stands.
  */
 
 import { resolve } from "node:path";
@@ -10,11 +10,18 @@ import { replyAsks } from "../opinions/interaction";
 import { scopeOf } from "../progress/progress-tree";
 import { logDeadlineRun } from "./deadline-events";
 import { logMinimum } from "./minimum-events";
-import { floorReachedMessage, minimumStopReason, nextLensName } from "./minimum-prompt";
+import {
+  END_WITH_REASON,
+  floorReachedMessage,
+  minimumStopReason,
+  nextLensName,
+} from "./minimum-prompt";
+import { missedText, targetsPastFloor } from "./minimum-targets";
 import {
   clearRun,
   describeRun,
   isOver,
+  latestEndLabel,
   minutesLeft,
   type Run,
   readRun,
@@ -88,8 +95,28 @@ function earlyEndMessage(run: Run, now: Date): string {
   return `Minimum run: the floor is at ${untilLabel(run)} (${minutesLeft(run, now)} min left). Only the user ends a minimum run early, by running \`pal cli minimum end\` themselves (in Claude Code: \`! pal cli minimum end\`, or from any terminal). Keep doing passes and logging rounds.`;
 }
 
+/** What still keeps the run going past its floor; the safety cap releases it there too. */
+function missedPastFloor(run: Run, now: Date) {
+  return run.stopBlocks >= MAX_STOP_BLOCKS ? [] : targetsPastFloor(run, now);
+}
+
+const givesReason = (command: string | undefined): boolean =>
+  /\s--why(?:[=\s]|$)/.test(command ?? "");
+
+function pastFloorRefusal(run: Run, call: RunToolCall, now: Date): string | null {
+  const missed = missedPastFloor(run, now);
+  if (missed.length === 0) return null;
+
+  if (endsMinimumRun(call.command) && !givesReason(call.command))
+    return `Minimum run: ${missedText(missed)}, so it goes on until ${latestEndLabel(run)} at the latest. Do the next pass. When no pass you can do would raise a missed score, end it with the reason: \`${END_WITH_REASON}\`.`;
+
+  if (!ASK_TOOLS.has(call.tool.toLowerCase())) return null;
+
+  return `Minimum run: no questions while it is on. Pick the sensible default and note it in the next round's --did. When only the user can unblock a missed target, end the run with \`${END_WITH_REASON}\`, then ask.`;
+}
+
 function minimumRefusal(run: Run, call: RunToolCall, now: Date): string | null {
-  if (isOver(run, now)) return null;
+  if (isOver(run, now)) return pastFloorRefusal(run, call, now);
 
   if (endsMinimumRun(call.command)) return earlyEndMessage(run, now);
 
@@ -174,8 +201,9 @@ function pushBack(run: Run, reply: string, now: Date): string {
   };
   writeRun(blocked);
   logMinimum("blocked", blocked, now, { lens });
+  const endsBeforeFloor = blocked.stopBlocks >= MAX_STOP_BLOCKS && !isOver(run, now);
 
-  return blocked.stopBlocks >= MAX_STOP_BLOCKS ? `${reason}\n${LAST_PUSH_BACK}` : reason;
+  return endsBeforeFloor ? `${reason}\n${LAST_PUSH_BACK}` : reason;
 }
 
 /** The push-back for a minimum run's agent that tries to stop, or null to let it stop. Counts each block. */
@@ -185,7 +213,11 @@ export function minimumStopGate(
   now: Date = new Date()
 ): string | null {
   const run = runIn(cwd, now);
-  if (run?.kind !== "minimum" || run.done) return null;
+  if (run?.kind !== "minimum") return null;
+
+  if (missedPastFloor(run, now).length > 0) return pushBack(run, reply, now);
+
+  if (run.done) return null;
 
   if (isOver(run, now)) return finishAtFloor(run, now);
 

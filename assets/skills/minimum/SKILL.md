@@ -31,7 +31,7 @@ Work on $ARGUMENTS until at least the floor the user set, improving the weakest 
    - a reference or brief to check the work against;
    - constraints: what must not change, and what is out of scope.
 3. Write the goal: one sentence saying what good looks like, for whom.
-4. Write the bar: 2-5 dimensions, each as `<dimension>: <target>, <how it is checked>`. A check is something you can carry out (run, reread, compare, count), never "looks good". One line per kind of task shows the level:
+4. Write the bar: 2-5 dimensions, each as `<dimension>: <n/10>, <what that score means and how it is checked>`, for example `tests: 9/10, every new test fails without its change`. Keep the name short, because every round scores it by that name. Set the target where the work is good enough for the person it is for, not at 10 by habit. A check is something you can carry out (run, reread, compare, count), never "looks good". One line per kind of task shows the level:
    - **Code**: tests pass and every new test is break-checked; one review pass; edge cases listed and covered.
    - **Writing**: reread against the brief; the reader's top questions answered; a length target.
    - **Research**: N primary sources read; counter-evidence searched for; every claim cited.
@@ -43,13 +43,13 @@ Work on $ARGUMENTS until at least the floor the user set, improving the weakest 
 ### 2. Start the run
 
 ```bash
-pal cli minimum start --for <30m|2h|1h30m> --goal "<what good looks like>" --bar "<dimension: target, how checked>" --bar "<dimension: target, how checked>"
-pal cli minimum start --until <HH:MM> --goal "<what good looks like>" --bar "<dimension: target, how checked>"
+pal cli minimum start --for <30m|2h|1h30m> --goal "<what good looks like>" --bar "<dimension: n/10, how checked>" --bar "<dimension: n/10, how checked>"
+pal cli minimum start --until <HH:MM> --goal "<what good looks like>" --bar "<dimension: n/10, how checked>"
 ```
 
-Repeat `--bar` once per dimension. The command fails when a run (a time box, an unattended run or another minimum run) is already on in this folder; tell the user which one and let them end it.
+Repeat `--bar` once per dimension. `start` prints the rules of this run and what to do before the first pass; follow them. The command fails when a run (a time box, an unattended run or another minimum run) is already on in this folder; tell the user which one and let them end it.
 
-### 3. Loop until the floor
+### 3. Loop until the hook lets you finish
 
 1. Do a pass on the work.
 2. Check the result against every bar dimension with the check the bar names. When the check is a tool (tests, a build, a source), run it.
@@ -84,11 +84,11 @@ The lenses rotate in this order, one per logged round:
 | verify | Verify the claim or assumption the work leans on most with a tool or a source; correct the work if it fails. |
 | end-user | Use or read the work as the person it is for, start to finish; fix the first place they stumble. |
 
-You cannot end the run before the floor: the gate refuses your `pal cli minimum end`, even when the user asks for it. Only the user ends it early, by running `pal cli minimum end` themselves (in Claude Code `! pal cli minimum end`, or from any terminal); when they ask you to stop, tell them that command. When the user writes during the run, answer, then continue the passes. After a context compaction, run `pal cli minimum status` and resume from the last round.
+You cannot end the run before the floor: the gate refuses your `pal cli minimum end`, even when the user asks for it. Only the user ends it early, by running `pal cli minimum end` themselves (in Claude Code `! pal cli minimum end`, or from any terminal); when they ask you to stop, tell them that command. When the user writes before the floor, answer, then continue the passes. After a context compaction, run `pal cli minimum status` and resume from the last round.
 
-### 4. At the floor
+### 4. The end
 
-The first stop after the floor is answered once with "the floor is reached". Then:
+From the floor on, the hook answers a stop by the rules `start` printed. Once it says "the floor is reached":
 
 1. Do a final check against every bar dimension, running each tool check again.
 2. Log the final round with `pal cli minimum round`.
@@ -104,7 +104,7 @@ The final message, each part one line or a short list:
 - **What changed** — the number of rounds and the main change of each, in order.
 - **Still weakest** — the weakest part now, and what a further pass would do about it.
 - **How it was checked** — the checks that were run and their results (test counts, sources read, the comparison made).
-- **Floor** — reached at HH:MM, or not reached because the safety cap released the run.
+- **Floor** — reached at HH:MM, or not reached because the safety cap released the run; when the run ended, and every target it missed with the reason.
 
 ## When to use
 
