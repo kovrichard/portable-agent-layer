@@ -24,6 +24,8 @@ export interface RunEstimateRecord {
   fallbacks: string[];
   logEntries: number;
   stopBlocks: number;
+  picksTasks: boolean;
+  doneEarly: string | null;
   stats: object | null;
 }
 
@@ -53,6 +55,8 @@ export function runEstimateRecord(
     fallbacks: run.fallbacks,
     logEntries: run.log.length,
     stopBlocks: run.stopBlocks,
+    picksTasks: run.picksTasks === true,
+    doneEarly: run.doneEarly ?? null,
     stats,
   };
 }

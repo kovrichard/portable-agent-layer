@@ -7,6 +7,7 @@ import { compactionNearTable } from "./compaction-near";
 import { compactionsTable } from "./compactions";
 import { contextFootprintTable } from "./context-footprint";
 import { contextInjectionsTable } from "./context-injections";
+import { deadlineRunsTable } from "./deadline-runs";
 import { doctorRunsTable } from "./doctor-runs";
 import { heartbeatsTable } from "./heartbeats";
 import { honeytokenHitsTable } from "./honeytoken-hits";
@@ -52,6 +53,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   compactionsTable as SilverTable<unknown, unknown>,
   contextFootprintTable as SilverTable<unknown, unknown>,
   contextInjectionsTable as SilverTable<unknown, unknown>,
+  deadlineRunsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
   honeytokenHitsTable as SilverTable<unknown, unknown>,

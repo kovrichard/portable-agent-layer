@@ -1,7 +1,8 @@
 /**
  * Whether the user keeps what the agent did without being asked in a project,
- * and whether being corrected for not doing what was asked became more common.
- * The bars were set before the first project was switched to proactive.
+ * whether being corrected for not doing what was asked became more common, and
+ * how much of an unattended run's time is left unused. The bars were set before
+ * the first project was switched to proactive.
  */
 
 import { type SettingTree, withValueAt } from "../core/setting-path";
@@ -10,6 +11,7 @@ import { readTurns, type Turn } from "../opinions/adaptation-turns";
 import type { CorrectionKindName } from "../opinions/correction-kind";
 import { type OpinionEffect, opinionEffect } from "../opinions/correction-rates";
 import type { Reaction } from "../opinions/interaction-reaction";
+import { type UnattendedRun, unattendedRunsSince } from "../silver/deadline-runs";
 import { replyModesSince } from "../silver/reply-modes";
 import { loggedReverts, type Revert } from "../silver/reverts";
 import { settingChanges } from "../silver/setting-changes";
@@ -17,15 +19,20 @@ import { measuredTurns } from "../silver/turns";
 import { type UnaskedWork, unaskedWorkSince } from "../silver/unasked-work";
 import { actsUnasked } from "./mode";
 
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const BASELINE_DAYS = 30;
 const NOT_WHAT_WAS_ASKED: CorrectionKindName = "off-instruction";
+/** The 57% unused that set the bar was measured on runs this long. */
+const RUN_MINUTES_AT_LEAST = 60;
 
 export const BARS = {
   judged: 30,
   kept: 0.7,
   stopUnderKept: 0.5,
   correctionsAtMost: 1.2,
+  runs: 8,
+  unusedUnder: 0.25,
 } as const;
 
 export interface Period {
@@ -51,6 +58,16 @@ export interface JudgedCommit extends Omit<Answer, "outcome"> {
 
 type KeptVerdict = "too-early" | "met" | "under-bar" | "stop";
 type CorrectionsVerdict = "too-early" | "met" | "above-bar";
+type UnusedVerdict = "too-early" | "met" | "above-bar";
+
+/** Over the runs that were marked done. */
+export interface RunTime {
+  runs: number;
+  plannedMinutes: number;
+  unusedMinutes: number;
+  /** Past their deadline and never marked done: the agent crashed or gave up, or the user ended them. */
+  neverDone: number;
+}
 
 export interface UnaskedReport {
   project: string;
@@ -63,6 +80,11 @@ export interface UnaskedReport {
   keptVerdict: KeptVerdict;
   corrections: OpinionEffect;
   correctionsVerdict: CorrectionsVerdict;
+  /** Unattended runs that did only the approved list, from 30 days before the switch on. */
+  listOnlyRuns: RunTime;
+  /** Unattended runs that went on with tasks they picked themselves. */
+  pickingRuns: RunTime;
+  unusedVerdict: UnusedVerdict;
 }
 
 /** The last time the project's agent was set to act unasked, replayed from the recorded setting changes. */
@@ -199,6 +221,59 @@ export function correctionsVerdictOf({
   return after.per100 <= before.per100 * BARS.correctionsAtMost ? "met" : "above-bar";
 }
 
+export function unusedVerdictOf({
+  runs,
+  plannedMinutes,
+  unusedMinutes,
+}: RunTime): UnusedVerdict {
+  if (runs < BARS.runs) return "too-early";
+
+  return unusedMinutes < plannedMinutes * BARS.unusedUnder ? "met" : "above-bar";
+}
+
+const isPastDeadline = ({ startedAt, plannedMinutes }: UnattendedRun, now: Date) =>
+  Date.parse(startedAt) + plannedMinutes * MINUTE_MS < now.getTime();
+
+function runTimeOf(runs: UnattendedRun[], now: Date): RunTime {
+  const done = runs.filter((run) => run.unusedMinutes !== null);
+  const neverDone = runs.filter(
+    (run) => run.unusedMinutes === null && isPastDeadline(run, now)
+  );
+  const total = (minutes: (run: UnattendedRun) => number | null) =>
+    done.reduce((sum, run) => sum + (minutes(run) ?? 0), 0);
+
+  return {
+    runs: done.length,
+    plannedMinutes: total((run) => run.plannedMinutes),
+    unusedMinutes: total((run) => run.unusedMinutes),
+    neverDone: neverDone.length,
+  };
+}
+
+function unattendedTime(
+  project: string,
+  since: Date,
+  end: string,
+  now: Date
+): Pick<UnaskedReport, "listOnlyRuns" | "pickingRuns" | "unusedVerdict"> {
+  const runs = unattendedRunsSince(project, since).filter(
+    (run) => run.plannedMinutes >= RUN_MINUTES_AT_LEAST && run.startedAt <= end
+  );
+  const pickingRuns = runTimeOf(
+    runs.filter((run) => run.picksTasks),
+    now
+  );
+
+  return {
+    listOnlyRuns: runTimeOf(
+      runs.filter((run) => !run.picksTasks),
+      now
+    ),
+    pickingRuns,
+    unusedVerdict: unusedVerdictOf(pickingRuns),
+  };
+}
+
 interface ProjectReply extends Reply {
   project: string | null;
 }
@@ -273,5 +348,6 @@ export function unaskedReport(
     keptVerdict: keptVerdictOf(kept, judged),
     corrections,
     correctionsVerdict: correctionsVerdictOf(corrections),
+    ...unattendedTime(project, baseline, end, now),
   };
 }

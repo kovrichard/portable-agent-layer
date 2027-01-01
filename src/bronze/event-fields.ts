@@ -310,6 +310,7 @@ export const EVENT_FIELDS = {
     "minutesLeft",
     "estimateMin",
     "done",
+    "picksTasks",
   ],
   minimum_run: [
     "change",

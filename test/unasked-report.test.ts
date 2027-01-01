@@ -10,6 +10,7 @@ import {
   keptVerdictOf,
   lastUnaskedPeriod,
   unaskedReport,
+  unusedVerdictOf,
 } from "../src/context/unasked-report";
 import { reload, settingsPath } from "../src/core/settings";
 import { appendTurn, type Turn } from "../src/opinions/adaptation-turns";
@@ -246,6 +247,15 @@ describe("the bars", () => {
     expect(correctionsVerdictOf(effect(9, "too-few"))).toBe("too-early");
     expect(correctionsVerdictOf(effect(9, "stale-labels"))).toBe("too-early");
   });
+
+  test("less than a quarter of the approved time may stay unused, over at least 8 runs", () => {
+    const unused = (runs: number, unusedMinutes: number) =>
+      unusedVerdictOf({ runs, plannedMinutes: 1000, unusedMinutes, neverDone: 0 });
+
+    expect(unused(7, 0)).toBe("too-early");
+    expect(unused(8, 249)).toBe("met");
+    expect(unused(8, 250)).toBe("above-bar");
+  });
 });
 
 describe("since when a project's agent acts unasked", () => {
@@ -330,8 +340,10 @@ describe("the report over the event log", () => {
       "Kept: 1 of 2 unasked commits (50%), 0 reverted, 1 corrected in your next message",
       "Left out: 1 waiting for your next message, 0 answered by a message PAL did not label, 0 no longer on any branch, 1 listed without a commit",
       "Corrected for not doing what you asked, per 100 messages: 100 before (1 in 1), 50 since (1 in 2)",
+      "Unattended time left unused, approved list only: no finished run yet; own tasks after it: no finished run yet",
       "Bar 1, at least 70% kept: too early, 2 of 30 commits",
       "Bar 2, those corrections at most 20% up: too early, there are too few messages or corrections to compare",
+      "Bar 3, under 25% unused with own tasks: too early, 0 of 8 runs",
       "Rejected:",
       "  2026-12-10 11:00  bbbbbbb  corrected (off-instruction)  `bbbbbbb`: a README line",
       "    you: why did you touch that?",
@@ -360,6 +372,8 @@ describe("the report over the event log", () => {
     const met = lines({
       keptVerdict: "met",
       correctionsVerdict: "met",
+      pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 249, neverDone: 0 },
+      unusedVerdict: "met",
       commits: [
         { ...commit, commit: "aaaaaaa", outcome: "reverted" },
         { ...commit, commit: "bbbbbbb", outcome: "unread" },
@@ -372,18 +386,28 @@ describe("the report over the event log", () => {
       "Left out: 0 waiting for your next message, 1 answered by a message PAL did not label, 2 no longer on any branch, 0 listed without a commit",
     ]);
     expect(met.slice(4)).toEqual([
+      "Unattended time left unused, approved list only: no finished run yet; own tasks after it: 25% (249 of 1000 min, 8 runs)",
       "Bar 1, at least 70% kept: met",
       "Bar 2, those corrections at most 20% up: met",
+      "Bar 3, under 25% unused with own tasks: met",
       "Rejected:",
       `  2026-12-10 10:00  aaaaaaa  reverted  a ${"long ".repeat(40).slice(0, 98)}`,
     ]);
     expect(
-      lines({ keptVerdict: "under-bar", correctionsVerdict: "above-bar" }).slice(4)
+      lines({
+        keptVerdict: "under-bar",
+        correctionsVerdict: "above-bar",
+        listOnlyRuns: { runs: 1, plannedMinutes: 100, unusedMinutes: 88, neverDone: 0 },
+        pickingRuns: { runs: 8, plannedMinutes: 1000, unusedMinutes: 250, neverDone: 0 },
+        unusedVerdict: "above-bar",
+      }).slice(4)
     ).toEqual([
+      "Unattended time left unused, approved list only: 88% (88 of 100 min, 1 run); own tasks after it: 25% (250 of 1000 min, 8 runs)",
       "Bar 1, at least 70% kept: not met",
       "Bar 2, those corrections at most 20% up: not met",
+      "Bar 3, under 25% unused with own tasks: not met",
     ]);
-    expect(lines({ keptVerdict: "stop" })[4]).toBe(
+    expect(lines({ keptVerdict: "stop" })[5]).toBe(
       "Bar 1, at least 70% kept: not met, and under 50%, where proactive mode is dropped"
     );
   });

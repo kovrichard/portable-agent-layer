@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ensureDir, paths } from "../core/paths";
+import { UNASKED_HEADING } from "../core/unasked-section";
 import { localHourMinute, localMinuteOfDay } from "../core/wall-clock";
 
 export type RunKind = "timebox" | "unattended" | "minimum";
@@ -40,6 +41,10 @@ export interface Run {
   stopBlocks: number;
   estimateMinutes?: number | null;
   sessions?: string[];
+  /** Fixed at the start, so the run keeps the rules the user approved when the mode changes under it. */
+  picksTasks?: boolean;
+  /** Why the run was marked done before its deadline. */
+  doneEarly?: string;
   goal?: string;
   bar?: string[];
   rounds?: MinimumRound[];
@@ -50,21 +55,50 @@ const MINUTE_MS = 60_000;
 const DAY_MINUTES = 1440;
 const FORGOTTEN_AFTER_MS = 12 * 60 * MINUTE_MS;
 
-export const DEFAULT_UNATTENDED_RULES = [
+const APPROVED_TASKS_ONLY = [
+  "Do only the approved tasks, then the fallbacks. Anything else goes in the report as a suggestion.",
+];
+
+export const PICKS_TASKS_RULES = [
+  "Do the approved tasks, then the fallbacks. With time left after those, pick your own until the deadline: the project's open tickets first, then its saved ideas. Take one you can finish alone before the deadline, that needs no decision from the user, costs nothing and can be fully undone. Skip one that another branch or session is already on.",
+  `Give each task you pick a new branch of its own from the branch pull requests go to, never merge it, and log why you picked it. Give these tasks their own list in the report, and list their commits under "${UNASKED_HEADING}" in your first reply once the user is back.`,
+];
+
+/** What the agenda has to say, because nowhere else does the user see these tasks beforehand. */
+export const PICKS_TASKS_IN_AGENDA =
+  "Say in the agenda: after the fallbacks the run picks its own tasks until the deadline, each on its own branch, never merged. Name the first three it would take; they need no answer. Pass each one the user strikes to `start` as a --rule, or log it when the run is already on. When the user named no task at all, open tickets that say when they are done make a clear agenda; each one still counts as a task the run picked, with a branch of its own.";
+
+const TELL_THE_AGENDA =
+  "The run is on. Before the first task, write the agenda to the user in one short message, because they may still be there to object: the tasks, the fallbacks, when the run ends and where the report goes.";
+
+/** What `start` asks for: agents that only read it in the skill began the work without a word. */
+export function agendaRequest(picksTasks = false): string {
+  return picksTasks ? `${TELL_THE_AGENDA} ${PICKS_TASKS_IN_AGENDA}` : TELL_THE_AGENDA;
+}
+
+const defaultRules = (tasks: string[]) => [
   "Nobody can answer until the deadline: never ask. Decide, log the decision and why with `pal cli unattended log`, and list open questions in the report.",
   "Before listing a question, search the project's notes and earlier sessions for an answer.",
-  "Do only the approved tasks, then the fallbacks. Anything else goes in the report as a suggestion.",
+  ...tasks,
   "Never delete, push, deploy or publish anything other than the report.",
   "One heavy process at a time. No subagents or workflows.",
   "Verify each step as you would with the user present, and log it when it lands.",
 ];
 
+export const DEFAULT_UNATTENDED_RULES = defaultRules(APPROVED_TASKS_ONLY);
+
 export const GIT_RULE =
   "Work on a branch, one logical step per commit, staging only your own changes. Never push.";
 
 /** The default rules, plus the commit rule when the work happens in a git repository. */
-export function unattendedRules(inGitRepo: boolean, extra: string[] = []): string[] {
-  return [...DEFAULT_UNATTENDED_RULES, ...(inGitRepo ? [GIT_RULE] : []), ...extra];
+export function unattendedRules(
+  inGitRepo: boolean,
+  extra: string[] = [],
+  picksTasks = false
+): string[] {
+  const rules = picksTasks ? defaultRules(PICKS_TASKS_RULES) : DEFAULT_UNATTENDED_RULES;
+
+  return [...rules, ...(inGitRepo ? [GIT_RULE] : []), ...extra];
 }
 
 function runDir(): string {
@@ -179,11 +213,13 @@ export function newRun(fields: {
   fallbacks?: string[];
   rules?: string[];
   estimateMinutes?: number | null;
+  picksTasks?: boolean;
   goal?: string;
   bar?: string[];
 }): Run {
   return {
     ...(fields.estimateMinutes ? { estimateMinutes: fields.estimateMinutes } : {}),
+    ...(fields.picksTasks ? { picksTasks: true } : {}),
     ...(fields.kind === "minimum"
       ? {
           goal: fields.goal ?? "",
@@ -215,7 +251,7 @@ export function minutesLeft(run: Run, now: Date = new Date()): number {
   return Math.max(0, Math.ceil((Date.parse(run.until) - now.getTime()) / MINUTE_MS));
 }
 
-function numbered(items: string[]): string[] {
+export function numbered(items: string[]): string[] {
   return items.map((item, i) => `  ${i + 1}. ${item}`);
 }
 

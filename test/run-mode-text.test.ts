@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { UNASKED_HEADING } from "../src/core/unasked-section";
 import { scopeOf } from "../src/progress/progress-tree";
 import {
   clearRun,
@@ -12,6 +13,8 @@ import {
   isOver,
   minutesLeft,
   newRun,
+  PICKS_TASKS_IN_AGENDA,
+  PICKS_TASKS_RULES,
   type Run,
   readRun,
   unattendedRules,
@@ -192,6 +195,44 @@ describe("unattended rules", () => {
       "no downloads",
     ]);
   });
+
+  test("of a run that picks its own tasks swap only the rule about which tasks", () => {
+    const [approvedOnly, ...rest] = DEFAULT_UNATTENDED_RULES.slice(2);
+    expect(approvedOnly).toStartWith("Do only the approved tasks");
+    expect(unattendedRules(true, ["no downloads"], true)).toEqual([
+      ...DEFAULT_UNATTENDED_RULES.slice(0, 2),
+      ...PICKS_TASKS_RULES,
+      ...rest,
+      GIT_RULE,
+      "no downloads",
+    ]);
+  });
+
+  test.each([
+    "needs no decision from the user",
+    "costs nothing",
+    "can be fully undone",
+    "until the deadline",
+    "a new branch of its own",
+    "never merge it",
+  ])("let a run pick only what the user agreed to: %p", (limit) => {
+    expect(PICKS_TASKS_RULES.join(" ")).toContain(limit);
+  });
+
+  test.each([
+    "each on its own branch, never merged",
+    "Name the first three",
+    "they need no answer",
+    "--rule",
+    "log it when the run is already on",
+    "each one still counts as a task the run picked",
+  ])("make the agenda say it before the run starts: %p", (part) => {
+    expect(PICKS_TASKS_IN_AGENDA).toContain(part);
+  });
+
+  test("ask for the picked commits under the heading the mode report counts", () => {
+    expect(PICKS_TASKS_RULES.join(" ")).toContain(`"${UNASKED_HEADING}"`);
+  });
 });
 
 describe("describeRun", () => {
@@ -278,6 +319,13 @@ describe("stop messages", () => {
     start("unattended");
     expect(unattendedStopReason(CWD, BEFORE)).toBe(
       "Unattended until 16:30 (20 min left): the user is not here to take a reply. Log the step you finished, then take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run `pal cli unattended done`."
+    );
+  });
+
+  test("before the deadline, when the run picks its own tasks: go on, or say why not", () => {
+    start("unattended", { picksTasks: true });
+    expect(unattendedStopReason(CWD, BEFORE)).toBe(
+      'Unattended until 16:30 (20 min left): the user is not here to take a reply. Log the step you finished, then take the next approved task, a fallback, or, when none is left, a task you pick as the run\'s rules say (`pal cli unattended status`). Keep the draft report current. When nothing is left that you can finish alone and the report is written, run `pal cli unattended done --early "<why>"`.'
     );
   });
 
