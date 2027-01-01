@@ -7,7 +7,6 @@ import { sessionDir } from "../core/session-dir";
 import { reactionTo } from "../opinions/interaction-reaction";
 import { progressSession } from "./progress-session";
 import { readTree, scopeOf } from "./progress-tree";
-import { attachFactoryPrs } from "./progress-tree-factory";
 import { type GhRunner, ghPrView, settleAttachedPrs } from "./progress-tree-prs";
 import {
   renderCompactedContext,
@@ -33,7 +32,6 @@ export function loadProgressTreeContext(
   hookSession?: string,
   gh: GhRunner = ghPrView
 ): string {
-  attachFactoryPrs(scopeOf(cwd));
   settleAttachedPrs(scopeOf(cwd), cwd, { gh });
 
   const tree = sessionTree(cwd, hookSession);
