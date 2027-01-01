@@ -1877,8 +1877,26 @@
     },
     {
       "name": "mode",
-      "summary": "How a project set to proactive is doing",
+      "summary": "How much PAL does on its own, per project, and how that is going",
       "commands": [
+        {
+          "name": "set",
+          "summary": "See or change the level: with a slider in a terminal, or by its name",
+          "details": "Levels, each adding to the one before:\n  reactive    Does what you asked and offers the rest.\n  proactive   Also does local work that serves the goal, when it can be fully undone.\n  delivering  Also pushes its own branches, opens pull requests and settles open questions. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n  autonomous  Also merges, releases, deletes and spends, within the limits you set. Not switched on yet: for now it works like Proactive and still asks before it pushes, merges, releases, deletes or spends.\n\nIt changes the project of this folder, or the default when the folder belongs to no project. Only you can change a level: PAL refuses it when an agent tries.",
+          "args": "[level]",
+          "options": [
+            {
+              "name": "default",
+              "type": "boolean",
+              "description": "The level of projects without their own"
+            },
+            {
+              "name": "project",
+              "type": "string",
+              "description": "Another project, by its name"
+            }
+          ]
+        },
         {
           "name": "report",
           "summary": "How much of the work done without being asked you kept",

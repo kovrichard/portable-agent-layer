@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readSettingsSchema } from "../src/cli/doctor/state";
 import { buildSystemReminder } from "../src/context/context";
-import { modeFor, scopeRules, selfCheckWording } from "../src/context/mode";
+import {
+  actsUnasked,
+  modeFor,
+  runPassesFloor,
+  runPicksTasks,
+  scopeRules,
+  selfCheckWording,
+  waitsForPowers,
+} from "../src/context/mode";
+import { MODES } from "../src/core/modes";
 import { assets } from "../src/core/paths";
-import { reload } from "../src/core/settings";
+import { raw, reload } from "../src/core/settings";
 import { getPromptContext } from "../src/hooks/handlers/inject-retrieval";
 import { getSteeringReminder } from "../src/opinions/steering";
 import { addProject, checkout, freshBindingsHome } from "./lib/bindings-fixture";
@@ -59,6 +69,37 @@ describe("the mode of a folder", () => {
 
     expect(modeFor(shop)).toBe("reactive");
     expect(modeFor(blog)).toBe("reactive");
+  });
+});
+
+describe("the levels above proactive", () => {
+  test("act exactly as proactive does until their powers open", () => {
+    const actsAt = (mode: string) => {
+      setMode({ projects: { shop: mode } });
+
+      return {
+        scope: scopeRules(shop),
+        checks: selfCheckWording(shop),
+        picks: runPicksTasks(shop),
+        passes: runPassesFloor(shop),
+        unasked: actsUnasked(raw(), "shop"),
+      };
+    };
+
+    expect(actsAt("delivering")).toEqual(actsAt("proactive"));
+    expect(actsAt("autonomous")).toEqual(actsAt("proactive"));
+    expect(actsAt("reactive")).not.toEqual(actsAt("proactive"));
+  });
+
+  test("are the only ones that wait for a power", () => {
+    expect(MODES.filter(waitsForPowers)).toEqual(["delivering", "autonomous"]);
+  });
+
+  test("are values the settings file accepts", () => {
+    const mode = readSettingsSchema()?.properties?.mode.properties;
+
+    expect(mode?.default.enum).toEqual([...MODES]);
+    expect(mode?.projects.additionalProperties).toMatchObject({ enum: [...MODES] });
   });
 });
 

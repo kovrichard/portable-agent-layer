@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import type declaredSchema from "../assets/schema/settings.schema.json";
-import { type SchemaNode, unknownSettingsKeys } from "../src/cli/doctor/state";
-import { settingsValueProblems } from "../src/cli/settings-values";
+import { unknownSettingsKeys } from "../src/cli/doctor/state";
+import { type SchemaNode, settingsValueProblems } from "../src/cli/settings-values";
 import type { PalSettingsData } from "../src/core/settings";
 
 const SCHEMAS = resolve(import.meta.dir, "..", "assets", "schema");

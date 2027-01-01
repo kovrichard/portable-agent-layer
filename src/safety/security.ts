@@ -5,6 +5,8 @@
 
 import { lstatSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { COMMAND_PREFIX } from "../core/command-prefix";
+import { MODES } from "../core/modes";
 import { palHome, platform } from "../core/paths";
 import { managingCommand } from "./managing-commands";
 import { protectedWriteReason } from "./shell-writes";
@@ -312,8 +314,18 @@ function unquotedSegments(cmd: string): string[] {
   return splitOnUnquotedSeparators(cmd).map((piece) => piece.text.trim());
 }
 
+const PAL_PROGRAM = String.raw`(?:(?:\S*/)?pal|(?:bun\s+(?:run\s+)?)?\S*src/cli/index\.ts)`;
+const CHANGES_A_LEVEL = new RegExp(
+  String.raw`^[({\s]*${COMMAND_PREFIX}${PAL_PROGRAM}\s+cli\s+(?:mode\s+set\b.*\b(?:${MODES.join("|")})\b|settings\s+set\s+["']?mode\b)`
+);
+const LEVEL_IS_THE_USERS =
+  "Only the user changes how much PAL does on its own. Ask them to run the command themselves";
+
+const changesItsOwnLevel = (segment: string): boolean => CHANGES_A_LEVEL.test(segment);
+
 /** Check a bash command against blocked patterns. Returns reason string or null. */
 export function checkBashCommand(fullCommand: string): string | null {
+  if (unquotedSegments(fullCommand).some(changesItsOwnLevel)) return LEVEL_IS_THE_USERS;
   const cmd = withoutPalCliInvocations(fullCommand);
 
   for (const [pattern, reason] of BLOCKED_COMMANDS) {

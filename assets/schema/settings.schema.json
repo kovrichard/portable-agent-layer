@@ -313,17 +313,17 @@
     },
     "mode": {
       "type": "object",
-      "description": "How much the agent does without being asked. reactive does only what was asked and offers the rest. proactive also does what serves the goal when git or PAL can fully undo it, and still asks before anything that can't be undone, leaves this machine or costs money. A new session, or one after a compaction, picks up a change.",
+      "description": "How much the agent does without being asked; choose it with pal cli mode. reactive does only what was asked and offers the rest. proactive also does what serves the goal when git or PAL can fully undo it, and still asks before anything that can't be undone, leaves this machine or costs money. delivering is to push its own branches, open pull requests and settle open questions as well, and autonomous to merge, release, delete and spend too; both are not switched on yet and work like proactive for now. A new session, or one after a compaction, picks up a change.",
       "additionalProperties": false,
       "examples": [{ "default": "reactive", "projects": { "my-shop": "proactive" } }],
       "properties": {
-        "default": { "type": "string", "enum": ["reactive", "proactive"], "default": "reactive", "description": "The mode wherever a project sets none." },
+        "default": { "type": "string", "enum": ["reactive", "proactive", "delivering", "autonomous"], "default": "reactive", "description": "The mode wherever a project sets none." },
         "projects": {
           "type": "object",
           "description": "The mode of single projects by their name in pal cli project list; it wins over the default.",
           "default": {},
           "examples": [{ "my-shop": "proactive" }],
-          "additionalProperties": { "enum": ["reactive", "proactive"], "description": "The project's mode." }
+          "additionalProperties": { "enum": ["reactive", "proactive", "delivering", "autonomous"], "description": "The project's mode." }
         }
       }
     },

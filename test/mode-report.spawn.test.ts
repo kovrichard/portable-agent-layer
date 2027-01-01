@@ -134,7 +134,7 @@ describe("pal cli mode report on a real repository", () => {
     error.mockRestore();
 
     expect(printed[0]).toBe(
-      "shop was never set to proactive. To do it: pal cli settings set mode.projects.shop proactive"
+      "shop was never set to proactive. To do it: pal cli mode set proactive --project shop"
     );
     expect(JSON.parse(printed[1])).toMatchObject({ judged: 1, kept: 1 });
     expect(printed[2].split("\n")[1]).toStartWith("Kept: 1 of 1 unasked commits (100%)");

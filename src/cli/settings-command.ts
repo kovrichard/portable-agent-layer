@@ -11,8 +11,8 @@ import {
   write as writeSettings,
 } from "../core/settings";
 import { group, leaf, UsageError } from "../tools/lib/command";
-import { readSettingsSchema, type SchemaNode, unknownSettingsKeys } from "./doctor/state";
-import { schemaAt, settingsValueProblems } from "./settings-values";
+import { readSettingsSchema, unknownSettingsKeys } from "./doctor/state";
+import { type SchemaNode, schemaAt, settingsValueProblems } from "./settings-values";
 
 /** JSON when it parses (true, 3, {"a":1}), the plain text otherwise. */
 function parsedValue(text: string): unknown {
