@@ -23,7 +23,7 @@ import type {
 } from "./progress-tree-types";
 import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
-import { replayStale } from "./stale-replay";
+import { closeAsStale, closingsTakenBack } from "./stale-replay";
 
 export {
   ARTIFACT_KINDS,
@@ -282,7 +282,7 @@ function settlePr(
   if (event.stoppedAt) node.stoppedAt = event.stoppedAt;
 }
 
-function apply(tree: ScopeTree, event: WorkEvent): void {
+function apply(tree: ScopeTree, event: WorkEvent, takenBack: Set<string>): void {
   tree.laneSeen.set(laneOf(event), event.ts);
 
   if (event.type === "git-cursor") {
@@ -301,7 +301,11 @@ function apply(tree: ScopeTree, event: WorkEvent): void {
     return;
   }
 
-  if (replayStale(tree, event)) return;
+  if (event.type === "stale") {
+    closeAsStale(tree, event, takenBack);
+
+    return;
+  }
 
   if (event.type === "open") {
     const parent = event.parent ?? PROJECT_ROOT;
@@ -334,7 +338,10 @@ export function buildTree(
     gitCursor: null,
   };
 
-  for (const event of events) if (event.scope === scope) apply(tree, event);
+  const own = events.filter((event) => event.scope === scope);
+  const takenBack = closingsTakenBack(own);
+
+  for (const event of own) apply(tree, event, takenBack);
   tree.active = tree.lanes.get(session ?? "") ?? null;
 
   return tree;

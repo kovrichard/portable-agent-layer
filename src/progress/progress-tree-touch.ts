@@ -40,8 +40,7 @@ export function isHeld(tree: ScopeTree, node: WorkNode): boolean {
   return [...tree.lanes.values()].includes(node.id);
 }
 
-/** As it would be now had it never been closed. */
-export function bringBack(tree: ScopeTree, node: WorkNode): void {
+function bringBack(tree: ScopeTree, node: WorkNode): void {
   node.status = isHeld(tree, node) ? "active" : "parked";
   node.closedAsStale = null;
 }

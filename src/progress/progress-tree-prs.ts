@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { logError } from "../core/log";
 import { closedTicketRefs } from "./closing-refs";
+import { prInRef, samePr } from "./progress-artifact-match";
 import {
   appendEvent,
   buildTree,
@@ -87,12 +88,15 @@ function parsePrView(stdout: string): PrView | null {
   }
 }
 
-/** The node's PRs PAL has not recorded as merged or closed. */
+/** The node's PRs PAL has not recorded as merged or closed, as `gh` can look them up. */
 export function unsettledPrRefs(node: WorkNode): string[] {
-  const settled = new Set(node.settledPrs.map((pr) => pr.ref));
-  const refs = node.artifacts.filter((a) => a.kind === "pr").map((a) => a.ref);
+  const refs = node.artifacts
+    .filter((artifact) => artifact.kind === "pr")
+    .flatMap((artifact) => prInRef(artifact.ref) ?? []);
+  const isSettled = (ref: string) =>
+    node.settledPrs.some((pr) => samePr(prInRef(pr.ref) ?? "", ref));
 
-  return [...new Set(refs)].filter((ref) => !settled.has(ref));
+  return [...new Set(refs)].filter((ref) => !isSettled(ref));
 }
 
 function mergedOutcome(view: PrView, at: string): Outcome {

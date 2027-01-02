@@ -56,13 +56,15 @@ function projectsIn(events: WorkEvent[], today: string): ProjectLog[] {
   });
 }
 
-/** A date that cannot be read may still be ahead. */
-function isPast(due: string, today: string): boolean {
-  return Date.parse(due) < Date.parse(today);
-}
+const DATE = /^\d{4}-\d{2}-\d{2}/;
 
+/** A due that is no date, "next week", is as good as none. */
 function hasFollowUpAhead(node: WorkNode, today: string): boolean {
-  return node.followUps.some(({ due }) => due !== undefined && !isPast(due, today));
+  return node.followUps.some(({ due }) => {
+    const day = DATE.exec(due ?? "")?.[0];
+
+    return day !== undefined && day >= today;
+  });
 }
 
 function itemsInUse(tree: ScopeTree, now: Date): Set<string> {

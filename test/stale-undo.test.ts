@@ -138,9 +138,33 @@ describe("pal cli progress stale --undo", () => {
     leftAloneLongEnough();
     closeOn(5);
     record(on(5, 15), "x", "done", {});
-    record(on(5, 16), "", "stale-undone", { items: ["x"] });
+    record(on(5, 16), "", "stale-undone", {
+      pass: on(5, 14).toISOString(),
+      items: ["x"],
+    });
 
     expect(statusOf("x")).toBe("done");
+  });
+
+  test("wins over the pass it takes back when that machine's clock ran ahead", async () => {
+    leftAloneLongEnough();
+    closeOn(5, 15.5);
+    await undo("--all");
+    expect([statusOf("x"), statusOf("left0", "habits")]).toEqual(["open", "open"]);
+
+    expect(closeOn(5, 16)).toEqual({ items: 0, projects: 0 });
+    expect(await undo()).toContain("nothing to take back");
+  });
+
+  test("leaves a pass it does not name as it is", () => {
+    leftAloneLongEnough();
+    closeOn(5);
+    record(on(5, 16), "", "stale-undone", {
+      pass: on(4, 14).toISOString(),
+      items: ["x"],
+    });
+
+    expect(statusOf("x")).toBe("stale");
   });
 
   test("holds against a closing by another machine that had not seen it", async () => {

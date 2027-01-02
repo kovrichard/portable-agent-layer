@@ -1984,7 +1984,7 @@
         {
           "name": "stale",
           "summary": "What PAL closed because nobody returned to it, and how it chose the limit",
-          "details": "PAL closes an item when its project was worked on for some days and nobody touched the item or anything under it. The limit is learned from every time an item was left alone so far, over all projects, and lies between 5 and 60 such days. What waits on the user, what a session is on, what has an open pull request or a follow-up still due, and what has an open item under it stay open.\n\nClosed as stale is not finished: entering the item, or recording anything on it, brings it back with all its notes. It happens at the first session start of the day; the first time, PAL only says what it would close. pal cli settings set dynamicContext.closeStaleItems false turns it off.",
+          "details": "PAL closes an item when its project was worked on for some days and nobody touched the item or anything under it. The limit is learned from every time an item was left alone so far, over all projects, and lies between 5 and 60 such days. What waits on the user, what a session is on, what has an open pull request or a follow-up still due, and what has an open item under it stay open.\n\nClosed as stale is not finished: entering the item, or recording anything on it, brings it back with all its notes. It happens at the first session start of the day; the first time, PAL only says what it would close, and waits until you worked one more full day. pal cli settings set dynamicContext.closeStaleItems false turns it off.",
           "options": [
             {
               "name": "scope",

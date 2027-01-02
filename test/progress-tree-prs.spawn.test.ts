@@ -165,6 +165,38 @@ describe("a merged or closed PR writes its node's stopped-at line", () => {
   });
 });
 
+describe("a PR is asked about by what gh can look up", () => {
+  const attachRef = (ref: string) =>
+    appendEvent("pal", "a", "attach", { kind: "pr", ref }, file, at());
+
+  test.each([
+    ["166", "166"],
+    ["#166", "#166"],
+    ["166 Phase 3a: evidence", "166"],
+    [`${prRef(166)} Phase 3a: evidence`, prRef(166)],
+    [`${prRef(166)}/files`, prRef(166)],
+    ["o/r#166", prRef(166)],
+  ])("%s", (ref, asked) => {
+    const calls: string[] = [];
+    open("a");
+    attachRef(ref);
+    settle(fakeGh({ [asked]: MERGED }, calls));
+    settle(fakeGh({ [asked]: MERGED }, calls));
+
+    expect(calls).toEqual([asked]);
+    expect(stoppedAtOf("a")).toBe("PR #166 merged 2026-10-19");
+  });
+
+  test("one that names no PR is not asked about", () => {
+    const calls: string[] = [];
+    open("a");
+    attachRef("the one about evidence");
+    settle(fakeGh({}, calls));
+
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("a settled PR is not asked about again, an open one is", () => {
   test("a merged PR is asked about once", () => {
     open("a");

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
 import { runProgress } from "../src/cli/progress";
@@ -46,23 +46,93 @@ const closings = () => readEvents().filter((event) => event.type === "stale");
 const firstSessionOn = (day: number, hour = 14) =>
   closeStaleItemsOncePerDay({ now: on(day, hour), session: "closer" });
 
-function turnClosing(state: boolean): void {
+const workOn = (day: number, hour = 10) =>
+  record(on(day, hour), "busy-pal", "stopped", { text: `day ${day}` });
+
+function useSettings(settings: object): void {
   writeFileSync(
     resolve(process.env.PAL_HOME ?? "", "settings.json"),
-    JSON.stringify({ dynamicContext: { closeStaleItems: state } })
+    JSON.stringify(settings)
   );
   reload();
 }
 
+const turnClosing = (state: boolean) =>
+  useSettings({ dynamicContext: { closeStaleItems: state } });
+
+const liveIn = (timezone: string) =>
+  useSettings({ identity: { principal: { timezone } } });
+
 describe("the first pass of a home", () => {
-  test("closes nothing and says how many the next day's would", () => {
+  test("closes nothing, and the next one only after a full day of work", () => {
     leftAloneLongEnough();
-    expect(firstSessionOn(5)).toEqual({ items: 41, projects: 2 });
+    expect(firstSessionOn(5, 23.8)).toEqual({ items: 41, projects: 2 });
+    workOn(5, 23.9);
+    expect(firstSessionOn(6, 0.2)).toBeNull();
+    workOn(6);
     expect(closings()).toEqual([]);
     expect(statusOf("x")).toBe("open");
 
-    expect(firstSessionOn(6)).toBeNull();
+    expect(firstSessionOn(7)).toBeNull();
     expect(statusOf("x")).toBe("stale");
+  });
+
+  test("does not take a day without the user's work for one", () => {
+    leftAloneLongEnough();
+    firstSessionOn(5);
+    record(on(6), "x", "stopped", { text: "Done: a summary", auto: true });
+
+    for (const day of [6, 7, 8]) firstSessionOn(day);
+    expect(closings()).toEqual([]);
+
+    workOn(8);
+    firstSessionOn(9);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("does not take the day that still runs for a full one", () => {
+    leftAloneLongEnough();
+    firstSessionOn(5, 9);
+    workOn(6);
+    firstSessionOn(6, 14);
+
+    expect(closings()).toEqual([]);
+  });
+
+  test("goes by the user's own day, not UTC's", () => {
+    liveIn("America/Los_Angeles");
+    leftAloneLongEnough();
+    firstSessionOn(5, 15);
+    workOn(6, 2);
+    firstSessionOn(7, 15);
+    expect(closings()).toEqual([]);
+
+    workOn(7, 16);
+    firstSessionOn(8, 15);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("waits at least 24 hours, also over the shortest day of the year", () => {
+    liveIn("Europe/Budapest");
+    leftAloneLongEnough();
+    const dayBeforeSummerTime = 177;
+    firstSessionOn(dayBeforeSummerTime, 22.8);
+    workOn(dayBeforeSummerTime + 1);
+    firstSessionOn(dayBeforeSummerTime + 1, 22.1);
+    expect(closings()).toEqual([]);
+
+    firstSessionOn(dayBeforeSummerTime + 2, 22.1);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("is made again when this machine cannot read when it was", () => {
+    leftAloneLongEnough();
+    firstSessionOn(5);
+    const mark = resolve(process.env.PAL_HOME ?? "", "state/stale-work/announced");
+    expect(existsSync(mark)).toBe(true);
+    writeFileSync(mark, "");
+
+    expect(firstSessionOn(6)).toMatchObject({ items: 41 });
   });
 
   test("is the one that would first close something, however late that is", () => {
@@ -95,7 +165,7 @@ describe("the first pass of a home", () => {
 describe("the daily pass", () => {
   const announcedBefore = () => {
     leftAloneLongEnough();
-    firstSessionOn(4);
+    firstSessionOn(3);
   };
 
   test("runs once a day, whatever the hour", () => {
@@ -124,13 +194,17 @@ describe("the daily pass", () => {
     expect(firstSessionOn(6)).toMatchObject({ items: 41 });
   });
 
-  test("turned off, pal cli progress stale says so and --close refuses", async () => {
+  test("turned off, pal cli progress stale and --preview say so and --close refuses", async () => {
     leftAloneLongEnough();
     turnClosing(false);
-    await runProgress(["stale", "--scope", SCOPE]);
-    expect(printed.join("\n")).toContain(
-      "Closing is turned off: pal cli settings set dynamicContext.closeStaleItems true turns it on."
-    );
+
+    for (const looking of [["stale"], ["stale", "--preview"]]) {
+      printed = [];
+      await runProgress([...looking, "--scope", SCOPE]);
+      expect(printed.join("\n")).toContain(
+        "Closing is turned off: pal cli settings set dynamicContext.closeStaleItems true turns it on."
+      );
+    }
 
     expect(await runProgress(["stale", "--close", "--scope", SCOPE])).toBe(1);
     expect(statusOf("x")).toBe("open");
@@ -152,15 +226,18 @@ describe("a session start", () => {
     );
   }
 
-  const announcedYesterday = () =>
-    closeStaleItemsOncePerDay({ now: new Date(Date.now() - DAY_MS), session: "before" });
+  function announcedAndWorkedSince(): void {
+    const ago = (days: number) => new Date(Date.now() - days * DAY_MS);
+    closeStaleItemsOncePerDay({ now: ago(3), session: "before" });
+    record(ago(1), `busy-${folder}`, "stopped", { text: "more" }, { scope: folder });
+  }
 
   test("tells the announcement once, with how to look and how to stop it", () => {
     leftAloneUntilToday();
     const first = sessionStarts();
 
     expect(first).toContain(
-      "PAL will close items nobody comes back to, from the first session of the next day on: 41 items in 2 projects as of now. Nothing is closed yet. Tell the user once: pal cli progress stale --preview --all shows them, pal cli settings set dynamicContext.closeStaleItems false turns it off."
+      "PAL will close items nobody comes back to: 41 items in 2 projects as of now. Nothing is closed yet, and nothing will be before the user has worked one more full day after this one. Tell the user once: pal cli progress stale --preview --all shows them, pal cli settings set dynamicContext.closeStaleItems false turns it off."
     );
     expect(first).toContain("## Progress tree");
     expect(statusOf("x", folder)).toBe("open");
@@ -175,9 +252,9 @@ describe("a session start", () => {
     expect(sessionStarts("starting", empty)).toContain("PAL will close items");
   });
 
-  test("closes what went stale the day after and tells it once, with the ways back", () => {
+  test("closes what went stale once it was announced and tells it once, with the ways back", () => {
     leftAloneUntilToday();
-    announcedYesterday();
+    announcedAndWorkedSince();
     expect(sessionStarts()).toContain(
       "Closed as stale since last time: 1 item nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back, pal cli progress stale --undo the whole newest pass."
     );
@@ -187,7 +264,7 @@ describe("a session start", () => {
 
   test("leaves the item its own session is on open, and signs the closings with that session", () => {
     leftAloneUntilToday();
-    announcedYesterday();
+    announcedAndWorkedSince();
     sessionStarts("session-x");
 
     expect(statusOf("x", folder)).toBe("open");

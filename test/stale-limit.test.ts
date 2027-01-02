@@ -141,7 +141,8 @@ describe("what PAL writes by itself", () => {
     "the note a session's end leaves": () =>
       record(on(3), "x", "stopped", { text: "Done: a summary", auto: true }),
     "a closing as stale": () => record(on(3), "", "stale", { after: 5, items: [] }),
-    "a closing taken back": () => record(on(3), "", "stale-undone", { items: ["x"] }),
+    "a closing taken back": () =>
+      record(on(3), "", "stale-undone", { pass: on(2).toISOString(), items: ["x"] }),
   };
 
   for (const [what, write] of Object.entries(writtenByPal)) {

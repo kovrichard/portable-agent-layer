@@ -1,6 +1,5 @@
-/** What a closing as stale, and taking one back, do to the tree. A line another PAL wrote oddly is read past. */
+/** What a closing as stale does to the tree, unless it was taken back. A line another PAL wrote oddly is read past. */
 
-import { bringBack } from "./progress-tree-touch";
 import type { ScopeTree, StaleItem, WorkEvent, WorkNode } from "./progress-tree-types";
 
 const CLOSABLE: ReadonlySet<WorkNode["status"]> = new Set(["active", "parked"]);
@@ -15,34 +14,37 @@ function isStaleItem(item: unknown): item is StaleItem {
   return typeof node === "string" && typeof touched === "string";
 }
 
+const closingOf = (pass: string, node: unknown) => `${pass} ${node}`;
+
+/** Read before the replay, so an undo wins over the pass it names whichever of the two clocks ran ahead. */
+export function closingsTakenBack(events: WorkEvent[]): Set<string> {
+  return new Set(
+    events.flatMap((event) =>
+      event.type === "stale-undone"
+        ? listIn(event).map((node) => closingOf(event.pass, node))
+        : []
+    )
+  );
+}
+
 /** A session that held the item keeps holding it, so its next record brings the item back. */
-function close(tree: ScopeTree, { node: id, touched }: StaleItem, ts: string): void {
-  const node = tree.nodes.get(id);
-  if (!node || node.keptOpen || !CLOSABLE.has(node.status)) return;
+export function closeAsStale(
+  tree: ScopeTree,
+  event: Extract<WorkEvent, { type: "stale" }>,
+  takenBack: Set<string>
+): void {
+  for (const { node: id, touched } of listIn(event).filter(isStaleItem)) {
+    const node = tree.nodes.get(id);
+    if (!node || node.keptOpen || !CLOSABLE.has(node.status)) continue;
 
-  if ((tree.touched.get(id) ?? "") > touched) return;
-  node.status = "stale";
-  node.closedAsStale = ts;
-}
+    if ((tree.touched.get(id) ?? "") > touched) continue;
 
-function takeBack(tree: ScopeTree, id: unknown): void {
-  const node = typeof id === "string" ? tree.nodes.get(id) : undefined;
-  if (node?.status !== "stale") return;
-  bringBack(tree, node);
-  node.keptOpen = true;
-}
+    if (takenBack.has(closingOf(event.ts, id))) {
+      node.keptOpen = true;
+      continue;
+    }
 
-/** True when the event was one of these two. */
-export function replayStale(tree: ScopeTree, event: WorkEvent): boolean {
-  if (event.type === "stale") {
-    for (const item of listIn(event).filter(isStaleItem)) close(tree, item, event.ts);
-
-    return true;
+    node.status = "stale";
+    node.closedAsStale = event.ts;
   }
-
-  if (event.type !== "stale-undone") return false;
-
-  for (const id of listIn(event)) takeBack(tree, id);
-
-  return true;
 }

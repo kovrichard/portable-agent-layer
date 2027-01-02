@@ -27,7 +27,7 @@ function startSession(goAt: number) {
 
 test("sessions that start at the same moment close each item once", async () => {
   leftAloneLongEnough();
-  closeStaleItemsOncePerDay({ now: on(4, 14) });
+  closeStaleItemsOncePerDay({ now: on(3, 14) });
   const goAt = Date.now() + 1500;
   await Promise.all(Array.from({ length: 4 }, () => startSession(goAt).exited));
   const closings = readEvents().filter((event) => event.type === "stale");

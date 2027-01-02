@@ -54,10 +54,10 @@ export type WorkEvent = EventBase &
       }
     /** These two name no node of their own, so a PAL from before them reads past them. */
     | { type: "stale"; after: number; items: StaleItem[] }
-    | { type: "stale-undone"; items: string[] }
+    | { type: "stale-undone"; pass: string; items: string[] }
   );
 
-/** `touched` is when the closing machine saw the last work on it; later work it had not seen yet keeps the item open. */
+/** A pass is named by the time its closings carry. `touched` is when the closing machine saw the last work on it; later work it had not seen yet keeps the item open. */
 export interface StaleItem {
   node: string;
   touched: string;

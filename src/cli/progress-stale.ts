@@ -58,16 +58,16 @@ function rows(shown: StaleProject[], itemsOf: ItemsOf) {
   );
 }
 
+const sayingIfOff = (text: string) =>
+  closingIsOn() ? text : `${CLOSING_IS_OFF}\n${text}`;
+
 function showClosed(values: StaleValues): number {
   const view = selected(values, closedItems);
   const { limit, shown } = view;
-  const text = closingIsOn()
-    ? renderStale(view)
-    : `${CLOSING_IS_OFF}\n${renderStale(view)}`;
   console.log(
     values.json
       ? JSON.stringify({ limit, closed: rows(shown, closedItems) }, null, 2)
-      : text
+      : sayingIfOff(renderStale(view))
   );
 
   return 0;
@@ -79,7 +79,7 @@ function preview(values: StaleValues): number {
   console.log(
     values.json
       ? JSON.stringify({ limit, wouldClose: rows(shown, goneItems) }, null, 2)
-      : renderPreview(view)
+      : sayingIfOff(renderPreview(view))
   );
 
   return 0;
@@ -122,7 +122,7 @@ function cmdStale(values: StaleValues): number {
 export const staleLeaf = leaf({
   summary: "What PAL closed because nobody returned to it, and how it chose the limit",
   details:
-    "PAL closes an item when its project was worked on for some days and nobody touched the item or anything under it. The limit is learned from every time an item was left alone so far, over all projects, and lies between 5 and 60 such days. What waits on the user, what a session is on, what has an open pull request or a follow-up still due, and what has an open item under it stay open.\n\nClosed as stale is not finished: entering the item, or recording anything on it, brings it back with all its notes. It happens at the first session start of the day; the first time, PAL only says what it would close. pal cli settings set dynamicContext.closeStaleItems false turns it off.",
+    "PAL closes an item when its project was worked on for some days and nobody touched the item or anything under it. The limit is learned from every time an item was left alone so far, over all projects, and lies between 5 and 60 such days. What waits on the user, what a session is on, what has an open pull request or a follow-up still due, and what has an open item under it stay open.\n\nClosed as stale is not finished: entering the item, or recording anything on it, brings it back with all its notes. It happens at the first session start of the day; the first time, PAL only says what it would close, and waits until you worked one more full day. pal cli settings set dynamicContext.closeStaleItems false turns it off.",
   options: {
     scope: SCOPE,
     all: { type: "boolean", description: "Every project, not this one alone" },

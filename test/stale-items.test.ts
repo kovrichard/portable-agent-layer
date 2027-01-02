@@ -165,6 +165,38 @@ describe("an item that never closes", () => {
     closeOn(6);
     expect(statusOf("x")).toBe("stale");
   });
+
+  test("is not one whose pull request is named with words around the number, once that one ended", () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "attach", { kind: "pr", ref: "166 Phase 3a: evidence" });
+    closeOn(5);
+    expect(statusOf("x")).toBe("open");
+
+    record(on(0, 11), "x", "pr-settled", {
+      ref: "#166",
+      state: "merged",
+      at: on(0, 11).toISOString(),
+    });
+    closeOn(5);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("is not one whose pull request names none, or whose follow-up is due on no date", () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "attach", { kind: "pr", ref: "the one about evidence" });
+    record(on(0), "x", "follow-up", { text: "ask the vendor", due: "next week" });
+    closeOn(5);
+
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("is not one a session's end left a note on, which is no work", () => {
+    leftAloneLongEnough();
+    record(on(4), "x", "stopped", { text: "Done: a summary", auto: true });
+    closeOn(5);
+
+    expect(statusOf("x")).toBe("stale");
+  });
 });
 
 describe("an item closed as stale", () => {
@@ -188,23 +220,34 @@ describe("an item closed as stale", () => {
   };
 
   for (const [what, comeBack] of Object.entries(returns)) {
-    test(`comes back with its notes by ${what}`, () => {
+    test(`comes back with its notes by ${what}, which is a return`, () => {
       closedX();
       comeBack();
       const back = treeOf().nodes.get("x");
 
+      expect(readStale().limit.returned).toBe(1);
       expect(statusOf("x")).toBe("open");
       expect(back?.closedAsStale).toBeNull();
       expect(back?.decisions[0]?.text).toBe("keep it small");
     });
   }
 
-  test("is picked up by the session at its project's root that records on it", () => {
-    closedX();
-    record(on(6), "x", "stopped", { text: "again" }, { session: "newcomer" });
+  const fromTheRoot = { session: "newcomer" };
+  const recordedFromTheRoot = {
+    "a stopped-at": () => record(on(6), "x", "stopped", { text: "again" }, fromTheRoot),
+    "a follow-up": () =>
+      record(on(6), "x", "follow-up", { text: "ask the vendor" }, fromTheRoot),
+  };
 
-    expect(treeOf(SCOPE, "newcomer").active).toBe("x");
-  });
+  for (const [what, recordOnIt] of Object.entries(recordedFromTheRoot)) {
+    test(`is picked up by the session at its project's root that records ${what} on it`, () => {
+      closedX();
+      recordOnIt();
+
+      expect(statusOf("x")).toBe("open");
+      expect(treeOf(SCOPE, "newcomer").active).toBe("x");
+    });
+  }
 
   test("leaves a session that is on something else where it is", () => {
     closedX();
@@ -345,6 +388,7 @@ describe("a log with lines that are off", () => {
         { type: "stale", after: 5 },
         { type: "stale", after: 5, items: [null, 3, {}] },
         { type: "stale-undone" },
+        { type: "stale-undone", items: ["x"] },
       ]
         .map((line) => ({
           id: "odd",

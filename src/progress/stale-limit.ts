@@ -37,15 +37,18 @@ function openedByPal(events: WorkEvent[]): (event: WorkEvent) => boolean {
   return (event) => event.type === "open" && notes.has(`${event.node} ${event.ts}`);
 }
 
-/** The days someone worked on a project, oldest first; `events` are that project's, in time order. */
-export function workedDays(events: WorkEvent[]): string[] {
+/** The days someone worked in these events, which come in time order; oldest first, in UTC unless told otherwise. */
+export function workedDays(
+  events: WorkEvent[],
+  dayOn: (ts: string) => string = dayOf
+): string[] {
   const isPalsOwn = openedByPal(events);
 
   return [
     ...new Set(
       events
         .filter((event) => isSomeonesWork(event) && !isPalsOwn(event))
-        .map((event) => dayOf(event.ts))
+        .map((event) => dayOn(event.ts))
     ),
   ];
 }

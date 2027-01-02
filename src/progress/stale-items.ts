@@ -127,7 +127,7 @@ export function takeBackNewestClosing(
     .filter(({ items }) => items.length > 0);
 
   for (const { scope, items } of ofNewest) {
-    appendEvent(scope, "", "stale-undone", { items }, file, now, session);
+    appendEvent(scope, "", "stale-undone", { pass: newest, items }, file, now, session);
     audit("undone", scope, items, session);
   }
 

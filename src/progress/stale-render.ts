@@ -102,7 +102,7 @@ export function renderPreview({ limit, shown, othersCount }: Shown): string {
 }
 
 export function renderAnnouncement({ items, projects }: StaleCount): string {
-  return `PAL will close items nobody comes back to, from the first session of the next day on: ${counted(items, "item")} in ${counted(projects, "project")} as of now. Nothing is closed yet. Tell the user once: pal cli progress stale --preview --all shows them, ${setClosing(false)} turns it off.`;
+  return `PAL will close items nobody comes back to: ${counted(items, "item")} in ${counted(projects, "project")} as of now. Nothing is closed yet, and nothing will be before the user has worked one more full day after this one. Tell the user once: pal cli progress stale --preview --all shows them, ${setClosing(false)} turns it off.`;
 }
 
 export function renderUndoing(undone: StaleUndoing | null): string {
