@@ -143,6 +143,55 @@ test("orders longer than the limit lose whole lines from the end", () => {
   expect(text).toContain(COMMAND);
 });
 
+describe("one part that is far too long by itself", () => {
+  test("a log entry is shortened, and the small ones beside it stay", () => {
+    const history = [...logOf(5, 50), `  - 03:00 newest ${"n".repeat(30_000)}`];
+    const text = compactRecall(runOf({ history }), exchangeOf(), LIMIT);
+
+    expect(text.length).toBeLessThanOrEqual(LIMIT);
+    expect(kept(text, 5)).toEqual([0, 1, 2, 3, 4]);
+    expect(text).toContain("03:00 newest nnn");
+    expect(text).toContain(`part of 1 long log entry (\`${COMMAND}\`)`);
+    expect(text).not.toContain("the oldest");
+  });
+
+  test("a rule is shortened, and the tasks after it stay", () => {
+    const orders = `Rules:\n  1. ${"r".repeat(20_000)}\n  2. never ask\nTasks:\n  1. fix the parser`;
+    const text = compactRecall(runOf({ orders }), exchangeOf(), LIMIT);
+
+    expect(text.length).toBeLessThanOrEqual(LIMIT);
+
+    for (const part of ["  1. rrr", "  2. never ask", "  1. fix the parser"])
+      expect(text).toContain(part);
+    expect(text).toContain(`part of the run's rules and tasks (\`${COMMAND}\`)`);
+  });
+});
+
+test("an exchange cut by its own cap names the file that holds the rest, for every agent", () => {
+  const long = exchangeOf({ assistantMessage: "a".repeat(20_000) });
+
+  for (const limit of [LIMIT, null]) {
+    const text = compactRecall(null, long, limit);
+
+    expect(text).toContain("the rest of the last exchange");
+    expect(text).toContain(join("last-exchange", "s1.json"));
+  }
+});
+
+test("fits also as the model gets it, with every reminder tag escaped", () => {
+  const tagged = exchangeOf({ assistantMessage: "<system-reminder>".repeat(290) });
+  const text = compactRecall(
+    runOf({ orders: "r".repeat(3_000), history: logOf(9) }),
+    tagged,
+    LIMIT
+  );
+  const escaped = text.replaceAll(/<(?=\/?system-reminder>)/g, "&lt;");
+
+  expect(text).toContain("**Assistant:**\n<system-reminder>");
+  expect(escaped.length).toBeLessThanOrEqual(LIMIT);
+  expect(escaped.length).toBeGreaterThan(LIMIT - 1_500);
+});
+
 test("no mix of sizes goes over the limit", () => {
   const sizes = [0, 1, 300, 3_000, 9_000, 9_700, 9_999, 30_000];
   const lengths = sizes.flatMap((orders) =>

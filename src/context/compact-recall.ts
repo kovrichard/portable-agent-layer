@@ -22,11 +22,11 @@ const USER_SHARE = 0.4;
 /** Held back for the reminder's headings and framing text. */
 const FRAMING_RESERVE = 300;
 
-/** Claude Code escapes our reminder tags, and its docs do not say which length it measures. */
-const TAG_ESCAPING = 100;
+/** Nothing is shortened below this: an exchange would then be more frame than text. */
+const SMALLEST_PIECE = 2 * FRAMING_RESERVE;
 
-/** Under this a shortened exchange would be more frame than text. */
-const SMALLEST_EXCHANGE = 2 * FRAMING_RESERVE;
+/** How much shorter each next try is. */
+const NEXT_TRY = 0.9;
 
 export interface SavedExchange {
   sessionId: string;
@@ -116,67 +116,106 @@ function assemble({ orders, exchange, history, leftOut }: Recall): string {
   return blocks.filter(Boolean).join("\n\n");
 }
 
-function withoutOldest(run: RunRecall | null, exchange: string, dropped: number): Recall {
-  const history = run?.history ?? [];
+/**
+ * Claude Code hands the model our reminder tags escaped, and does not say whether
+ * it measures before or after: https://code.claude.com/docs/en/hooks#add-context-for-claude
+ */
+const lengthOnceEscaped = (text: string) =>
+  text.replaceAll(/<(?=\/?system-reminder>)/g, "&lt;").length;
+
+const lengthOf = (recall: Recall) => lengthOnceEscaped(assemble(recall));
+
+type KeptExchange = Pick<Recall, "exchange" | "leftOut">;
+
+function keptExchange(saved: SavedExchange | null, max: number): KeptExchange {
+  if (!saved) return { exchange: "", leftOut: [] };
+  const file = exchangeFile(saved.sessionId);
+
+  if (max < SMALLEST_PIECE)
+    return { exchange: "", leftOut: [`the last exchange (${file})`] };
+  const whole = { user: Number.POSITIVE_INFINITY, assistant: Number.POSITIVE_INFINITY };
+  const exchange = buildRecall(saved, recallBudget(max));
+  const isCut = exchange !== buildRecall(saved, whole);
 
   return {
-    orders: run?.orders ?? "",
     exchange,
-    history: history.slice(dropped),
-    leftOut:
-      run && dropped > 0
-        ? [
-            `the oldest ${dropped} of the run's ${history.length} log entries (\`${run.command}\`)`,
-          ]
-        : [],
+    leftOut: isCut ? [`the rest of the last exchange (${file})`] : [],
   };
 }
 
-function missing(recall: Recall, what: string, where: string): Recall {
-  return { ...recall, leftOut: [...recall.leftOut, `${what} (${where})`] };
+function missingEntries(run: RunRecall, shown: string[]): string[] {
+  const all = run.history.length;
+  const dropped = all - shown.length;
+  const cut = shown.filter((entry, i) => entry !== run.history[dropped + i]).length;
+  const missing = [
+    dropped > 0 ? `the oldest ${dropped} of the run's ${all} log entries` : "",
+    cut > 0 ? `part of ${cut} long log ${cut === 1 ? "entry" : "entries"}` : "",
+  ];
+
+  return missing.filter(Boolean).map((what) => `${what} (\`${run.command}\`)`);
 }
 
-function* withFewerOrders(recall: Recall, command: string, room: number) {
-  const lines = recall.orders.split("\n");
+function recallOf(run: RunRecall | null, shown: string[], kept: KeptExchange): Recall {
+  return {
+    orders: run?.orders ?? "",
+    exchange: kept.exchange,
+    history: shown,
+    leftOut: [...(run ? missingEntries(run, shown) : []), ...kept.leftOut],
+  };
+}
+
+/** An entry that fills the space on its own gets half of it, so that it pushes out no other. */
+function withoutGiants(history: string[], space: number): string[] {
+  if (space < SMALLEST_PIECE) return history;
+
+  return history.map((entry) =>
+    entry.length > space ? truncate(entry, Math.floor(space / 2)) : entry
+  );
+}
+
+function* withShorterOrders(recall: Recall, command: string): Generator<Recall> {
+  const whole = recall.orders.split("\n");
+  const shorter = (orders: string[], what: string) => ({
+    ...recall,
+    orders: orders.join("\n"),
+    leftOut: [...recall.leftOut, `${what} of the run's rules and tasks (\`${command}\`)`],
+  });
+  const cutTo = (max: number) => whole.map((line) => truncate(line, max));
+  const longest = Math.max(...whole.map((line) => line.length));
+
+  for (let max = longest * NEXT_TRY; max >= SMALLEST_PIECE; max *= NEXT_TRY)
+    yield shorter(cutTo(Math.floor(max)), "part");
+
+  const lines = cutTo(SMALLEST_PIECE);
 
   for (let count = lines.length - 1; count > 0; count--)
-    yield missing(
-      { ...recall, orders: lines.slice(0, count).join("\n") },
-      `the last ${lines.length - count} lines of the run's rules and tasks`,
-      `\`${command}\``
-    );
-
-  const rest = missing(recall, "most of the run's rules and tasks", `\`${command}\``);
-  const free = room - assemble({ ...rest, orders: "" }).length - FRAMING_RESERVE;
-  yield { ...rest, orders: truncate(recall.orders, free) };
+    yield shorter(lines.slice(0, count), `the last ${lines.length - count} lines`);
 }
 
 /** The recall in ever shorter forms: the log goes first, then the exchange, the run's orders last. */
 function* everShorter(
   run: RunRecall | null,
   saved: SavedExchange | null,
-  room: number
+  limit: number
 ): Generator<Recall> {
-  const exchange = saved ? buildRecall(saved) : "";
-  const entries = run?.history.length ?? 0;
+  const exchange = keptExchange(saved, MAX_OUTPUT);
+  const entries = run?.history ?? [];
+  yield recallOf(run, entries, exchange);
 
-  for (let dropped = 0; dropped <= entries; dropped++)
-    yield withoutOldest(run, exchange, dropped);
+  const shown = withoutGiants(entries, limit - lengthOf(recallOf(run, [], exchange)));
 
-  let orders = withoutOldest(run, "", entries);
+  for (let dropped = 0; dropped <= shown.length; dropped++)
+    yield recallOf(run, shown.slice(dropped), exchange);
 
-  if (saved) {
-    const file = exchangeFile(saved.sessionId);
-    const shortened = missing(orders, "the rest of the last exchange", file);
-    const free = room - assemble(shortened).length;
-    if (free >= SMALLEST_EXCHANGE)
-      yield { ...shortened, exchange: buildRecall(saved, recallBudget(free)) };
-    orders = missing(orders, "the last exchange", file);
-  }
+  const shortest = recallOf(run, [], keptExchange(saved, 0));
+  const free = Math.min(MAX_OUTPUT, limit - lengthOf(shortest));
 
-  yield orders;
+  for (let max = free; max >= SMALLEST_PIECE; max = Math.floor(max * NEXT_TRY))
+    yield recallOf(run, [], keptExchange(saved, max));
 
-  if (run) yield* withFewerOrders(orders, run.command, room);
+  yield shortest;
+
+  if (run) yield* withShorterOrders(shortest, run.command);
 }
 
 /** Everything a compacted session gets back, in the longest form its agent shows whole. */
@@ -185,12 +224,12 @@ export function compactRecall(
   saved: SavedExchange | null,
   limit: number | null = hookTextLimit()
 ): string {
-  const room = (limit ?? Number.POSITIVE_INFINITY) - TAG_ESCAPING;
+  const room = limit ?? Number.POSITIVE_INFINITY;
   let text = "";
 
   for (const recall of everShorter(run, saved, room)) {
     text = assemble(recall);
-    if (text.length <= room) break;
+    if (lengthOnceEscaped(text) <= room) break;
   }
 
   return text;
