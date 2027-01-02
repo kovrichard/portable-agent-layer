@@ -25,6 +25,9 @@ const FRAMING_RESERVE = 300;
 /** Nothing is shortened below this: an exchange would then be more frame than text. */
 const SMALLEST_PIECE = 2 * FRAMING_RESERVE;
 
+/** What the newest log entry keeps beside an exchange that needs all the room. */
+const NEWEST_ENTRY = 1_000;
+
 /** How much shorter each next try is. */
 const NEXT_TRY = 0.9;
 
@@ -192,7 +195,7 @@ function* withShorterOrders(recall: Recall, command: string): Generator<Recall> 
     yield shorter(lines.slice(0, count), `the last ${lines.length - count} lines`);
 }
 
-/** The recall in ever shorter forms: the log goes first, then the exchange, the run's orders last. */
+/** The recall in ever shorter forms: the log goes first but for its newest entry, then the exchange, the run's orders last. */
 function* everShorter(
   run: RunRecall | null,
   saved: SavedExchange | null,
@@ -204,15 +207,18 @@ function* everShorter(
 
   const shown = withoutGiants(entries, limit - lengthOf(recallOf(run, [], exchange)));
 
-  for (let dropped = 0; dropped <= shown.length; dropped++)
+  for (let dropped = 0; dropped < shown.length; dropped++)
     yield recallOf(run, shown.slice(dropped), exchange);
 
-  const shortest = recallOf(run, [], keptExchange(saved, 0));
-  const free = Math.min(MAX_OUTPUT, limit - lengthOf(shortest));
+  const newest = entries.slice(-1).map((entry) => truncate(entry, NEWEST_ENTRY));
+  const frame = recallOf(run, newest, keptExchange(saved, 0));
+  const free = Math.min(MAX_OUTPUT, limit - lengthOf(frame));
 
   for (let max = free; max >= SMALLEST_PIECE; max = Math.floor(max * NEXT_TRY))
-    yield recallOf(run, [], keptExchange(saved, max));
+    yield recallOf(run, newest, keptExchange(saved, max));
 
+  yield frame;
+  const shortest = recallOf(run, [], keptExchange(saved, 0));
   yield shortest;
 
   if (run) yield* withShorterOrders(shortest, run.command);

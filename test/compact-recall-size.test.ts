@@ -116,8 +116,25 @@ describe("an exchange that does not fit beside the run's orders", () => {
     expect(text.length).toBeLessThanOrEqual(LIMIT);
     expect(text).toContain(orders);
     expect(text).toContain("truncated");
-    expect(text).toContain("the oldest 3 of the run's 3 log entries");
     expect(text).toContain("the rest of the last exchange");
+  });
+
+  test("leaves room for the newest log entry, which says where the run stands", () => {
+    const text = compactRecall(runOf({ history: logOf(62) }), long, LIMIT);
+
+    expect(text.length).toBeLessThanOrEqual(LIMIT);
+    expect(kept(text, 62).at(-1)).toBe(61);
+    expect(text).toContain("of the run's 62 log entries");
+    expect(text).toContain("a".repeat(4_000));
+  });
+
+  test("takes only part of a newest entry that is long", () => {
+    const history = [`  - 03:00 newest ${"n".repeat(30_000)}`];
+    const text = compactRecall(runOf({ history }), long, LIMIT);
+
+    expect(text.length).toBeLessThanOrEqual(LIMIT);
+    expect(text).toContain("03:00 newest nnn");
+    expect(text).toContain("a".repeat(4_000));
   });
 
   test("is left out whole when only its frame would fit, and the saved file is named", () => {
