@@ -1899,6 +1899,58 @@
       ]
     },
     {
+      "name": "feedback",
+      "summary": "Questions about PAL's own work, and your answers",
+      "details": "PAL asks about what it suggests: a fix for a skill, a rule from your corrections. In Claude Code the newest question stands in a row above the prompt, at most one new one a day: 1 yes, 2 no, 3 later, 0 takes the answer back. Left alone for some messages (10 at first, then learned from your own clicks), it counts as ignored, comes back once on another day, and then only waits in this list. Ignored is never a no.\n\nNothing leaves this machine. pal cli settings set dynamicContext.feedbackRow false turns the row off; the list stays.",
+      "commands": [
+        {
+          "name": "list",
+          "summary": "The open questions, newest first",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        },
+        {
+          "name": "answer",
+          "summary": "Answer a question; the answer is the user's, never the agent's own",
+          "args": "<id> <yes|no|later>",
+          "options": [
+            {
+              "name": "row",
+              "type": "boolean",
+              "description": "The click came from the row"
+            }
+          ]
+        },
+        {
+          "name": "now",
+          "summary": "What the row shows now, as JSON, for the row itself",
+          "options": [
+            {
+              "name": "past",
+              "type": "string",
+              "description": "First count a message sent past this question"
+            }
+          ]
+        },
+        {
+          "name": "report",
+          "summary": "How often the row was answered, per type and PAL version",
+          "options": [
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "mode",
       "summary": "How much PAL does on its own, per project, and how that is going",
       "commands": [

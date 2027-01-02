@@ -2,11 +2,24 @@ import type { EngineInterface, Register } from "claude-code";
 import { atom, read, update } from "claude-code";
 
 import type { Notice } from "../types";
+import {
+  COMMAND,
+  feedbackNow,
+  loadFeedback,
+  onMessage,
+  openPane,
+  PANE,
+  row,
+  saveGiven,
+} from "./feedback";
+import { feedbackPane, feedbackRow } from "./feedback-view";
 
 const notice = atom({ plugin: "pal-status", key: "notice" } as const, null as Notice);
 
 const READ_HEALTH = ["sh", "-c", 'cat "$HOME/.pal/cache/health.json"'] as const;
 const RECHECK_MS = 60_000;
+
+let isSomebodyThere = false;
 
 function noticeIn(text: string): Notice {
   try {
@@ -26,10 +39,21 @@ async function refresh($: EngineInterface): Promise<void> {
   await update($, notice, () => current);
 }
 
+async function startFeedback($: EngineInterface): Promise<void> {
+  await $.command.register({
+    name: COMMAND,
+    description: "PAL's open questions about its own work",
+  });
+  void loadFeedback($);
+}
+
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
+    isSomebodyThere = e.isInteractive;
     await refresh($);
     $.clock.every(RECHECK_MS, () => refresh($));
+
+    if (isSomebodyThere) await startFeedback($);
 
     return next(e);
   });
@@ -37,22 +61,51 @@ export const register: Register = (on) => {
   on("turn.complete", async ($, e, next) => {
     await refresh($);
 
+    if (isSomebodyThere) void loadFeedback($);
+
     return next(e);
   });
 
+  on("session.end", async ($, e, next) => {
+    await saveGiven($);
+
+    return next(e);
+  });
+
+  on("prompt.submit", async ($, e, next) => {
+    await onMessage($, e.origin.kind);
+
+    return next(e);
+  });
+
+  on("command.run", { command: COMMAND }, async ($) => {
+    await loadFeedback($);
+    await openPane($);
+
+    return { text: `Open questions: ${(await feedbackNow($)).open.length}` };
+  });
+
+  on("ui.render", { component: "Pane", requestId: PANE }, feedbackPane);
+
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    const { hasSurvey, isWorking, view, bodyColumns } = e.props;
+    row.isDrawn = false;
     const text = await read($, notice);
 
-    if (e.props.hasSurvey || text === null) {
-      return next(e);
+    if (hasSurvey) return next(e);
+
+    if (text !== null) {
+      const { Box, Text } = $.ui.resolve(e);
+
+      return (
+        <Box>
+          <Text color="yellow">⚠ {text} — pal cli doctor</Text>
+        </Box>
+      );
     }
 
-    const { Box, Text } = $.ui.resolve(e);
+    if (isWorking || view.agentId) return next(e);
 
-    return (
-      <Box>
-        <Text color="yellow">⚠ {text} — pal cli doctor</Text>
-      </Box>
-    );
+    return (await feedbackRow($, e, bodyColumns)) ?? next(e);
   });
 };

@@ -23,10 +23,14 @@ import { scopeOf } from "../progress/progress-tree";
 import { withCurrentProject } from "../progress/project-names";
 import { readRun } from "../safety/run-mode";
 import { daysWorkedAfter } from "../silver/days-worked";
+import { feedbackEvents } from "../silver/feedback";
 import { ruleDraftEvents } from "../silver/rule-drafts";
+import { isGivenUp } from "./feedback-asking";
 
 const REMIND_AFTER_DAYS = [1, 2, 4];
 const LAPSE_AFTER_DAYS = 8;
+const ROW_KNOWN_DAYS = 30;
+const DAY_MS = 86_400_000;
 
 interface Wait {
   shownOn: string[];
@@ -65,14 +69,38 @@ function somebodyReadsReplies(now: Date): boolean {
   );
 }
 
+/** One voice is enough: where the row was met lately, it asks, until the user ignored the draft there. */
+function isLeftToRow(draft: AdaptationRule, now: Date): boolean {
+  if (!isEnabled("feedbackRow")) return false;
+  const events = feedbackEvents(now);
+  const since = new Date(now.getTime() - ROW_KNOWN_DAYS * DAY_MS).toISOString();
+  const isMet = events.some(
+    (e) => e.ts >= since && (e.type === "feedback_seen" || e.via === "row")
+  );
+
+  return isMet && !isGivenUp(`rule-${draft.id}`, events);
+}
+
 export function draftReminders(now: Date = new Date()): string[] {
   if (!isEnabled("adaptationRules")) return [];
   const drafts = waitingDrafts();
   if (drafts.length === 0 || !somebodyReadsReplies(now)) return [];
 
   return drafts
-    .filter((draft) => isReminderDue(waitOf(draft, now)))
+    .filter((draft) => isReminderDue(waitOf(draft, now)) && !isLeftToRow(draft, now))
     .map((draft) => draftNudge(withCurrentProject(draft)));
+}
+
+export function noteDraftShown(draft: string, now: Date = new Date()): void {
+  const today = localDay(now);
+  const isNoted = ruleDraftEvents(now).some(
+    (e) =>
+      e.type === "rule_draft_shown" &&
+      e.rule === draft &&
+      localDay(new Date(e.ts)) === today
+  );
+  if (!isNoted)
+    appendEvent("rule_draft_shown", { rule: draft }, { ts: now.toISOString() });
 }
 
 /** A reply that names a draft's id has passed it on, when the user is there to read it. */
@@ -80,10 +108,7 @@ export function notePassedOn(reply: string, now: Date = new Date()): void {
   const named = waitingDrafts().filter((draft) => reply.includes(draft.id));
   if (named.length === 0 || !somebodyReadsReplies(now)) return;
 
-  for (const draft of named) {
-    if (!waitOf(draft, now).shownOn.includes(localDay(now)))
-      appendEvent("rule_draft_shown", { rule: draft.id }, { ts: now.toISOString() });
-  }
+  for (const draft of named) noteDraftShown(draft.id, now);
 }
 
 export function lapseUnanswered(now: Date = new Date()): void {

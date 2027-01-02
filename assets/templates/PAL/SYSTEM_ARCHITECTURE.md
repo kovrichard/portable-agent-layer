@@ -196,7 +196,18 @@ Brief description.
 
 ### Checks After Use
 
-When the work a skill was loaded for is over, PAL counts in the background what went wrong and now and then asks a model whether the skill could be followed, whether it helped and what to change in it. This runs in shadow: nothing is shown unasked and no skill is edited. `pal cli skill checks [name]` lists the suggestions, newest first; `pal cli skill label <check> <right|wrong>` records whether one was right. `dynamicContext.skillChecks: false` in `~/.pal/settings.json` switches it off, and `skillChecks.perDay` (default 3) limits the model calls.
+When the work a skill was loaded for is over, PAL counts in the background what went wrong and now and then asks a model whether the skill could be followed, whether it helped and what to change in it. This runs in shadow: no skill is edited, and the feedback row only asks the user whether a suggestion is right. `pal cli skill checks [name]` lists the suggestions, newest first; `pal cli skill label <check> <right|wrong>` records whether one was right. `dynamicContext.skillChecks: false` in `~/.pal/settings.json` switches it off, and `skillChecks.perDay` (default 3) limits the model calls.
+
+### Feedback Row
+
+PAL asks about what it suggests: a fix for a skill, a rule drafted from the user's corrections. `src/context/feedback-questions.ts` reads the open questions from the stores their answers go to. In Claude Code the `pal-status` mod (`assets/plugins/pal-status`) shows one in a row above the prompt, never while work runs or beside Claude Code's own survey: 1 yes, 2 no, 3 later, 0 undo. A click is saved after 10 seconds or with the next message, so undo has nothing to take back. Text that does not fit opens in a panel, only on a click; `/pal-questions` opens the same panel with every open question.
+
+- **How often:** at most one new question a day. Each ignored one doubles the days until the next, up to 8; each yes or no halves them (`src/context/feedback-asking.ts`).
+- **Ignored** is never a no. It means the user sent 10 messages past a visible question; after ten clicks the number is learned from them, between 3 and 15. The question comes back once on another day, then stays in the list only.
+- **Every agent:** `pal cli feedback` lists the questions and `pal cli feedback answer <id> yes|no|later` answers one. A rule the row asks about is not brought up by the agent as well, until the row gave up on it.
+- **Recorded:** `feedback_seen` and `feedback_answer` events, on this machine only. `pal cli feedback report` counts them per type and PAL version. The row goes again if fewer than 1 in 5 are answered after 30 shown.
+- **Off:** `dynamicContext.feedbackRow: false`.
+- **Testing the mod:** `claude plugin test assets/plugins/pal-status`; CI has no Claude Code, so run it after changing the mod.
 
 ---
 

@@ -298,6 +298,7 @@
     "home/settings.json#dynamicContext.entityCards",
     "home/settings.json#dynamicContext.entityExtraction",
     "home/settings.json#dynamicContext.entityResearch",
+    "home/settings.json#dynamicContext.feedbackRow",
     "home/settings.json#dynamicContext.interactionAwareness",
     "home/settings.json#dynamicContext.opinions",
     "home/settings.json#dynamicContext.projects",

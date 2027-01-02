@@ -23,6 +23,7 @@
       "bun": { "entry": ["**/*.{test,spec}.{js,jsx,ts,tsx}"] },
       "ignore": [".opencode/plugins/lint.ts", "src/targets/opencode/plugin.ts"],
       "ignoreDependencies": [
+        "claude-code",
         "@semantic-release/github",
         "@semantic-release/changelog",
         "@semantic-release/git",
