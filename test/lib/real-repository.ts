@@ -2,8 +2,10 @@
  * Shuts every git that a test starts, at any depth, out of the repository the
  * tests live in. Git takes a conditional include from the environment, and the
  * included file does not parse, so in that repository git stops before it reads or
- * writes anything. Nothing watches the repository's files: other processes, such as
- * a push or a new worktree, change them during a run for good reasons.
+ * writes anything. Not covered: a push to this repository's path, because git drops
+ * the setting for the receiving side, and `git config --file`. Nothing watches the
+ * repository's files: other processes, such as a push or a new worktree, change them
+ * during a run for good reasons.
  */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
