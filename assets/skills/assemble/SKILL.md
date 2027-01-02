@@ -26,7 +26,7 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
    - **Fresh eyes**: a mistake would be costly, and no test or build would show the one that matters. Green tests show only what they test.
    - **Flood**: reading the material would fill the main conversation.
 
-   Tell the user in one line which one holds. When none holds, work alone and say nothing about helpers.
+   Tell the user in one line which one holds. When none holds, work alone and say nothing about helpers. When the user asked for helpers and none holds, say so in one line and start the fewest that do what they asked for: it is their decision.
 2. **Read the record** before choosing roles: `pal cli helpers report`. Reuse a role that was kept and found things; drop one whose work was mostly redone or thrown away, or change its brief. The kill criterion at its end is about checkers alone: when it is met, tell the user that checkers have stopped finding things. It says nothing about helpers that do parts of the work.
 3. **Derive the roles from the task**, never from a fixed list, and name each in one word. Start with a checker for every result whose mistake would matter. Add a helper for a part only when the work splits or floods: when you can do the work yourself, a checker alone is a whole team.
    - *Code* (moving a database to a new layout): you write the move; one checker gets the goal and the branch, and tries to make the move lose or change a row in a copy of the data.
@@ -36,6 +36,8 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
    - the goal and why it matters;
    - where to look, and what has already been ruled out;
    - what it may change and what it must not touch;
+   - every other rule and limit the user gave you that could apply to its part, in their words;
+   - that it leaves to you whatever needs the user's approval: pushing, publishing, sending, deleting what cannot be restored, spending money. It reports what is ready, and you ask the user;
    - the limits of the machine and the money: memory, heavy processes, paid services, time;
    - the check that says it is done;
    - the form and length of its report.
@@ -47,10 +49,10 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
    - Never do a helper's work in parallel yourself: take a different part, or wait.
 6. **Have each result that matters checked by one who did not do the work.**
    - Give the checker the goal and the result, not the builder's reasons, and ask it to prove the result wrong.
-   - Show that the check can fail: plant an error in a copy, never in the work itself, and have the checker look at that copy without knowing what is wrong. Whoever plants the error is not the one who looks for it. A check that misses it proves nothing.
+   - Show that the check can fail: plant an error in a copy, never in the work itself, and have the same checker look at that copy first, then at the work, without knowing that an error was planted. Whoever plants the error is not the one who looks for it. A check that misses it proves nothing.
    - When two versions are compared, hide from the checker which is which.
    - Send the findings back to the same builder, which still knows the work, and have the checker check only the difference. Where the builder cannot be resumed, start a new helper with its brief, its result and the findings.
-7. **Accept nothing unread.** Read the result yourself, run the decisive check yourself, and treat every report as a claim. Where there is no decisive check, read the parts the conclusion rests on against their source. Before a text goes out, ask the user about the quotes and facts only they know. You answer for the result.
+7. **Accept nothing unread.** Join the parts yourself, and check the whole once more: parts that are right alone can disagree. Read the result yourself, run the decisive check yourself, and treat every report as a claim. Where there is no decisive check, read the parts the conclusion rests on against their source. Before a text goes out, ask the user about the quotes and facts only they know. You answer for the result.
 8. **Record each helper once, when its work is over**, re-checks included, with the total of all rounds. Use the description it was started with as `--job`; give each its own, so the report can find its tokens:
    ```bash
    pal cli helpers record --role <word> --job "<description>" --result <kept|redone|dropped>

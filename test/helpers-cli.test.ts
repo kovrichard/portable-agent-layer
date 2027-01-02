@@ -485,7 +485,7 @@ describe("the kill criterion", () => {
 
     expect(report().killCriterion).toEqual({ tasks: 5, foundIn: 0, verdict: "met" });
     expect(formatHelpers(report())).toEndWith(
-      "Kill criterion, checkers find nothing in the newest 5 tasks that had one: met, so drop the checkers. Tasks judged: 5, with findings: 0."
+      "Kill criterion, checkers find nothing in the newest 5 tasks that had one: met, so tell the user that checkers stopped paying. Tasks judged: 5, with findings: 0."
     );
   });
 

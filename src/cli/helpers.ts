@@ -91,7 +91,8 @@ const roleLines = (row: Row) => [
 ];
 
 function killLine({ tasks, foundIn, verdict }: HelperReport["killCriterion"]): string {
-  const advice = verdict === "met" ? ", so drop the checkers" : "";
+  const advice =
+    verdict === "met" ? ", so tell the user that checkers stopped paying" : "";
 
   return `Kill criterion, checkers find nothing in the newest ${TASKS_TO_JUDGE} tasks that had one: ${verdict}${advice}. Tasks judged: ${tasks}, with findings: ${foundIn}.`;
 }
