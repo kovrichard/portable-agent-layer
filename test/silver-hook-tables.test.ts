@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { appendEvent } from "../src/bronze/events";
 import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
 import { compactionsSince } from "../src/silver/compactions";
 import { userActivity } from "../src/silver/project-activity";
-import { forgetSilver } from "../src/silver/silver";
+import { forgetSilver, silverDir } from "../src/silver/silver";
 import { measuredTurns } from "../src/silver/turns";
 import { wrappedEvents } from "../src/silver/wrapped-events";
 import { lastCompactionAt } from "../src/usage/session-events";
@@ -304,6 +306,24 @@ describe("the turns silver table", () => {
       ["same", 1],
       ["other", 2],
     ]);
+  });
+
+  test("a month stored before it kept whether a hint was due is built again", () => {
+    appendEvent(
+      "turn",
+      { words: 3, wouldHint: true },
+      { ts: "2026-11-02T10:00:00.000Z", session: "s" }
+    );
+    measuredTurns();
+    const file = resolve(silverDir(), "turns", "2026-11.json");
+    const stored = JSON.parse(readFileSync(file, "utf-8"));
+    const [{ wouldHint: _, ...asStoredBefore }] = stored.part;
+    writeFileSync(
+      file,
+      JSON.stringify({ ...stored, version: 2, part: [asStoredBefore] })
+    );
+
+    expect(measuredTurns().map((t) => t.wouldHint)).toEqual([true]);
   });
 
   test("reads only from the month asked for", () => {

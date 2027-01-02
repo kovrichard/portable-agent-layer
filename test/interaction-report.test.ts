@@ -327,10 +327,30 @@ describe("interaction report", () => {
     ]);
 
     expect(summary.agents).toEqual({
-      cursor: { turns: 2, replies: 1, hints: 1 },
-      codex: { turns: 1, replies: 0, hints: 0 },
-      unknown: { turns: 1, replies: 0, hints: 0 },
+      cursor: { turns: 2, replies: 1, hints: 1, hintingTurns: 2 },
+      codex: { turns: 1, replies: 0, hints: 0, hintingTurns: 1 },
+      unknown: { turns: 1, replies: 0, hints: 0, hintingTurns: 1 },
     });
+  });
+
+  test("counts an agent's hints over its turns from when hints were sent, and none since", () => {
+    const lines = reportLines(
+      summarize([
+        turn({ runtime: "claude", hinted: true }),
+        turn({ runtime: "claude" }),
+        turn({ runtime: "claude", wouldHint: true }),
+        turn({ runtime: "claude", wouldHint: false }),
+        turn({ runtime: "claude", wouldHint: false }),
+        turn({ runtime: "codex", wouldHint: true }),
+      ]),
+      7
+    );
+
+    const at = lines.indexOf("By agent:");
+    expect(lines.slice(at + 1, at + 3)).toEqual([
+      "  claude    5 turns · 0 replies filed · 1 hint sent over 2 turns",
+      "  codex     1 turn · 0 replies filed",
+    ]);
   });
 
   test("prints a line per agent, busiest first", () => {
@@ -346,8 +366,8 @@ describe("interaction report", () => {
     expect(lines).toContain("By agent:");
     const at = lines.indexOf("By agent:");
     expect(lines.slice(at + 1, at + 3)).toEqual([
-      "  claude    2 turns · 2 replies filed · 1 hint sent",
-      "  codex     1 turn · 0 replies filed · 0 hints sent",
+      "  claude    2 turns · 2 replies filed · 1 hint sent over 2 turns",
+      "  codex     1 turn · 0 replies filed · 0 hints sent over 1 turn",
     ]);
   });
 

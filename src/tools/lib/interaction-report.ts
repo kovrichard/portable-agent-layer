@@ -46,6 +46,7 @@ interface AgentCounts {
   turns: number;
   replies: number;
   hints: number;
+  hintingTurns: number;
 }
 
 interface LabelComparison {
@@ -171,13 +172,15 @@ function byAgent(events: TurnEvent[]): Record<string, AgentCounts> {
 
   for (const e of events) {
     const agent = e.runtime ?? "unknown";
-    const counts = agents[agent] ?? { turns: 0, replies: 0, hints: 0 };
+    const counts = agents[agent] ?? { turns: 0, replies: 0, hints: 0, hintingTurns: 0 };
     agents[agent] = counts;
     counts.turns++;
 
     if (e.reply) counts.replies++;
 
     if (e.hinted) counts.hints++;
+
+    if (!hintsHadEnded(e)) counts.hintingTurns++;
   }
 
   return agents;
@@ -343,7 +346,9 @@ function agentLines(agents: Record<string, AgentCounts>): string[] {
       [
         `  ${agent.padEnd(9)} ${plural(c.turns, "turn")}`,
         `${plural(c.replies, "reply", "replies")} filed`,
-        `${plural(c.hints, "hint")} sent`,
+        ...(c.hintingTurns
+          ? [`${plural(c.hints, "hint")} sent over ${plural(c.hintingTurns, "turn")}`]
+          : []),
       ].join(" · ")
     );
 }
