@@ -95,7 +95,7 @@ export function reportLines(result: AnalysisResult): string[] {
 
   if (result.candidates.length > 0) {
     const header = `Graduation Report — ${result.candidates.length} pattern(s) detected`;
-    lines.push(`\n  ${c.bold(c.green(header))}\n`, `  ${RULE}\n`);
+    lines.push(`\n  ${c.bold(header)}\n`, `  ${RULE}\n`);
 
     for (const candidate of result.candidates) lines.push(...candidateLines(candidate));
   }
@@ -116,7 +116,7 @@ export function reportLines(result: AnalysisResult): string[] {
   if (result.candidates.length > 0) {
     lines.push(
       "  To crystallize: record it as a standing opinion.",
-      `  ${c.green('pal cli rule add-opinion --kind <kind> --when "<situation>" --steering "<instruction>"')}\n`
+      `  pal cli rule add-opinion --kind <kind> --when "<situation>" --steering "<instruction>"\n`
     );
   }
 

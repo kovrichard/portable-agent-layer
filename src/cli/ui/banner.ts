@@ -1,36 +1,31 @@
-import { mix, PALETTE, type Style } from "./style";
+import { PALETTE, type Style, visibleWidth } from "./style";
 
 const WORDMARK = [
-  "██████╗  █████╗ ██╗     ",
-  "██╔══██╗██╔══██╗██║     ",
-  "██████╔╝███████║██║     ",
-  "██╔═══╝ ██╔══██║██║     ",
-  "██║     ██║  ██║███████╗",
-  "╚═╝     ╚═╝  ╚═╝╚══════╝",
+  "████████▄     ▐███▌     ███",
+  "███▀▀▀▀██▙   ▗█████▖    ███",
+  "███▄▄▄▄██▛  ▗███ ███▖   ███",
+  "████████▀   ▟██▙▄▟██▙   ███",
+  "███        ▟█████████▙  ███▄▄▖ ▗▄",
+  "███       ▗██▛     ▜██▖ █████▌▗██",
 ];
 
-const FULL_BANNER_WIDTH = 64;
 const TAGLINE = "Your context, in every agent.";
+const INDENT = "  ";
+const GAP = "   ";
+const WORDMARK_WIDTH = Math.max(...WORDMARK.map(visibleWidth));
+const FULL_BANNER_WIDTH =
+  INDENT.length + WORDMARK_WIDTH + GAP.length + visibleWidth(TAGLINE);
 
 function wordmarkRow(style: Style, row: string): string {
-  const chars = [...row];
-  const span = chars.length - 1;
+  const padding = " ".repeat(WORDMARK_WIDTH - visibleWidth(row));
 
-  return chars
-    .map((ch, i) => {
-      if (ch === " ") return ch;
-      const color = mix(PALETTE.violet, PALETTE.cyan, i / span);
-
-      return style.paint(ch === "█" ? color : mix(color, PALETTE.shade, 0.55), ch);
-    })
-    .join("");
+  return `${style.bold(row)}${padding}`;
 }
 
 export function compactBanner(style: Style, version: string): string {
-  const mark = `${style.glyph.ask} PAL`;
   const name = `${style.glyph.dot} Portable Agent Layer`;
 
-  return `${style.gradient(mark)} ${style.soft(version)} ${style.dim(name)}`;
+  return `${style.bold("PAL")} ${style.soft(version)} ${style.dim(name)}`;
 }
 
 export function banner(style: Style, version: string): string[] {
@@ -39,7 +34,7 @@ export function banner(style: Style, version: string): string[] {
     return ["", compactBanner(style, version), ""];
   const side = [
     "",
-    style.bold(style.gradient("Portable Agent Layer")),
+    style.bold(style.paint(PALETTE.brand, "Portable Agent Layer")),
     style.soft(`v${version}`),
     style.italic(style.soft(TAGLINE)),
     "",
@@ -48,7 +43,9 @@ export function banner(style: Style, version: string): string[] {
 
   return [
     "",
-    ...WORDMARK.map((row, i) => `  ${wordmarkRow(style, row)}   ${side[i]}`.trimEnd()),
+    ...WORDMARK.map((row, i) =>
+      `${INDENT}${wordmarkRow(style, row)}${GAP}${side[i]}`.trimEnd()
+    ),
     "",
   ];
 }

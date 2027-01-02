@@ -4,12 +4,10 @@ import { detectTerminal, type Terminal } from "./terminal";
 export type Rgb = readonly [number, number, number];
 
 export const PALETTE = {
-  violet: [167, 139, 250],
-  indigo: [129, 140, 248],
-  cyan: [34, 211, 238],
-  green: [52, 211, 153],
-  amber: [251, 191, 36],
-  rose: [251, 113, 133],
+  brand: [61, 245, 160],
+  ok: [119, 199, 175],
+  warn: [224, 191, 112],
+  fail: [255, 156, 156],
   dim: [100, 116, 139],
   rail: [71, 85, 105],
   soft: [148, 163, 184],
@@ -95,7 +93,6 @@ export interface Style {
   badge: (rgb: Rgb, text: string) => string;
   bold: (text: string) => string;
   italic: (text: string) => string;
-  gradient: (text: string) => string;
   dim: (text: string) => string;
   soft: (text: string) => string;
   cmd: (text: string) => string;
@@ -106,30 +103,18 @@ export function createStyle(term: Terminal = detectTerminal()): Style {
   const wrap = (open: string, text: string) =>
     colored && text ? `${open}${text}${RESET}` : text;
   const paint = (rgb: Rgb, text: string) => wrap(sgr(term, 38, rgb), text);
-  const gradientChar = (ch: string, i: number, span: number) =>
-    ch === " "
-      ? ch
-      : `${sgr(term, 38, mix(PALETTE.violet, PALETTE.cyan, i / span))}${ch}`;
+  const chip = (fill: Rgb, ink: Rgb, text: string) =>
+    `${sgr(term, 48, fill)}${sgr(term, 38, ink)}\x1b[1m ${text} ${RESET}`;
 
   return {
     term,
     glyph: term.unicode ? UNICODE_GLYPHS : ASCII_GLYPHS,
     paint,
-    badge: (rgb, text) =>
-      colored
-        ? `${sgr(term, 48, rgb)}${sgr(term, 38, PALETTE.ink)}\x1b[1m ${text} ${RESET}`
-        : `[${text}]`,
+    badge: (rgb, text) => (colored ? chip(rgb, PALETTE.ink, text) : `[${text}]`),
     bold: (text) => wrap("\x1b[1m", text),
     italic: (text) => wrap("\x1b[3m", text),
-    gradient: (text) => {
-      if (!colored) return text;
-      const chars = [...text];
-      const span = Math.max(1, chars.length - 1);
-
-      return `${chars.map((ch, i) => gradientChar(ch, i, span)).join("")}${RESET}`;
-    },
     dim: (text) => paint(PALETTE.dim, text),
     soft: (text) => paint(PALETTE.soft, text),
-    cmd: (text) => paint(PALETTE.cyan, text),
+    cmd: (text) => wrap(`\x1b[1m${sgr(term, 38, PALETTE.brand)}`, text),
   };
 }

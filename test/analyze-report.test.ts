@@ -114,6 +114,10 @@ describe("graduation candidates", () => {
     expect(rendered(CANDIDATES)).toContain("Graduation Report — 1 pattern(s) detected");
   });
 
+  test("rule the header off from the patterns", () => {
+    expect(Bun.stripANSI(rendered(CANDIDATES))).toMatch(/detected\n\n {2}─+\n/);
+  });
+
   test("name the domain and how many times it occurred", () => {
     const line = rendered(CANDIDATES);
     expect(line).toContain("[development]");

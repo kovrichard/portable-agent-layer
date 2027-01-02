@@ -4,13 +4,15 @@ const EIGHTHS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
 const LEVELS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const ASCII_LEVELS = [".", ":", "-", "=", "+", "*", "#", "@"];
 
+const RAMP_START = mix(PALETTE.brand, PALETTE.shade, 0.45);
+
+function rampColor(t: number) {
+  return mix(RAMP_START, PALETTE.brand, t);
+}
+
 function gradientAt(style: Style, text: string, from: number, span: number): string {
   return [...text]
-    .map((ch, i) =>
-      ch === " "
-        ? ch
-        : style.paint(mix(PALETTE.violet, PALETTE.cyan, (from + i) / span), ch)
-    )
+    .map((ch, i) => (ch === " " ? ch : style.paint(rampColor((from + i) / span), ch)))
     .join("");
 }
 
@@ -59,7 +61,7 @@ export function columns(
     return values
       .map((value, col) => {
         const glyph = cell(style, value, max, row, height);
-        const color = mix(PALETTE.violet, PALETTE.cyan, col / span);
+        const color = rampColor(col / span);
 
         return glyph === " "
           ? " ".repeat(colWidth)

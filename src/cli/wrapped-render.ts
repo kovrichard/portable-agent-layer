@@ -11,7 +11,7 @@ import { recordEntries } from "../tools/lib/wrapped/render";
 import type { WrappedTotals } from "../tools/lib/wrapped/totals";
 import type { Tally } from "../tools/lib/wrapped/year";
 import { columns, hbar, sparkline } from "./ui/chart";
-import { box } from "./ui/rail";
+import { box, sectionMark } from "./ui/rail";
 import { PALETTE, type Rgb, type Style, visibleWidth } from "./ui/style";
 import { wrapWords } from "./ui/wrap";
 
@@ -46,8 +46,8 @@ const BAR_WIDTH = 24;
 const TOP_SKILLS = 8;
 
 const ORIGIN_COLORS: Record<SkillOrigin, Rgb> = {
-  pal: PALETTE.violet,
-  personal: PALETTE.green,
+  pal: PALETTE.brand,
+  personal: PALETTE.soft,
   other: PALETTE.dim,
 };
 
@@ -72,11 +72,7 @@ const pct = (share: number) =>
 function heading(style: Style, title: string, subtitle = ""): string[] {
   const tail = subtitle ? `  ${style.dim(subtitle)}` : "";
 
-  return [
-    "",
-    `  ${style.paint(PALETTE.violet, style.glyph.sparkle)} ${style.bold(title)}${tail}`,
-    "",
-  ];
+  return ["", `  ${sectionMark(style)} ${style.bold(title)}${tail}`, ""];
 }
 
 function titleLines(style: Style, w: Wrapped): string[] {
@@ -88,8 +84,8 @@ function titleLines(style: Style, w: Wrapped): string[] {
 
   return [
     "",
-    `  ${style.bold(style.gradient(title))}`,
-    `  ${style.gradient(rule.repeat(visibleWidth(title)))}`,
+    `  ${style.bold(title)}`,
+    `  ${style.dim(rule.repeat(visibleWidth(title)))}`,
     `  ${style.soft("Your year with your agents")} ${style.dim(style.glyph.dot)} ${style.dim(tagline)}`,
     "",
   ];
@@ -97,10 +93,10 @@ function titleLines(style: Style, w: Wrapped): string[] {
 
 function heroCard(style: Style, totals: WrappedTotals): string[] {
   const cells = [
-    [compact(totals.sessions), "sessions", PALETTE.violet],
-    [compact(totals.commits), "commits", PALETTE.indigo],
-    [compact(totals.tokens), "tokens", PALETTE.cyan],
-    [dollars(totals.cost.apiEquivalent), "API value", PALETTE.green],
+    [compact(totals.sessions), "sessions"],
+    [compact(totals.commits), "commits"],
+    [compact(totals.tokens), "tokens"],
+    [dollars(totals.cost.apiEquivalent), "API value"],
   ] as const;
   const cell = (text: string) => text.padEnd(12);
 
@@ -108,9 +104,7 @@ function heroCard(style: Style, totals: WrappedTotals): string[] {
     style,
     [
       "",
-      cells
-        .map(([value, , color]) => style.bold(style.paint(color, cell(value))))
-        .join(""),
+      cells.map(([value]) => style.bold(cell(value))).join(""),
       cells.map(([, label]) => style.dim(cell(label))).join(""),
       "",
     ],
@@ -189,7 +183,7 @@ function rhythmSection(style: Style, habits: WrappedHabits): string[] {
 }
 
 function recordLine(style: Style, label: string, record: Best, value: string): string {
-  return `    ${style.bold(style.paint(PALETTE.amber, value.padEnd(18)))}${style.soft(label.padEnd(36))}${style.dim(record.label)}`;
+  return `    ${style.bold(value.padEnd(18))}${style.soft(label.padEnd(36))}${style.dim(record.label)}`;
 }
 
 function recordsSection(style: Style, records: WrappedRecords): string[] {
@@ -341,11 +335,10 @@ function closingCard(style: Style, w: Wrapped): string[] {
       [
         "",
         style.dim("Your year in one line"),
-        style.bold(style.gradient(archetype(w.habits.mostActiveHour))),
+        style.bold(archetype(w.habits.mostActiveHour)),
         ...(facts.length > 0 ? [""] : []),
         ...facts.map(
-          (fact) =>
-            `${style.paint(PALETTE.violet, style.glyph.sparkle)} ${style.soft(String(fact))}`
+          (fact) => `${style.soft(style.glyph.sparkle)} ${style.soft(String(fact))}`
         ),
         "",
       ],

@@ -1,5 +1,5 @@
 import { AGENT_REGISTRY, type AgentName } from "../../core/agent-registry";
-import { healthBadge, mark, seconds } from "../ui/rail";
+import { healthBadge, mark, seconds, sectionMark } from "../ui/rail";
 import { homeShortened, type Style, visibleWidth } from "../ui/style";
 import { wrapWords } from "../ui/wrap";
 import type { Finding, Fix, Group, Severity } from "./finding";
@@ -220,7 +220,7 @@ function groupLines(style: Style, group: Group, passes: Finding[], agents: strin
     .filter(([, found]) => found.length > 0);
 
   return [
-    `  ${style.bold(style.gradient(group))}`,
+    `  ${sectionMark(style)} ${style.bold(group)}`,
     ...own.flatMap((f) => passLines(style, f)),
     ...perAgent.flatMap(([agent, found]) => agentLines(style, agent, found)),
     "",
