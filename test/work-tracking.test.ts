@@ -162,20 +162,23 @@ describe("writeSession / project history I/O", () => {
   });
 
   test("appendProjectHistory and readProjectHistory round-trip", () => {
-    const entry = {
+    const withSummary = {
       date: "2026-05-14",
-      title: "Test session",
+      title: "A line of an older PAL",
       summary: "Summary text",
       insights: "Some insight",
     };
-    appendProjectHistory("/Users/user/projects/myproject", entry);
-    const history = readProjectHistory("/Users/user/projects/myproject", 10);
-    expect(history).toHaveLength(1);
-    expect(history[0]?.title).toBe("Test session");
-    expect(history[0]?.summary).toBe("Summary text");
+    const line = { date: "2027-01-02", title: "Test session", session: "s1" };
+    appendProjectHistory("/Users/user/projects/myproject", withSummary);
+    appendProjectHistory("/Users/user/projects/myproject", line);
+
+    expect(readProjectHistory("/Users/user/projects/myproject", 10)).toEqual([
+      withSummary,
+      line,
+    ]);
   });
 
-  test("a session summarised again is appended, and read once as its newest entry", () => {
+  test("a session that goes on another day is appended, and read once as its newest entry", () => {
     const cwd = "/Users/user/projects/resummed";
     const entry = (session: string, title: string) => ({
       date: "2026-05-14",

@@ -10,6 +10,7 @@ import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
 import { localNowLine } from "../core/wall-clock";
 import { opinionsContext } from "../opinions/adaptation-rules";
+import { lastWorkedOnTitles } from "../progress/last-worked-on";
 import {
   loadCompactedProgressContext,
   loadProgressTreeContext,
@@ -18,7 +19,6 @@ import {
   loadActiveProjectsContext,
   loadCurrentProjectContext,
 } from "../progress/projects-context";
-import { lastSessionTitle } from "../progress/work-tracking";
 import { awaitingNotice } from "../team/awaiting";
 import { readHealthNotice } from "../usage/health-cache";
 import { advisorCallingRule } from "./advisor-rule";
@@ -116,7 +116,7 @@ export function buildSystemReminder(
 
   const startup = loadStartupFiles();
   const activeProjects = settings.isEnabled("projects")
-    ? loadActiveProjectsContext(sessionDir(), lastSessionTitle)
+    ? loadActiveProjectsContext(sessionDir(), lastWorkedOnTitles())
     : "";
   const opinions =
     !skipSemiStatic && settings.isEnabled("opinions") ? opinionsContext() : "";

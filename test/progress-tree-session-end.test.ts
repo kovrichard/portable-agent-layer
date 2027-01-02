@@ -13,15 +13,8 @@ import {
 
 startEachTestInAFreshHome(import.meta.file);
 
-const NOTE = {
-  title: "Handoff wiring",
-  done: "Traced where the handoff is written.",
-  next: "Run the gates.",
-  waitingOn: "",
-};
-
-const stopAt = (note: Partial<typeof NOTE> = {}) =>
-  recordWhereSessionStopped(paths.folder, SESSION, { ...NOTE, ...note });
+const stopAt = (text = "Run the gates.") =>
+  recordWhereSessionStopped(paths.folder, SESSION, text);
 
 const onlyNode = () => {
   const nodes = [...tree().nodes.values()];
@@ -30,84 +23,53 @@ const onlyNode = () => {
   return nodes[0];
 };
 
-describe("the session's summary lands on its node as stopped-at", () => {
-  test("the active node takes the next step", () => {
+describe("the copied line lands on the session's node as stopped-at", () => {
+  test("the active node takes it and stays active", () => {
     openNode();
     stopAt();
-    expect(onlyNode().stoppedAt).toBe("Next: Run the gates.");
+    expect(onlyNode()).toMatchObject({ status: "active", stoppedAt: "Run the gates." });
   });
 
-  test("what the session waits on joins the next step, and the node stays active", () => {
-    openNode();
-    stopAt({ waitingOn: "Ada picks the base branch." });
-    expect(onlyNode()).toMatchObject({
-      status: "active",
-      stoppedAt: "Next: Run the gates. · Waiting on you: Ada picks the base branch.",
-    });
-  });
-
-  test("with nothing left to do, it says what was done", () => {
-    openNode();
-    stopAt({ next: "" });
-    expect(onlyNode().stoppedAt).toBe("Done: Traced where the handoff is written.");
-  });
-
-  test("a session with no node opens one under the session's title", () => {
+  test("a session with no node opens one and is on it", () => {
     stopAt();
-    expect(onlyNode()).toMatchObject({
-      title: "Handoff wiring",
-      stoppedAt: "Next: Run the gates.",
-    });
+    expect(onlyNode().stoppedAt).toBe("Run the gates.");
     expect(tree().active).toBe(onlyNode().id);
   });
 
-  test("a later summary replaces the earlier one", () => {
+  test("a later line replaces the earlier one", () => {
     openNode();
     stopAt();
-    stopAt({ next: "Open the PR." });
-    expect(onlyNode().stoppedAt).toBe("Next: Open the PR.");
+    stopAt("Open the PR.");
+    expect(onlyNode().stoppedAt).toBe("Open the PR.");
+  });
+
+  test("the same line on the next item the session works on is written there", () => {
+    openNode();
+    stopAt();
+    openNode("n2");
+    stopAt();
+    expect(tree().nodes.get("n2")?.stoppedAt).toBe("Run the gates.");
   });
 });
 
 describe("what it leaves alone", () => {
-  test("a stopped-at recorded by hand in this session wins", () => {
+  test("where a park by hand said it stopped", () => {
     openNode();
-    appendEvent(
-      scope(),
-      "n1",
-      "stopped",
-      { text: "By hand." },
-      undefined,
-      undefined,
-      SESSION
-    );
+    const inThisSession = [undefined, undefined, SESSION] as const;
+    appendEvent(scope(), "n1", "park", { stoppedAt: "By hand." }, ...inThisSession);
+    appendEvent(scope(), "n1", "enter", {}, ...inThisSession);
     stopAt();
     expect(onlyNode().stoppedAt).toBe("By hand.");
   });
 
-  test("a stopped-at recorded by hand in another session does not", () => {
-    openNode();
-    appendEvent(
-      scope(),
-      "n1",
-      "stopped",
-      { text: "Old." },
-      undefined,
-      undefined,
-      "other"
-    );
-    stopAt();
-    expect(onlyNode().stoppedAt).toBe("Next: Run the gates.");
-  });
-
-  test("an empty summary writes nothing", () => {
-    stopAt({ done: "", next: "", waitingOn: "" });
+  test("an empty line writes nothing", () => {
+    stopAt("");
     expect(tree().nodes.size).toBe(0);
   });
 
   test("an install still holding the old off switch records anyway", () => {
     setting(false);
     stopAt();
-    expect(onlyNode().stoppedAt).toBe("Next: Run the gates.");
+    expect(onlyNode().stoppedAt).toBe("Run the gates.");
   });
 });
