@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { report } from "../scripts/check-write";
 
 type HookFormat = "claude" | "cursor" | "opencode" | "codex" | "antigravity";
 
@@ -87,8 +88,13 @@ function worktreeHasChanges(cwd: string): boolean {
 // success, and a continuation prompt written to stderr on failure. Antigravity
 // reads any stdout as a JSON reply, so it gets none on success and a Stop
 // `continue` on failure, with exit 0.
+//
+// `fixLayout` may rewrite files before the command runs. The agent planned
+// against the old text, so the names go back to it over the blocking channel,
+// the only one every agent reads; the next stop rewrites nothing and passes.
 export function runHook(
   args: string[],
+  fixLayout: (cwd: string) => string[] = () => [],
   format = hookFormatFromArgs(),
   subagent = process.argv.includes(SUBAGENT_FLAG)
 ): number {
@@ -108,6 +114,7 @@ export function runHook(
       "skipped: worktree clean, HEAD already gated by pre-commit and CI"
     );
   }
+  const rewritten = fixLayout(cwd);
   const command = args.join(" ");
   const r = spawnSync(command, {
     cwd,
@@ -119,8 +126,12 @@ export function runHook(
   const output = out || "(no output)";
   const ok = (r.status ?? -1) === 0;
 
-  if (ok) return writeSuccess(format, "ok");
-  return writeFailure(format, output);
+  if (rewritten.length === 0)
+    return ok ? writeSuccess(format, "ok") : writeFailure(format, output);
+
+  const verdict = ok ? "The gates pass, so nothing is left to fix." : output;
+
+  return writeFailure(format, `${report(rewritten)}\n\n${verdict}`.trim());
 }
 
 if (import.meta.main) {
