@@ -208,6 +208,22 @@ describe("unattended rules", () => {
     ]);
   });
 
+  test("of a run that allows subagents swap only the rule about processes", () => {
+    const changed = unattendedRules(true, ["no downloads"], false, 2).filter(
+      (rule) => !unattendedRules(true, ["no downloads"]).includes(rule)
+    );
+    expect(DEFAULT_UNATTENDED_RULES).toContain(
+      "One heavy process at a time. No subagents or workflows."
+    );
+    expect(unattendedRules(true, [], false, 0)).toEqual(unattendedRules(true));
+    expect(unattendedRules(true, [], false, 2)).toHaveLength(
+      unattendedRules(true).length
+    );
+    expect(changed).toEqual([
+      'Up to 2 subagents at a time, each in its own worktree (isolation: "worktree"); only a read-only type may share yours. No workflows. One heavy process (full suite, mutation test, build) at a time across you and all of them. Review and test each result yourself before you count it as done.',
+    ]);
+  });
+
   test.each([
     "needs no decision from the user",
     "costs nothing",
@@ -241,6 +257,7 @@ describe("describeRun", () => {
       task: "night",
       estimateMinutes: 90,
       report: "report.md",
+      subagents: 2,
       rules: ["never ask"],
       tasks: ["fix parser", "add tests"],
       fallbacks: ["lint"],
@@ -253,6 +270,7 @@ describe("describeRun", () => {
         "Task: night",
         "Estimated: 90 min",
         "Report: report.md",
+        "Subagents: up to 2 at a time",
         "Rules:",
         "  1. never ask",
         "Tasks, in order:",

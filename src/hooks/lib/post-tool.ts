@@ -23,6 +23,7 @@ import { attachProgressFromToolCall } from "../../progress/progress-tree-tool";
 import { recordHoneytokenTouch } from "../../safety/honeytoken-shadow";
 import { recordHookBypassGuard } from "../../safety/hook-bypass-shadow";
 import { queueInjectionScreen } from "../../safety/injection-screen";
+import { settleLaunch } from "../../safety/run-subagents";
 import { recordSecretGuard } from "../../safety/secret-guard-shadow";
 import { recordSlurpCheck } from "../../safety/slurp-check";
 import { logToolCall } from "../../usage/tool-events";
@@ -63,6 +64,7 @@ function logToolCallEvents(payload: Payload): void {
   recordSecretGuard(payload);
   recordHookBypassGuard(payload);
   recordHoneytokenTouch(payload);
+  settleLaunch(payload);
 }
 
 const HANDLERS: Record<string, (payload: Payload) => void> = {

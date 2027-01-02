@@ -17,6 +17,7 @@ import {
   estimateMinutesFrom,
   isOver,
   latestEndFor,
+  MAX_SUBAGENTS,
   minutesLeft,
   newRun,
   numbered,
@@ -150,13 +151,27 @@ function estimate(text: string | undefined): number {
   }
 }
 
+function subagentLimit(text: string | undefined): number {
+  if (text === undefined) return 0;
+  const limit = /^\d$/.test(text) ? Number(text) : 0;
+  if (limit < 1 || limit > MAX_SUBAGENTS)
+    throw new UsageError(
+      `--subagents takes a whole number from 1 to ${MAX_SUBAGENTS}, not "${text}"; leave it out to allow none`
+    );
+
+  return limit;
+}
+
 /** Outside git nothing undoes a task the user did not approve, so a run there picks none. */
-function rulesHere(extra?: string[]): { picksTasks: boolean; rules: string[] } {
+function rulesHere(
+  extra?: string[],
+  subagents = 0
+): { picksTasks: boolean; rules: string[] } {
   const cwd = process.cwd();
   const inGitRepo = isInGitRepo(cwd);
   const picksTasks = inGitRepo && runPicksTasks(cwd);
 
-  return { picksTasks, rules: unattendedRules(inGitRepo, extra, picksTasks) };
+  return { picksTasks, rules: unattendedRules(inGitRepo, extra, picksTasks, subagents) };
 }
 
 function printRules(): number {
@@ -175,11 +190,13 @@ function startUnattended(values: {
   task?: string[];
   fallback?: string[];
   rule?: string[];
+  subagents?: string;
   report?: string;
 }): number {
   refuseIfRunning();
 
   if (!values.task?.length) throw new UsageError("give each approved task with --task");
+  const subagents = subagentLimit(values.subagents);
   const run = newRun({
     kind: "unattended",
     scope: currentScope(),
@@ -188,8 +205,10 @@ function startUnattended(values: {
     report: values.report,
     tasks: values.task,
     fallbacks: values.fallback ?? [],
-    ...rulesHere(values.rule),
+    subagents,
+    ...rulesHere(values.rule, subagents),
   });
+  clearRun(run.scope);
   writeRun(withCurrentSession(run));
   logRunStarted(run);
   console.log(describeRun(run));
@@ -347,7 +366,7 @@ export const timeboxCommand = group({
 export const unattendedCommand = group({
   summary: "Work without the user until a deadline: no questions, approved tasks first",
   details:
-    'Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task "…" --fallback "…"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.',
+    'Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task "…" --fallback "…"\n\nQuestions are refused, and so are subagents unless --subagents lets some run. The agent cannot stop while approved tasks are left, except to wait for a subagent. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.',
   commands: {
     rules: leaf({
       summary: "Show the rules a run started here would carry",
@@ -381,6 +400,12 @@ export const unattendedCommand = group({
           multiple: true,
           value: "<text>",
           description: "A rule on top of the defaults (repeat)",
+        },
+        subagents: {
+          type: "string",
+          value: "<1-4>",
+          description:
+            "How many subagents may run at the same time, each in its own worktree unless its type is read-only; none when left out",
         },
         report: REPORT,
       },

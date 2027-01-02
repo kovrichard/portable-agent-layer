@@ -29,12 +29,19 @@ import {
   untilLabel,
   writeRun,
 } from "./run-mode";
+import {
+  awaitsSubagent,
+  DELEGATE_TOOLS,
+  launchRefusal,
+  type SubagentLaunch,
+} from "./run-subagents";
 import { runsOnlyPalCli } from "./security";
 
-export interface RunToolCall {
+export interface RunToolCall extends SubagentLaunch {
   tool: string;
   command?: string;
   filePath?: string;
+  bySubagent?: boolean;
 }
 
 const ASK_TOOLS = new Set([
@@ -44,7 +51,6 @@ const ASK_TOOLS = new Set([
   "ask_followup_question",
   "request_user_input",
 ]);
-const DELEGATE_TOOLS = new Set(["agent", "task", "workflow", "spawn_agent"]);
 export const MAX_STOP_BLOCKS = 20;
 
 function runIn(cwd: string, now: Date): Run | null {
@@ -68,22 +74,30 @@ function closeCommand(run: Run): string {
   return run.kind === "unattended" ? "pal cli unattended done" : "pal cli timebox end";
 }
 
-function deadlineMessage(run: Run): string {
+function deadlineMessage(run: Run, call: RunToolCall): string {
+  if (call.bySubagent && run.kind === "unattended")
+    return `Time box ended at ${untilLabel(run)}. Stop working now and hand back what you did, what is unfinished and where it stands. The main agent writes the report and closes the run.`;
   const task = run.task ? ` (${run.task})` : "";
   const report = run.report ? ` Finish the report at ${run.report}.` : "";
 
   return `Time box ended at ${untilLabel(run)}${task}. Stop working now: report what you found, what is unfinished and what comes next.${report} Only \`pal cli\` and edits to the report still run. Then run \`${closeCommand(run)}\`.`;
 }
 
-function unattendedRefusal(tool: string): string | null {
-  const name = tool.toLowerCase();
+function unattendedRefusal(
+  run: Run,
+  call: RunToolCall,
+  cwd: string,
+  now: Date
+): string | null {
+  const name = call.tool.toLowerCase();
   if (ASK_TOOLS.has(name))
     return "Unattended run: nobody can answer. Decide, log it with `pal cli unattended log`, and put the question in the report.";
 
-  if (DELEGATE_TOOLS.has(name))
-    return "Unattended run: one process at a time, so no subagents or workflows. Do the step yourself.";
+  if (!DELEGATE_TOOLS.has(name)) return null;
 
-  return null;
+  return run.subagents
+    ? launchRefusal(run, call, cwd, now)
+    : "Unattended run: one process at a time, so no subagents or workflows. Do the step yourself.";
 }
 
 const MINIMUM_END = /(?:\bpal|\bcli[\\/]index\.ts)\s+cli\s+minimum\s+end(?=[\s;&|"')]|$)/;
@@ -148,9 +162,9 @@ export function runModeRefusal(
   if (run.kind === "minimum") return minimumRefusal(run, call, now);
 
   if (isOver(run, now))
-    return finishesTheRun(run, call, cwd) ? null : deadlineMessage(run);
+    return finishesTheRun(run, call, cwd) ? null : deadlineMessage(run, call);
 
-  return run.kind === "unattended" ? unattendedRefusal(call.tool) : null;
+  return run.kind === "unattended" ? unattendedRefusal(run, call, cwd, now) : null;
 }
 
 function reportPlace(run: Run): string {
@@ -171,10 +185,23 @@ function nextStep(run: Run): string {
   return "take the next approved task, or a fallback when none is left. Keep the draft report current. When every task and fallback is finished and the report is written, run `pal cli unattended done`.";
 }
 
-/** The reason to keep an unattended agent going, or null to let it stop. Counts each block. */
-export function unattendedStopReason(cwd: string, now: Date = new Date()): string | null {
+/**
+ * The reason to keep an unattended agent going, or null to let it stop. Counts each block.
+ * `running` is what the agent says of its subagents, null when it says nothing.
+ */
+export function unattendedStopReason(
+  cwd: string,
+  now: Date = new Date(),
+  running: string[] | null = null
+): string | null {
   const run = runIn(cwd, now);
   if (run?.kind !== "unattended" || run.done) return null;
+
+  if (awaitsSubagent(run, running, now)) {
+    logDeadlineRun("waiting", run, now);
+
+    return null;
+  }
 
   if (run.stopBlocks >= MAX_STOP_BLOCKS) return null;
   const blocked = { ...run, stopBlocks: run.stopBlocks + 1 };
@@ -242,9 +269,10 @@ export function minimumStopGate(
 export function runStopReason(
   cwd: string,
   reply: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  running: string[] | null = null
 ): string | null {
-  return unattendedStopReason(cwd, now) ?? minimumStopGate(cwd, reply, now);
+  return unattendedStopReason(cwd, now, running) ?? minimumStopGate(cwd, reply, now);
 }
 
 function taskSuffix(run: Run): string {
