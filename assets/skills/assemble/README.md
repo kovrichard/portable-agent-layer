@@ -2,12 +2,12 @@
 
 PAL skill for deciding whether a task needs helpers (subagents), which ones, and how their work is checked. It works for any kind of work: code, research, writing, design.
 
-Say "assemble a team", "use subagents for this" or "who should work on this". The agent first decides whether helpers pay at all, and the default is no: it works alone unless the work splits into independent parts, a mistake would be costly and no tool can show it, or the material would flood the conversation. Then it derives the roles from the task, writes each helper a brief it can work from alone, and has every result that matters checked by a helper who did not do the work and is asked to prove it wrong.
+Say "assemble a team", "use a few subagents" or "have another agent check this". The agent first decides whether helpers pay at all, and the default is no: it works alone unless the work splits into independent parts, a mistake would be costly and no test or build would show it, or the material would flood the conversation. Then it derives the roles from the task, writes each helper a brief it can work from alone, and has every result that matters checked by a helper who did not do the work and is asked to prove it wrong. When the agent can do the work itself, that checker is the whole team.
 
 Three rules carry the skill:
 
-- **Whoever checks did not do the work.** A builder's own passing tests are weak evidence. In the run that led to this skill, an independent checker found a serious fault in four of nine larger changes whose own tests were green.
-- **A check must be able to fail.** The checker first shows that its check catches a broken version.
+- **Whoever checks did not do the work.** A builder's own passing tests are weak evidence: they show only what they test.
+- **A check must be able to fail.** An error planted in a copy of the work shows whether the checker would see one.
 - **The one who assembled the team answers for the result.** The agent reads the result and runs the decisive check itself; a helper's report is a claim.
 
 Where an agent has no subagents, it does the parts one after another, checks in a fresh reading against the goal, and tells you that the check was not independent.
@@ -20,4 +20,6 @@ pal cli helpers record --role <word> --job "<description>" --result kept  # one 
 pal cli helpers record --role <word> --job "<description>" --result kept --found 2 --serious 1   # a checker
 ```
 
-Limits: the report counts tokens only for a helper the agent waited for, and only when `--job` is the description the helper was started with. Nothing in code suggests roles yet; the agent reads the report and decides.
+A wrong record is corrected by recording it again on the same item, or taken back with `pal cli evidence forget <id>`.
+
+Limits: the report knows tokens only for a helper that Claude Code waited for, and only when `--job` is the description of one subagent call in that session. Nothing in code suggests roles yet; the agent reads the report and decides.
