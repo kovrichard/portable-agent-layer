@@ -2,6 +2,8 @@
  * Cheap facts about a prompt and a reply, measured in code: no inference, no text kept.
  */
 
+import { closingLineOf } from "../core/closing-line";
+
 const STOPWORDS: Record<string, readonly string[]> = {
   en: [
     "the",
@@ -71,4 +73,10 @@ export function turnExtras(prompt: string, text: string) {
     images: imageCount(prompt),
     command: slashCommandOf(prompt),
   };
+}
+
+export function endsWithClosingLine(reply: string, assistant: string): boolean {
+  const lastLine = reply.trimEnd().split("\n").at(-1) ?? "";
+
+  return closingLineOf(lastLine, assistant) !== null;
 }

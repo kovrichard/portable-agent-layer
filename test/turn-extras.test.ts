@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { CLOSING_MARK } from "../src/core/closing-line";
 import {
+  endsWithClosingLine,
   imageCount,
   languageOf,
   pastedChars,
@@ -49,5 +51,23 @@ describe("slashCommandOf", () => {
 
   test("a path in the middle of a prompt is not a command", () => {
     expect(slashCommandOf("read /etc/hosts please")).toBeNull();
+  });
+});
+
+describe("endsWithClosingLine", () => {
+  test.each([
+    ["it is the whole reply", `${CLOSING_MARK} Ada: Done.`],
+    ["it ends a longer reply", `# Result\n\n- a\n\n${CLOSING_MARK} Ada: Done.`],
+    ["only blank lines follow", `Work.\n${CLOSING_MARK} Ada: Done.\n\n  \n`],
+  ])("is true when %s", (_, reply) => {
+    expect(endsWithClosingLine(reply, "Ada")).toBe(true);
+  });
+
+  test.each([
+    ["there is none", "Done. All tests pass."],
+    ["more text comes after it", `${CLOSING_MARK} Ada: Done.\n\nShould I push it?`],
+    ["it says nothing", `Work.\n\n${CLOSING_MARK} Ada:`],
+  ])("is false when %s", (_, reply) => {
+    expect(endsWithClosingLine(reply, "Ada")).toBe(false);
   });
 });

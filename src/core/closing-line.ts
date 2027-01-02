@@ -1,13 +1,34 @@
 /**
- * The line the instructions ask for at the end of every reply. Whatever needs it
- * reads it here, so the mark has one definition besides AGENTS.md.template.
+ * The line an agent closes its reply with. PAL's instructions ask for it and
+ * PAL reads it back, so the mark it starts with is written here alone; the
+ * template takes it as `{{CLOSING_MARK}}`.
  */
 
-const CLOSING_LINE = /^[\s*_>]*\u{1F5E3}\uFE0F?\s*(?<text>.*?)[\s*_]*$/u;
+export const CLOSING_MARK = "🗣️";
 
-/** What the reply's last line says after the mark, or null when that line is not the closing line. */
-export function closingLineOf(reply: string): string | null {
-  const lastLine = reply.trimEnd().split("\n").at(-1) ?? "";
+const VARIATION_SELECTOR = "\uFE0F";
+const MARKED = new RegExp(
+  String.raw`^[\s>*]*${CLOSING_MARK.replace(VARIATION_SELECTOR, "")}${VARIATION_SELECTOR}?(?<said>.*)$`,
+  "u"
+);
 
-  return CLOSING_LINE.exec(lastLine)?.groups?.text ?? null;
+const withoutEmphasis = (text: string) => text.replaceAll("**", "").trim();
+
+function withoutName(said: string, assistant: string): string {
+  const end = said.indexOf(":");
+  const name = withoutEmphasis(said.slice(0, Math.max(end, 0))).toLowerCase();
+
+  return name === assistant.toLowerCase() ? said.slice(end + 1) : said;
+}
+
+/** What the reply's last closing line says; null when it has none. */
+export function closingLineOf(reply: string, assistant: string): string | null {
+  const lines = reply.split("\n");
+  const at = lines.findLastIndex((line) => MARKED.test(line));
+  if (at === -1) return null;
+  const marked = MARKED.exec(lines[at])?.groups?.said ?? "";
+  const below = lines.slice(at + 1).find((line) => line.trim()) ?? "";
+  const said = withoutEmphasis(withoutName(withoutEmphasis(marked), assistant));
+
+  return said || withoutEmphasis(below) || null;
 }
