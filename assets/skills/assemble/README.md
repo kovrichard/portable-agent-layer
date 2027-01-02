@@ -20,6 +20,6 @@ pal cli helpers record --role <word> --job "<description>" --result kept  # one 
 pal cli helpers record --role <word> --job "<description>" --result kept --found 2 --serious 1   # a checker
 ```
 
-A wrong record is corrected by recording it again on the same item, or taken back with `pal cli evidence forget <id>`.
+Each helper is recorded once, with the total of all rounds. Recorded again in the same task, it stays one helper with its newest result and its highest numbers; a number that was too high is taken back with `pal cli evidence forget <id>`.
 
 Limits: the report knows tokens only for a helper that Claude Code waited for, and only when `--job` is the description of one subagent call in that session. Nothing in code suggests roles yet; the agent reads the report and decides.

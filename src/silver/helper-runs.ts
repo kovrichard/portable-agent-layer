@@ -2,7 +2,7 @@ import { EVENT_FIELDS } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
 import { exclusionsIn } from "../bronze/evidence";
 import { eventsOfTypeTable } from "./events-of-type";
-import { firstPerId, lastPerId } from "./rows";
+import { firstPerId } from "./rows";
 import { readSilver, type SilverTable } from "./silver";
 
 const startsSubagent = (tool: unknown) => tool === "Agent" || tool === "Task";
@@ -66,17 +66,33 @@ function withTokens(
   });
 }
 
-/** Every recorded helper, oldest first: the latest record of each role and job on an item, without the forgotten ones. */
+/** A helper recorded in rounds: its newest result with the most it found, so a clean re-check erases nothing. */
+function asOneHelper(rounds: LoggedEvent[]): LoggedEvent {
+  const most = (field: "found" | "serious") => {
+    const counts = rounds.flatMap((round) => (round[field] as number | undefined) ?? []);
+
+    return counts.length > 0 ? Math.max(...counts) : undefined;
+  };
+
+  return {
+    ...(rounds.at(-1) as LoggedEvent),
+    found: most("found"),
+    serious: most("serious"),
+  };
+}
+
+/** Every recorded helper, oldest first, one per role and job in a task, without the forgotten records. */
 export function helperRuns(): LoggedEvent[] {
   const events = readSilver(helperRunsTable).sort((a, b) => a.ts.localeCompare(b.ts));
   const ofType = (type: string) => events.filter((event) => event.type === type);
   const jobs = readSilver(helperJobsTable);
   const forgotten = new Set(exclusionsIn(ofType("forgotten")).map(({ id }) => id));
-  const identity = ({ id, role, node, session }: LoggedEvent) =>
-    jobs.has(id) ? JSON.stringify([role, jobs.get(id), node ?? session]) : id;
+  const identity = ({ id, role, task, session }: LoggedEvent) =>
+    jobs.has(id) ? JSON.stringify([role, jobs.get(id), task ?? session]) : id;
   const jobInSession = ({ id, session }: LoggedEvent) =>
     session && jobs.has(id) ? JSON.stringify([session, jobs.get(id)]) : id;
   const records = ofType("helper_run").filter(({ id }) => !forgotten.has(id));
+  const runs = [...Map.groupBy(records, identity).values()].map(asOneHelper);
 
-  return withTokens(lastPerId(records, identity), ofType("tool_call"), jobInSession);
+  return withTokens(runs, ofType("tool_call"), jobInSession);
 }

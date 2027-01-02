@@ -51,12 +51,12 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
    - When two versions are compared, hide from the checker which is which.
    - Send the findings back to the same builder, which still knows the work, and have the checker check only the difference. Where the builder cannot be resumed, start a new helper with its brief, its result and the findings.
 7. **Accept nothing unread.** Read the result yourself, run the decisive check yourself, and treat every report as a claim. Where there is no decisive check, read the parts the conclusion rests on against their source. Before a text goes out, ask the user about the quotes and facts only they know. You answer for the result.
-8. **Record each finished helper**, with the description it was started with as `--job`; give each its own, so the report can find its tokens:
+8. **Record each helper once, when its work is over**, re-checks included, with the total of all rounds. Use the description it was started with as `--job`; give each its own, so the report can find its tokens:
    ```bash
    pal cli helpers record --role <word> --job "<description>" --result <kept|redone|dropped>
    pal cli helpers record --role <word> --job "<description>" --result <kept|redone|dropped> --found <n> --serious <n>
    ```
-   Use the second form for every checker, with `--found 0` when it found nothing, and for nobody else: `--found` is what marks a checker. Count only real findings, not the planted error.
+   Use the second form for every checker, with `--found 0` when it found nothing in any round, and for nobody else: `--found` is what marks a checker. Count only real findings, not the planted error.
 9. **Without subagents**, when the agent has none or a running mode refuses them: do the parts one after another, then reread the goal and check the result against it in a fresh reading. Record nothing, and tell the user that the check was not independent.
 
 ## Output format

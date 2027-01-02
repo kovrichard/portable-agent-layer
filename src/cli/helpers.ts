@@ -111,7 +111,7 @@ export function formatHelpers({ days, roles, killCriterion }: HelperReport): str
 const recordCommand = leaf({
   summary: "Record one finished helper on the progress tree item you work on",
   details:
-    "It lands on the active item, or on the one this session worked on last, finished or not.\n\nGive --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.\n\nTo correct a record, record it again with the same role and job while on the same item: the report reads the newest. To take one back, use pal cli evidence forget with the id it printed.",
+    "It lands on the active item, or on the one this session worked on last, finished or not.\n\nGive --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.\n\nRecord each helper once, when its work is over, with the total of all rounds. The same role and job recorded again in the same task is the same helper: the newest result stands, with the highest --found and --serious. To correct a number downwards, first take the record back: pal cli evidence forget with the id it printed.",
   options: {
     role: { type: "string", description: "What it was, in one word" },
     job: { type: "string", description: "What it did, in one line" },

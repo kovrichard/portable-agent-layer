@@ -320,8 +320,8 @@ describe("the tokens of a helper", () => {
 
   test("are not counted twice when two helpers had that job", () => {
     started("Check the undo path", 10_000);
-    ran({ job: "Check the undo path", node: "n1" });
-    ran({ job: "Check the undo path", node: "n2" });
+    ran({ job: "Check the undo path", task: "t1" });
+    ran({ job: "Check the undo path", task: "t2" });
 
     expect(tokens()).toEqual([0, 0]);
   });
@@ -345,31 +345,68 @@ describe("the tokens of a helper", () => {
   });
 });
 
-describe("a record that was wrong", () => {
-  test("is replaced by a newer one of the same role and job on the same item", () => {
+describe("a helper recorded more than once", () => {
+  test("is one helper: a clean re-check erases no finding, and the newest result stands", () => {
     started("Check the undo path", 10_000);
-    ran({ job: "Check the undo path", found: 9, serious: 9, when: daysAgo(3) });
-    ran({ job: "check the undo path", result: "dropped", found: 1, when: daysAgo(2) });
+    ran({ job: "Check the undo path", found: 3, serious: 2, when: daysAgo(3) });
+    ran({
+      job: "check the undo path",
+      result: "dropped",
+      found: 0,
+      serious: 0,
+      when: daysAgo(2),
+    });
 
     expect(report().roles).toMatchObject([
-      { used: 1, kept: 0, dropped: 1, found: 1, serious: 0, tokensKnownFor: 1 },
+      {
+        used: 1,
+        kept: 0,
+        dropped: 1,
+        checks: 1,
+        found: 3,
+        serious: 2,
+        tokensKnownFor: 1,
+      },
     ]);
+    expect(report().killCriterion).toMatchObject({ tasks: 1, foundIn: 1 });
     expect(recorded()).toHaveLength(2);
   });
 
-  test("the newer one counts whatever order the log has them in", () => {
-    ran({ job: "Check the undo path", found: 1, when: daysAgo(2) });
-    ran({ job: "Check the undo path", found: 9, when: daysAgo(3) });
+  test("counts a higher number that came later, and one round without a count", () => {
+    ran({ job: "Check the undo path", found: 1, serious: 0, when: daysAgo(4) });
+    ran({ job: "Check the undo path", found: 4, serious: 1, when: daysAgo(3) });
+    ran({ job: "Check the undo path", when: daysAgo(2) });
 
-    expect(report().roles).toMatchObject([{ used: 1, found: 1 }]);
+    expect(report().roles).toMatchObject([{ used: 1, checks: 1, found: 4, serious: 1 }]);
+  });
+
+  test("is no checker when no round had a count", () => {
+    ran({ job: "Write the guide" });
+    ran({ job: "Write the guide" });
+
+    expect(report().roles).toMatchObject([{ used: 1, checks: 0 }]);
+  });
+
+  test("has the newest result whatever order the log has them in", () => {
+    ran({ job: "Check the undo path", result: "redone", when: daysAgo(2) });
+    ran({ job: "Check the undo path", result: "kept", when: daysAgo(3) });
+
+    expect(report().roles).toMatchObject([{ used: 1, redone: 1, kept: 0 }]);
+  });
+
+  test("is one helper also when another item of the task was active", () => {
+    ran({ job: "Check the undo path", node: "part", found: 2 });
+    ran({ job: "Check the undo path", node: "n1", found: 0 });
+
+    expect(report().roles).toMatchObject([{ used: 1, found: 2 }]);
   });
 
   test.each([
     ["another role", { role: "writer" }],
     ["another job", { job: "Check the import" }],
-    ["another item", { node: "n2" }],
-    ["one without an item", { node: null, task: null }],
-  ])("is not replaced by %s", (_, other) => {
+    ["another task", { task: "n2" }],
+    ["no task", { node: null, task: null }],
+  ])("is not the helper with %s", (_, other) => {
     ran({ job: "Check the undo path" });
     ran({ job: "Check the undo path", ...other });
 
@@ -377,7 +414,7 @@ describe("a record that was wrong", () => {
     expect(used).toBe(2);
   });
 
-  test("without an item it is replaced only within its session", () => {
+  test("without a task is one helper only within its session", () => {
     const onNone = { job: "Check the undo path", node: null, task: null };
     ran({ ...onNone, session: "s1" });
     ran({ ...onNone, session: "s1" });
@@ -396,9 +433,9 @@ describe("a record that was wrong", () => {
     expect(report().roles).toMatchObject([{ used: 2, found: 9 }]);
   });
 
-  test("forgetting the newer one brings back the one it replaced", () => {
-    ran({ job: "Check the undo path", found: 2, when: daysAgo(3) });
-    forget(ran({ job: "Check the undo path", found: 7, when: daysAgo(2) }));
+  test("a number that was too high is corrected by forgetting its record", () => {
+    forget(ran({ job: "Check the undo path", found: 7, when: daysAgo(3) }));
+    ran({ job: "Check the undo path", found: 2, when: daysAgo(2) });
 
     expect(report().roles).toMatchObject([{ used: 1, found: 2 }]);
   });
