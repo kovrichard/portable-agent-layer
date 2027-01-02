@@ -1,6 +1,6 @@
 {
   "name": "pal-status",
-  "version": "0.1.0",
-  "description": "PAL's status above the prompt. Today it holds PAL's standing notice (such as data moves required before 1.0) until it is fixed.",
+  "version": "0.2.0",
+  "description": "PAL's status above the prompt. It holds PAL's standing notice (such as data moves required before 1.0) until it is fixed, and now and then a question about PAL's own work.",
   "types": "./types/index.d.ts"
 }

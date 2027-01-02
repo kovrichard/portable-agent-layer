@@ -26,6 +26,7 @@ import { costCommand } from "./cost";
 import { envCommand } from "./env";
 import { eventsCommand } from "./events";
 import { evidenceCommand } from "./evidence";
+import { feedbackCommand } from "./feedback";
 import { helpersCommand } from "./helpers";
 import { honeytokenCommand } from "./honeytoken";
 import { identityCommand } from "./identity";
@@ -277,6 +278,7 @@ const localStoreCommands = {
 const effectReportCommands = {
   correction: correctionCommand,
   compaction: compactionCommand,
+  feedback: feedbackCommand,
   mode: modeCommand,
   helpers: helpersCommand,
 };

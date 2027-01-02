@@ -33,6 +33,7 @@
     "entityResearch": false,
     "closeStaleItems": true,
     "skillChecks": true,
+    "feedbackRow": true,
     "steeringTestReport": false
   },
   "steering": {

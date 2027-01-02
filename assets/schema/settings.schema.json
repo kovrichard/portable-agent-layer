@@ -130,6 +130,11 @@
           "default": true,
           "description": "After a skill was used and its work is over, count in code what went wrong and now and then ask a background model whether the skill could be followed and what to change in it. The model reads the skill and a bounded part of the session. Results are only recorded; see them with `pal cli skill checks`. False records nothing."
         },
+        "feedbackRow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a question about PAL's own work above the prompt in Claude Code, at most one new one a day, answered with one key. `pal cli feedback` lists and answers them everywhere. False never shows the row."
+        },
         "steeringTestReport": { "type": "boolean", "default": true, "description": "When true, the assistant notes to the user which steering self-check fired. For the dual-live test period; on when absent, and the shipped template sets it false." }
       }
     },

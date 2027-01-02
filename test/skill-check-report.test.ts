@@ -233,7 +233,7 @@ describe("what the command prints", () => {
       "",
       "fine: 1 use looked at, 1 judged by a model, 0 suggestions, $0.04",
       "",
-      "In shadow: nothing is shown unasked. Before it may be, 20 suggestions you labelled must be at least 90% right: too early, 0 right of 0.",
+      "In shadow: no skill is changed; the feedback row only asks you whether a suggestion is right. Before PAL may do more, 20 suggestions you labelled must be at least 90% right: too early, 0 right of 0.",
     ]);
   });
 

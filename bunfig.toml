@@ -4,3 +4,5 @@ exact = true
 [test]
 coverageThreshold = { line = 72, function = 72 }
 preload = ["./test/setup.ts"]
+# 2027-01-02: a mod's tests need Claude Code's own runner, `claude plugin test <folder>`
+pathIgnorePatterns = ["assets/plugins/**"]

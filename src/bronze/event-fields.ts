@@ -228,6 +228,8 @@ export const EVENT_FIELDS = {
   rule_draft_shown: ["rule"],
   rule_decision: ["rule", "decision", "scope"],
   calibration_label: ["deck", "item", "answer"],
+  feedback_seen: ["question", "kind"],
+  feedback_answer: ["question", "kind", "answer", "messages", "place", "palVersion"],
   decision: ["words"],
   promise: ["change", "dueInSec", "lateSec", "snoozes", "nags"],
   action: [

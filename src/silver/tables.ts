@@ -8,6 +8,7 @@ import { contextFootprintTable } from "./context-footprint";
 import { contextInjectionsTable } from "./context-injections";
 import { deadlineRunsTable } from "./deadline-runs";
 import { doctorRunsTable } from "./doctor-runs";
+import { feedbackTable } from "./feedback";
 import { forgottenTable } from "./forgotten";
 import { heartbeatsTable } from "./heartbeats";
 import { helperJobsTable, helperRunsTable } from "./helper-runs";
@@ -58,6 +59,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   contextInjectionsTable as SilverTable<unknown, unknown>,
   deadlineRunsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
+  feedbackTable as SilverTable<unknown, unknown>,
   forgottenTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
   helperJobsTable as SilverTable<unknown, unknown>,

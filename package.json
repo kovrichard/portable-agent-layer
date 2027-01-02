@@ -9,6 +9,7 @@
   "files": [
     "src/",
     "assets/",
+    "!assets/plugins/**/*.test.tsx",
     ".claude-plugin/",
     ".husky/install.mjs",
     "patches/",

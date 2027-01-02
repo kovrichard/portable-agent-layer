@@ -54,7 +54,7 @@ const skillLines = (skill: CheckedSkill): string[] => [
 function barLine({ labelled, verdict }: SkillCheckReport): string {
   const known = labelled.right + labelled.wrong;
 
-  return `In shadow: nothing is shown unasked. Before it may be, ${SPEAK_BAR.labelled} suggestions you labelled must be at least ${SPEAK_BAR.right * 100}% right: ${verdict}, ${labelled.right} right of ${known}.`;
+  return `In shadow: no skill is changed; the feedback row only asks you whether a suggestion is right. Before PAL may do more, ${SPEAK_BAR.labelled} suggestions you labelled must be at least ${SPEAK_BAR.right * 100}% right: ${verdict}, ${labelled.right} right of ${known}.`;
 }
 
 export const formatChecks = (report: SkillCheckReport): string =>

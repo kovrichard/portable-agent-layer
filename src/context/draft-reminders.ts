@@ -10,7 +10,6 @@
  */
 
 import { currentChannel, isHeadless } from "../bronze/channel";
-import { appendEvent } from "../bronze/events";
 import { isEnabled } from "../core/settings";
 import { localDay } from "../core/wall-clock";
 import {
@@ -19,14 +18,17 @@ import {
   waitingDrafts,
 } from "../opinions/adaptation-rules";
 import { draftNudge } from "../opinions/draft-nudge";
+import { noteDraftShown } from "../opinions/draft-shown";
 import { scopeOf } from "../progress/progress-tree";
 import { withCurrentProject } from "../progress/project-names";
 import { readRun } from "../safety/run-mode";
 import { daysWorkedAfter } from "../silver/days-worked";
 import { ruleDraftEvents } from "../silver/rule-drafts";
+import { rowAsksAbout } from "./feedback-row";
 
 const REMIND_AFTER_DAYS = [1, 2, 4];
 const LAPSE_AFTER_DAYS = 8;
+const DAYS_LEFT_TO_ROW = 1;
 
 interface Wait {
   shownOn: string[];
@@ -65,13 +67,29 @@ function somebodyReadsReplies(now: Date): boolean {
   );
 }
 
+/**
+ * One voice is enough, and only Claude Code has the row. A row the user does not see
+ * (collapsed, or not drawn there) leaves no trace, so after a day of work without one
+ * the agent asks.
+ */
+const isLeftToRow = (draft: AdaptationRule, { quietDays }: Wait, now: Date): boolean =>
+  process.env.CLAUDE_CODE_ENTRYPOINT !== undefined &&
+  quietDays <= DAYS_LEFT_TO_ROW &&
+  rowAsksAbout(draft.id, now);
+
+function isForAgent(draft: AdaptationRule, now: Date): boolean {
+  const wait = waitOf(draft, now);
+
+  return isReminderDue(wait) && !isLeftToRow(draft, wait, now);
+}
+
 export function draftReminders(now: Date = new Date()): string[] {
   if (!isEnabled("adaptationRules")) return [];
   const drafts = waitingDrafts();
   if (drafts.length === 0 || !somebodyReadsReplies(now)) return [];
 
   return drafts
-    .filter((draft) => isReminderDue(waitOf(draft, now)))
+    .filter((draft) => isForAgent(draft, now))
     .map((draft) => draftNudge(withCurrentProject(draft)));
 }
 
@@ -80,10 +98,7 @@ export function notePassedOn(reply: string, now: Date = new Date()): void {
   const named = waitingDrafts().filter((draft) => reply.includes(draft.id));
   if (named.length === 0 || !somebodyReadsReplies(now)) return;
 
-  for (const draft of named) {
-    if (!waitOf(draft, now).shownOn.includes(localDay(now)))
-      appendEvent("rule_draft_shown", { rule: draft.id }, { ts: now.toISOString() });
-  }
+  for (const draft of named) noteDraftShown(draft.id, now);
 }
 
 export function lapseUnanswered(now: Date = new Date()): void {
