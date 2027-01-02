@@ -1062,7 +1062,7 @@
     {
       "name": "evidence",
       "summary": "What PAL learns from: the turns the user typed, with their text",
-      "details": "forget keeps a turn or a reply out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
+      "details": "forget keeps a turn, a reply or a helper's record out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
       "commands": [
         {
           "name": "turns",
@@ -1935,8 +1935,8 @@
       "commands": [
         {
           "name": "record",
-          "summary": "Record one finished helper on the active item of the progress tree",
-          "details": "Give --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.",
+          "summary": "Record one finished helper on the progress tree item you work on",
+          "details": "It lands on the active item, or on the one this session worked on last, finished or not.\n\nGive --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.\n\nTo correct a record, record it again with the same role and job while on the same item: the report reads the newest. To take one back, use pal cli evidence forget with the id it printed.",
           "options": [
             {
               "name": "role",
@@ -1971,7 +1971,7 @@
         {
           "name": "report",
           "summary": "How often each role was used and kept, what it found and what it cost",
-          "details": "Covers every project. A task is one item of the progress tree. Tokens are known only for a helper the agent waited for, and only when its --job was the description it was started with: a helper in the background leaves no count in the log.",
+          "details": "Covers every project. The kill criterion is about checkers alone, and judges the newest five tasks that had one, whatever --days says. A task is a topmost item of the progress tree with everything under it.\n\nTokens are known only for a helper that Claude Code waited for, and only when its --job was the description of one subagent call in that session. A helper in the background leaves no count in the log, and no other agent, Codex included, logs one.",
           "options": [
             {
               "name": "days",

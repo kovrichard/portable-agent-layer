@@ -54,14 +54,20 @@ function helperFrom({ role = "", job = "", ...given }: RecordOptions): FinishedH
 }
 
 function record(helper: FinishedHelper): number {
-  const item = recordHelper(helper);
-  if (item)
-    console.log(
-      `Recorded ${helper.role}, ${helper.result}, on ${item.title} [${item.id}].`
-    );
-  else console.error("The helper could not be written to the event log.");
+  const recorded = recordHelper(helper);
+  if (!recorded) {
+    console.error("The helper could not be written to the event log.");
 
-  return item ? 0 : 1;
+    return 1;
+  }
+
+  const { id, item } = recorded;
+  const where = item ? `${item.title} [${item.id}]` : "no item of the progress tree";
+  console.log(
+    `Recorded ${helper.role}, ${helper.result}, on ${where}.\nTake it back with: pal cli evidence forget ${id}`
+  );
+
+  return 0;
 }
 
 type Row = HelperReport["roles"][number];
@@ -75,7 +81,7 @@ const foundLine = ({ checks, found, serious }: Row) =>
 
 const tokensLine = ({ tokens, tokensKnownFor, used }: Row) =>
   tokensKnownFor === 0
-    ? "  Tokens: not in the log"
+    ? "  Tokens: not known"
     : `  Tokens: ${Math.round(tokens / tokensKnownFor)} each, known for ${tokensKnownFor} of ${used}`;
 
 const roleLines = (row: Row) => [
@@ -85,9 +91,9 @@ const roleLines = (row: Row) => [
 ];
 
 function killLine({ tasks, foundIn, verdict }: HelperReport["killCriterion"]): string {
-  const advice = verdict === "met" ? ", so drop the helpers" : "";
+  const advice = verdict === "met" ? ", so drop the checkers" : "";
 
-  return `Kill criterion, checkers find nothing in ${TASKS_TO_JUDGE} tasks: ${verdict}${advice}. Tasks with a checker: ${tasks}, with findings: ${foundIn}.`;
+  return `Kill criterion, checkers find nothing in the newest ${TASKS_TO_JUDGE} tasks that had one: ${verdict}${advice}. Tasks judged: ${tasks}, with findings: ${foundIn}.`;
 }
 
 export function formatHelpers({ days, roles, killCriterion }: HelperReport): string {
@@ -103,9 +109,9 @@ export function formatHelpers({ days, roles, killCriterion }: HelperReport): str
 }
 
 const recordCommand = leaf({
-  summary: "Record one finished helper on the active item of the progress tree",
+  summary: "Record one finished helper on the progress tree item you work on",
   details:
-    "Give --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.",
+    "It lands on the active item, or on the one this session worked on last, finished or not.\n\nGive --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.\n\nTo correct a record, record it again with the same role and job while on the same item: the report reads the newest. To take one back, use pal cli evidence forget with the id it printed.",
   options: {
     role: { type: "string", description: "What it was, in one word" },
     job: { type: "string", description: "What it did, in one line" },
@@ -131,7 +137,7 @@ const recordCommand = leaf({
 const reportCommand = leaf({
   summary: "How often each role was used and kept, what it found and what it cost",
   details:
-    "Covers every project. A task is one item of the progress tree. Tokens are known only for a helper the agent waited for, and only when its --job was the description it was started with: a helper in the background leaves no count in the log.",
+    "Covers every project. The kill criterion is about checkers alone, and judges the newest five tasks that had one, whatever --days says. A task is a topmost item of the progress tree with everything under it.\n\nTokens are known only for a helper that Claude Code waited for, and only when its --job was the description of one subagent call in that session. A helper in the background leaves no count in the log, and no other agent, Codex included, logs one.",
   options: {
     days: { type: "string", value: "n", description: "Only the last n days" },
     json: { type: "boolean", description: "Machine-readable output" },

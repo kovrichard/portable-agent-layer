@@ -57,7 +57,7 @@ function printExclusions(): undefined {
 }
 
 const textOf = (row: ReturnType<typeof contentFor>): string | null => {
-  const text = row?.prompt ?? row?.reply;
+  const text = row?.prompt ?? row?.reply ?? row?.job;
 
   return typeof text === "string" ? text : null;
 };
@@ -65,7 +65,7 @@ const textOf = (row: ReturnType<typeof contentFor>): string | null => {
 export const evidenceCommand = group({
   summary: "What PAL learns from: the turns the user typed, with their text",
   details:
-    "forget keeps a turn or a reply out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
+    "forget keeps a turn, a reply or a helper's record out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
   commands: {
     turns: leaf({
       summary: "The user's turns in a window, each with its text and reply",

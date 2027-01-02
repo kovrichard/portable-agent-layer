@@ -308,7 +308,7 @@ export const EVENT_FIELDS = {
     "early",
     "missed",
   ],
-  helper_run: ["role", "result", "found", "serious", "node"],
+  helper_run: ["role", "result", "found", "serious", "node", "task"],
   worktree_pruned: ["branch"],
   worktree_prune_failed: ["branch"],
   git_state_injected: ["trigger", "source", "changed", "committedFiles", "chars"],

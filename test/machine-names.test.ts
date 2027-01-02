@@ -299,7 +299,7 @@ describe("pal cli silver", () => {
         "doctor-runs — Every doctor run, with the checks that failed or warned (all of bronze)",
         "heartbeats — Every telemetry heartbeat, sent or skipped, with what it carried (all of bronze)",
         "helper-jobs — The job of each recorded helper and of each subagent call, by event id: how the two are matched (all of bronze)",
-        "helper-runs — Progress tree: every helper recorded on a piece of work, and the tokens of each subagent call (all of bronze)",
+        "helper-runs — Progress tree: every helper recorded on a piece of work, every subagent call with its tokens, and every event forgotten (all of bronze)",
         "honeytoken-hits — Every use of a stolen decoy that dyepack reported (all of bronze)",
         "honeytoken-trail — Every decoy planted or removed, and every tool call that touched one (all of bronze)",
         "judge-calls — Every System One judgment, with the session that asked for it (all of bronze)",

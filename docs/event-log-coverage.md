@@ -60,7 +60,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | `inference_call` | PAL makes a model call of its own (`pal cli infer`, ratings, naming, …) |
 | `advisor_call` | `pal cli advise` asks the tier or model the `advisor` setting names to review the session: prompt version, model, how many transcript entries were read, shortened or omitted, characters sent, and the failure (`off` when the setting refused it); the advice goes to the content store |
 | `advisor_rating` | `pal cli advise rate` records the user's verdict on one piece of advice: the `advisor_call` id and `useful` or `noise` |
-| `helper_run` | `pal cli helpers record` records a finished subagent: its role, whether its work was `kept`, `redone` or `dropped`, what a checker found, and the active item of the progress tree (`node`), which this record is part of; the job goes to the content store |
+| `helper_run` | `pal cli helpers record` records a finished subagent: its role, whether its work was `kept`, `redone` or `dropped`, what a checker found, the progress tree item it is part of (`node`: the active one, else the one the session worked on last, else none) and the topmost item above that (`task`); the job goes to the content store |
 | `judge_call` | PAL asks a typed judgment (`judge()`: ratings, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
 | `pal_update` | A self-update runs or is skipped, including `pal cli update` |
 | `pal_heartbeat` | The daily heartbeat is sent, fails or is skipped, with the exact payload sent |
