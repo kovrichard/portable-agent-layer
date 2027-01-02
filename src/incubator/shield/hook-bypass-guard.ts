@@ -42,6 +42,8 @@ const CONFIG_OPTIONS = new Set(["-c", "--config-env"]);
 const COMMIT_NO_VERIFY = /^-[^-mFcCtSu]*n/;
 const TAKES_NEXT_WORD = /^-[^-mFcCtSu]*[mFcCt]$/;
 const UNSETS = /^(?:--unset(?:-all)?|unset)$/;
+const REDIRECT = /^\d*(?:>>?|<)/;
+const REDIRECT_TARGET_FOLLOWS = /^\d*(?:>>?|<)$/;
 
 const verdict = (rule: BypassRule): BypassVerdict => ({ action: "deny", rule });
 
@@ -104,8 +106,13 @@ function gitVerdict(args: string[]): BypassVerdict | null {
     : null;
 }
 
+const withoutRedirects = (words: string[]) =>
+  words.filter(
+    (word, i) => !REDIRECT.test(word) && !REDIRECT_TARGET_FOLLOWS.test(words[i - 1] ?? "")
+  );
+
 function segmentVerdict(segment: string): BypassVerdict | null {
-  const words = wordsOf(segment);
+  const words = withoutRedirects(wordsOf(segment));
   const start = programStart(words);
   const program = programOf(words.slice(start));
   const args = words.slice(start + 1).map(unquoted);

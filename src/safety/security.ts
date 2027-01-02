@@ -8,6 +8,7 @@ import { relative, resolve } from "node:path";
 import { COMMAND_PREFIX } from "../core/command-prefix";
 import { MODES } from "../core/modes";
 import { palHome, platform } from "../core/paths";
+import { guardHookBypass } from "../incubator/shield";
 import { managingCommand } from "./managing-commands";
 import { protectedWriteReason } from "./shell-writes";
 
@@ -322,6 +323,12 @@ const LEVEL_IS_THE_USERS =
 
 const changesItsOwnLevel = (segment: string): boolean => CHANGES_A_LEVEL.test(segment);
 
+const HOOKS_ARE_NEVER_SKIPPED =
+  "Git hooks are never skipped. Fix what the failing hook reports and run the command again without the skip. If skipping is really what is needed, the user can run the command themselves";
+
+const hookSkipReason = (command: string) =>
+  guardHookBypass(command) ? HOOKS_ARE_NEVER_SKIPPED : null;
+
 /** Check a bash command against blocked patterns. Returns reason string or null. */
 export function checkBashCommand(fullCommand: string): string | null {
   if (unquotedSegments(fullCommand).some(changesItsOwnLevel)) return LEVEL_IS_THE_USERS;
@@ -337,7 +344,10 @@ export function checkBashCommand(fullCommand: string): string | null {
     }
   }
 
-  return protectedWriteReason(unquotedSegments(cmd), managedPathReason);
+  return (
+    protectedWriteReason(unquotedSegments(cmd), managedPathReason) ??
+    hookSkipReason(fullCommand)
+  );
 }
 
 /**

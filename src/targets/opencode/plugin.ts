@@ -109,6 +109,9 @@ async function loadLoggingLibs() {
     await usage<typeof import("../../usage/attention-events")>("attention-events.ts");
   const { commitApplied, ledgeredTarget, snapshotCall } =
     await bronze<typeof import("../../bronze/ledger-hook")>("ledger-hook.ts");
+  const { recordBlocked } =
+    await bronze<typeof import("../../bronze/ledger")>("ledger.ts");
+  const { logQuietly } = await bronze<typeof import("../../bronze/events")>("events.ts");
 
   return {
     attachProgressFromToolCall,
@@ -118,7 +121,9 @@ async function loadLoggingLibs() {
     logDebug,
     logError,
     logPromptSnapshot,
+    logQuietly,
     logToolCall,
+    recordBlocked,
     recordSlurpCheck,
     snapshotCall,
   };
@@ -249,6 +254,8 @@ function guardShellCall(libs: PalLibs, output: ShellCallOutput): void {
       : ((output.args?.command as string) ?? "");
   const reason = libs.checkBashCommand(cmd);
   if (reason) {
+    const refused = { tool: "bash", target: process.cwd(), command: cmd, reason };
+    libs.logQuietly("refused", () => libs.recordBlocked(refused));
     throw new Error(`PAL Security: Blocked — ${reason}`);
   }
 

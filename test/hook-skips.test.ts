@@ -1,15 +1,7 @@
-import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { eventsSince } from "../src/bronze/events";
-import { contentFor } from "../src/bronze/evidence";
-import * as log from "../src/core/log";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { reload } from "../src/core/settings";
-import { runPostToolHandlers } from "../src/hooks/lib/post-tool";
-import * as shield from "../src/incubator/shield";
 import { guardHookBypass } from "../src/incubator/shield";
-import {
-  hookBypassEvents,
-  recordHookBypassGuard,
-} from "../src/safety/hook-bypass-shadow";
+import { decideRefusal } from "../src/safety/security-gate";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
@@ -61,6 +53,7 @@ describe("pointing git at other hooks", () => {
     "git config --unset core.hooksPath",
     "git config --unset-all core.hooksPath",
     "git config unset core.hooksPath",
+    "git config core.hooksPath /dev/null 2>/dev/null",
   ])("%s", (command) => {
     expect(ruleOf(command)).toBe("hooks-path");
   });
@@ -100,7 +93,15 @@ describe("look-alikes leave the guard quiet", () => {
     `git commit -m "$(cat <<'EOF'\nHUSKY=0 git push --no-verify\nEOF\n)"`,
     `echo "git commit --no-verify"`,
     "git config core.hooksPath",
+    "git config core.hooksPath 2>/dev/null",
+    "git config core.hooksPath > /tmp/path",
+    "git config core.hooksPath 2>&1 | head -1",
     "git config --get core.hooksPath",
+    "git config --get core.hooksPath 2>/dev/null",
+    "git config --global --get core.hooksPath",
+    "git config get core.hooksPath",
+    "git config --get-all core.hooksPath",
+    "git config --show-origin core.hooksPath",
     "git config core.editor vim",
     "git -c user.name=x commit -m y",
     "git -C core.hooksPath status",
@@ -118,78 +119,42 @@ describe("look-alikes leave the guard quiet", () => {
   });
 });
 
-describe("the shadow log", () => {
-  const payload = (toolName: string, toolInput: Record<string, unknown>) => ({
-    hook_event_name: "PostToolUse",
+describe("the pre-tool gate", () => {
+  const call = (toolName: string, toolInput: Record<string, unknown>) => ({
+    hook_event_name: "PreToolUse",
     session_id: "s1",
     tool_name: toolName,
     tool_input: toolInput,
-    tool_response: "",
   });
 
-  test("records what the guard would do, the command kept as content", () => {
-    const from = new Date(Date.now() - 1000);
-    recordHookBypassGuard(payload("Bash", { command: "git commit -n -m x" }));
-    recordHookBypassGuard(payload("Bash", { command: "git commit -m x" }));
-
-    const events = eventsSince("hook_bypass_guarded", from);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      session: "s1",
-      mode: "shadow",
-      tool: "Bash",
-      wouldAct: "deny",
-      rule: "no-verify",
-    });
-    expect(contentFor(events[0]?.id ?? "")).toMatchObject({
-      command: "git commit -n -m x",
-    });
+  test.each([
+    "git commit --no-verify -m x",
+    "git commit -n -m x",
+    "git push --no-verify",
+    "HUSKY=0 git push",
+    "git -c core.hooksPath=/dev/null push",
+  ])("refuses %s, in the wrapped and the flat shape", (command) => {
+    for (const input of [call("Bash", { command }), { command }])
+      expect(decideRefusal(input, "/work")?.command).toBe(command);
   });
 
-  test("the events a call would log", () => {
-    expect(hookBypassEvents(payload("Bash", { command: "HUSKY=0 git push" }))).toEqual([
-      {
-        fields: { mode: "shadow", tool: "Bash", wouldAct: "deny", rule: "skip-env" },
-        session: "s1",
-        command: "HUSKY=0 git push",
-      },
-    ]);
+  test("says what to do instead, and who may still skip them", () => {
+    const refusal = decideRefusal(call("Bash", { command: "git commit -n" }), "/work");
+
+    expect(refusal?.message).toContain("Git hooks are never skipped");
+    expect(refusal?.message).toContain("Fix what the failing hook reports");
+    expect(refusal?.message).toContain("the user can run the command themselves");
   });
 
-  test.each(["command", "commandLine", "CommandLine", "script"])(
-    "a shell command under %s is judged",
-    (key) => {
-      const events = hookBypassEvents(payload("Bash", { [key]: "git push --no-verify" }));
-      expect(events.map((e) => e.fields.rule)).toEqual(["no-verify"]);
-    }
-  );
+  test("a command that is dangerous too is refused for the danger", () => {
+    const dangerous = `git commit -n; ${"rm -r"}${"f /"}`;
 
-  test("no tool call, no command, or a harmless one logs nothing", () => {
-    expect(hookBypassEvents({ hook_event_name: "PostToolUse" })).toEqual([]);
-    expect(hookBypassEvents(payload("Read", { file_path: "a.ts" }))).toEqual([]);
-    expect(hookBypassEvents(payload("Bash", { command: "git status" }))).toEqual([]);
+    expect(decideRefusal({ command: dangerous }, "/work")?.reason).not.toContain("hooks");
   });
 
-  test("every tool call the post-tool hook sees goes through the guard", () => {
-    const from = new Date(Date.now() - 1000);
-    runPostToolHandlers(payload("Bash", { command: "git push --no-verify" }), [
-      "--only=events",
-    ]);
+  test("lets a commit that only mentions the flag through", () => {
+    const command = `git commit -m "never use --no-verify here"`;
 
-    expect(eventsSince("hook_bypass_guarded", from)).toHaveLength(1);
-  });
-
-  test("a guard that throws is logged under its own name, not raised into the hook", () => {
-    const guard = spyOn(shield, "guardHookBypass").mockImplementation(() => {
-      throw new Error("boom");
-    });
-    const logged = spyOn(log, "logError").mockImplementation(() => {});
-
-    expect(() =>
-      recordHookBypassGuard(payload("Bash", { command: "git commit -n" }))
-    ).not.toThrow();
-    expect(logged.mock.calls[0]?.[0]).toBe("events:hook_bypass_guarded");
-    guard.mockRestore();
-    logged.mockRestore();
+    expect(decideRefusal(call("Bash", { command }), "/work")).toBeNull();
   });
 });
