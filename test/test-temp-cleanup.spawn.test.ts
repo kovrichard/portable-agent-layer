@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { resolve } from "node:path";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
@@ -143,7 +144,7 @@ describe("the rule is written down and enforced", () => {
 
   test("no test file other than server-cli gains a teardown hook", () => {
     const teardown = new RegExp(`\\b(${AFTER_EACH}|${AFTER_ALL})\\b`);
-    const offenders = readdirSync(resolve(REPO, "test"))
+    const offenders = trackedNames("test")
       .filter((file) => file.endsWith(".test.ts"))
       .filter((file) => file !== "server-cli.spawn.test.ts")
       .filter((file) => file !== "test-temp-cleanup.spawn.test.ts")

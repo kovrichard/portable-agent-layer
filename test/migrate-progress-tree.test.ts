@@ -1,12 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   applyPendingMigrations,
@@ -20,6 +13,7 @@ import {
   progressTreePromptLine,
 } from "../src/progress/progress-tree-context";
 import { freshTestDir } from "./lib/test-home";
+import { trackedFiles } from "./lib/tracked-files";
 
 const MIGRATION = "v9-progress-tree-names";
 const RETIRED_KEY_PAIRS = [
@@ -258,22 +252,9 @@ describe("the schema and the template name no progress-tree switch", () => {
 describe("the old names are gone from src/ and assets/", () => {
   const MIGRATIONS_DIR = resolve(import.meta.dir, "..", "src", "cli", "migrations");
   const OLD_NAME = /workTree|work-tree/;
-  const BUILD_OUTPUT = new Set(["node_modules", "dist", ".next", "out"]);
-
-  function filesUnder(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-      const path = resolve(dir, name);
-
-      if (BUILD_OUTPUT.has(name)) return [];
-
-      return statSync(path).isDirectory() ? filesUnder(path) : [path];
-    });
-  }
 
   test("only the migrations mention workTree or work-tree", () => {
-    const root = resolve(import.meta.dir, "..");
-    const offenders = ["src", "assets"]
-      .flatMap((dir) => filesUnder(resolve(root, dir)))
+    const offenders = trackedFiles("src", "assets")
       .filter((file) => !file.startsWith(MIGRATIONS_DIR))
       .filter((file) => OLD_NAME.test(readFileSync(file, "utf-8")));
     expect(offenders).toEqual([]);

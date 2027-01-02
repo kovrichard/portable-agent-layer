@@ -1,35 +1,28 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { builtinToolVerbs } from "../src/cli/builtin-tools";
 import { cliTree, inertAdmin } from "../src/cli/tree";
 import type { Command, Leaf } from "../src/tools/lib/command";
+import { trackedFiles } from "./lib/tracked-files";
 
 const ROOT = resolve(import.meta.dir, "..");
 const SCANNED = ["assets", "src"];
 
 /** Every `pal cli …` command PAL ships in instruction text, with where it came from. */
 function shippedInvocations(pattern: RegExp): { file: string; command: string }[] {
-  return SCANNED.flatMap((dir) => instructionFilesUnder(resolve(ROOT, dir))).flatMap(
-    (path) =>
-      Array.from(readFileSync(path, "utf-8").matchAll(pattern), (match) => ({
-        file: path.slice(ROOT.length + 1),
-        command: match[0],
-      }))
+  return instructionFiles().flatMap((path) =>
+    Array.from(readFileSync(path, "utf-8").matchAll(pattern), (match) => ({
+      file: path.slice(ROOT.length + 1),
+      command: match[0],
+    }))
   );
 }
 
-const BUILD_OUTPUT = new Set(["node_modules", "dist", ".next", "out"]);
-
-function instructionFilesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = resolve(dir, entry);
-    if (statSync(path).isDirectory()) {
-      return BUILD_OUTPUT.has(entry) ? [] : instructionFilesUnder(path);
-    }
-
-    return /\.(md|ts|json|rules|template)$/.test(entry) ? [path] : [];
-  });
+function instructionFiles(): string[] {
+  return trackedFiles(...SCANNED).filter((path) =>
+    /\.(md|ts|json|rules|template)$/.test(path)
+  );
 }
 
 function toolIsShipped(skill: string, tool: string): boolean {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { subagentCommand } from "../src/cli/subagent";
 import { assets } from "../src/core/paths";
@@ -7,6 +7,7 @@ import { lintSubagent } from "../src/tools/subagent-doctor";
 import { linkDir } from "./lib/links";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testHome } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 const ROOT = testHome(import.meta.file);
 // Undo the previous test's state first; cleanup after the run is the framework's job.
@@ -72,7 +73,7 @@ describe("subagent doctor on shipped definitions", () => {
   });
 
   test("every shipped definition reports 0 errors", () => {
-    const files = readdirSync(SHIPPED_DIR).filter((f) => f.endsWith(".md"));
+    const files = trackedNames(SHIPPED_DIR).filter((f) => f.endsWith(".md"));
     expect(files.length).toBeGreaterThan(0);
 
     for (const file of files) {

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AGENT_NAMES } from "../src/core/agent-registry";
 import { agentFileName, renderAgentForPlatform } from "../src/targets/agent-render";
+import { trackedNames } from "./lib/tracked-files";
 
 const SHIPPED = resolve(import.meta.dir, "../assets/agents");
 
@@ -124,7 +125,7 @@ describe("markdown agent rendering", () => {
 });
 
 describe("shipped agents", () => {
-  const sources = readdirSync(SHIPPED).filter((f) => f.endsWith(".md"));
+  const sources = trackedNames(SHIPPED).filter((f) => f.endsWith(".md"));
 
   test.each(AGENT_NAMES.map((platform) => [platform]))(
     "every one renders for %s",

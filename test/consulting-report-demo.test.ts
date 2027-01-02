@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import {
   parseArgs,
   prepareDemo,
 } from "../assets/skills/consulting-report/tools/generate-pdf";
 import { freshTestDir } from "./lib/test-home";
+import { trackedFiles } from "./lib/tracked-files";
 
 const SKILL = resolve(import.meta.dir, "../assets/skills/consulting-report");
 const BUNDLED_DEMO = join(SKILL, "demo");
@@ -26,9 +27,8 @@ function writeFiles(root: string, files: Record<string, string>): void {
 }
 
 function filesUnder(root: string): string[] {
-  return readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name).slice(root.length + 1))
+  return trackedFiles(root)
+    .map((file) => relative(root, file))
     .sort();
 }
 

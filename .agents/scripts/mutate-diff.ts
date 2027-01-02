@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { Glob } from "bun";
 import strykerConfig from "../../stryker.config.mjs";
 import { importGraph, testsObserving } from "./observing-tests";
+import { exitWithoutTool, runOwnTool } from "./own-tool";
 
 const baseRef = process.argv[2] ?? "origin/canary";
 
@@ -76,14 +77,10 @@ function changedRanges(diff: string, filter: MutateFilter): string[] {
 const INCREMENTAL = process.env.CI ? [] : ["--incremental"];
 
 function runStryker(ranges: string[], tests: string[]): number {
-  const r = spawnSync(
-    "bunx",
-    ["stryker", "run", "--mutate", ranges.join(","), ...INCREMENTAL],
-    {
-      stdio: "inherit",
-      env: { ...process.env, STRYKER_TEST_FILES: JSON.stringify(tests) },
-    }
-  );
+  const args = ["run", "--mutate", ranges.join(","), ...INCREMENTAL];
+  const env = { ...process.env, STRYKER_TEST_FILES: JSON.stringify(tests) };
+  const r =
+    runOwnTool("stryker", args, { stdio: "inherit", env }) ?? exitWithoutTool("stryker");
   return r.status ?? 1;
 }
 

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { PRICE_HISTORY } from "../src/inference/models";
 import {
-  accumulateUsage,
   claudeProjectsDir,
   findSessionFile,
   fmtCost,
@@ -14,6 +14,7 @@ import {
   sessionSummary,
   summaryLine,
   totalTokens,
+  usageCounter,
 } from "../src/tools/lib/session-usage";
 import { freshTestDir } from "./lib/test-home";
 
@@ -60,7 +61,15 @@ function agedAt(filepath: string, when: Date): string {
   return filepath;
 }
 
-describe("accumulateUsage", () => {
+function accumulateUsage(transcript: string, sessionId: string): SessionUsage {
+  const counter = usageCounter(sessionId);
+
+  for (const line of transcript.split("\n")) counter.read(line);
+
+  return counter.total();
+}
+
+describe("usageCounter", () => {
   test("sums the token counts across every assistant turn", () => {
     const usage = accumulateUsage(
       [
@@ -468,34 +477,57 @@ describe("summaryLine", () => {
 });
 
 describe("sessionSummary", () => {
-  test("reads the session's own file and summarises it", () => {
+  test("reads the session's own file and summarises it", async () => {
     writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [
       assistantLine({ input_tokens: 1_000 }, { timestamp: "2026-05-04T10:00:00.000Z" }),
       assistantLine({ output_tokens: 500 }, { timestamp: "2026-05-04T10:20:00.000Z" }),
     ]);
-    const line = sessionSummary(SESSION, CLAUDE_DIR);
+    const line = await sessionSummary(SESSION, CLAUDE_DIR);
     expect(line).toContain("repo");
     expect(line).toContain("20m");
     expect(line).toContain("2 calls");
   });
 
-  test("says nothing without a session id, rather than guessing at one", () => {
+  test.each([
+    ["with", "\n"],
+    ["without", ""],
+    ["with spaces after", "\n  "],
+  ])("counts the last turn once in a transcript %s a final newline", async (_, end) => {
+    const turn = assistantLine({ input_tokens: 1_000 });
+    const file = writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [turn, turn]);
+    fs.appendFileSync(file, end);
+    expect(await sessionSummary(SESSION, CLAUDE_DIR)).toContain("2.0k tokens · 2 calls");
+  });
+
+  test("never holds the whole transcript, which can pass a gigabyte", async () => {
+    const file = writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [
+      assistantLine({ input_tokens: 1_000 }),
+    ]);
+    const wholeRead = spyOn(fs, "readFileSync");
+    const line = await sessionSummary(SESSION, CLAUDE_DIR);
+    const filesReadWhole = wholeRead.mock.calls.map(([read]) => read);
+    wholeRead.mockRestore();
+    expect(line).toContain("1 calls");
+    expect(filesReadWhole).not.toContain(file);
+  });
+
+  test("says nothing without a session id, rather than guessing at one", async () => {
     writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [
       assistantLine({ input_tokens: 1 }),
     ]);
-    expect(sessionSummary("", CLAUDE_DIR)).toBeNull();
+    expect(await sessionSummary("", CLAUDE_DIR)).toBeNull();
   });
 
-  test("says nothing when no transcript was found", () => {
-    expect(sessionSummary(SESSION, CLAUDE_DIR)).toBeNull();
+  test("says nothing when no transcript was found", async () => {
+    expect(await sessionSummary(SESSION, CLAUDE_DIR)).toBeNull();
   });
 
   // A session that made no model calls has nothing to report, and a line of
   // zeroes after every exit is worse than silence.
-  test("says nothing when the session made no model calls", () => {
+  test("says nothing when the session made no model calls", async () => {
     writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [
       JSON.stringify({ type: "user", sessionId: SESSION, message: {} }),
     ]);
-    expect(sessionSummary(SESSION, CLAUDE_DIR)).toBeNull();
+    expect(await sessionSummary(SESSION, CLAUDE_DIR)).toBeNull();
   });
 });

@@ -17,6 +17,6 @@ if (import.meta.main) {
   });
 
   const sessionId = typeof values.session === "string" ? values.session : "";
-  const summary = sessionSummary(sessionId, claudeProjectsDir());
+  const summary = await sessionSummary(sessionId, claudeProjectsDir());
   if (summary) console.log(summary);
 }

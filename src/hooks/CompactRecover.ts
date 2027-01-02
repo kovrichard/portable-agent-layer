@@ -8,7 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import {
-  buildRecall,
+  compactRecall,
   findSavedExchange,
   type SavedExchange,
   type SubagentPayload,
@@ -60,10 +60,8 @@ try {
     process.exit(0);
   }
 
-  const exchange = file
-    ? buildRecall(JSON.parse(await readFile(file, "utf-8")) as SavedExchange)
-    : "";
-  const out = [run, exchange].filter(Boolean).join("\n\n");
+  const saved = file ? JSON.parse(await readFile(file, "utf-8")) : null;
+  const out = compactRecall(run, saved as SavedExchange | null);
   process.stdout.write(isCursor() ? JSON.stringify({ additional_context: out }) : out);
   logDebug(
     "CompactRecover",

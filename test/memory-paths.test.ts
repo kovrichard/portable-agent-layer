@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import { trackedFiles } from "./lib/tracked-files";
 
 const SRC = resolve(import.meta.dir, "..", "src");
 
@@ -33,17 +34,15 @@ const KNOWN_TODAY: Record<string, number> = {
 function handBuiltMemoryPaths(): Record<string, number> {
   const found: Record<string, number> = {};
 
-  for (const file of readdirSync(SRC, { recursive: true }).map(String)) {
-    const name = file.replaceAll("\\", "/");
+  for (const file of trackedFiles(SRC)) {
+    const name = relative(SRC, file).replaceAll("\\", "/");
     const skipped =
       !name.endsWith(".ts") ||
       WHERE_PATHS_ARE_DEFINED.includes(name) ||
       isFrozenMigration(name);
 
     if (skipped) continue;
-    const count = readFileSync(resolve(SRC, file), "utf-8").match(
-      HAND_BUILT_MEMORY_PATH
-    )?.length;
+    const count = readFileSync(file, "utf-8").match(HAND_BUILT_MEMORY_PATH)?.length;
 
     if (count) found[name] = count;
   }

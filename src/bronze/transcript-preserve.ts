@@ -230,9 +230,16 @@ function stageSuperseded(at: PreserveLocations, manifest: Manifest, staged: Stag
   return existsSync(original) && versionOf(original) !== staged.version;
 }
 
+/** A closing session stages its copy without the lock, so its partial can be finished at any moment. */
+function isAbandoned(partial: string, now: number): boolean {
+  const found = statSync(partial, { throwIfNoEntry: false });
+
+  return found !== undefined && now - found.mtimeMs > STALE_LOCK_MS;
+}
+
 function removeAbandonedPartials(at: PreserveLocations, now = Date.now()): void {
   for (const file of filesUnder(stagingDir(at))) {
-    if (file.endsWith(".partial") && now - statSync(file).mtimeMs > STALE_LOCK_MS)
+    if (file.endsWith(".partial") && isAbandoned(file, now))
       rmSync(file, { force: true });
   }
 }
