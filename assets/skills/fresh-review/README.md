@@ -2,7 +2,7 @@
 
 PAL skill for having finished work (a pull request, a branch, a document, a plan) reviewed by one helper (subagent) that did not make it, before you are asked to accept it. You should not have to read a large diff to decide; the review answers for you.
 
-Say "fresh review", "independent review" or "review it against the goal". The agent collects the goal in your words, the done criteria, what must not happen and your limits, and hands them to a reviewer that sees nothing else: not the conversation, not the maker's reasons. The reviewer tries the result in a sandbox or a copy and tries to prove that a criterion is not met. You get a verdict in one line, each criterion with its evidence, and the findings worst first.
+Say "fresh review", "independent review" or "review it against the goal". The agent collects the goal in your words, the done criteria, what must not happen and your limits, and hands them to a reviewer together with the work. The reviewer sees neither the conversation nor the maker's reasons. The reviewer tries the result in a sandbox or a copy and tries to prove that a criterion is not met. You get a verdict in one line, each criterion with its evidence, and the findings worst first.
 
 Three rules carry the skill:
 

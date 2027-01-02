@@ -20,7 +20,7 @@ Have $ARGUMENTS (a pull request, a branch, a document, a plan) reviewed by one h
 
 ## Workflow
 
-1. **Tell the user the cost in one line before you start.** Take the tokens from the `reviewer` row of `pal cli helpers report`; without one, say about 5 minutes and 130,000 to 200,000 tokens. When a test or a look would settle the question, stop here and do that instead.
+1. **Tell the user the cost in one line before you start.** Say about 5 minutes and 130,000 to 200,000 tokens, or the tokens in the `reviewer` row of `pal cli helpers report` when it knows them. When a test or a look would settle the question, stop here and do that instead.
 2. **Collect what the work is measured against**, from the conversation, the ticket (`pal cli project show-isc <project> <id>`) and the progress tree (`pal cli progress`):
    - the goal, in the user's own words;
    - the done criteria;
@@ -30,12 +30,14 @@ Have $ARGUMENTS (a pull request, a branch, a document, a plan) reviewed by one h
    When no done criteria exist, derive them from the goal, mark each as derived, and show them in your reply. Ask the user only when the goal itself is unclear.
 3. **Write the brief so the reviewer can work from it alone.** It inherits nothing. Put in:
    - the goal, the criteria and the must-not-happens;
-   - where the work is;
+   - where the work is, and that the reviewer leaves it unchanged: it reports, you fix;
    - its public description, when it has one, and that every sentence of it is to be checked;
    - what was decided on purpose, so it is not reported as a fault;
    - every limit, in the user's words: no pushing, publishing or messages; no paid calls; never the user's real data or live settings; where the sandbox is and the exact command or variable that keeps every script inside it; which heavy processes it may run;
    - for large work, what to look at first, ordered by risk;
    - the task in step 4 and the report in step 5.
+
+   When the project has no sandbox, give the reviewer a copy to run in: a git worktree for a branch, a copied folder for anything else. What cannot be tried safely even there is only read, and the report says so.
 
    Leave out your reasons for how the work was made, and any judgement of yours that it is fine.
 4. **Ask the reviewer to try the result, not only to read it.** It runs the work in the sandbox or in a copy, with inputs of its own; for a document it opens the sources. For each criterion it tries to prove that the criterion is not met. Green tests alone are not evidence.
@@ -47,13 +49,13 @@ Have $ARGUMENTS (a pull request, a branch, a document, a plan) reviewed by one h
    - what was not checked;
    - any limit it broke.
 6. **Start one reviewer, never a panel.** When the work is too large for one review, tell the user so and name the part that was not looked at.
-7. **Confirm each finding yourself before you fix it**: a report is a claim. Reproduce it, then fix it, with a test that failed first where tests exist. Send the same reviewer only the difference to check again. Show the user every finding you reject, with the reason. Run at most two rounds; whatever is still open after the second goes to the user.
+7. **Confirm each finding yourself before you fix it**: a report is a claim. Reproduce it, then fix it, with a test that failed first where tests exist. Send the same reviewer only the difference to check again; where it cannot be resumed, start a new one with the first brief, the findings and the difference. Show the user every finding you reject, with the reason. Run at most two rounds; whatever is still open after the second goes to the user.
 8. **Leave the acceptance to the user.** Never merge, publish, send or spend because the verdict was "accept", unless the user has said otherwise. This skill never accepts the work itself.
 9. **Record the review once at the end**, all rounds together, with the description the reviewer was started with as `--job`, and `--found 0` when it found nothing:
    ```bash
-   pal cli helpers record --role reviewer --job "<description>" --result kept --found <n> --serious <n>
+   pal cli helpers record --role reviewer --job "<description>" --result <kept|redone|dropped> --found <n> --serious <n>
    ```
-   Count only findings you confirmed. When the kill criterion at the end of `pal cli helpers report` is met, tell the user that reviews have stopped finding things and are not earning their cost.
+   `kept` is a review you could use, `redone` one a second reviewer had to repeat, `dropped` one you could not use. Count only findings you confirmed. When the kill criterion at the end of `pal cli helpers report` is met, tell the user that checkers, reviewers among them, have stopped finding things.
 10. **Without subagents**: reread the goal and the criteria, then check the result against them in a fresh reading, and report in the same form. Record nothing, and tell the user that the review was not independent.
 
 ## Output format
@@ -74,6 +76,8 @@ After it, on top of the request to accept:
 - The user asks for a fresh review, an independent review, or whether finished work is ready to accept.
 - At PAL's proactive level (the session's Scope rules say "Own the goal"): run it unasked before you ask the user to accept larger work.
 - At the reactive level: run it only when asked; for larger work, offer it in one line.
+
+Work is larger when the user could not check it in a few minutes of reading, or when a mistake in it would be costly to take back.
 
 ## Do NOT use
 
