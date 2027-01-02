@@ -197,8 +197,8 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000,
-          "default": 10,
-          "description": "How many times in 24 hours a model may be asked about a skill. A use past the limit is recorded with what code counted alone."
+          "default": 3,
+          "description": "How many times in 24 hours a model may be asked about a skill. A new or changed skill needs one call, a known one a call in 32 uses. A use past the limit is recorded with what code counted alone, and the skill's next use is asked about instead."
         }
       }
     },

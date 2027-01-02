@@ -6,18 +6,20 @@
 
 import type { LoggedEvent } from "../bronze/events";
 
-/** Even a skill that never failed is looked at again this often: what it describes changes around it. */
+/** The doubling stops where a check is 3% of the uses: what a skill describes changes around it, so it is never dropped. */
 const MAX_USES_BETWEEN = 32;
 
 export type DueReason = "new" | "changed" | "trouble" | "evidence" | "interval";
 
-/** What became of a use: only a judged one counts as a check of the skill. */
+/** What became of a use: only a judged one counts as a check of the skill, and one without work not even as a use. */
 export type CheckOutcome =
-  "judged" | "not-due" | "over-limit" | "failed" | "refused" | "forgotten";
+  "judged" | "not-due" | "over-limit" | "failed" | "refused" | "forgotten" | "no-work";
 
 const isJudged = (check: LoggedEvent) => check.outcome === "judged";
 
-const blamesSkill = (check: LoggedEvent) => check.cause === "skill";
+/** A fault without a change to make leaves nothing to look for at the next use. */
+const blamesSkill = (check: LoggedEvent) =>
+  check.cause === "skill" && check.suggested === true;
 
 /** `checks` are this skill's recorded uses, oldest first, the one in question not among them. */
 export function dueReason(
@@ -25,7 +27,8 @@ export function dueReason(
   hash: string | null,
   hasClearEvidence: boolean
 ): DueReason | null {
-  const judged = checks.filter(isJudged);
+  const uses = checks.filter((check) => check.outcome !== "no-work");
+  const judged = uses.filter(isJudged);
   const last = judged.at(-1);
   if (!last) return "new";
 
@@ -36,7 +39,7 @@ export function dueReason(
   if (hasClearEvidence) return "evidence";
   const dirty = judged.findLastIndex((c) => blamesSkill(c) || c.hash !== hash);
   const clean = judged.length - 1 - dirty;
-  const usesSince = checks.length - checks.lastIndexOf(last);
+  const usesSince = uses.length - uses.lastIndexOf(last);
 
   return usesSince >= Math.min(2 ** clean, MAX_USES_BETWEEN) ? "interval" : null;
 }

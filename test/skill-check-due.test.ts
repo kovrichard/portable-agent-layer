@@ -8,11 +8,17 @@ import {
   speakVerdict,
 } from "../src/context/skill-check-due";
 
-const check = (outcome: CheckOutcome, cause = "none", hash = "h1") =>
-  ({ ts: "2026-11-30T10:00:00.000Z", outcome, cause, hash }) as unknown as LoggedEvent;
+const check = (outcome: CheckOutcome, cause = "none", hash = "h1", suggested = false) =>
+  ({
+    ts: "2026-11-30T10:00:00.000Z",
+    outcome,
+    cause,
+    hash,
+    suggested,
+  }) as unknown as LoggedEvent;
 
 const CLEAN = check("judged");
-const FAULT = check("judged", "skill");
+const FAULT = check("judged", "skill", "h1", true);
 const PASSED = check("not-due");
 
 describe("when a use of a skill is checked", () => {
@@ -28,6 +34,18 @@ describe("when a use of a skill is checked", () => {
 
   test("the agent's or the user's own trouble counts as a clean check", () => {
     expect(dueReason([check("judged", "agent")], "h1", false)).toBeNull();
+  });
+
+  test("a fault with no change to make is no reason to look at every next use", () => {
+    expect(dueReason([check("judged", "skill")], "h1", false)).toBeNull();
+  });
+
+  test("a load with no work after it is neither a check nor a use", () => {
+    const idle = check("no-work");
+
+    expect(dueReason([idle, idle], "h1", false)).toBe("new");
+    expect(dueReason([CLEAN, idle, idle, idle], "h1", false)).toBeNull();
+    expect(dueReason([CLEAN, idle, PASSED], "h1", false)).toBe("interval");
   });
 
   test("each clean check doubles the uses until the next one", () => {

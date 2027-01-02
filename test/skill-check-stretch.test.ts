@@ -3,7 +3,8 @@ import type { LoggedEvent } from "../src/bronze/events";
 import { stretchOf, TURN_BOUNDS, turnLimit } from "../src/context/skill-check-stretch";
 import type { SkillUse } from "../src/silver/skill-uses";
 
-const at = (minute: number) => new Date(Date.UTC(2026, 10, 30, 10, minute)).toISOString();
+const at = (minute: number) =>
+  new Date(Date.UTC(2026, 10, 30, 10) + minute * 60_000).toISOString();
 const SOON = new Date("2026-11-30T12:00:00.000Z");
 const NEXT_WEEK = new Date("2026-12-07T12:00:00.000Z");
 
@@ -26,7 +27,11 @@ const use: SkillUse = {
 };
 
 const OPENING = [event("ask", "turn", 0), event("load", "tool_call", 1)];
-const LOADS = new Set(["load", "other"]);
+const LOADS = new Map([
+  ["load", "deploy"],
+  ["other", "notes"],
+  ["again", "deploy"],
+]);
 
 const stretch = (events: LoggedEvent[], now = SOON) =>
   stretchOf(use, [...OPENING, ...events], LOADS, now);
@@ -78,15 +83,72 @@ describe("where a use of a skill ends", () => {
   test("a slash command's own message is the request, not part of what followed", () => {
     const slash: SkillUse = { ...use, id: "ask", ts: at(0), via: "slash" };
     const session = [event("ask", "turn", 0), event("call", "tool_call", 2)];
-    const found = stretchOf(slash, session, new Set(["ask"]), NEXT_WEEK);
+    const found = stretchOf(slash, session, new Map([["ask", "deploy"]]), NEXT_WEEK);
 
     expect(found?.request?.id).toBe("ask");
     expect(ids(found)).toEqual(["call@0"]);
   });
 });
 
+describe("skills loaded one after the other", () => {
+  const OTHER: SkillUse = { ...use, id: "other", ts: at(2), skill: "notes" };
+  const other = event("other", "tool_call", 2);
+  const call = event("call", "tool_call", 3);
+
+  test("without work between them share what follows, whichever came first", () => {
+    const session = [...OPENING, other, call];
+    const first = stretchOf(use, session, LOADS, NEXT_WEEK);
+    const second = stretchOf(OTHER, session, LOADS, NEXT_WEEK);
+
+    expect(ids(first)).toEqual(["other@0", "call@0"]);
+    expect(ids(second)).toEqual(["call@0"]);
+    expect([first?.together, second?.together]).toEqual([["notes"], ["deploy"]]);
+    expect([first?.worked, second?.worked]).toEqual([true, true]);
+  });
+
+  test("with only a message between them still share it: a message is no work", () => {
+    const session = [...OPENING, event("said", "turn", 1.5), other, call];
+
+    expect(ids(stretchOf(use, session, LOADS, NEXT_WEEK))).toEqual([
+      "said@1",
+      "other@1",
+      "call@1",
+    ]);
+    expect(stretch([event("said", "turn", 2)], NEXT_WEEK)?.worked).toBe(false);
+  });
+
+  test("with work between them do not", () => {
+    const session = [...OPENING, event("work", "reply", 1.5), other, call];
+    const first = stretchOf(use, session, LOADS, NEXT_WEEK);
+    const second = stretchOf(OTHER, session, LOADS, NEXT_WEEK);
+
+    expect([first?.ended, first?.together]).toEqual(["next-skill", []]);
+    expect(second?.together).toEqual([]);
+  });
+
+  test("for a new topic do not, and the first is left without work", () => {
+    const topic = event("topic", "turn", 1.5, { reaction: "new-topic" });
+    const session = [...OPENING, topic, other, call];
+    const first = stretchOf(use, session, LOADS, NEXT_WEEK);
+
+    expect([first?.ended, first?.worked]).toEqual(["new-topic", false]);
+    expect(stretchOf(OTHER, session, LOADS, NEXT_WEEK)?.together).toEqual([]);
+  });
+
+  test("the same skill again is its next use, even without work", () => {
+    const found = stretch([event("again", "tool_call", 2), call]);
+
+    expect([found?.ended, found?.worked]).toEqual(["next-skill", false]);
+    expect(found?.together).toEqual([]);
+  });
+});
+
 describe("how many messages belong to a use", () => {
   const uses = (sign: number, count: number) => new Array<number>(count).fill(sign);
+
+  test("is never more than the model can be shown", () => {
+    expect(TURN_BOUNDS).toEqual({ min: 2, unknown: 5, max: 10 });
+  });
 
   test("is the safe default until enough uses are known", () => {
     expect(turnLimit(uses(1, 9))).toBe(TURN_BOUNDS.unknown);

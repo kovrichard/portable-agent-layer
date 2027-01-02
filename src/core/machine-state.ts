@@ -13,6 +13,7 @@ export const STATE_FILES = [
   "auto-update.log",
   "auto-update.lock",
   "collect.lock",
+  "skill-check.lock",
   "debug-enabled",
   "sessions.json",
   "session-names.json",

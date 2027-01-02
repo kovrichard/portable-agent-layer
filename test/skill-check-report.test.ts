@@ -22,6 +22,12 @@ function checked(
   more: Record<string, unknown> = {}
 ): string {
   const ts = new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString();
+  const input = { command: "orchard push" };
+  const source = appendEvent(
+    "tool_call",
+    { tool: "Bash", outcome: "failed" },
+    { ts, content: { tool: "Bash", input, reason: "unknown command" } }
+  );
 
   return appendEvent(
     "skill_check",
@@ -42,7 +48,7 @@ function checked(
       ts,
       content: {
         step: change && "Run push",
-        quote: change && "unknown command",
+        quoted: change ? { id: source, ts, piece: 0, at: 15, length: 15 } : null,
         suggestion: change,
       },
     }
@@ -67,6 +73,18 @@ describe("the checks of each skill", () => {
     ]);
     expect(skills[0].suggestions.map((s) => s.suggestion)).toEqual(["c", "b"]);
     expect(skills[0].costUsd).toBeCloseTo(0.08);
+  });
+
+  test("a use checked twice is one use, told by its first check, and costs what both did", () => {
+    checked("pages", 2, "first", { use: "same" });
+    checked("pages", 1, "second", { use: "same" });
+    const [pages] = report().skills;
+
+    expect([pages.uses, pages.suggestions.map((s) => s.suggestion)]).toEqual([
+      1,
+      ["first"],
+    ]);
+    expect(pages.costUsd).toBeCloseTo(0.08);
   });
 
   test("only the days and the skill asked for", () => {

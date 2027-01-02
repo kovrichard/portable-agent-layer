@@ -21,7 +21,7 @@ import { isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
 import { eventsFrom } from "../silver/events-of-type";
 import { measuredTurns, turnsTable } from "../silver/turns";
-import { loadedSkill } from "../usage/loaded-skill";
+import { loadedSkill, storedSkill } from "../usage/loaded-skill";
 import { backAfterNotificationSec } from "../usage/waiting-on-user";
 import { asksForLess, followedHint, ignoredHintReminder } from "./interaction-hint-check";
 import {
@@ -174,7 +174,7 @@ function logTurn(event: TurnEvent, prompt: string, text: string, id: string): vo
         ts,
         session,
         channel,
-        content: { prompt: text, ...(skill && { skillText: skill.text }) },
+        content: { prompt: text, ...storedSkill(skill) },
       }
     );
   });

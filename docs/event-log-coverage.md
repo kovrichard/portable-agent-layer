@@ -61,7 +61,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | `advisor_call` | `pal cli advise` asks the tier or model the `advisor` setting names to review the session: prompt version, model, how many transcript entries were read, shortened or omitted, characters sent, and the failure (`off` when the setting refused it); the advice goes to the content store |
 | `advisor_rating` | `pal cli advise rate` records the user's verdict on one piece of advice: the `advisor_call` id and `useful` or `noise` |
 | `judge_call` | PAL asks a typed judgment (`judge()`: ratings, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
-| `skill_check` | The work a skill was loaded for is over (another skill, a new topic, at most 12 messages, or a day of silence), looked at after a stop, at most every quarter hour: the skill, a hash of its files at load time, how far the use was followed, what code counted, why a model was asked or not, its verdict (could it be followed, was it useful, whose fault), model and cost. In shadow: read it with `pal cli skill checks`. What was counted, the failing step, the quote and the suggested change go to the content store |
+| `skill_check` | The work a skill was loaded for is over (the next skill, a new topic, at most 10 messages, or a day of silence; skills loaded with no work between them share it), looked at after a stop, at most every quarter hour and by one process at a time: the skill, a hash of its files at load time, how far the use was followed, what code counted, why a model was asked or not (`no-work` when nothing was done after the load), its verdict (could it be followed, was it useful, whose fault), model and cost. In shadow: read it with `pal cli skill checks`. The failing step and the suggested change go to the content store; what was counted and what was quoted are kept there as the ids of the events they stand in, with the ids of all the model was shown, so forgetting one of them reaches the check |
 | `pal_update` | A self-update runs or is skipped, including `pal cli update` |
 | `pal_heartbeat` | The daily heartbeat is sent, fails or is skipped, with the exact payload sent |
 | `migration_run` | A migration runs from install or `pal cli migrate`, a dry run or `--undo` included: its id, `done` or `failed`, and its migrated and skipped counts; the result lines go to the content store |
@@ -78,7 +78,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Signal | Where it lives |
 | ------ | -------------- |
 | Subagent type, tokens, tool count | `tool_call.subagent*` on the Task / Agent call |
-| Skill loaded | `tool_call.skill` on the Skill call; `skillHash` there, or on the `turn` whose slash command named it, is the state of its files, and its SKILL.md goes to the content store |
+| Skill loaded | `tool_call.skill` on the Skill call; `skillHash` there, or on the `turn` whose slash command named it, is the state of its files; its SKILL.md, its folder and the names of its other files go to the content store |
 | Tool call of a subagent | `tool_call.agentId`, on Claude Code |
 | Artifact published | `tool_call.tool` on the Artifact call |
 | Web search / fetch domain | `tool_call.host` |

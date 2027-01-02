@@ -177,7 +177,8 @@ export function retentionSettings(): NonNullable<PalSettingsData["retention"]> {
   return load().retention ?? {};
 }
 
-const SKILL_CHECKS_PER_DAY = 10;
+/** A few skills are new or changed on one day; a known one takes one call in 32 uses, and a use past the limit only waits for the next. */
+const SKILL_CHECKS_PER_DAY = 3;
 
 export function skillChecksPerDay(): number {
   return load().skillChecks?.perDay ?? SKILL_CHECKS_PER_DAY;

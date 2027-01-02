@@ -6,7 +6,7 @@ import { parseLines } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
 import { observeTurn } from "../src/opinions/interaction";
 import { skillUsesSince } from "../src/silver/skill-uses";
-import { loadedSkill } from "../src/usage/loaded-skill";
+import { filesAsLoaded, loadedSkill } from "../src/usage/loaded-skill";
 import { logToolCall } from "../src/usage/tool-events";
 import { freshTestDir } from "./lib/test-home";
 
@@ -70,9 +70,40 @@ describe("a skill as it stood when it was loaded", () => {
   });
 });
 
+describe("the other files of a skill", () => {
+  const WANTED = ["guide.md"];
+
+  function deployWithGuide() {
+    skillFile("deploy/SKILL.md", "Run the deploy.");
+    skillFile("deploy/guide.md", "Ask first.");
+    skillFile("deploy/tools/go.ts", "go");
+
+    return loadedSkill("deploy", HOME);
+  }
+
+  test("are named at the load, without SKILL.md", () => {
+    expect(deployWithGuide()?.files).toEqual(["guide.md", "tools/go.ts"]);
+  });
+
+  test("can be read later, as long as nothing in the skill changed", () => {
+    const { dir = "", hash = "" } = deployWithGuide() ?? {};
+
+    expect(filesAsLoaded(dir, hash, WANTED)).toEqual([
+      { name: "guide.md", text: "Ask first." },
+    ]);
+    skillFile("deploy/guide.md", "Never ask.");
+    expect(filesAsLoaded(dir, hash, WANTED)).toEqual([]);
+  });
+
+  test("are none when the folder is gone", () => {
+    expect(filesAsLoaded(resolve(HOME, "gone"), "h", WANTED)).toEqual([]);
+  });
+});
+
 describe("recording the load", () => {
   test("a Skill call carries the hash, and the text sits beside its arguments", () => {
     skillFile("deploy/SKILL.md", "Run the deploy.");
+    skillFile("deploy/guide.md", "Ask first.");
     logToolCall({
       session_id: "s1",
       tool_name: "Skill",
@@ -82,7 +113,11 @@ describe("recording the load", () => {
     expect(skillUsesSince(null)).toMatchObject([
       { skill: "deploy", hash: loadedSkill("deploy", HOME)?.hash, agentId: null },
     ]);
-    expect(textRows()[0]).toMatchObject({ skillText: "Run the deploy." });
+    expect(textRows()[0]).toMatchObject({
+      skillText: "Run the deploy.",
+      skillDir: resolve(HOME, "pal/skills/deploy"),
+      skillFiles: ["guide.md"],
+    });
   });
 
   test("a slash command that names a skill carries them too", () => {

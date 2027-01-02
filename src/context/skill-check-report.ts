@@ -4,8 +4,9 @@ import { type EventText, textsOf } from "../bronze/event-texts";
 import { appendEvent, type LoggedEvent } from "../bronze/events";
 import { calibrationLabelEvents } from "../silver/calibration-labels";
 import { forgottenIds } from "../silver/forgotten";
-import { skillCheckEvents } from "../silver/skill-checks";
+import { checksMade, oncePerUse, skillCheckEvents } from "../silver/skill-checks";
 import { type SpeakVerdict, speakVerdict } from "./skill-check-due";
+import { type Quoted, quotedText } from "./skill-check-steps";
 
 const DAY_MS = 86_400_000;
 const DECK = "skill-check";
@@ -54,13 +55,41 @@ function labelsGiven(): Map<string, Label> {
 const textOrNull = (value: unknown) =>
   typeof value === "string" && value !== "" ? value : null;
 
+interface KnownTexts {
+  checks: Map<string, EventText>;
+  /** The events the quotes stand in. */
+  sources: Map<string, EventText>;
+}
+
+const quotedIn = (text: EventText | undefined) => text?.quoted as Quoted | undefined;
+
+/** The checks' own words, without those whose model was shown something the user has since told PAL to forget. */
+function textsFor(events: readonly LoggedEvent[], forgotten: Set<string>): KnownTexts {
+  const stored = textsOf(events, ["skill_check"]);
+  const checks = new Map(
+    [...stored].filter(([, text]) => {
+      const shown = Array.isArray(text.shown) ? text.shown : [];
+
+      return !shown.some((id) => forgotten.has(String(id)));
+    })
+  );
+  const places = [...checks.values()].flatMap((text) => {
+    const { id, ts } = quotedIn(text) ?? {};
+
+    return id && ts ? [{ id, ts }] : [];
+  });
+
+  return { checks, sources: textsOf(places, ["turn", "reply", "tool_call"]) };
+}
+
 /** A refused answer's words stay in the log for an audit; they are no suggestion. */
 function checkOf(
   event: LoggedEvent,
-  text: EventText | undefined,
+  { checks, sources }: KnownTexts,
   label: Label | undefined
 ): SkillCheck {
-  const told = event.outcome === "judged" ? text : undefined;
+  const told = event.outcome === "judged" ? checks.get(event.id) : undefined;
+  const quoted = quotedIn(told);
 
   return {
     id: event.id,
@@ -73,19 +102,22 @@ function checkOf(
     evidence: (event.evidence ?? {}) as Record<string, number>,
     suggestion: textOrNull(told?.suggestion),
     step: textOrNull(told?.step),
-    quote: textOrNull(told?.quote),
+    quote: quoted ? quotedText(quoted, sources.get(quoted.id ?? "")) : null,
     label: label ?? null,
   };
 }
 
 const newestFirst = (a: { ts: string }, b: { ts: string }) => b.ts.localeCompare(a.ts);
 
-function skillOf(skill: string, events: LoggedEvent[], checks: SkillCheck[]) {
+const costOf = (made: readonly LoggedEvent[]) =>
+  made.reduce((sum, event) => sum + (Number(event.costUsd) || 0), 0);
+
+function skillOf(skill: string, costUsd: number, checks: SkillCheck[]) {
   return {
     skill,
     uses: checks.length,
     judged: checks.filter((check) => check.outcome === "judged").length,
-    costUsd: events.reduce((sum, event) => sum + (Number(event.costUsd) || 0), 0),
+    costUsd,
     suggestions: checks.filter((check) => check.suggestion !== null),
     checks,
   };
@@ -102,15 +134,15 @@ export function skillCheckReport(
   now: Date = new Date()
 ): SkillCheckReport {
   const since = new Date(now.getTime() - days * DAY_MS).toISOString();
-  const hidden = forgottenIds();
-  const events = skillCheckEvents()
-    .filter((e) => e.ts >= since && !hidden.has(e.id) && (!skill || e.skill === skill))
-    .sort(newestFirst);
-  const texts = textsOf(events, ["skill_check"]);
+  const forgotten = forgottenIds();
+  const made = checksMade().filter(
+    (e) => e.ts >= since && !forgotten.has(e.id) && (!skill || e.skill === skill)
+  );
+  const texts = textsFor(made, forgotten);
   const labels = labelsGiven();
   const count = (label: Label) => [...labels.values()].filter((l) => l === label).length;
   const labelled = { right: count("right"), wrong: count("wrong") };
-  const bySkill = Map.groupBy(events, (event) => String(event.skill));
+  const bySkill = Map.groupBy(made, (event) => String(event.skill));
 
   return {
     days,
@@ -118,8 +150,10 @@ export function skillCheckReport(
       .map(([name, own]) =>
         skillOf(
           name,
-          own,
-          own.map((event) => checkOf(event, texts.get(event.id), labels.get(event.id)))
+          costOf(own),
+          oncePerUse(own)
+            .sort(newestFirst)
+            .map((event) => checkOf(event, texts, labels.get(event.id)))
         )
       )
       .sort(bySuggestion),

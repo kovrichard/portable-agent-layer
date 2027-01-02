@@ -5,14 +5,26 @@
  */
 
 import type { InferenceOptions } from "../inference/inference-types";
-import type { Evidence, Step } from "./skill-check-evidence";
+import type { Evidence } from "./skill-check-evidence";
+import {
+  contentOf,
+  isTooShort,
+  placeOf,
+  type Quoted,
+  type Source,
+  type Step,
+} from "./skill-check-steps";
 
 /** Raised with every change to the prompt, so verdicts of different wordings are told apart. */
-export const SKILL_CHECK_PROMPT_VERSION = 1;
+export const SKILL_CHECK_PROMPT_VERSION = 2;
 
 const SKILL_MAX = 30_000;
-const STRETCH_MAX = 24_000;
-const SAID_MAX = 1200;
+const FILE_MAX = 6000;
+const FILES_SHOWN = 3;
+const FILES_NAMED = 40;
+/** What the model is shown of the session in all, and of one message or reply. */
+export const STRETCH_MAX = 24_000;
+export const SAID_MAX = 1200;
 const CALL_MAX = 300;
 const FAILURE_MAX = 500;
 const QUIET_CALLS = 3;
@@ -133,18 +145,18 @@ function withoutMiddle(lines: readonly string[], max: number): string[] {
   return [...kept.start, ...kept.end];
 }
 
-/** The session as the model reads it, and as its quote is checked against. */
+/** The session as the model reads it. */
 export const stretchText = (steps: readonly Step[]): string =>
   withoutMiddle(withoutQuietRuns(steps), STRETCH_MAX).join("\n");
 
-const COUNTED: readonly [keyof Evidence, string][] = [
+const COUNTED = [
   ["missing", "commands the skill names that are not there"],
   ["failed", "commands the skill names that failed"],
   ["retried", "commands the skill names that failed more than once"],
   ["corrected", "corrections by the user"],
   ["deviated", "places where the agent says it departs from the skill"],
   ["unused", "commands and tools the skill names that never ran"],
-];
+] as const;
 
 const UNUSED_NAMED = 10;
 
@@ -156,14 +168,60 @@ function evidenceText(evidence: Evidence): string {
   return [...counts, ...(unused ? [`never ran: ${unused}`] : [])].join("\n");
 }
 
+interface SkillFile {
+  name: string;
+  text: string;
+}
+
 export interface SkillUseTold {
   skill: string;
   skillText: string;
   /** What the user had asked for when the skill was loaded. */
   request: string;
+  requestSource?: Source;
   steps: readonly Step[];
   evidence: Evidence;
   session?: string;
+  /** Other skills loaded for the same work. */
+  together?: readonly string[];
+  /** Every other file of the skill, and the text of those the agent opened. */
+  otherFiles?: readonly string[];
+  filesRead?: readonly SkillFile[];
+}
+
+/** The start of a long text, saying how much is missing, so nothing is called missing that stands there. */
+function upTo(text: string, max: number): string {
+  const left = text.length - max;
+
+  return left > 0
+    ? `${text.slice(0, max)}\n[the last ${left} characters are left out here; the agent had them]`
+    : text;
+}
+
+function filesText({ otherFiles = [], filesRead = [] }: SkillUseTold): string {
+  const shown = filesRead.slice(0, FILES_SHOWN);
+  const unseen = otherFiles.filter((name) => !shown.some((file) => file.name === name));
+  const parts = [
+    ...shown.map(
+      ({ name, text }) =>
+        `<skill_file name="${name}">\nThe agent opened this file of the skill. The step may be a line of it.\n\n${upTo(text, FILE_MAX)}\n</skill_file>`
+    ),
+    ...(unseen.length
+      ? [
+          `<files_not_shown>\nThe skill also has these files. The agent could open them and you do not see them: never say the skill lacks something that may stand there.\n${unseen.slice(0, FILES_NAMED).join("\n")}\n</files_not_shown>`,
+        ]
+      : []),
+  ];
+
+  return parts.map((part) => `${part}\n\n`).join("");
+}
+
+function loadLine({ skill, together = [] }: SkillUseTold): string {
+  const others = together.length
+    ? `, for the same work as ${together.join(", ")}; trouble with a step of theirs is not this skill's`
+    : "";
+
+  return `[the agent loads the skill ${skill}${others}]`;
 }
 
 export function skillCheckRequest(
@@ -172,12 +230,12 @@ export function skillCheckRequest(
   return {
     system: SYSTEM,
     user: `<skill name="${use.skill}">
-${use.skillText.slice(0, SKILL_MAX)}
+${upTo(use.skillText, SKILL_MAX)}
 </skill>
 
-<session>
+${filesText(use)}<session>
 USER, before the load: ${clipped(use.request, SAID_MAX)}
-[the agent loads the skill ${use.skill}]
+${loadLine(use)}
 ${stretchText(use.steps)}
 </session>
 
@@ -220,34 +278,68 @@ function answersIn(output: string): SkillVerdict | null {
   };
 }
 
-const MARKS = /[`*"'“”‘’]/g;
-const comparable = (text: string) =>
-  text.replace(MARKS, "").replace(/\s+/g, " ").trim().toLowerCase();
+/** A quote without the words that only say who spoke, and of a shortened line the longer part. */
+function spokenIn(quote: string): string {
+  const said = quote.replace(
+    /^\s*(?:CALL (?:ok|FAILED), \S+|USER(?:, before the load)?|AGENT):\s*/,
+    ""
+  );
 
-/** An empty part is a missing proof: fine unless one is needed. */
-function proves(part: string, text: string, needed: boolean): boolean {
-  const wanted = comparable(part);
+  return said.split("[…]").reduce((a, b) => (b.length > a.length ? b : a));
+}
 
-  return wanted === "" ? !needed : comparable(text).includes(wanted);
+function quotedIn({ request, requestSource, steps }: SkillUseTold, quote: string) {
+  const lines = [
+    { source: requestSource, text: request },
+    ...steps.map((step) => ({ source: step.source, text: contentOf(step) })),
+  ];
+
+  for (const { source, text } of lines) {
+    const place = placeOf(quote, text);
+    if (place) return { ...source, ...place };
+  }
+
+  return null;
+}
+
+const isInSkill = ({ skillText, filesRead = [] }: SkillUseTold, step: string) =>
+  [skillText, ...filesRead.map((file) => file.text)].some((text) => placeOf(step, text));
+
+/** What counts of an answer. The quote is kept as the place it stands in. */
+export interface JudgedUse extends Omit<SkillVerdict, "quote"> {
+  quoted: Quoted | null;
 }
 
 export type ReadVerdict =
-  | { kept: SkillVerdict }
+  | { kept: JudgedUse }
   /** Why the answer does not count, with the answer for the record when it could be read. */
   | { refused: "unreadable" | "quote" | "step"; said: SkillVerdict | null };
 
-/** Only a fault of the skill may carry a change, and only with both its proofs. */
+/** Only a fault of the skill may carry a change, and only with both its proofs; words too few to prove it are none. */
 export function readVerdict(output: string, use: SkillUseTold): ReadVerdict {
   const said = answersIn(output);
   if (!said) return { refused: "unreadable", said };
+  const { followed, useful, cause } = said;
+  const fault = cause === "skill";
+  const quote = spokenIn(said.quote);
+  const quoted = isTooShort(quote) ? null : quotedIn(use, quote);
+  const step = isTooShort(said.step) ? "" : said.step;
 
-  if (said.cause === "none")
-    return { kept: { ...said, step: "", quote: "", suggestion: "" } };
-  const needed = said.cause === "skill";
-  const session = `${use.request}\n${stretchText(use.steps)}`;
-  if (!proves(said.quote, session, needed)) return { refused: "quote", said };
+  if (cause === "none")
+    return { kept: { followed, useful, cause, step: "", quoted: null, suggestion: "" } };
 
-  if (!proves(said.step, use.skillText, needed)) return { refused: "step", said };
+  if (!quoted && (fault || !isTooShort(quote))) return { refused: "quote", said };
 
-  return { kept: needed ? said : { ...said, suggestion: "" } };
+  if (step ? !isInSkill(use, step) : fault) return { refused: "step", said };
+
+  return {
+    kept: {
+      followed,
+      useful,
+      cause,
+      step,
+      quoted,
+      suggestion: fault ? said.suggestion : "",
+    },
+  };
 }

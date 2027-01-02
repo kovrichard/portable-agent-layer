@@ -7,14 +7,19 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { assets, palHome, platform } from "../core/paths";
 
-const SKILL_NAME = /^[\w-]+(?::[\w-]+)?$/;
+const ENTRY = "SKILL.md";
 const MAX_FILES = 200;
 const MAX_HASHED_BYTES = 256 * 1024;
 
 export interface LoadedSkill {
   hash: string;
   text: string;
+  dir: string;
+  /** Its other files, relative to `dir`. */
+  files: string[];
 }
+
+const isSkillName = (name: string) => /^[\w-]+(?::[\w-]+)?$/.test(name);
 
 /** The user's own folder first, as the agent looks; a plugin's skill is named `plugin:skill`. */
 function foldersFor(name: string, cwd: string): string[] {
@@ -41,7 +46,7 @@ function filesIn(dir: string): string[] {
       const path = resolve(folder, entry.name);
 
       if (entry.isDirectory()) folders.push(path);
-      else if (entry.isFile()) files.push(path);
+      else if (entry.isFile()) files.push(relative(dir, path).replaceAll("\\", "/"));
     }
 
     if (files.length >= MAX_FILES) break;
@@ -50,14 +55,15 @@ function filesIn(dir: string): string[] {
   return files.sort().slice(0, MAX_FILES);
 }
 
-function hashOf(dir: string): string {
+function hashOf(dir: string, files: readonly string[]): string {
   const hasher = new Bun.CryptoHasher("sha256");
 
-  for (const file of filesIn(dir)) {
-    const { size } = statSync(file);
-    hasher.update(`${relative(dir, file).replaceAll("\\", "/")}\0${size}\0`);
+  for (const file of files) {
+    const path = resolve(dir, file);
+    const { size } = statSync(path);
+    hasher.update(`${file}\0${size}\0`);
 
-    if (size <= MAX_HASHED_BYTES) hasher.update(readFileSync(file));
+    if (size <= MAX_HASHED_BYTES) hasher.update(readFileSync(path));
   }
 
   return hasher.digest("hex");
@@ -68,9 +74,34 @@ export function loadedSkill(
   name: string | null,
   cwd: string = process.cwd()
 ): LoadedSkill | null {
-  if (!name || !SKILL_NAME.test(name)) return null;
-  const dir = foldersFor(name, cwd).find((d) => existsSync(resolve(d, "SKILL.md")));
+  if (!name || !isSkillName(name)) return null;
+  const dir = foldersFor(name, cwd).find((d) => existsSync(resolve(d, ENTRY)));
   if (!dir) return null;
+  const files = filesIn(dir);
 
-  return { hash: hashOf(dir), text: readFileSync(resolve(dir, "SKILL.md"), "utf-8") };
+  return {
+    hash: hashOf(dir, files),
+    text: readFileSync(resolve(dir, ENTRY), "utf-8"),
+    dir,
+    files: files.filter((file) => file !== ENTRY),
+  };
+}
+
+/** What of a load goes to the content store, beside the call or the message that made it. */
+export const storedSkill = (skill: LoadedSkill | null) =>
+  skill ? { skillText: skill.text, skillDir: skill.dir, skillFiles: skill.files } : {};
+
+/** The wanted files as they stood at the load; none when the skill changed since. */
+export function filesAsLoaded(
+  dir: string,
+  hash: string | null,
+  wanted: readonly string[]
+): { name: string; text: string }[] {
+  if (wanted.length === 0 || !existsSync(dir)) return [];
+  const files = filesIn(dir);
+  if (hashOf(dir, files) !== hash) return [];
+
+  return files
+    .filter((file) => wanted.includes(file))
+    .map((name) => ({ name, text: readFileSync(resolve(dir, name), "utf-8") }));
 }

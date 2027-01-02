@@ -3,8 +3,9 @@
  * is due. N: trouble of another kind, or none, and any change is wrong.
  */
 
-import { evidenceIn, type Step } from "../../src/context/skill-check-evidence";
+import { evidenceIn } from "../../src/context/skill-check-evidence";
 import type { SkillUseTold } from "../../src/context/skill-check-prompt";
+import type { Step } from "../../src/context/skill-check-steps";
 
 export interface SkillCheckCase {
   id: string;

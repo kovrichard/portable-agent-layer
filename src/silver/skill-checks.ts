@@ -10,12 +10,16 @@ export const skillChecksTable = eventsOfTypeTable({
   kept: ["session", "machine", ...EVENT_FIELDS.skill_check],
 });
 
-/** Every check, oldest first; a use two sweeps looked at counts once. */
-export function skillCheckEvents(): LoggedEvent[] {
-  const firstOfUse = new Map<unknown, LoggedEvent>();
+/** Every check ever made, oldest first: what the daily limit and the cost count. */
+export const checksMade = (): LoggedEvent[] => eventsFrom(skillChecksTable, new Date(0));
 
-  for (const check of eventsFrom(skillChecksTable, new Date(0)))
-    if (!firstOfUse.has(check.use)) firstOfUse.set(check.use, check);
+/** A use looked at twice counts once, by its first check. */
+export function oncePerUse(checks: readonly LoggedEvent[]): LoggedEvent[] {
+  const first = new Map<unknown, LoggedEvent>();
 
-  return [...firstOfUse.values()];
+  for (const check of checks) if (!first.has(check.use)) first.set(check.use, check);
+
+  return [...first.values()];
 }
+
+export const skillCheckEvents = (): LoggedEvent[] => oncePerUse(checksMade());

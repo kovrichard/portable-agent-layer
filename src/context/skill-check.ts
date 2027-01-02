@@ -6,13 +6,16 @@
 
 import { type EventText, textsOf } from "../bronze/event-texts";
 import { appendEvent, type LoggedEvent } from "../bronze/events";
+import { logError } from "../core/log";
 import { loadMachine } from "../core/machine";
+import { whileAlone } from "../core/run-lock";
 import { isEnabled, skillChecksPerDay } from "../core/settings";
 import { inference } from "../inference/inference";
 import { forgottenIds } from "../silver/forgotten";
 import { runActivitySince } from "../silver/run-activity";
-import { skillCheckEvents } from "../silver/skill-checks";
+import { checksMade, oncePerUse, skillCheckEvents } from "../silver/skill-checks";
 import { type SkillUse, skillUsesSince } from "../silver/skill-uses";
+import { filesAsLoaded } from "../usage/loaded-skill";
 import {
   askedToday,
   type CheckOutcome,
@@ -22,23 +25,20 @@ import {
 import {
   type Evidence,
   evidenceIn,
+  filesReadIn,
   isClear,
   lastSignOf,
-  type Step,
 } from "./skill-check-evidence";
 import {
+  type JudgedUse,
   readVerdict,
   SKILL_CHECK_PROMPT_VERSION,
   type SkillUseTold,
   type SkillVerdict,
   skillCheckRequest,
 } from "./skill-check-prompt";
-import {
-  type PlacedEvent,
-  type Stretch,
-  stretchOf,
-  turnLimit,
-} from "./skill-check-stretch";
+import { type Step, stepsOf, textOf } from "./skill-check-steps";
+import { type Stretch, stretchOf, turnLimit } from "./skill-check-stretch";
 
 const DAY_MS = 86_400_000;
 const LOOK_BACK_DAYS = 7;
@@ -66,84 +66,55 @@ function finishedUses(now: Date): Stretch[] {
   );
   if (open.length === 0) return [];
   const sessions = mainConversations(since);
-  const loads = new Set(uses.filter(isLoad).map((use) => use.id));
+  const loads = new Map(uses.filter(isLoad).map((use) => [use.id, use.skill]));
 
   return open.flatMap(
     (use) => stretchOf(use, sessions.get(use.session) ?? [], loads, now) ?? []
   );
 }
 
-const textOf = (value: unknown) => (typeof value === "string" ? value : "");
-
-function inputOf(input: unknown): string {
-  const command = (input as { command?: unknown } | null)?.command;
-
-  return typeof command === "string" ? command : JSON.stringify(input ?? {});
-}
-
-function saidIn(text: EventText): string[] {
-  const narration = Array.isArray(text.narration) ? text.narration.map(textOf) : [];
-
-  return [narration.join("\n"), textOf(text.reply)].filter(Boolean);
-}
-
-function stepsOf({ event, turn }: PlacedEvent, text: EventText | undefined): Step[] {
-  if (!text) return [];
-
-  if (event.type === "turn")
-    return [
-      {
-        kind: "user",
-        turn,
-        text: textOf(text.prompt),
-        reaction: textOf(event.reaction) || null,
-      },
-    ];
-
-  if (event.type === "reply")
-    return saidIn(text).map((said) => ({ kind: "agent", turn, text: said }));
-
-  return [
-    {
-      kind: "call",
-      turn,
-      tool: textOf(event.tool),
-      input: inputOf(text.input),
-      failure:
-        event.outcome === "ok" ? null : textOf(text.reason) || textOf(event.outcome),
-    },
-  ];
-}
-
 interface ReadUse extends SkillUseTold {
   lastSign: number;
 }
 
+const namesIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(textOf) : [];
+
 function readUse(
-  { use, request, events }: Stretch,
+  { use, request, events, together }: Stretch,
   texts: Map<string, EventText>,
   turns: number
 ): ReadUse | null {
-  const skillText = textOf(texts.get(use.id)?.skillText);
+  const loaded = texts.get(use.id);
+  const skillText = textOf(loaded?.skillText);
   if (!skillText) return null;
-  const all = events.flatMap((placed) => stepsOf(placed, texts.get(placed.event.id)));
+  const all = events.flatMap(({ event, turn }) =>
+    stepsOf(event, turn, texts.get(event.id))
+  );
   const steps = all.filter((step) => step.turn <= turns);
+  const otherFiles = namesIn(loaded?.skillFiles);
+  const opened = filesReadIn(use.skill, otherFiles, steps);
 
   return {
     skill: use.skill,
     skillText,
     request: textOf(texts.get(request?.id ?? "")?.prompt),
+    requestSource: request ? { id: request.id, ts: request.ts, piece: 0 } : undefined,
     steps,
     evidence: evidenceIn(skillText, steps),
     lastSign: lastSignOf(use.skill, skillText, all),
     session: use.session ?? undefined,
+    together,
+    otherFiles,
+    filesRead: filesAsLoaded(textOf(loaded?.skillDir), use.hash, opened),
   };
 }
 
 interface Answer {
   outcome: CheckOutcome;
-  said?: SkillVerdict | null;
-  refused?: string;
+  kept?: JudgedUse;
+  /** A refused answer keeps its words for whoever audits it, and none of its verdict. */
+  refused?: { why: string; said: SkillVerdict | null };
   model?: string;
   costUsd?: number;
 }
@@ -156,8 +127,19 @@ async function ask(use: ReadUse, infer: typeof inference): Promise<Answer> {
   const read = readVerdict(result.output, use);
 
   return "kept" in read
-    ? { outcome: "judged", said: read.kept, ...paid }
-    : { outcome: "refused", said: read.said, refused: read.refused, ...paid };
+    ? { outcome: "judged", kept: read.kept, ...paid }
+    : { outcome: "refused", refused: { why: read.refused, said: read.said }, ...paid };
+}
+
+/** A call that blew up was still made, so it is recorded like one that failed. */
+async function askOnce(use: ReadUse, infer: typeof inference): Promise<Answer> {
+  try {
+    return await ask(use, infer);
+  } catch (err) {
+    logError("skill-check:ask", err);
+
+    return { outcome: "failed" };
+  }
 }
 
 const countsOf = (evidence: Evidence) =>
@@ -165,10 +147,23 @@ const countsOf = (evidence: Evidence) =>
     Object.entries(evidence).map(([kind, found]) => [kind, found.length])
   );
 
-const firstOf = (evidence: Evidence) =>
+/** The skill's own words as they are; what was said or done only by the event it stands in. */
+const placesOf = (evidence: Evidence) =>
   Object.fromEntries(
-    Object.entries(evidence).map(([kind, found]) => [kind, found.slice(0, EVIDENCE_KEPT)])
+    Object.entries(evidence).map(([kind, found]: [string, (string | Step)[]]) => [
+      kind,
+      found
+        .slice(0, EVIDENCE_KEPT)
+        .map((one) => (typeof one === "string" ? one : one.source?.id)),
+    ])
   );
+
+/** Every event the model was shown: its own words may repeat any of them. */
+const shownTo = ({ requestSource, steps }: ReadUse) => [
+  ...new Set(
+    [requestSource, ...steps.map((step) => step.source)].flatMap((s) => s?.id ?? [])
+  ),
+];
 
 interface Checked {
   stretch: Stretch;
@@ -178,11 +173,24 @@ interface Checked {
   answer: Answer;
 }
 
-/** A refused answer keeps its words for whoever audits it, and none of its verdict. */
+/** A refused quote is kept only when it stands in no event: then it is no copy of one. */
+function textsToKeep(read: ReadUse | null, { kept, refused }: Answer) {
+  const { why, said } = refused ?? {};
+
+  return {
+    evidence: read && placesOf(read.evidence),
+    ...(read && (kept || refused) && { shown: shownTo(read) }),
+    ...(kept && { step: kept.step, quoted: kept.quoted, suggestion: kept.suggestion }),
+    ...(said && {
+      said: { ...said, quote: why === "quote" ? said.quote : undefined },
+    }),
+    ...(why && { refused: why }),
+  };
+}
+
 function record({ stretch, turns, read, due, answer }: Checked): void {
   const { use, ended } = stretch;
-  const { outcome, said, refused, model, costUsd } = answer;
-  const kept = outcome === "judged" ? said : null;
+  const { outcome, kept, model, costUsd } = answer;
   appendEvent(
     "skill_check",
     {
@@ -203,49 +211,41 @@ function record({ stretch, turns, read, due, answer }: Checked): void {
       model: model ?? null,
       costUsd: costUsd ?? null,
     },
-    {
-      session: use.session,
-      content: {
-        evidence: read && firstOf(read.evidence),
-        ...(said && { step: said.step, quote: said.quote, suggestion: said.suggestion }),
-        ...(refused && { refused }),
-      },
-    }
+    { session: use.session, content: textsToKeep(read, answer) }
   );
 }
 
-async function checkUse(
-  stretch: Stretch,
-  texts: Map<string, EventText>,
-  infer: typeof inference,
-  now: Date
-): Promise<void> {
+interface Sweep {
+  texts: Map<string, EventText>;
+  infer: typeof inference;
+  now: Date;
+}
+
+/** Reads the checks again each time: the one before may decide whether this one is due. */
+async function checkUse(stretch: Stretch, { texts, infer, now }: Sweep): Promise<void> {
   const { use } = stretch;
-  const checks = skillCheckEvents();
-  if (checks.some((check) => check.use === use.id)) return;
-  const own = checks.filter((check) => check.skill === use.skill);
+  const made = checksMade();
+  if (made.some((check) => check.use === use.id)) return;
+  const own = oncePerUse(made).filter((check) => check.skill === use.skill);
   const signs = own.flatMap((c) => (typeof c.lastSign === "number" ? [c.lastSign] : []));
   const followed = stretch.events.at(-1)?.turn ?? 0;
   const turns = Math.min(followed, turnLimit(signs));
-  const read = readUse(stretch, texts, turns);
+  const read = stretch.worked ? readUse(stretch, texts, turns) : null;
   const due = read && dueReason(own, use.hash, isClear(read.evidence));
   const unasked = (outcome: CheckOutcome) =>
     record({ stretch, turns, read, due, answer: { outcome } });
+
+  if (!stretch.worked) return unasked("no-work");
 
   if (!read) return unasked("forgotten");
 
   if (!due) return unasked("not-due");
 
-  if (askedToday(checks, now) >= skillChecksPerDay()) return unasked("over-limit");
-  record({ stretch, turns, read, due, answer: await ask(read, infer) });
+  if (askedToday(made, now) >= skillChecksPerDay()) return unasked("over-limit");
+  record({ stretch, turns, read, due, answer: await askOnce(read, infer) });
 }
 
-/** Looks at every use that finished since the last sweep, one after the other. */
-export async function checkSkillUses(
-  infer: typeof inference = inference,
-  now: Date = new Date()
-): Promise<void> {
-  if (!isEnabled("skillChecks")) return;
+async function sweep(infer: typeof inference, now: Date, renew: () => void) {
   const stretches = finishedUses(now);
   if (stretches.length === 0) return;
   const forgotten = forgottenIds();
@@ -257,5 +257,17 @@ export async function checkSkillUses(
     TEXT_TYPES
   );
 
-  for (const stretch of stretches) await checkUse(stretch, texts, infer, now);
+  for (const stretch of stretches) {
+    renew();
+    await checkUse(stretch, { texts, infer, now });
+  }
+}
+
+/** Looks at every use that finished since the last sweep, one after the other and in one process at a time. */
+export async function checkSkillUses(
+  infer: typeof inference = inference,
+  now: Date = new Date()
+): Promise<void> {
+  if (!isEnabled("skillChecks")) return;
+  await whileAlone("skill-check.lock", (renew) => sweep(infer, now, renew));
 }

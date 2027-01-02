@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  type CallStep,
   evidenceIn,
+  filesReadIn,
   isClear,
   lastSignOf,
   namedCommands,
-  type Step,
 } from "../src/context/skill-check-evidence";
+import type { CallStep, Step } from "../src/context/skill-check-steps";
 
 const SKILL = `# Deploy
 
@@ -57,26 +57,20 @@ describe("the commands a skill names", () => {
 
 describe("what code counts in a use", () => {
   test("a named command that failed, and one that is not there", () => {
-    const found = evidenceIn(SKILL, [
-      call("cd app && bun scripts/smoke.ts x", "Exit code 1\n2 checks failed"),
-      call("pal cli skill run deploy upload", "No tool 'upload.ts' in skill 'deploy'"),
-      call("grep -r x .", "Exit code 1"),
-    ]);
+    const smoke = call("cd app && bun scripts/smoke.ts x", "Exit code 1\n2 failed");
+    const upload = call("pal cli skill run deploy upload", "No tool 'upload.ts' in x");
+    const found = evidenceIn(SKILL, [smoke, upload, call("grep -r x .", "Exit code 1")]);
 
-    expect(found.failed).toHaveLength(2);
-    expect(found.missing).toEqual([
-      "pal cli skill run deploy upload → No tool 'upload.ts' in skill 'deploy'",
-    ]);
+    expect(found.failed).toEqual([smoke, upload]);
+    expect(found.missing).toEqual([upload]);
   });
 
   test("the user's corrections and repeats, not every message", () => {
-    const found = evidenceIn(SKILL, [
-      user("no, that is staging", "corrected"),
-      user("deploy it to production", "repeated"),
-      user("and now the docs"),
-    ]);
+    const corrected = user("no, that is staging", "corrected");
+    const repeated = user("deploy it to production", "repeated");
+    const found = evidenceIn(SKILL, [corrected, repeated, user("and now the docs")]);
 
-    expect(found.corrected).toEqual(["no, that is staging", "deploy it to production"]);
+    expect(found.corrected as Step[]).toEqual([corrected, repeated]);
   });
 
   test("a named command that failed more than once, not the failures of the work", () => {
@@ -87,7 +81,7 @@ describe("what code counts in a use", () => {
       call("cd app && bun run build", "Exit code 1"),
     ]);
 
-    expect(found.retried).toEqual(["bun scripts/smoke.ts: failed 2 times"]);
+    expect(found.retried).toEqual(["bun scripts/smoke.ts"]);
   });
 
   test("named commands and tools that never ran", () => {
@@ -112,6 +106,29 @@ describe("what code counts in a use", () => {
   test("only evidence that points at trouble is clear", () => {
     expect(isClear(evidenceIn(SKILL, [call("git status", "Exit code 128")]))).toBe(false);
     expect(isClear(evidenceIn(SKILL, [user("wrong", "corrected")]))).toBe(true);
+  });
+});
+
+describe("the files of a skill the agent opened", () => {
+  const FILES = ["guide.md", "tools/push.ts"];
+  const opened = (...steps: Step[]) => filesReadIn("team:deploy", FILES, steps);
+
+  test("a document it named, by its path or from inside the folder", () => {
+    expect(opened(call("cat ~/.pal/skills/deploy/guide.md"))).toEqual(["guide.md"]);
+    expect(opened(call("cd ~/skills/deploy/ && head guide.md"))).toEqual(["guide.md"]);
+  });
+
+  test("a script only when it was read, not when it ran", () => {
+    const path = "C:\\pal\\skills\\deploy\\tools\\push.ts";
+
+    expect(opened(call(`bun ${path}`))).toEqual([]);
+    expect(opened(call(path, null, { tool: "Read" }))).toEqual(["tools/push.ts"]);
+  });
+
+  test("not another skill's file of that name, and not one that could not be opened", () => {
+    expect(opened(call("cat ~/.pal/skills/other/guide.md"))).toEqual([]);
+    expect(opened(call("cat ~/.pal/skills/deploy/my-guide.md"))).toEqual([]);
+    expect(opened(call("cat ~/.pal/skills/deploy/guide.md", "denied"))).toEqual([]);
   });
 });
 

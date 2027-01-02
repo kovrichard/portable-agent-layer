@@ -1,14 +1,23 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { textsOf } from "../src/bronze/event-texts";
-import { type AppendOptions, appendEvent } from "../src/bronze/events";
-import { forget } from "../src/bronze/evidence";
+import {
+  type AppendOptions,
+  appendEvent,
+  contentDir,
+  type LoggedEvent,
+  parseLines,
+} from "../src/bronze/events";
+import { forget, unforget } from "../src/bronze/evidence";
 import { checkSkillUses } from "../src/context/skill-check";
+import { skillCheckReport } from "../src/context/skill-check-report";
 import { type PalSettingsData, write } from "../src/core/settings";
+import type { inference } from "../src/inference/inference";
 import type { InferenceOptions, InferenceResult } from "../src/inference/inference-types";
 import { forgottenIds } from "../src/silver/forgotten";
-import { skillCheckEvents } from "../src/silver/skill-checks";
+import { checksMade, skillCheckEvents } from "../src/silver/skill-checks";
+import { loadedSkill, storedSkill } from "../src/usage/loaded-skill";
 import { freshTestDir } from "./lib/test-home";
 
 const NOW = new Date();
@@ -88,6 +97,26 @@ const runs = (command: string, reason?: string, more: Record<string, unknown> = 
 const replies = (reply: string, narration: string[] = []) =>
   log("reply", { words: 3 }, { reply, narration, thinking: ["private"] });
 
+/** A use with something done in it, so there is something to judge. */
+function used(skill = "pages", options = {}, hash = "h1"): string {
+  const id = load(skill, options, hash);
+  log(
+    "tool_call",
+    { tool: "Bash", outcome: "ok" },
+    { tool: "Bash", input: { command: "ls" } },
+    options
+  );
+
+  return id;
+}
+
+/** `count` skills, each used in a session of its own. */
+function usedApart(count: number): void {
+  for (let i = 0; i < count; i++) used(`skill${i}`, { session: `own${i}` });
+}
+
+const textOf = (check: LoggedEvent) => textsOf([check], ["skill_check"]).get(check.id);
+
 function brokenUse(): string {
   says("put the page online");
   const id = load();
@@ -105,6 +134,7 @@ describe("a finished use of a skill", () => {
     const use = brokenUse();
     await checkSkillUses(model(FAULT), NOW);
     const [check] = skillCheckEvents();
+    const failedCall = expect.any(String);
 
     expect(check).toMatchObject({
       skill: "pages",
@@ -123,12 +153,15 @@ describe("a finished use of a skill", () => {
       model: "judge-1",
       costUsd: 0.04,
     });
-    expect(textsOf([check], ["skill_check"]).get(check.id)).toMatchObject({
+    expect(textOf(check)).toMatchObject({
       step: "Run pal cli pages push",
-      quote: "unknown command 'push'",
+      quoted: { id: failedCall, at: 28, length: 21 },
       suggestion: "Replace push with publish in step 1.",
-      evidence: { failed: ["pal cli pages push → error: unknown command 'push'"] },
+      evidence: { failed: [failedCall] },
     });
+    expect(skillCheckReport(7).skills[0].suggestions[0].quote).toBe(
+      "unknown command 'push"
+    );
   });
 
   test("is told with the skill at load time, the request and the steps, never the thinking", async () => {
@@ -164,7 +197,7 @@ describe("a finished use of a skill", () => {
 
 describe("whether a model is asked", () => {
   test("not again after a clean check, until its turn comes", async () => {
-    for (let i = 0; i < 3; i++) load();
+    for (let i = 0; i < 3; i++) used();
     await checkSkillUses(model(), NOW);
 
     expect(checks()).toEqual([
@@ -175,12 +208,12 @@ describe("whether a model is asked", () => {
   });
 
   test("at once when the skill changed, when it was at fault, or on clear evidence", async () => {
-    load();
-    load("pages", {}, "h2");
+    used();
+    used("pages", {}, "h2");
     await checkSkillUses(model(FAULT_WITHOUT_PROOF_NEEDED), NOW);
     expect(checks().map((c) => c.due)).toEqual(["new", "changed"]);
 
-    load("pages", {}, "h2");
+    used("pages", {}, "h2");
     says("no, the other page", { reaction: "corrected" });
     await checkSkillUses(model(), NOW);
     expect(checks().at(-1)?.due).toBe("evidence");
@@ -188,8 +221,7 @@ describe("whether a model is asked", () => {
 
   test("never past the daily limit; the use keeps what code counted", async () => {
     settings({ skillChecks: { perDay: 1 } });
-    load("pages");
-    load("other");
+    usedApart(2);
     await checkSkillUses(model(), NOW);
 
     expect(checks().map((c) => c.outcome)).toEqual(["judged", "over-limit"]);
@@ -202,6 +234,153 @@ describe("whether a model is asked", () => {
     await checkSkillUses(model(), NOW);
 
     expect([asked, checks()]).toEqual([[], []]);
+  });
+
+  test("once, when two stops start a sweep at the same moment, and the limit holds", async () => {
+    usedApart(5);
+    await Promise.all([1, 2, 3, 4].map(() => checkSkillUses(model(), NOW)));
+
+    expect(asked).toHaveLength(3);
+    expect(checksMade()).toHaveLength(5);
+  });
+
+  test("not about a use another sweep has looked at since this one began", async () => {
+    used("first", { session: "a" });
+    const second = used("second", { session: "b" });
+    const slow: typeof inference = (opts) => {
+      appendEvent("skill_check", { skill: "second", use: second, outcome: "judged" });
+
+      return model()(opts);
+    };
+    await checkSkillUses(slow, NOW);
+
+    expect(asked).toHaveLength(1);
+    expect(checksMade()).toHaveLength(2);
+  });
+
+  test("the limit counts every call, also two about the same use", async () => {
+    settings({ skillChecks: { perDay: 2 } });
+
+    for (let i = 0; i < 2; i++)
+      appendEvent("skill_check", {
+        skill: "old",
+        use: "same",
+        outcome: "judged",
+        costUsd: 0.5,
+      });
+    used();
+    await checkSkillUses(model(), NOW);
+
+    expect(asked).toHaveLength(0);
+    expect(skillCheckReport(7, "old").skills[0]).toMatchObject({ uses: 1, costUsd: 1 });
+  });
+
+  test("a call that blew up counts as made", async () => {
+    used();
+    await checkSkillUses(() => Promise.reject(new Error("broken pipe")), NOW);
+
+    expect(checks()).toEqual([{ outcome: "failed", due: "new", cause: null }]);
+  });
+});
+
+describe("skills loaded for the same work", () => {
+  const toldTo = (skill: string) =>
+    asked.find((opts) => opts.user.includes(`<skill name="${skill}">`))?.user ?? "";
+
+  test("share what follows, and each is told of the other", async () => {
+    says("put the page online and write the note");
+    load("pages");
+    load("notes");
+    runs("pal cli pages push", "error: unknown command 'push'");
+    await checkSkillUses(model(), NOW);
+
+    for (const [skill, other] of [
+      ["pages", "notes"],
+      ["notes", "pages"],
+    ]) {
+      expect(toldTo(skill)).toContain("CALL FAILED, Bash: pal cli pages push");
+      expect(toldTo(skill)).toContain(`for the same work as ${other}`);
+    }
+
+    expect(skillCheckEvents()[0]).toMatchObject({
+      skill: "pages",
+      evidence: { missing: 1 },
+    });
+  });
+
+  test("a load with no work after it is no verdict and no clean check", async () => {
+    load();
+    load();
+    runs("pal cli pages push");
+    await checkSkillUses(model(), NOW);
+
+    expect(checks()).toEqual([
+      { outcome: "no-work", due: null, cause: null },
+      { outcome: "judged", due: "new", cause: "none" },
+    ]);
+  });
+});
+
+describe("a skill of several files", () => {
+  const STYLE = "# Style\n\nEvery title ends with a full stop.\n";
+
+  /** The skill on disk, its use logged by the hook's own reader. */
+  function loadFromDisk(files: Record<string, string>): string {
+    const dir = resolve(process.env.PAL_HOME ?? "", "skills", "pages");
+    mkdirSync(dir, { recursive: true });
+
+    for (const [name, text] of Object.entries({ "SKILL.md": SKILL, ...files }))
+      writeFileSync(resolve(dir, name), text);
+    const skill = loadedSkill("pages");
+
+    log(
+      "tool_call",
+      { tool: "Skill", skill: "pages", skillHash: skill?.hash, outcome: "ok" },
+      storedSkill(skill)
+    );
+
+    return dir;
+  }
+
+  const TITLE_FAULT = {
+    ...FAULT,
+    step: "Every title ends with a full stop.",
+    quote: "no full stops in titles, ever",
+  };
+
+  test("the model is told which files it does not see", async () => {
+    loadFromDisk({ "style.md": STYLE, "push.ts": "export {};" });
+    runs("pal cli pages push");
+    await checkSkillUses(model(), NOW);
+    const user = asked[0].user;
+
+    expect(user).toContain("you do not see them");
+    expect(user).toContain("push.ts\nstyle.md");
+    expect(user).not.toContain("Every title");
+  });
+
+  test("a fault may stand in a file the agent opened, and only in such a file", async () => {
+    const dir = loadFromDisk({ "style.md": STYLE });
+    says("no full stops in titles, ever");
+    runs(`cat ${dir}/style.md`);
+    await checkSkillUses(model(TITLE_FAULT), NOW);
+    loadFromDisk({ "style.md": STYLE });
+    says("no full stops in titles, ever");
+    runs("ls");
+    await checkSkillUses(model(TITLE_FAULT), NOW);
+
+    expect(asked[0].user).toContain("Every title ends with a full stop.");
+    expect(checks().map((c) => c.outcome)).toEqual(["judged", "refused"]);
+  });
+
+  test("a file that changed since the load is not passed off as what the agent read", async () => {
+    const dir = loadFromDisk({ "style.md": STYLE });
+    runs(`cat ${dir}/style.md`);
+    writeFileSync(resolve(dir, "style.md"), "# Style\n\nNo full stops.\n");
+    await checkSkillUses(model(), NOW);
+
+    expect(asked[0].user).not.toContain("No full stops.");
+    expect(asked[0].user).toContain("you do not see them");
   });
 });
 
@@ -227,7 +406,7 @@ describe("what does not count", () => {
   });
 
   test("a subagent's calls are not part of the stretch", async () => {
-    load();
+    used();
     runs("pal cli pages push", "unknown command 'push'", { agentId: "a1" });
     await checkSkillUses(model(), NOW);
 
@@ -240,15 +419,15 @@ describe("what does not count", () => {
     const [check] = skillCheckEvents();
 
     expect(check).toMatchObject({ outcome: "refused", cause: null, suggested: false });
-    expect(textsOf([check], ["skill_check"]).get(check.id)).toMatchObject({
+    expect(textOf(check)).toMatchObject({
       refused: "quote",
-      quote: "permission denied",
+      said: { quote: "permission denied" },
     });
   });
 
   test("a call that failed is recorded as such, and the next use is asked about again", async () => {
-    load();
-    load();
+    used();
+    used();
     await checkSkillUses(model("", { success: false, output: undefined }), NOW);
 
     expect(checks()).toEqual([
@@ -258,7 +437,7 @@ describe("what does not count", () => {
   });
 
   test("a message the user told PAL to forget is never sent", async () => {
-    load();
+    used();
     const secret = says("the code word is heron");
     says("go on");
     forget(secret);
@@ -270,6 +449,47 @@ describe("what does not count", () => {
   });
 });
 
+describe("what the user forgets after the check", () => {
+  const rowsWith = (word: string) =>
+    readdirSync(contentDir())
+      .flatMap((file) => parseLines<{ type: string }>(resolve(contentDir(), file)))
+      .filter((row) => JSON.stringify(row).includes(word))
+      .map((row) => row.type);
+  const shown = () => JSON.stringify(skillCheckReport(7));
+
+  async function checkedWithSecret(suggestion: string): Promise<string> {
+    used();
+    const secret = says("no, the code word is heron", { reaction: "corrected" });
+    await checkSkillUses(
+      model({ ...FAULT, quote: "the code word is heron", suggestion }),
+      NOW
+    );
+
+    return secret;
+  }
+
+  test("was never copied into the check, neither as evidence nor as its quote", async () => {
+    await checkedWithSecret("Ask for the word first.");
+
+    expect(skillCheckEvents()[0]).toMatchObject({
+      outcome: "judged",
+      evidence: { corrected: 1 },
+    });
+    expect(rowsWith("heron")).toEqual(["turn"]);
+    expect(shown()).toContain("the code word is heron");
+  });
+
+  test("leaves the command's output, with the model's own words about it, until it is taken back", async () => {
+    const secret = await checkedWithSecret("Say that the word is heron.");
+    forget(secret);
+    expect(shown()).not.toContain("heron");
+    expect(skillCheckReport(7).skills[0].suggestions).toEqual([]);
+
+    unforget(secret);
+    expect(shown()).toContain("Say that the word is heron.");
+  });
+});
+
 test("a use is followed no further than the limit, but its last trace is measured beyond", async () => {
   load();
 
@@ -277,7 +497,7 @@ test("a use is followed no further than the limit, but its last trace is measure
   runs("pal cli pages push");
   await checkSkillUses(model(), NOW);
 
-  expect(skillCheckEvents()[0]).toMatchObject({ turns: 6, lastSign: 9 });
-  expect(asked[0]?.user).toContain("message 5");
-  expect(asked[0]?.user).not.toContain("message 6");
+  expect(skillCheckEvents()[0]).toMatchObject({ turns: 5, lastSign: 9 });
+  expect(asked[0]?.user).toContain("message 4");
+  expect(asked[0]?.user).not.toContain("message 5");
 });

@@ -11,7 +11,7 @@ import { FILE_TARGET_KEYS, normalizeToolUse, type ToolUseRequest } from "../core
 import { hookSessionId, subagentIdOf } from "../core/hook-payload";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { callTraits, sizeOf, stringIn } from "./call-traits";
-import { type LoadedSkill, loadedSkill } from "./loaded-skill";
+import { type LoadedSkill, loadedSkill, storedSkill } from "./loaded-skill";
 import { permissionWaitSec } from "./waiting-on-user";
 
 const RESULT_KEYS = ["tool_response", "toolResult", "tool_output", "result"];
@@ -73,7 +73,7 @@ function contentOf(
     tool: call.toolName,
     input: call.toolInput,
     ...(reason && { reason }),
-    ...(skill && { skillText: skill.text }),
+    ...storedSkill(skill),
   };
 }
 
