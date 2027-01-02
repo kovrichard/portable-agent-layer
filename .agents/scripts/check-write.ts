@@ -14,6 +14,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { exitWithoutTool, runOwnTool } from "./own-tool";
 
 /** Everything biome may rewrite: tracked files, plus new ones not yet committed. */
 function repoFiles(): string[] {
@@ -58,7 +59,9 @@ export function report(rewritten: string[]): string {
 if (import.meta.main) {
   const files = repoFiles();
   const before = fingerprint(files);
-  const result = spawnSync("bunx", ["biome", "check", "--write"], { stdio: "inherit" });
+  const result =
+    runOwnTool("biome", ["check", "--write"], { stdio: "inherit" }) ??
+    exitWithoutTool("biome");
   const after = fingerprint(files);
 
   console.log(report(rewrittenBetween(files, before, after)));

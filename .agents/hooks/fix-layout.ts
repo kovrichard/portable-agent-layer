@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { resolve } from "node:path";
 import { fingerprint, rewrittenBetween } from "../scripts/check-write";
+import { runOwnTool } from "../scripts/own-tool";
 
 const LAYOUT_FIXERS: [string, ...string[]][] = [
   [
@@ -42,15 +43,6 @@ function changedFiles(cwd: string): string[] {
   return listed.filter((file) => isRegularFile(resolve(cwd, file)));
 }
 
-/**
- * Never through bunx: without node_modules it runs whatever npm package has the
- * name, and both names belong to unrelated ones.
- */
-function runOwnTool(cwd: string, tool: string, args: string[]): void {
-  const binary = Bun.which(tool, { PATH: resolve(cwd, "node_modules", ".bin") });
-  if (binary) spawnSync(binary, args, { cwd, stdio: "ignore" });
-}
-
 /** Lays out the changed files and returns the ones it rewrote. */
 export function fixLayout(cwd: string): string[] {
   const files = changedFiles(cwd);
@@ -58,7 +50,8 @@ export function fixLayout(cwd: string): string[] {
   const absolute = files.map((file) => resolve(cwd, file));
   const before = fingerprint(absolute);
 
-  for (const [tool, ...args] of LAYOUT_FIXERS) runOwnTool(cwd, tool, [...args, ...files]);
+  for (const [tool, ...args] of LAYOUT_FIXERS)
+    runOwnTool(tool, [...args, ...files], { cwd, stdio: "ignore" });
 
   const rewritten = rewrittenBetween(absolute, before, fingerprint(absolute));
 
