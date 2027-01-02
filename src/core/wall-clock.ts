@@ -118,6 +118,18 @@ export function localHourMinute(at: Date): string {
   return `${f.hour}:${f.minute}`;
 }
 
+/** The days from one moment to another in the principal's timezone, such as "2 November to 7 December 2026". */
+export function localDateRange(from: Date, to: Date): string {
+  const days = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: zoneOrUtc(identity().principal.timezone),
+  });
+
+  return days.formatRange(from, to).replace(/\s*–\s*/, " to ");
+}
+
 /** The time in the principal's timezone, as every prompt and session start tells it. */
 export const localNowLine = (now: Date = new Date()): string =>
   wallClockLine(now, identity().principal.timezone);

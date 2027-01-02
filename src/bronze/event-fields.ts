@@ -297,6 +297,7 @@ export const EVENT_FIELDS = {
     "picksTasks",
     "subagents",
     "task",
+    "taskSec",
   ],
   minimum_run: [
     "change",

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { appendFileSync, readFileSync } from "node:fs";
+import { beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { allEventsSince } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
 import { unattendedCommand } from "../src/cli/run-mode";
@@ -22,6 +22,7 @@ let errors: string[];
 
 beforeEach(() => {
   mock.restore();
+  setSystemTime();
   process.env.PAL_HOME = freshTestDir(import.meta.file);
   process.env.PAL_AGENT = "claude";
   reload();
@@ -31,8 +32,8 @@ beforeEach(() => {
   spyOn(console, "error").mockImplementation((...args) => errors.push(args.join(" ")));
 });
 
-const START = new Date("2026-12-10T21:00:00.000Z");
-const minutesIn = (minutes: number) => new Date(START.getTime() + minutes * 60_000);
+const after = (start: Date, minutes: number) =>
+  new Date(start.getTime() + minutes * 60_000);
 
 interface PastRun {
   scope?: string;
@@ -40,6 +41,7 @@ interface PastRun {
   guess?: number | null;
   available?: number;
   tasks?: number;
+  day?: string;
 }
 
 /** A finished run with a guess of 100 minutes, so `took` is also its share in percent. */
@@ -49,16 +51,18 @@ function pastRun({
   guess = 100,
   available = 600,
   tasks = 4,
+  day = "2026-12-10",
 }: PastRun): void {
+  const start = new Date(`${day}T12:00:00.000Z`);
   const run = newRun({
     kind: "unattended",
     scope,
-    now: START,
-    until: minutesIn(available),
+    now: start,
+    until: after(start, available),
     estimateMinutes: guess,
     tasks: Array.from({ length: tasks }, (_, i) => `task ${i + 1}`),
   });
-  recordRunEstimate(run, took === null ? null : minutesIn(took));
+  recordRunEstimate(run, took === null ? null : after(start, took));
 }
 
 const pastRuns = (scope: string, ...took: number[]) => {
@@ -78,7 +82,7 @@ describe("how long past runs took next to their estimate", () => {
   test("gives the middle and the middle half of this project's runs", () => {
     pastRuns("shop", 10, 20, 30, 40, 90);
     expect(usualRunLength("shop")).toBe(
-      "Past runs here usually took 30% of their estimate, half of them between 20% and 40% (5 runs that ended before their deadline). Say this next to your estimate in the agenda; the estimate itself stays as you gave it."
+      "Past runs here usually took 30% of their estimate, half of them between 20% and 40% (5 runs that ended before their deadline, 10 December 2026). Say this next to your estimate in the agenda; the estimate itself stays as you gave it."
     );
   });
 
@@ -86,7 +90,7 @@ describe("how long past runs took next to their estimate", () => {
     pastRuns("bank", 50, 60, 70);
     pastRuns("shop", 20);
     expect(usualRunLength("shop")).toBe(
-      "Past runs in all your projects usually took 55% of their estimate, half of them between 35% and 65% (4 runs that ended before their deadline). This project has too few runs of its own to go by. Say this next to your estimate in the agenda; the estimate itself stays as you gave it."
+      "Past runs in all your projects usually took 55% of their estimate, half of them between 35% and 65% (4 runs that ended before their deadline, 10 December 2026). This project has too few runs of its own to go by. Say this next to your estimate in the agenda; the estimate itself stays as you gave it."
     );
     expect(usualRunLength("new-project")).toContain("in all your projects");
   });
@@ -100,7 +104,40 @@ describe("how long past runs took next to their estimate", () => {
   test("keeps to all projects while this one's runs say less about each other than the rest does", () => {
     pastRuns("bank", 38, 39, 40, 41, 42);
     pastRuns("shop", 10, 40, 160);
-    expect(usualRunLength("shop")).toContain("in all your projects usually took 40% of");
+    const said = usualRunLength("shop");
+    expect(said).toContain("in all your projects usually took 40% of");
+    expect(said).toContain(
+      "This project's own runs differ too much from each other to go by."
+    );
+    expect(said).not.toContain("too few");
+  });
+
+  test("names the period of the runs it counts, whatever order they were recorded in", () => {
+    pastRun({ took: 20, day: "2026-12-07" });
+    pastRun({ took: 30, day: "2026-11-02" });
+    pastRun({ took: 40, day: "2026-11-20" });
+    pastRun({ took: null, day: "2026-12-30" });
+    expect(usualRunLength("shop")).toContain(
+      "(3 runs that ended before their deadline, 2 November to 7 December 2026)"
+    );
+
+    pastRun({ took: 30, day: "2027-01-02" });
+    expect(usualRunLength("shop")).toContain("2 November 2026 to 2 January 2027)");
+  });
+
+  test("warns that projects differ when the middle halves of two of them do not meet", () => {
+    pastRuns("bank", 60, 62, 64);
+    pastRuns("trains", 20, 21, 22);
+    expect(usualRunLength("shop")).toContain(
+      "Projects differ a lot: one usually took 21%, another 62%."
+    );
+  });
+
+  test("says nothing of the kind for alike projects, or for one with too few runs to tell", () => {
+    pastRuns("bank", 30, 50, 70);
+    pastRuns("trains", 40, 55, 90);
+    pastRuns("garden", 5, 6);
+    expect(usualRunLength("shop")).not.toContain("Projects differ");
   });
 
   test("leaves out runs the deadline ended: too little was left for one more of their tasks", () => {
@@ -120,7 +157,30 @@ describe("how long past runs took next to their estimate", () => {
     pastRun({ took: null });
     pastRun({ took: 50, guess: null });
     pastRun({ took: 0 });
+    expect(usualRunLength("shop")).toContain("(3 runs");
+  });
+
+  test("skips every record it cannot read", () => {
+    pastRun({ took: 20 });
+    const whole = JSON.parse(readFileSync(runEstimatesFile(), "utf-8"));
+    pastRuns("shop", 30, 40);
+
+    for (const damaged of [
+      null,
+      7,
+      "text",
+      {},
+      { ...whole, tasks: undefined },
+      { ...whole, fallbacks: null },
+      { ...whole, until: undefined },
+      { ...whole, startedAt: "yesterday" },
+      { ...whole, finishedAt: 5 },
+      { ...whole, estimateMinutes: "100" },
+      { ...whole, actualMinutes: -3 },
+    ])
+      appendFileSync(runEstimatesFile(), `${JSON.stringify(damaged)}\n`);
     appendFileSync(runEstimatesFile(), "not json\n");
+
     expect(usualRunLength("shop")).toContain("(3 runs");
   });
 });
@@ -152,11 +212,17 @@ describe("pal cli unattended start", () => {
     await startNight();
     expect(printed).toEqual([describeRun(stored()), agendaRequest()]);
   });
+
+  test("still starts and asks for the agenda when the past runs cannot be read at all", async () => {
+    mkdirSync(runEstimatesFile());
+    expect(await startNight()).toBe(0);
+    expect(printed).toEqual([describeRun(stored()), agendaRequest()]);
+  });
 });
 
 describe("pal cli unattended log --task", () => {
   const logged = () =>
-    allEventsSince(new Date(Date.now() - 60_000)).filter(
+    allEventsSince(after(new Date(), -60)).filter(
       (e) => e.type === "deadline_run" && e.change === "logged"
     );
 
@@ -171,6 +237,28 @@ describe("pal cli unattended log --task", () => {
     expect(contentFor(logged()[0]?.id as string)).toMatchObject({ entry: "started" });
     expect(describeRun(stored())).toMatch(/ - \d\d:\d\d \[2\] started\n/);
     expect(describeRun(stored())).toMatch(/ - \d\d:\d\d Decision: keep/);
+  });
+
+  test("times a task from its first entry, and not at all while it has only one", async () => {
+    setSystemTime(new Date("2026-12-10T21:00:00.000Z"));
+    await startNight("--task", "b", "--task", "c");
+    await unattended("log", "--task", "1", "started");
+    setSystemTime(new Date("2026-12-10T21:01:30.000Z"));
+    await unattended("log", "--task", "2", "started, beside task 1");
+    await unattended("log", "--task", "1", "tests written");
+    setSystemTime(new Date("2026-12-10T21:10:00.000Z"));
+    await unattended("log", "--task", "1", "done");
+    await unattended("log", "--task", "3", "done, logged only now");
+    await unattended("log", "Decision: no more");
+
+    expect(logged().map((e) => [e.task, e.taskSec])).toEqual([
+      [1, undefined],
+      [2, undefined],
+      [1, 90],
+      [1, 600],
+      [3, undefined],
+      [undefined, undefined],
+    ]);
   });
 
   test("numbers the fallbacks on from the tasks, so one number means one thing", async () => {

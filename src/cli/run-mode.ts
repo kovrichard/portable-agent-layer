@@ -438,7 +438,7 @@ export const unattendedCommand = group({
           type: "string",
           value: "<n>",
           description:
-            "The task it is about, by its number in status; its first and last entry say when it ran",
+            "The task it is about, by its number in status; the time since its first entry is recorded",
         },
       },
       run: ({ values, positionals }) => logEntry(positionals.join(" "), values.task),

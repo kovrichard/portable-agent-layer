@@ -34,8 +34,9 @@ export function runEstimatesFile(): string {
   return resolve(storeDir("run-estimates"), "run-estimates.jsonl");
 }
 
-export const pastRunEstimates = (): RunEstimateRecord[] =>
-  parseLines<RunEstimateRecord>(runEstimatesFile());
+/** As they stand in the file: a damaged line can be null or lack any field. */
+export const pastRunEstimates = (): (RunEstimateRecord | null)[] =>
+  parseLines<RunEstimateRecord | null>(runEstimatesFile());
 
 function minutesBetween(from: string, to: Date): number {
   return Math.round((to.getTime() - Date.parse(from)) / MINUTE_MS);
