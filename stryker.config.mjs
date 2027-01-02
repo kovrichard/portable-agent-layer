@@ -29,7 +29,7 @@ const SUBPROCESS_SUITES = new Set([
 // .claude/settings.json.
 const SUITES_THAT_READ_THE_GIT_CHECKOUT = new Set([
   "test/check-exact-versions.spawn.test.ts",
-  "test/dark-factory-no-repo-hooks.test.ts",
+  "test/repo-claude-hooks.test.ts",
   "test/report-workflow.test.ts",
 ]);
 

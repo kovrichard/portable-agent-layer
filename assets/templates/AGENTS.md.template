@@ -20,7 +20,7 @@ For greetings and brief acknowledgments only.
 
 ```
 ══════ PAL ══════
-🗣️ {{IDENTITY_NAME}}: [response]
+{{CLOSING_MARK}} {{IDENTITY_NAME}}: [response]
 ```
 
 ### NATIVE
@@ -35,7 +35,7 @@ FOR: Simple tasks that won't take much effort or time. More advanced tasks use A
 📃 CONTENT: [Up to 128 lines of the content, if there is any]
 🔧 CHANGE: [what changed, if applicable]
 ✅ VERIFY: [how we verified, if applicable]
-🗣️ {{IDENTITY_NAME}}: [brief summary]
+{{CLOSING_MARK}} {{IDENTITY_NAME}}: [brief summary]
 ```
 
 On follow-ups, include the ITERATION line. On first response to a new request, omit it.

@@ -12,13 +12,13 @@ import {
   newNodeId,
   readTree,
   type ScopeTree,
-  scopeOf,
   type WorkNode,
 } from "../progress/progress-tree";
 import {
   renderNodeDetail,
   renderSessionContext,
   renderTreeList,
+  statusText,
   suffix,
 } from "../progress/progress-tree-render";
 import { openSessionNode } from "../progress/progress-tree-session-node";
@@ -32,21 +32,15 @@ import { findTicketId } from "../progress/ticket-ids";
 import { ticketNames } from "../progress/ticket-names";
 import { iscIdArg } from "../tools/agent/project-io";
 import { group, leaf, runCommand, UsageError } from "../tools/lib/command";
+import { SCOPE, scopeFrom } from "./progress-scope";
+import { staleLeaf } from "./progress-stale";
 
-const SCOPE = {
-  type: "string",
-  description: "Project or folder the work belongs to (default: the current one)",
-} as const;
 const NODE = {
   type: "string",
   description: "Node id or unambiguous prefix (default: the active node)",
 } as const;
 
 class NodeError extends Error {}
-
-function scopeFrom(values: { scope?: string }): string {
-  return values.scope ?? scopeOf(process.cwd());
-}
 
 function requireText(text: string | undefined, what: string): string {
   if (!text?.trim()) throw new UsageError(`${what} is required`);
@@ -146,7 +140,8 @@ function refuseRepeatedTopic(tree: ScopeTree, title: string): void {
   const similar = similarNodes(tree, title);
   if (!similar.length) return;
   const rows = similar.map(
-    (n) => `- ${n.title} [${n.id}] (${n.status}) · pal cli progress enter ${n.id}`
+    (n) =>
+      `- ${n.title} [${n.id}] (${statusText(n.status)}) · pal cli progress enter ${n.id}`
   );
   throw new NodeError(
     [
@@ -246,7 +241,12 @@ function cmdShow(values: { scope?: string; node?: string; json?: boolean }): num
   });
 }
 
-function cmdList(values: { scope?: string; all?: boolean; json?: boolean }): number {
+function cmdList(values: {
+  scope?: string;
+  all?: boolean;
+  stale?: boolean;
+  json?: boolean;
+}): number {
   const tree = readTree(scopeFrom(values));
 
   if (values.json) {
@@ -255,9 +255,8 @@ function cmdList(values: { scope?: string; all?: boolean; json?: boolean }): num
     return 0;
   }
 
-  console.log(
-    renderTreeList(tree, values.all === true, new Date(), ticketNames(tree.scope))
-  );
+  const closed = { done: values.all, stale: values.stale };
+  console.log(renderTreeList(tree, closed, new Date(), ticketNames(tree.scope)));
 
   return 0;
 }
@@ -283,10 +282,12 @@ export const progressCommand = group({
       options: {
         scope: SCOPE,
         all: { type: "boolean", description: "Include finished nodes" },
+        stale: { type: "boolean", description: "Include nodes closed as stale" },
         json: { type: "boolean", description: "As JSON" },
       },
       run: ({ values }) => cmdList(values),
     }),
+    stale: staleLeaf,
     open: leaf({
       summary: "Open a node and make it active (a child of the active node by default)",
       args: "<title...>",

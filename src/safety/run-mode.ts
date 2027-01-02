@@ -45,6 +45,8 @@ export interface Run {
   sessions?: string[];
   /** Fixed at the start, so the run keeps the rules the user approved when the mode changes under it. */
   picksTasks?: boolean;
+  /** How many subagents may run at the same time; absent when none may. */
+  subagents?: number;
   /** Why the run was marked done before its deadline. */
   doneEarly?: string;
   goal?: string;
@@ -84,12 +86,18 @@ export function agendaRequest(picksTasks = false): string {
   return picksTasks ? `${TELL_THE_AGENDA} ${PICKS_TASKS_IN_AGENDA}` : TELL_THE_AGENDA;
 }
 
-const defaultRules = (tasks: string[]) => [
+function processRule(subagents: number): string {
+  if (subagents === 0) return "One heavy process at a time. No subagents or workflows.";
+
+  return `Up to ${subagents} subagent${subagents === 1 ? "" : "s"} at a time, each in its own worktree (isolation: "worktree"); only a read-only type may share yours. No workflows. One heavy process (full suite, mutation test, build) at a time across you and all of them. Review and test each result yourself before you count it as done.`;
+}
+
+const defaultRules = (tasks: string[], subagents = 0) => [
   "Nobody can answer until the deadline: never ask. Decide, log the decision and why with `pal cli unattended log`, and list open questions in the report.",
   "Before listing a question, search the project's notes and earlier sessions for an answer.",
   ...tasks,
   "Never delete, push, deploy or publish anything other than the report.",
-  "One heavy process at a time. No subagents or workflows.",
+  processRule(subagents),
   "Verify each step as you would with the user present, and log it when it lands.",
 ];
 
@@ -102,9 +110,13 @@ export const GIT_RULE =
 export function unattendedRules(
   inGitRepo: boolean,
   extra: string[] = [],
-  picksTasks = false
+  picksTasks = false,
+  subagents = 0
 ): string[] {
-  const rules = picksTasks ? defaultRules(PICKS_TASKS_RULES) : DEFAULT_UNATTENDED_RULES;
+  const rules = defaultRules(
+    picksTasks ? PICKS_TASKS_RULES : APPROVED_TASKS_ONLY,
+    subagents
+  );
 
   return [...rules, ...(inGitRepo ? [GIT_RULE] : []), ...extra];
 }
@@ -113,10 +125,17 @@ function runDir(): string {
   return ensureDir(resolve(paths.cache(), "run-mode"));
 }
 
-function runFile(scope: string): string {
+function runFile(scope: string, extension = "json"): string {
   const key = createHash("sha1").update(scope).digest("hex").slice(0, 16);
 
-  return resolve(runDir(), `${key}.json`);
+  return resolve(runDir(), `${key}.${extension}`);
+}
+
+export const MAX_SUBAGENTS = 4;
+
+/** One file per subagent the run may have going at the same time, there while the slot is taken. */
+export function subagentSlots(scope: string, count = MAX_SUBAGENTS): string[] {
+  return Array.from({ length: count }, (_, i) => runFile(scope, `subagent-${i + 1}`));
 }
 
 function parseRun(file: string): Run | null {
@@ -145,6 +164,7 @@ export function writeRun(run: Run): void {
 }
 
 export function clearRun(scope: string): boolean {
+  for (const slot of subagentSlots(scope)) rmSync(slot, { force: true });
   const file = runFile(scope);
   if (!existsSync(file)) return false;
   rmSync(file);
@@ -222,11 +242,13 @@ export function newRun(fields: {
   rules?: string[];
   estimateMinutes?: number | null;
   picksTasks?: boolean;
+  subagents?: number;
   goal?: string;
   bar?: string[];
   latestEnd?: Date;
 }): Run {
   return {
+    ...(fields.subagents ? { subagents: fields.subagents } : {}),
     ...(fields.latestEnd ? { latestEnd: fields.latestEnd.toISOString() } : {}),
     ...(fields.estimateMinutes ? { estimateMinutes: fields.estimateMinutes } : {}),
     ...(fields.picksTasks ? { picksTasks: true } : {}),
@@ -328,6 +350,8 @@ export function describeRun(run: Run, now: Date = new Date()): string {
   if (run.estimateMinutes) lines.push(`Estimated: ${run.estimateMinutes} min`);
 
   if (run.report) lines.push(`Report: ${run.report}`);
+
+  if (run.subagents) lines.push(`Subagents: up to ${run.subagents} at a time`);
 
   if (run.rules.length) lines.push("Rules:", ...numbered(run.rules));
 

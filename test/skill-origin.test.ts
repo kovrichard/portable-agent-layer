@@ -11,25 +11,18 @@ beforeEach(() => {
   process.env.PAL_PKG = PKG;
 });
 
-const skill = (...dirs: string[]) => {
-  mkdirSync(resolve(PKG, ...dirs), { recursive: true });
-  writeFileSync(resolve(PKG, ...dirs, "SKILL.md"), "# skill\n");
-};
+const RETIRED = ["dark-factory:build-with-agents", "dark-factory:po"];
 
 describe("the skills PAL ships", () => {
-  test("are its own skills and its plugins' skills, each folder with a SKILL.md", () => {
-    skill("assets", "skills", "think");
+  test("are its skill folders with a SKILL.md, and those of the plugin it retired", () => {
+    mkdirSync(resolve(PKG, "assets", "skills", "think"), { recursive: true });
+    writeFileSync(resolve(PKG, "assets", "skills", "think", "SKILL.md"), "# skill\n");
     mkdirSync(resolve(PKG, "assets", "skills", "half-done"), { recursive: true });
-    skill("assets", "plugins", "factory", "skills", "po");
-    mkdirSync(resolve(PKG, "assets", "plugins", "factory", "skills", "empty"), {
-      recursive: true,
-    });
-    mkdirSync(resolve(PKG, "assets", "plugins", "hooks-only"), { recursive: true });
 
-    expect([...shippedSkillNames()].sort()).toEqual(["factory:po", "think"]);
+    expect([...shippedSkillNames()].sort()).toEqual([...RETIRED, "think"]);
   });
 
-  test("are none when the package ships no assets", () => {
-    expect([...shippedSkillNames()]).toEqual([]);
+  test("are only the retired plugin's when the package ships no assets", () => {
+    expect([...shippedSkillNames()].sort()).toEqual(RETIRED);
   });
 });

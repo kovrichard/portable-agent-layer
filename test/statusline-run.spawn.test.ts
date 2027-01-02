@@ -27,7 +27,7 @@ function render(cwd: string): string {
     model: { display_name: "Opus" },
     workspace: { current_dir: cwd },
   });
-  const env = { ...process.env, HOME, USERPROFILE: HOME, DARK_FACTORY_HOME: "" };
+  const env = { ...process.env, HOME, USERPROFILE: HOME };
   const run = isWindows
     ? spawnSync(
         "powershell",
