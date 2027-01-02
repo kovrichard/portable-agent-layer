@@ -5,23 +5,27 @@
 
 import { basename } from "node:path";
 import { appendEvent, logQuietly } from "../bronze/events";
+import { getActiveAgent } from "../core/agent";
+import { modelChars } from "../core/hook-model-text";
 
-const run: { event: string | null; session: string | null; outputChars: number } = {
-  event: null,
-  session: null,
-  outputChars: 0,
-};
-
-export function noteHookOutput(chunk: string | Uint8Array): void {
-  run.outputChars += chunk.length;
+interface Run {
+  event: string | null;
+  session: string | null;
+  transformedPrompt: string | null;
+  stdout: string;
 }
 
-let countingStdout = false;
+const run: Run = { event: null, session: null, transformedPrompt: null, stdout: "" };
 
-/** What a hook prints is what the agent adds to its context. */
-function countStdoutChars(): void {
-  if (countingStdout) return;
-  countingStdout = true;
+export function noteHookOutput(chunk: string | Uint8Array): void {
+  run.stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+}
+
+let notingStdout = false;
+
+function noteStdout(): void {
+  if (notingStdout) return;
+  notingStdout = true;
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
     noteHookOutput(chunk);
@@ -41,6 +45,7 @@ export function noteHookPayload(payload: unknown): void {
   const fields = payload as Record<string, unknown>;
   run.event = firstString(fields, ["hook_event_name", "hookEventName"]);
   run.session = firstString(fields, ["session_id", "conversation_id", "sessionId"]);
+  run.transformedPrompt = firstString(fields, ["transformedPrompt"]);
 }
 
 export function noteHookPayloadText(text: string): void {
@@ -75,7 +80,8 @@ export function logHookRun(
         part: hookPart(argv),
         durationMs: Math.round(durationMs),
         exitCode,
-        outputChars: run.outputChars,
+        outputChars: run.stdout.length,
+        contextChars: modelChars({ agent: getActiveAgent(), ...run }),
       },
       { session: run.session, project: null }
     )
@@ -90,6 +96,6 @@ export function recordHookRunOnExit(
   entry: string = process.argv[1] ?? "unknown",
   onExit: OnExit = onProcessExit
 ): void {
-  countStdoutChars();
+  noteStdout();
   onExit((exitCode) => logHookRun(entry, exitCode));
 }

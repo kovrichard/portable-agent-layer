@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -45,7 +45,7 @@ function shadowPath(): string {
 
 async function runHook(env: Record<string, string>, stdin = "{}"): Promise<string> {
   const proc = Bun.spawn([process.execPath, "run", HOOK], {
-    env,
+    env: { PAL_HOME: dir, ...env },
     stdin: Buffer.from(stdin),
     stdout: "pipe",
     stderr: "ignore",
@@ -67,6 +67,16 @@ describe("RtkWrap", () => {
     );
     const out = await runHook({ PATH: shadowPath(), PAL_AGENT: "claude" });
     expect(out).toBe(FAKE_OUTPUT);
+  });
+
+  test("records its rewrite as output, none of it as text the model reads", async () => {
+    writeFakeRtk(`process.stdout.write(${JSON.stringify(FAKE_OUTPUT)});`);
+    await runHook({ PATH: shadowPath(), PAL_AGENT: "claude" });
+
+    const events = resolve(dir, "records", "bronze", "events");
+    const [month = ""] = readdirSync(events);
+    const run = JSON.parse(readFileSync(resolve(events, month), "utf-8"));
+    expect(run).toMatchObject({ outputChars: FAKE_OUTPUT.length, contextChars: 0 });
   });
 
   // The fake writes a well-formed rewrite to stdout *and* fails. Only the exit
