@@ -25,7 +25,7 @@ import {
   untilLabel,
   writeRun,
 } from "../src/safety/run-mode";
-import { unattendedStopReason } from "../src/safety/run-mode-gate";
+import { runModeRefusal, unattendedStopReason } from "../src/safety/run-mode-gate";
 import { type Command, runCommand } from "../src/tools/lib/command";
 import { freshTestDir, outsideRepoHome } from "./lib/test-home";
 
@@ -62,8 +62,8 @@ function stored(): Run | null {
   return readRun(scopeOf(process.cwd()));
 }
 
-function startNight(): Promise<number> {
-  return unattended("start", "--for", "8h", "--estimate", "45m", "--task", "t");
+function startNight(...extra: string[]): Promise<number> {
+  return unattended("start", "--for", "8h", "--estimate", "45m", "--task", "t", ...extra);
 }
 
 function estimateRecords(): RunEstimateRecord[] {
@@ -176,6 +176,46 @@ describe("pal cli unattended", () => {
       estimateMinutes: 90,
     });
     expect(printed).toEqual([describeRun(run), agendaRequest()]);
+  });
+
+  test.each(["1", "4"])("start lets %s subagents run and status says so", async (n) => {
+    expect(await startNight("--subagents", n)).toBe(0);
+    expect(stored()?.subagents).toBe(Number(n));
+    expect(stored()?.rules).toEqual(unattendedRules(true, [], false, Number(n)));
+    printed = [];
+    expect(await unattended("status")).toBe(0);
+    expect(printed.join("\n")).toContain(`Subagents: up to ${n} at a time`);
+  });
+
+  test("start allows no subagent unless told to, and status says nothing of them", async () => {
+    await startNight();
+    expect(stored()).not.toHaveProperty("subagents");
+    await unattended("status");
+    expect(printed.join("\n")).not.toContain("Subagents:");
+  });
+
+  test.each(["0", "5", "-1", "2.5", "two", ""])(
+    "start refuses %p subagents and starts nothing",
+    async (n) => {
+      expect(await startNight(`--subagents=${n}`)).toBe(1);
+      expect(errors.join("\n")).toContain(
+        `--subagents takes a whole number from 1 to 4, not "${n}"; leave it out to allow none`
+      );
+      expect(stored()).toBeNull();
+    }
+  );
+
+  test.each(["end", "start"])("%s forgets the slots of the run before", async (verb) => {
+    const launch = { tool: "Agent", isolation: "worktree" };
+    const here = process.cwd();
+    await startNight("--subagents", "1");
+    expect(runModeRefusal(launch, here)).toBeNull();
+
+    if (verb === "end") await unattended("end");
+    else writeRun({ ...(stored() as Run), until: new Date(0).toISOString() });
+    await startNight("--subagents", "1");
+    expect(runModeRefusal(launch, here)).toBeNull();
+    expect(runModeRefusal(launch, here)).toContain("1 of 1 subagents");
   });
 
   test("a time box is not an unattended run", async () => {

@@ -2217,7 +2217,7 @@
     {
       "name": "unattended",
       "summary": "Work without the user until a deadline: no questions, approved tasks first",
-      "details": "Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task \"…\" --fallback \"…\"\n\nQuestions and subagents are refused, and the agent cannot stop while approved tasks are left. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.",
+      "details": "Example:\n  pal cli unattended start --until 05:30 --estimate 2h --task \"…\" --fallback \"…\"\n\nQuestions are refused, and so are subagents unless --subagents lets some run. The agent cannot stop while approved tasks are left, except to wait for a subagent. In a git repository whose project is set to proactive, a run that finishes its list goes on with tasks it picks itself, each on its own branch. The rules, tasks and log come back after a compaction.",
       "commands": [
         {
           "name": "rules",
@@ -2265,6 +2265,12 @@
               "value": "<text>",
               "multiple": true,
               "description": "A rule on top of the defaults (repeat)"
+            },
+            {
+              "name": "subagents",
+              "type": "string",
+              "value": "<1-4>",
+              "description": "How many subagents may run at the same time, each in its own worktree unless its type is read-only; none when left out"
             },
             {
               "name": "report",
