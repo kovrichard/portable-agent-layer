@@ -4,6 +4,8 @@
  * heading, so neither can change without the other.
  */
 
+import { isClosingLine } from "./closing-line";
+
 export const UNASKED_HEADING = "Done without being asked";
 
 export interface UnaskedItem {
@@ -169,8 +171,17 @@ function sectionItems(heading: Heading, below: string[]): UnaskedItem[] {
     });
 }
 
+const BEFORE_HEADING_IN_LINE = new RegExp(
+  String.raw`(?<=[.!?][*_]*)\s+(?=[*_]*${UNASKED_HEADING}[*_]*\s*:)`,
+  "iu"
+);
+
+/** A short reply is its closing line alone, so the heading may follow a sentence in it. */
+const headingApart = (line: string): string[] =>
+  isClosingLine(line) ? line.split(BEFORE_HEADING_IN_LINE) : [line];
+
 export function unaskedItems(reply: string): UnaskedItem[] {
-  const lines = withoutFencedCode(reply.split("\n"));
+  const lines = withoutFencedCode(reply.split("\n")).flatMap(headingApart);
 
   return lines.flatMap((line, at) => {
     const heading = headingOf(line);

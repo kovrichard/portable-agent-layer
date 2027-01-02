@@ -45,7 +45,7 @@ function expectUntouched(criteria?: string): void {
 }
 
 const REMINDER =
-  "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker, in any response mode — omitting it is a defect.";
+  "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker — omitting it is a defect.";
 
 /** Math.random drawing the id k7m2 (alphabet positions 19, 7, 20, 2), then repeating. */
 function drawingK7m2() {

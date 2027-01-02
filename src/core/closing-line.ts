@@ -12,6 +12,8 @@ const MARKED = new RegExp(
   "u"
 );
 
+export const isClosingLine = (line: string) => MARKED.test(line);
+
 const withoutEmphasis = (text: string) => text.replaceAll("**", "").trim();
 
 function withoutName(said: string, assistant: string): string {
@@ -24,7 +26,7 @@ function withoutName(said: string, assistant: string): string {
 /** What the reply's last closing line says; null when it has none. */
 export function closingLineOf(reply: string, assistant: string): string | null {
   const lines = reply.split("\n");
-  const at = lines.findLastIndex((line) => MARKED.test(line));
+  const at = lines.findLastIndex(isClosingLine);
   if (at === -1) return null;
   const marked = MARKED.exec(lines[at])?.groups?.said ?? "";
   const below = lines.slice(at + 1).find((line) => line.trim()) ?? "";

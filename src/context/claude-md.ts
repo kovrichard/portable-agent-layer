@@ -191,7 +191,7 @@ export function ensureAntigravityRule(): void {
   if (!existsSync(pluginDir)) return;
   const rulePath = resolve(pluginDir, "rules", "pal.md");
   const expected = antigravityRule(
-    "PAL — identity, response modes and context routing",
+    "PAL — identity, closing line, finished work and context routing",
     buildClaudeMd()
   );
 
