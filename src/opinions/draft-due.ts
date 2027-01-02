@@ -58,13 +58,14 @@ function numberOf(kind: string, events: DraftEvent[]): number {
     .reduce(nextNumber, START);
 }
 
-/** The newest look at the kind, or the lapse of its draft when that came after. */
+/** The newest look at the kind, or the lapse of one of its drafts when that came after. */
 function countedSince(kind: string, events: DraftEvent[]): string {
-  const look = looksAt(kind, events).at(-1);
-  if (!look) return "";
-  const lapse = decisionsOn(look.rule, events).find((e) => e.decision === "lapsed");
+  const looks = looksAt(kind, events);
+  const lapses = looks
+    .flatMap((look) => decisionsOn(look.rule, events))
+    .filter((e) => e.decision === "lapsed");
 
-  return lapse?.ts ?? look.ts;
+  return [...looks, ...lapses].reduce((last, { ts }) => (ts > last ? ts : last), "");
 }
 
 function countedKind(turn: Turn): string | null {

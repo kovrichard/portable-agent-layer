@@ -84,6 +84,26 @@ describe("the rule log", () => {
     expect(readRules()[0].status).toBe("approved");
   });
 
+  test.each([["approved"], ["denied"], ["retired"]])(
+    "a lapse on another machine never undoes an answer: %s",
+    (answer) => {
+      const rule = addDraft(draft);
+      const line = (at: string, status: string) =>
+        `${JSON.stringify({ at, rule: { ...rule, status } })}\n`;
+      const drafted = readFileSync(ruleLogPath(), "utf-8");
+      const answered = line("2030-01-01T00:00:00.000Z", answer);
+      const lapsed = line("2030-01-02T00:00:00.000Z", "lapsed");
+
+      for (const arrived of [answered + lapsed, lapsed + answered]) {
+        writeFileSync(ruleLogPath(), drafted + arrived);
+        expect(readRules()[0].status).toBe(answer as "approved");
+      }
+
+      writeFileSync(ruleLogPath(), lapsed + drafted);
+      expect(readRules()[0].status).toBe("lapsed");
+    }
+  );
+
   test("a widening an earlier PAL folded in stays in the log but not among the rules", () => {
     const rule = earlierRule();
     earlierRule({ status: "merged" });

@@ -118,6 +118,15 @@ describe("when a kind of correction is due for a rule", () => {
     expect(dueKind(run("stopped-short", 20), events)?.corrections).toHaveLength(20);
   });
 
+  test("a lapse restarts the count also when a second session had looked after the draft", () => {
+    const [drafted, lapse] = lapsed("no-verdict", 2, 22);
+    const overtaken = looked("no-verdict", 2.1, "overtaken");
+    const events = [drafted, overtaken, lapse];
+
+    expect(dueKind(run("no-verdict", 42), events)).toBeNull();
+    expect(dueKind(run("no-verdict", 43), events)?.corrections).toHaveLength(20);
+  });
+
   test("a correction stamped later than now is not counted yet", () => {
     const now = new Date(day(19));
 
