@@ -4,7 +4,7 @@ PAL is a persistent, cross-platform, cross-agent layer for portable AI workflows
 
 ## How It Works
 
-**CLAUDE.md** (or the agent equivalent) is the entry point — generated from a template by the CLI installer. It defines the execution modes, The Algorithm's conditions, and the context routing table. The agent loads it natively every session. A SessionStart hook keeps it fresh automatically.
+**CLAUDE.md** (or the agent equivalent) is the entry point — generated from a template by the CLI installer. It defines the closing line of a reply, The Algorithm's conditions, and the context routing table. The agent loads it natively every session. A SessionStart hook keeps it fresh automatically.
 
 **The PAL home directory (`~/.pal/`)** contains all system documentation, user context (TELOS), memory, and tools. The rest of the system lives in the PAL package (`src/`) and the agent's config directory (`~/.claude/`, `~/.config/opencode/`, `~/.cursor/`, `~/.copilot/`, `~/.codex/`, or `~/.gemini/`).
 
@@ -48,13 +48,10 @@ The four data folders, `memory/`, `records/`, `work/` and `state/`, are describe
 ## Core Subsystems
 
 ### The Algorithm
-Five conditions that say when complex work is finished: done was written down first, premises were checked, the reach is known, two failed fixes led to a new diagnosis, and every item has evidence. How to get there is the agent's judgment. They stand in the agent's instructions, under the ALGORITHM mode.
+Five conditions that say when complex work is finished: done was written down first, premises were checked, the reach is known, two failed fixes led to a new diagnosis, and every item has evidence. How to get there is the agent's judgment. They stand in the agent's instructions, under "Finished Work".
 
-### Three Execution Modes
-Every response uses exactly one mode:
-- **MINIMAL** — Greetings, acknowledgments
-- **NATIVE** — Simple, quick tasks
-- **ALGORITHM** — Multi-step, complex work (finished when The Algorithm's conditions hold)
+### The Closing Line
+Every reply ends with one line, `🗣️ <assistant's name>: <summary>`; a reply to thanks or a greeting is that line alone. A reply has no other fixed form. PAL logs whether each reply ended with it, and `pal cli interaction report` shows the share.
 
 ### Skills (`assets/skills/`)
 Bundled skills installed into the agent's skill directory. Each has a `SKILL.md` defining triggers, workflows, and capabilities. Skills are the primary capability unit — they tell the AI what it can do and when to do it.
@@ -85,7 +82,7 @@ Hook-based security: validates Bash commands and file operations against dangero
 ## Startup & Context Loading
 
 At session start, three things happen:
-1. **CLAUDE.md** loads natively (identity, modes, routing table)
+1. **CLAUDE.md** loads natively (identity, closing line, conditions of finished work, routing table)
 2. **`loadAtStartup` files** from `~/.pal/settings.json` are loaded by `LoadContext.ts`
 3. **Dynamic context** injected by `LoadContext.ts`: crystallized principles, tracked opinions (≥85%), recent interaction notes, learning digest, signal trends, failure patterns, active work summary — each toggleable in `~/.pal/settings.json → dynamicContext`
 

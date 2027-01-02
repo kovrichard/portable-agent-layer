@@ -8,7 +8,7 @@ export const INFERENCE_AGENT = "pal-inference";
 /**
  * agy loads PAL's plugin rules into every run and has no flag to skip them. A
  * main agent with no tools replaces the default system prompt, so the reply
- * follows the request instead of PAL's identity and mode headers.
+ * follows the request instead of PAL's identity and closing line.
  */
 const INFERENCE_AGENT_DEFINITION = `---
 name: ${INFERENCE_AGENT}

@@ -61,12 +61,26 @@ describe("buildClaudeMd", () => {
     expect(result).toContain("TestBot here, ready to test.");
   });
 
-  test("includes mode definitions", async () => {
+  test("asks for a closing line in the assistant's name, also before a question", async () => {
     const { buildClaudeMd } = await import("../src/context/claude-md");
     const result = buildClaudeMd();
 
-    expect(result).toContain("MINIMAL");
-    expect(result).toContain("NATIVE");
+    expect(result).toContain("\n🗣️ TestBot: ");
+    expect(result).toMatch(/closing line included.*AskUserQuestion/);
+  });
+
+  test.each([
+    "══",
+    "MINIMAL",
+    "NATIVE",
+    "ALGORITHM",
+    "ITERATION",
+    "output format",
+    "Classify the request",
+  ])("no longer sorts replies or asks for a header: %s", async (gone) => {
+    const { buildClaudeMd } = await import("../src/context/claude-md");
+
+    expect(buildClaudeMd()).not.toContain(gone);
   });
 
   test("includes context routing", async () => {
@@ -91,12 +105,12 @@ describe("buildClaudeMd", () => {
     );
   });
 
-  test("states the conditions of finished ALGORITHM work, and no steps to follow", async () => {
+  test("states the five conditions of finished work, and no steps to follow", async () => {
     const { buildClaudeMd } = await import("../src/context/claude-md");
-    const algorithm = buildClaudeMd().split("### ALGORITHM\n")[1].split("\n---\n")[0];
+    const conditions = buildClaudeMd().split("## Finished Work\n")[1].split("\n---\n")[0];
 
-    expect(algorithm.match(/^- \*\*/gm)).toHaveLength(5);
-    expect(algorithm).not.toContain("MANDATORY FIRST ACTION");
+    expect(conditions.match(/^- \*\*/gm)).toHaveLength(5);
+    expect(conditions).not.toContain("MANDATORY FIRST ACTION");
   });
 
   test("always carries the progress-tree rule", async () => {
@@ -130,7 +144,7 @@ describe("buildClaudeMd", () => {
       const result = buildClaudeMd();
       expect(result).toContain("ready to test.\n\n## Environment\n");
       expect(result).toContain("- OS: Windows 11 (build 22631), x64\n");
-      expect(result).toContain("- Not found: perl\n\n## Modes");
+      expect(result).toContain("- Not found: perl\n\n## Closing Line");
     } finally {
       removeOnceReleased(envFile);
     }
@@ -140,7 +154,7 @@ describe("buildClaudeMd", () => {
     const { buildClaudeMd } = await import("../src/context/claude-md");
     const result = buildClaudeMd();
     expect(result).not.toContain("{{ENVIRONMENT}}");
-    expect(result).toContain("ready to test.\n\n## Modes");
+    expect(result).toContain("ready to test.\n\n## Closing Line");
   });
 });
 
@@ -149,7 +163,7 @@ describe("buildClaudeCodeMd", () => {
     const { buildClaudeCodeMd } = await import("../src/context/claude-md");
     const result = buildClaudeCodeMd();
     expect(result).toContain("You are TestBot");
-    expect(result).toContain("MINIMAL");
+    expect(result).toContain("## Closing Line");
   });
 
   test("prepends @import for the opinions digest when file exists", async () => {

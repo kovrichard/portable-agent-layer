@@ -358,7 +358,7 @@ A rule the user states            A correction PAL detects
 ### Three-Tier Design
 
 **Tier 1 — Operational** (loaded natively at agent startup):
-- CLAUDE.md / AGENTS.md — identity, modes, context routing table
+- CLAUDE.md / AGENTS.md — identity, closing line, conditions of finished work, context routing table
 - Loaded once per session, always available, never re-fetched
 
 **Tier 2 — Semi-static** (pre-compiled at previous session stop, loaded natively):

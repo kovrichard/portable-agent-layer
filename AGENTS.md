@@ -175,7 +175,7 @@ PAL uses a 3-tier system to keep the hook's dynamic output small while ensuring 
 
 | Tier | What | How | Written |
 | ---- | ---- | --- | ------- |
-| **1 — Operational** | CLAUDE.md / AGENTS.md — identity, modes, routing | Loaded natively by each agent at startup | On install / AGENTS.md change |
+| **1 — Operational** | CLAUDE.md / AGENTS.md — identity, closing line, finished work, routing | Loaded natively by each agent at startup | On install / AGENTS.md change |
 | **2 — Semi-static** | Opinions, steering | `@imports` (Claude Code), `instructions[]` (opencode), `.mdc` rules (Cursor), `.instructions.md` (Copilot), plugin `rules/` (Antigravity) | Written at session stop by `writeContextDigests()` |
 | **3 — Dynamic** | Scope rules of the project's mode, progress tree, relationship notes, active projects | Hook stdout via `LoadContext` → `buildSystemReminder()` | Injected fresh each session |
 
