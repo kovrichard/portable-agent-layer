@@ -63,7 +63,7 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
 
 ## Output format
 
-Before the work, one line: `Helpers: <split|fresh eyes|flood>, <roles>`. Nothing when you work alone.
+Before the work, one line: `Helpers: <split|fresh eyes|flood|asked for>, <roles>`. Nothing when you work alone.
 
 After the work, two or three lines on top of the result itself:
 
