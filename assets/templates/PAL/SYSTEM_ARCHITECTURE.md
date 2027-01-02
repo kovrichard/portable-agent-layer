@@ -384,7 +384,7 @@ An opinion applies everywhere unless it is saved with `--project`; `pal cli rule
 - CLAUDE.md / AGENTS.md — identity, modes, context routing table
 - Loaded once per session, always available, never re-fetched
 
-**Tier 2 — Semi-static** (pre-compiled at previous session stop, loaded natively):
+**Tier 2 — Semi-static** (pre-compiled at previous session stop and after every decision on a rule, loaded natively):
 - Opinions that apply everywhere, steering rules
 - Written to disk by `writeContextDigests()` at Stop time
 - Loaded natively per-agent: `@imports` in CLAUDE.md (Claude Code), `instructions[]` in opencode config, `.mdc` rules in `~/.cursor/rules/` (Cursor), `.instructions.md` in `~/.copilot/instructions/` (Copilot), always-on rules in `~/.gemini/config/plugins/pal/rules/` (Antigravity)

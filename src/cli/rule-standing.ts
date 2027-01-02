@@ -1,5 +1,6 @@
 /** pal cli rule add-opinion and scope: writing a standing rule and choosing where it applies. */
 
+import { writeContextDigests } from "../hooks/handlers/context-digests";
 import {
   type AdaptationRule,
   addOpinion,
@@ -33,6 +34,7 @@ function required(name: string, value: string | undefined): string {
 
 /** Sizes are those of the project the rule is for, else of the one this folder is in. */
 function printSaved(rule: AdaptationRule, change: string, scope: RuleScope): number {
+  writeContextDigests();
   const project = scope ?? projectNamesAt(process.cwd());
   console.log(
     [

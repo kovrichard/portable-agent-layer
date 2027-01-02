@@ -5,6 +5,7 @@
  * CLI and the rule-review skill use.
  */
 
+import { writeContextDigests } from "../../hooks/handlers/context-digests";
 import { type Candidate, readCandidates } from "../../opinions/adaptation-candidates";
 import {
   type AdaptationRule,
@@ -112,7 +113,8 @@ export function relationship(now: Date = new Date()): RelationshipView {
 export function decideFromPage(id: string, decision: PageDecision): WriteOutcome {
   const known = readRules().some((rule) => rule.id === id);
   const result = decision === "retired" ? retireRule(id) : decideRule(id, decision);
-  if (result.ok) return { ok: true, changed: true };
+  if (!result.ok) return { ok: false, status: known ? 409 : 404, error: result.reason };
+  writeContextDigests();
 
-  return { ok: false, status: known ? 409 : 404, error: result.reason };
+  return { ok: true, changed: true };
 }

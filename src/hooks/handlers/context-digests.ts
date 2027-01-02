@@ -2,7 +2,8 @@
  * Handler: write pre-compiled context digest files for @import / instructions[].
  *
  * Runs at session stop so that CLAUDE.md can @import these files natively
- * at the next session start, keeping hook stdout small.
+ * at the next session start, keeping hook stdout small. It also runs after every
+ * decision on a rule, or one moved to a project would still reach the others.
  *
  * Sources are defined in src/context/semi-static.ts — add one entry there
  * to extend coverage to all consumers (CLAUDE.md, opencode, Cursor, Copilot, Antigravity).

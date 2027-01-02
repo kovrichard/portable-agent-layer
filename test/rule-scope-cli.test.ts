@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
 import { runRule } from "../src/cli/rule";
+import {
+  antigravityFilename,
+  copilotFilename,
+  cursorFilename,
+  getSemiStaticSources,
+} from "../src/context/semi-static";
 import {
   addDraft,
   projectOpinionsContext,
@@ -10,7 +16,9 @@ import {
 } from "../src/opinions/adaptation-rules";
 import { renameProject } from "../src/progress/project-rename";
 import { deleteProject, writeProject } from "../src/progress/projects";
+import { decideFromPage } from "../src/tools/control-room/relationship";
 import { captureConsole } from "./lib/console-capture";
+import { sandboxContextRuleDirs } from "./lib/context-rule-dirs";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { outsideRepoHome } from "./lib/test-home";
@@ -241,6 +249,77 @@ describe("pal cli rule list", () => {
     expect((await rule("list", "--all")).log).toContain(
       "  scope: project demo, which no longer exists, so this steers nowhere"
     );
+  });
+});
+
+describe("the files every project loads", () => {
+  const AGENTS = resolve(HOME, "agents");
+  const PLUGIN = resolve(AGENTS, "PAL_GEMINI_DIR", "config", "plugins", "pal");
+  const filesWithTheRule = () => {
+    const [opinions] = getSemiStaticSources().filter(({ slug }) => slug === "opinions");
+    const files = {
+      claude: opinions.path,
+      cursor: resolve(AGENTS, "PAL_CURSOR_DIR", "rules", cursorFilename(opinions)),
+      copilot: resolve(
+        AGENTS,
+        "PAL_COPILOT_DIR",
+        "instructions",
+        copilotFilename(opinions)
+      ),
+      antigravity: resolve(PLUGIN, "rules", antigravityFilename(opinions)),
+    };
+
+    return Object.entries(files)
+      .filter(([, path]) => readFileSync(path, "utf-8").includes("- Naming a file: "))
+      .map(([agent]) => agent);
+  };
+  const EVERY_AGENT = ["claude", "cursor", "copilot", "antigravity"];
+
+  beforeEach(() => {
+    removeOnceReleased(AGENTS);
+    sandboxContextRuleDirs(AGENTS);
+
+    for (const dir of ["PAL_CURSOR_DIR", "PAL_COPILOT_DIR"])
+      mkdirSync(resolve(AGENTS, dir), { recursive: true });
+    mkdirSync(PLUGIN, { recursive: true });
+  });
+
+  test("hold an everywhere rule as soon as it is saved, moved back or kept from a draft", async () => {
+    register("demo");
+    await add("Naming a file");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    const [{ id }] = readRules();
+    await rule("scope", id, "--project", "demo");
+    await rule("scope", id, "--everywhere");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("retire", id);
+    const draft = addDraft({ when: "Naming a file", steering: "s", evidence: [] });
+    await rule("opinion", draft.id);
+
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+  });
+
+  test("lose a rule as soon as it moves to one project or is retired", async () => {
+    register("demo");
+    await add("Naming a file");
+    const [{ id }] = readRules();
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("scope", id, "--project", "demo");
+    expect(filesWithTheRule()).toEqual([]);
+    await rule("scope", id, "--everywhere");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("retire", id);
+
+    expect(filesWithTheRule()).toEqual([]);
+  });
+
+  test("follow a decision made on the control room's page too", async () => {
+    const draft = addDraft({ when: "Naming a file", steering: "s", evidence: [] });
+    decideFromPage(draft.id, "opinion");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    decideFromPage(draft.id, "retired");
+
+    expect(filesWithTheRule()).toEqual([]);
   });
 });
 

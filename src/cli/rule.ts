@@ -12,6 +12,7 @@
  *   legacy-opinions [--reviewed]   The old opinion tracker's opinions; --reviewed sets them aside
  */
 
+import { writeContextDigests } from "../hooks/handlers/context-digests";
 import {
   type AdaptationRule,
   decideRule,
@@ -187,6 +188,7 @@ function report(id: string, result: DecideResult): number {
     return 1;
   }
 
+  writeContextDigests();
   console.log(resultLine(id, result.rule));
 
   return 0;
