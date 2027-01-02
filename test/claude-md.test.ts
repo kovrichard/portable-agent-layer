@@ -69,6 +69,14 @@ describe("buildClaudeMd", () => {
     expect(result).toMatch(/closing line included.*AskUserQuestion/);
   });
 
+  test("lets the closing line stand alone only when the user needs nothing else", async () => {
+    const { buildClaudeMd } = await import("../src/context/claude-md");
+
+    expect(buildClaudeMd()).toMatch(
+      /whole reply when there is nothing else the user needs\. A warning, an open point or the next step is never left out/
+    );
+  });
+
   test.each([
     "══",
     "MINIMAL",
@@ -76,6 +84,7 @@ describe("buildClaudeMd", () => {
     "ALGORITHM",
     "ITERATION",
     "output format",
+    "ANY mode",
     "Classify the request",
   ])("no longer sorts replies or asks for a header: %s", async (gone) => {
     const { buildClaudeMd } = await import("../src/context/claude-md");
