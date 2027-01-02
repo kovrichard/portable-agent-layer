@@ -100,9 +100,11 @@ function close(values: StaleValues): number {
 }
 
 function undo(values: StaleValues): number {
-  const trees = selected(values, closedItems).shown.map(({ tree }) => tree);
-  const undone = takeBackNewestClosing(trees);
-  console.log(values.json ? JSON.stringify(undone, null, 2) : renderUndoing(undone));
+  const { shown, othersCount } = selected(values, closedItems);
+  const undone = takeBackNewestClosing(shown.map(({ tree }) => tree));
+  console.log(
+    values.json ? JSON.stringify(undone, null, 2) : renderUndoing(undone, othersCount)
+  );
 
   return 0;
 }

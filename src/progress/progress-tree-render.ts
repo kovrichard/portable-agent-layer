@@ -272,7 +272,7 @@ function finishedRows(tree: ScopeTree, now: Date): string[] {
 function staleNews(closed: number): string[] {
   return closed
     ? [
-        `Closed as stale since last time: ${counted(closed, "item")} nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back, pal cli progress stale --undo the whole newest pass.`,
+        `Closed as stale since last time: ${counted(closed, "item")} nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back, pal cli progress stale --undo what the newest pass closed in this project, with --all in every project.`,
       ]
     : [];
 }

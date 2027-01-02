@@ -346,7 +346,7 @@ Session interaction
 
 The progress tree (`pal cli progress`) closes an item by itself when nobody returns to it. Closed as stale is a state of its own, not finished: it leaves the lists and the session text, nothing that counts finished work counts it, and its tickets stay as they are.
 
-- **When.** After a number of days on which the item's project was worked on and nobody touched the item or anything under it. Calendar days do not count, so a project at rest closes nothing.
+- **When.** After a number of days on which the item's project was worked on and nobody touched the item or anything under it. Calendar days do not count, so a project at rest closes nothing. A day is the user's own, in the timezone of PAL's settings, and UTC without one.
 - **The limit is learned.** Over all projects, each time an unfinished item was left alone is one case. After `d` such days the chance of a return is (cases of `d` or more days that ended with a return + 1) / (cases of `d` or more days + 2), and the limit is the first `d` from 5 to 60 where it is below 5%. Without history it is 60.
 - **What counts as a return.** Someone's work: open, enter, park, wait, done, a hand-written stopped, decide, attach (commits PAL attached included), follow-up. What PAL writes by itself does not count and makes no worked day: where git stood, how a PR ended, the note at a session's end, a closing.
 - **Never closed.** What waits on the user, what a session is on (the one starting, or one that wrote in the last two hours), what has a pull request PAL has not recorded as merged or closed, what has a follow-up due today or later, and what has an open item under it.

@@ -101,17 +101,23 @@ describe("pal cli progress stale --undo", () => {
     await undoOn(10);
     expect(statusOf("x")).toBe("open");
     expect(await undoOn(10)).toContain(
-      "Nothing is closed as stale, so nothing to take back."
+      "Nothing is closed as stale here, so nothing to take back."
     );
   });
 
   test("takes back this project's closings alone, or every project's with --all", async () => {
     leftAloneLongEnough();
     closeOn(5);
-    await undo();
+    const others = "40 more items in other projects: pal cli progress stale --undo --all";
+    expect(await undo()).toEndWith(`\n${others}`);
     expect([statusOf("x"), statusOf("left0", "habits")]).toEqual(["open", "stale"]);
+    expect(await undo()).toBe(
+      `Nothing is closed as stale here, so nothing to take back.\n${others}`
+    );
 
-    expect(await undo("--all")).toContain("40 items are open again");
+    const everywhere = await undo("--all");
+    expect(everywhere).toContain("40 items are open again");
+    expect(everywhere).not.toContain("other projects");
     expect(statusOf("left0", "habits")).toBe("open");
   });
 

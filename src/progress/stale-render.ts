@@ -105,8 +105,8 @@ export function renderAnnouncement({ items, projects }: StaleCount): string {
   return `PAL will close items nobody comes back to: ${counted(items, "item")} in ${counted(projects, "project")} as of now. Nothing is closed yet, and nothing will be before the user has worked one more full day after this one. Tell the user once: pal cli progress stale --preview --all shows them, ${setClosing(false)} turns it off.`;
 }
 
-export function renderUndoing(undone: StaleUndoing | null): string {
-  if (!undone) return "Nothing is closed as stale, so nothing to take back.";
+function whatWasTakenBack(undone: StaleUndoing | null): string {
+  if (!undone) return "Nothing is closed as stale here, so nothing to take back.";
   const { closedOn, items, stillClosed } = undone;
   const [are, they, them] =
     items === 1 ? ["is", "it was", "it"] : ["are", "they were", "them"];
@@ -115,4 +115,11 @@ export function renderUndoing(undone: StaleUndoing | null): string {
     : "";
 
   return `Took back the closing of ${closedOn}: ${counted(items, "item")} ${are} open again as ${they}, and ${items === 1 ? "stays" : "stay"} open until someone works on ${them}.${rest}`;
+}
+
+export function renderUndoing(undone: StaleUndoing | null, othersCount: number): string {
+  return [
+    whatWasTakenBack(undone),
+    ...elsewhere(othersCount, "pal cli progress stale --undo"),
+  ].join("\n");
 }

@@ -24,7 +24,9 @@ export interface StaleLimit {
   chance: number;
 }
 
-const dayOf = (ts: string) => ts.slice(0, 10);
+export type DayOf = (ts: string) => string;
+
+export const utcDay: DayOf = (ts) => ts.slice(0, 10);
 
 /** A session that recorded nothing has its item opened by PAL's own end-of-session note, in the same instant. */
 function openedByPal(events: WorkEvent[]): (event: WorkEvent) => boolean {
@@ -38,10 +40,7 @@ function openedByPal(events: WorkEvent[]): (event: WorkEvent) => boolean {
 }
 
 /** The days someone worked in these events, which come in time order; oldest first, in UTC unless told otherwise. */
-export function workedDays(
-  events: WorkEvent[],
-  dayOn: (ts: string) => string = dayOf
-): string[] {
+export function workedDays(events: WorkEvent[], dayOn: DayOf = utcDay): string[] {
   const isPalsOwn = openedByPal(events);
 
   return [
@@ -53,14 +52,14 @@ export function workedDays(
   ];
 }
 
-/** How many of the days come after the day of `ts`. */
-export function daysAfter(days: string[], ts: string): number {
+/** How many of the days come after this one. */
+export function daysAfter(days: string[], day: string): number {
   let low = 0;
   let high = days.length;
 
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (days[middle] <= dayOf(ts)) low = middle + 1;
+    if (days[middle] <= day) low = middle + 1;
     else high = middle;
   }
 
@@ -74,7 +73,7 @@ const REOPENS: ReadonlySet<WorkEvent["type"]> = new Set([
   "wait",
 ]);
 
-/** `since` holds when each unfinished item was last worked on; `ended` the stretches someone's return closed. */
+/** `since` holds the day each unfinished item was last worked on; `ended` the stretches someone's return closed. */
 interface Followed {
   days: string[];
   parents: Map<string, string | null>;
@@ -82,16 +81,16 @@ interface Followed {
   ended: Stretch[];
 }
 
-function returnTo({ days, since, ended }: Followed, item: string, ts: string): void {
+function returnTo({ days, since, ended }: Followed, item: string, day: string): void {
   const left = since.get(item);
   if (left === undefined) return;
-  const between = daysAfter(days, left) - daysAfter(days, ts) - 1;
+  const between = daysAfter(days, left) - daysAfter(days, day) - 1;
   ended.push({ days: Math.max(0, between), returned: true });
-  since.set(item, ts);
+  since.set(item, day);
 }
 
 /** Work on an item is a return to everything it sits under as well. */
-function follow(followed: Followed, event: WorkEvent): void {
+function follow(followed: Followed, event: WorkEvent, day: string): void {
   const { parents, since } = followed;
 
   if (event.type === "open") parents.set(event.node, event.parent);
@@ -99,20 +98,22 @@ function follow(followed: Followed, event: WorkEvent): void {
   if (!parents.has(event.node)) return;
 
   for (let item = event.node; item; item = parents.get(item) ?? "")
-    returnTo(followed, item, event.ts);
+    returnTo(followed, item, day);
 
   if (event.type === "done") since.delete(event.node);
-  else if (REOPENS.has(event.type)) since.set(event.node, event.ts);
+  else if (REOPENS.has(event.type)) since.set(event.node, day);
 }
 
 /** Every time an unfinished item of one project was left alone, those that still last included. */
 export function stretchesLeftAlone(
   events: WorkEvent[],
-  days: string[] = workedDays(events)
+  days: string[] = workedDays(events),
+  dayOn: DayOf = utcDay
 ): Stretch[] {
   const followed: Followed = { days, parents: new Map(), since: new Map(), ended: [] };
 
-  for (const event of events) if (isSomeonesWork(event)) follow(followed, event);
+  for (const event of events)
+    if (isSomeonesWork(event)) follow(followed, event, dayOn(event.ts));
   const stillAlone = [...followed.since.values()].map((left) => ({
     days: daysAfter(days, left),
     returned: false,

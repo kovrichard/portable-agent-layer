@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { eventsSince } from "../src/bronze/events";
 import { runProgress } from "../src/cli/progress";
@@ -196,6 +196,40 @@ describe("the daily pass", () => {
     expect(statusOf("late")).toBe("stale");
   });
 
+  test("counts an evening over UTC's midnight as one worked day", () => {
+    liveIn("America/Los_Angeles");
+    habitOfNotReturning();
+    record(on(0), "", "stale", { after: 5, items: [] });
+    open(on(0), "x");
+    open(on(1, 23), "busy-pal");
+
+    for (const day of [1, 3, 5, 7]) {
+      workOn(day, 23.5);
+      workOn(day + 1, 1);
+    }
+
+    firstSessionOn(9, 15);
+    expect(statusOf("x")).toBe("open");
+
+    workOn(9, 23);
+    firstSessionOn(10, 15);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("reads past a line whose time is no time", () => {
+    liveIn("America/Los_Angeles");
+    leftAloneLongEnough();
+    record(on(4), "", "stale", { after: 5, items: [] });
+    const odd = { id: "odd", ts: "some day", scope: SCOPE, node: "x", type: "enter" };
+    appendFileSync(
+      resolve(process.env.PAL_HOME ?? "", "work/progress-tree/events.jsonl"),
+      `${JSON.stringify(odd)}\n`
+    );
+
+    firstSessionOn(5);
+    expect(closings().length).toBeGreaterThan(1);
+  });
+
   test("does nothing while the setting is off, and starts with the announcement once it is on", () => {
     turnClosing(false);
     leftAloneLongEnough();
@@ -269,7 +303,7 @@ describe("a session start", () => {
     leftAloneUntilToday();
     announcedAndWorkedSince();
     expect(sessionStarts()).toContain(
-      "Closed as stale since last time: 1 item nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back, pal cli progress stale --undo the whole newest pass."
+      "Closed as stale since last time: 1 item nobody came back to. Tell the user once: pal cli progress stale shows them and why, pal cli progress enter <id> brings one back, pal cli progress stale --undo what the newest pass closed in this project, with --all in every project."
     );
     expect(statusOf("x", folder)).toBe("stale");
     expect(sessionStarts()).not.toContain("Closed as stale");

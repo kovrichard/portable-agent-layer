@@ -16,11 +16,11 @@ import { resolve } from "node:path";
 import { logError } from "../core/log";
 import { stateDir } from "../core/paths";
 import { isEnabled } from "../core/settings";
-import { localDay, localDays } from "../core/wall-clock";
+import { localDay } from "../core/wall-clock";
 import { readEvents } from "./progress-tree";
 import { announceStaleItems, closeStaleItems, type StaleCount } from "./stale-items";
 import { workedDays } from "./stale-limit";
-import { readStale, type StaleOptions } from "./stale-pass";
+import { readStale, type StaleOptions, usersDay } from "./stale-pass";
 
 export const CLOSING_SETTING = "closeStaleItems";
 // 2027-01-02: a day in the user's timezone can be 23 hours, and the timezone can change
@@ -60,10 +60,9 @@ function announcedAt(): Date | null {
 /** Whether a whole day the user worked on lies between the announcement and now. */
 function hadTimeToSayNo(announced: Date, now: Date, file?: string): boolean {
   if (now.getTime() - announced.getTime() < SHORTEST_NOTICE_MS) return false;
-  const dayOf = localDays();
 
-  return workedDays(readEvents(file), (ts) => dayOf(new Date(ts))).some(
-    (day) => day > dayOf(announced) && day < dayOf(now)
+  return workedDays(readEvents(file), usersDay()).some(
+    (day) => day > localDay(announced) && day < localDay(now)
   );
 }
 

@@ -1,15 +1,18 @@
 /** What a closing pass would close now, in every project, and the limit it goes by. Reads only. */
 
+import { localDays } from "../core/wall-clock";
 import { progressSession } from "./progress-session";
 import { activeElsewhere, buildTree, readEvents } from "./progress-tree";
 import { unsettledPrRefs } from "./progress-tree-prs";
 import { withAncestors } from "./progress-tree-touch";
 import type { ScopeTree, WorkEvent, WorkNode } from "./progress-tree-types";
 import {
+  type DayOf,
   daysAfter,
   type StaleLimit,
   staleLimit,
   stretchesLeftAlone,
+  utcDay,
   workedDays,
 } from "./stale-limit";
 
@@ -38,9 +41,18 @@ interface ProjectLog {
   days: string[];
 }
 
-const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+/** The user's own day of a moment; a time that cannot be read keeps its first ten characters. */
+export function usersDay(): DayOf {
+  const dayAt = localDays();
 
-function projectsIn(events: WorkEvent[], today: string): ProjectLog[] {
+  return (ts) => {
+    const at = new Date(ts);
+
+    return Number.isNaN(at.getTime()) ? utcDay(ts) : dayAt(at);
+  };
+}
+
+function projectsIn(events: WorkEvent[], today: string, dayOn: DayOf): ProjectLog[] {
   const byScope = new Map<string, WorkEvent[]>();
 
   for (const event of events) {
@@ -50,9 +62,9 @@ function projectsIn(events: WorkEvent[], today: string): ProjectLog[] {
   }
 
   return [...byScope].map(([scope, own]) => {
-    const past = own.filter((event) => event.ts.slice(0, 10) <= today);
+    const past = own.filter((event) => dayOn(event.ts) <= today);
 
-    return { scope, events: own, past, days: workedDays(past) };
+    return { scope, events: own, past, days: workedDays(past, dayOn) };
   });
 }
 
@@ -61,7 +73,9 @@ function dayDue(due: string | undefined): string | null {
   const day = /^\d{4}-\d{2}-\d{2}/.exec(due ?? "")?.[0];
   const at = new Date(`${day}T00:00:00Z`);
 
-  return day && !Number.isNaN(at.getTime()) && dayOf(at) === day ? day : null;
+  return day && !Number.isNaN(at.getTime()) && utcDay(at.toISOString()) === day
+    ? day
+    : null;
 }
 
 function hasFollowUpAhead(node: WorkNode, today: string): boolean {
@@ -85,15 +99,20 @@ function staysOpenAnyway(node: WorkNode, inUse: Set<string>, today: string): boo
   );
 }
 
+interface Clock {
+  now: Date;
+  today: string;
+  dayOn: DayOf;
+}
+
 /** What nobody came back to for `limit` worked days, leaving out everything an item that stays open sits under. */
 function goneStale(
   tree: ScopeTree,
   days: string[],
   limit: number,
-  now: Date
+  { now, today, dayOn }: Clock
 ): WorkNode[] {
   const inUse = itemsInUse(tree, now);
-  const today = dayOf(now);
   const unfinished = [...tree.nodes.values()].filter(
     (node) => node.status !== "done" && node.status !== "stale"
   );
@@ -102,7 +121,7 @@ function goneStale(
       .filter(
         (node) =>
           staysOpenAnyway(node, inUse, today) ||
-          daysAfter(days, tree.touched.get(node.id) ?? node.opened) < limit
+          daysAfter(days, dayOn(tree.touched.get(node.id) ?? node.opened)) < limit
       )
       .flatMap((node) => withAncestors(tree, node))
       .map((node) => node.id)
@@ -114,14 +133,16 @@ function goneStale(
 export function readStale(options: StaleOptions = {}): StalePass {
   const { file, now = new Date(), session = progressSession() } = options;
   const events = readEvents(file);
-  const logs = projectsIn(events, dayOf(now));
+  const dayOn = usersDay();
+  const clock: Clock = { now, today: dayOn(now.toISOString()), dayOn };
+  const logs = projectsIn(events, clock.today, dayOn);
   const limit = staleLimit(
-    logs.flatMap(({ past, days }) => stretchesLeftAlone(past, days))
+    logs.flatMap(({ past, days }) => stretchesLeftAlone(past, days, dayOn))
   );
   const projects = logs.map(({ scope, events: own, days }) => {
     const tree = buildTree(scope, own, session);
 
-    return { tree, gone: goneStale(tree, days, limit.days, now) };
+    return { tree, gone: goneStale(tree, days, limit.days, clock) };
   });
 
   return {
