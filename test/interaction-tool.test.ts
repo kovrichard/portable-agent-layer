@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent } from "../src/bronze/events";
 import { turnsSince } from "../src/opinions/interaction";
+import { loggedReplies } from "../src/silver/replies";
 import { run } from "../src/tools/agent/interaction";
 import { freshTestDir } from "./lib/test-home";
 
@@ -61,6 +62,26 @@ describe("reading turns back", () => {
   });
 });
 
+test("the replies silver table keeps whether a reply ended with the closing line", () => {
+  appendEvent(
+    "reply",
+    { turn: "t1", closingLine: true, words: 3 },
+    { id: "r1", ts: "2026-09-21T10:00:00.000Z", session: "s1", project: "shop" }
+  );
+
+  expect(loggedReplies(new Date("2026-09-01T00:00:00Z")) as object[]).toEqual([
+    {
+      id: "r1",
+      ts: "2026-09-21T10:00:00.000Z",
+      type: "reply",
+      turn: "t1",
+      closingLine: true,
+      session: "s1",
+      project: "shop",
+    },
+  ]);
+});
+
 describe("pal cli interaction", () => {
   test("report prints the summary of recent turns", async () => {
     writeMonth(`${new Date().toISOString().slice(0, 7)}.jsonl`, [
@@ -69,6 +90,17 @@ describe("pal cli interaction", () => {
 
     expect(await printed(["report", "--days", "2"])).toStartWith(
       "Interaction report, last 2 days\nTurns: 1 in 1 session"
+    );
+  });
+
+  test("report prints how many replies ended with the closing line", async () => {
+    const ts = new Date().toISOString();
+    appendEvent("turn", { words: 3 }, { ts, session: "s1" });
+    appendEvent("reply", { closingLine: true }, { ts, session: "s1" });
+    appendEvent("reply", { closingLine: false }, { ts, session: "s1" });
+
+    expect(await printed(["report"])).toContain(
+      "\nClosing line: at the end of 1 of 2 replies (50%)"
     );
   });
 

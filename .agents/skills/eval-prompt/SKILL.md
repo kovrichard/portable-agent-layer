@@ -24,7 +24,7 @@ Maintainer-only skill. Operates on the `eval/` directory of the PAL repo. Do not
    bun eval/run.ts <prompt-name> [--filter-providers haiku] [--no-cache] [--filter-pattern "A1"]
    ```
    `--filter-providers` selects providers by label. Never pass `--providers`: it replaces the configured providers with one named after its argument.
-2. Read the results table. For each failing test, note the prompt column (v1 vs v2) and the expected vs actual `sentiment`/`rating` field.
+2. Read the results table. For each failing test, note the prompt column (v1 vs v2) and the expected vs actual answer.
 3. Report: pass rate per prompt, which cases failed, and whether v2 outperforms v1.
 
 ### Crystallizing a winning prompt

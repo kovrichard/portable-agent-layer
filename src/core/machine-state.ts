@@ -13,6 +13,7 @@ export const STATE_FILES = [
   "auto-update.log",
   "auto-update.lock",
   "collect.lock",
+  "skill-check.lock",
   "debug-enabled",
   "sessions.json",
   "session-names.json",
@@ -31,6 +32,7 @@ export const STATE_FILES = [
   "transcript-handoff/",
   "waiting-on-user/",
   "reply-sent-back/",
+  "stale-work/",
 ] as const;
 
 const FORMER_STATE = "memory/state/";

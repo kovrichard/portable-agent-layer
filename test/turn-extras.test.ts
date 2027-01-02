@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { CLOSING_MARK } from "../src/core/closing-line";
 import {
+  endsWithClosingLine,
   imageCount,
   languageOf,
   pastedChars,
-  responseModeOf,
   slashCommandOf,
 } from "../src/opinions/turn-extras";
 
@@ -53,21 +54,24 @@ describe("slashCommandOf", () => {
   });
 });
 
-describe("responseModeOf", () => {
-  test("reads the mode from the reply header", () => {
-    expect(responseModeOf("══════ PAL | ALGORITHM ══════\n🗒️ TASK")).toBe("ALGORITHM");
-    expect(responseModeOf("══════ PAL | NATIVE ══════\nx")).toBe("NATIVE");
-    expect(responseModeOf("══════ PAL ══════\n🗣️ hi")).toBe("MINIMAL");
+describe("endsWithClosingLine", () => {
+  test.each([
+    ["it is the whole reply", `${CLOSING_MARK} Ada: Done.`],
+    ["it ends a longer reply", `# Result\n\n- a\n\n${CLOSING_MARK} Ada: Done.`],
+    ["only blank lines follow", `Work.\n${CLOSING_MARK} Ada: Done.\n\n  \n`],
+    [
+      "its paragraph is wrapped",
+      `${CLOSING_MARK} Ada: Done, but the docs\nare still open.`,
+    ],
+  ])("is true when %s", (_, reply) => {
+    expect(endsWithClosingLine(reply, "Ada")).toBe(true);
   });
 
   test.each([
-    ["no spaces", "═PAL|NATIVE═"],
-    ["wide spaces", "══  PAL  |  NATIVE  ══"],
-  ])("reads a header written with %s", (_, header) => {
-    expect(responseModeOf(header)).toBe("NATIVE");
-  });
-
-  test("a reply without a header has no mode", () => {
-    expect(responseModeOf("Just text.")).toBeNull();
+    ["there is none", "Done. All tests pass."],
+    ["more text comes after it", `${CLOSING_MARK} Ada: Done.\n\nShould I push it?`],
+    ["it says nothing", `Work.\n\n${CLOSING_MARK} Ada:`],
+  ])("is false when %s", (_, reply) => {
+    expect(endsWithClosingLine(reply, "Ada")).toBe(false);
   });
 });

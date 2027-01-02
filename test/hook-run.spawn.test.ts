@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -87,6 +87,22 @@ describe("a hook that prints", () => {
     expect(hookRuns()[0]).toMatchObject({
       hook: "SecurityValidator",
       outputChars: printed.length,
+      contextChars: JSON.parse(printed).reason.length,
+    });
+  });
+
+  test("logs only the addition to a Copilot prompt it hands back", () => {
+    mkdirSync(resolve(home, "memory", "state"), { recursive: true });
+    writeFileSync(
+      resolve(home, "memory", "state", "parked-prompt-context.json"),
+      JSON.stringify({ s1: { context: "added", at: new Date().toISOString() } })
+    );
+    const payload = JSON.stringify({ sessionId: "s1", transformedPrompt: "my words" });
+    runHook("PromptTransformed.ts", payload, { PAL_AGENT: "copilot" });
+
+    expect(hookRuns()[0]).toMatchObject({
+      outputChars: '{"modifiedTransformedPrompt":"my words\\n\\nadded"}'.length,
+      contextChars: "\n\nadded".length,
     });
   });
 });

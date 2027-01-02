@@ -4,8 +4,8 @@ import { paths } from "../core/paths";
 import { isEnabled, isOptedIn } from "../core/settings";
 import { localDay } from "../core/wall-clock";
 import { loadEntityReviewNudge } from "../knowledge/entity-review";
-import { loadAnalyzeNudge } from "../opinions/analyze-nudge";
 import { loadReactionAuditNudge } from "../opinions/reaction-audit";
+import { draftReminders } from "./draft-reminders";
 
 type ShownOn = Record<string, string>;
 
@@ -18,7 +18,6 @@ interface DueNudge {
 
 const DUE_NUDGES: DueNudge[] = [
   { key: "reaction-audit", command: "/reaction-audit", load: loadReactionAuditNudge },
-  { key: "analyze", command: "/pal-analyze", load: loadAnalyzeNudge },
 ];
 
 function entityReviewNudge(): DueNudge {
@@ -79,10 +78,12 @@ export function acknowledgeMentioned(reply: string, now: Date = new Date()): voi
 }
 
 export function dueNudgeSections(now: Date = new Date()): string[] {
-  return dueNudges()
+  const nudges = dueNudges()
     .filter(isSwitchedOn)
-    .map((nudge) => pendingToday(nudge.key, nudge.load(), now))
+    .map(({ key, load }) => pendingToday(key, load(), now))
     .filter(Boolean);
+
+  return [...nudges, ...draftReminders(now)];
 }
 
 export function dueNudgeReminder(now: Date = new Date()): string | null {
@@ -90,7 +91,7 @@ export function dueNudgeReminder(now: Date = new Date()): string | null {
   if (!sections.length) return null;
 
   return [
-    "Tell the user in one line at the end of this reply that the following is due, naming its command. This comes back every turn until a reply does.",
+    "Tell the user about the following in this reply, like any other open point, and name its command. This comes back every turn until a reply does.",
     ...sections,
   ].join("\n\n");
 }

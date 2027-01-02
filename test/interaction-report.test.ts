@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import type { LoggedEvent } from "../src/bronze/events";
 import type { TurnEvent } from "../src/opinions/interaction";
 import { REACTION_RULES } from "../src/opinions/interaction-reaction";
-import { reportLines, summarize } from "../src/tools/lib/interaction-report";
+import {
+  closingLineLines,
+  reportLines,
+  summarize,
+} from "../src/tools/lib/interaction-report";
 
 let clock = 0;
 
@@ -54,18 +59,84 @@ describe("interaction report", () => {
       answered(260, "approved"),
     ]);
 
-    expect(summary.byLabel.short).toMatchObject({ replies: 2, medianWords: 85 });
-    expect(summary.byLabel.short.approvedShare).toBe(0.5);
-    expect(summary.usual).toMatchObject({ replies: 2, medianWords: 280 });
-    expect(summary.usual.correctedShare).toBe(0.5);
+    const { byLabel, usual } = summary.whileHinting;
+    expect(byLabel.short).toMatchObject({ replies: 2, medianWords: 85 });
+    expect(byLabel.short.approvedShare).toBe(0.5);
+    expect(usual).toMatchObject({ replies: 2, medianWords: 280 });
+    expect(usual.correctedShare).toBe(0.5);
+  });
+
+  test("compares turns since hints ended apart from the turns PAL sent hints on", () => {
+    const summary = summarize([
+      turn({ mood: "short", hinted: true }),
+      answered(80, "approved", "short"),
+      { ...answered(90, "follow-up", "short"), wouldHint: true },
+      { ...answered(300, "corrected"), wouldHint: false, complied: false },
+      { ...answered(200, "approved"), wouldHint: false },
+    ]);
+
+    expect(summary.whileHinting.byLabel.short).toMatchObject({
+      replies: 2,
+      medianWords: 85,
+    });
+    expect(summary.whileHinting.usual.replies).toBe(0);
+    expect(summary.sinceHintsEnded.byLabel.short).toMatchObject({
+      replies: 1,
+      medianWords: 300,
+    });
+    expect(summary.sinceHintsEnded.usual).toMatchObject({
+      replies: 1,
+      medianWords: 200,
+    });
+  });
+
+  test("says that hints ended, and prints each period's comparison", () => {
+    const lines = reportLines(
+      summarize([
+        turn({ mood: "short", hinted: true }),
+        { ...answered(80, "approved", "short"), wouldHint: true },
+        { ...answered(300, "corrected"), wouldHint: true, complied: false },
+        { ...answered(200, "approved"), wouldHint: false },
+      ]),
+      7
+    );
+
+    expect(lines.slice(3, 5)).toEqual([
+      "Hints sent: short 1",
+      "Hints ended, PAL only logs what it would have said: short 1 · back to usual 1",
+    ]);
+    const before = lines.indexOf(
+      "While PAL sent hints, replies written while a label was active, against replies while none was:"
+    );
+    const since = lines.indexOf(
+      "Since hints ended, replies written while a label was active, against replies while none was:"
+    );
+    expect(lines[before + 1]).toContain("short     1 replies · median 80 words");
+    expect(lines[since + 1]).toBe(
+      "  short     1 replies · median 300 words (usual 200) · approved 0% (usual 100%) · corrected 100% (usual 0%) · short enough 0 of 1"
+    );
+  });
+
+  test("once no turn is from the time of hints, nothing is said about hints sent", () => {
+    const report = reportLines(
+      summarize([
+        turn({ wouldHint: false }),
+        { ...answered(80, "approved"), wouldHint: false },
+      ]),
+      7
+    ).join("\n");
+
+    expect(report).toContain("Hints ended, PAL only logs what it would have said: none");
+    expect(report).not.toContain("Hints sent:");
+    expect(report).not.toContain("While PAL sent hints");
   });
 
   test("a combined mood counts under each of its labels", () => {
     const summary = summarize([turn({ mood: "fast,short" }), answered(60, "follow-up")]);
 
-    expect(summary.byLabel.fast.replies).toBe(1);
-    expect(summary.byLabel.short.replies).toBe(1);
-    expect(summary.usual.replies).toBe(0);
+    expect(summary.whileHinting.byLabel.fast.replies).toBe(1);
+    expect(summary.whileHinting.byLabel.short.replies).toBe(1);
+    expect(summary.whileHinting.usual.replies).toBe(0);
   });
 
   test("one session's mood never judges another session's reply", () => {
@@ -75,8 +146,8 @@ describe("interaction report", () => {
       { ...answered(200, "follow-up"), session: "b" },
     ]);
 
-    expect(summary.byLabel.short.replies).toBe(0);
-    expect(summary.usual.replies).toBe(1);
+    expect(summary.whileHinting.byLabel.short.replies).toBe(0);
+    expect(summary.whileHinting.usual.replies).toBe(1);
   });
 
   test("turns logged before moods were are left out of the comparison", () => {
@@ -84,7 +155,7 @@ describe("interaction report", () => {
     const summary = summarize([old, answered(200, "approved")]);
 
     expect(summary.unlogged).toBe(1);
-    expect(summary.usual.replies).toBe(0);
+    expect(summary.whileHinting.replies).toBe(0);
   });
 
   test("counts the hints sent, including the return to usual", () => {
@@ -94,7 +165,8 @@ describe("interaction report", () => {
       turn({ mood: "", hinted: true }),
     ]);
 
-    expect(summary.hints).toEqual({ short: 1, "back to usual": 1 });
+    expect(summary.sent).toEqual({ turns: 3, hints: { short: 1, "back to usual": 1 } });
+    expect(summary.unsent.turns).toBe(0);
   });
 
   test("prints the comparison line against the usual replies", () => {
@@ -121,8 +193,9 @@ describe("interaction report", () => {
       { ...answered(320, "follow-up", "short"), complied: false },
     ]);
 
-    expect(summary.byLabel.short.followed).toEqual({ checked: 3, followed: 1 });
-    expect(summary.byLabel.long.followed).toEqual({ checked: 0, followed: 0 });
+    const { short, long } = summary.whileHinting.byLabel;
+    expect(short.followed).toEqual({ checked: 3, followed: 1 });
+    expect(long.followed).toEqual({ checked: 0, followed: 0 });
   });
 
   test("prints how often the hint was followed, only where it was checked", () => {
@@ -191,8 +264,8 @@ describe("interaction report", () => {
       answered(100, "follow-up"),
     ]);
 
-    expect(summary.usual.replies).toBe(3);
-    expect(summary.usual.approvedShare).toBe(0.5);
+    expect(summary.whileHinting.usual.replies).toBe(3);
+    expect(summary.whileHinting.usual.approvedShare).toBe(0.5);
     expect(summary.approvals.reacted).toBe(2);
   });
 
@@ -218,7 +291,7 @@ describe("interaction report", () => {
   test("a repeat counts against a reply like a correction", () => {
     const summary = summarize([turn(), answered(100, "repeated")]);
 
-    expect(summary.usual.correctedShare).toBe(1);
+    expect(summary.whileHinting.usual.correctedShare).toBe(1);
   });
 
   test("counts only the turns logged without a mood as older", () => {
@@ -259,10 +332,30 @@ describe("interaction report", () => {
     ]);
 
     expect(summary.agents).toEqual({
-      cursor: { turns: 2, replies: 1, hints: 1 },
-      codex: { turns: 1, replies: 0, hints: 0 },
-      unknown: { turns: 1, replies: 0, hints: 0 },
+      cursor: { turns: 2, replies: 1, hints: 1, hintingTurns: 2 },
+      codex: { turns: 1, replies: 0, hints: 0, hintingTurns: 1 },
+      unknown: { turns: 1, replies: 0, hints: 0, hintingTurns: 1 },
     });
+  });
+
+  test("counts an agent's hints over its turns from when hints were sent, and none since", () => {
+    const lines = reportLines(
+      summarize([
+        turn({ runtime: "claude", hinted: true }),
+        turn({ runtime: "claude" }),
+        turn({ runtime: "claude", wouldHint: true }),
+        turn({ runtime: "claude", wouldHint: false }),
+        turn({ runtime: "claude", wouldHint: false }),
+        turn({ runtime: "codex", wouldHint: true }),
+      ]),
+      7
+    );
+
+    const at = lines.indexOf("By agent:");
+    expect(lines.slice(at + 1, at + 3)).toEqual([
+      "  claude    5 turns · 0 replies filed · 1 hint sent over 2 turns",
+      "  codex     1 turn · 0 replies filed",
+    ]);
   });
 
   test("prints a line per agent, busiest first", () => {
@@ -278,8 +371,8 @@ describe("interaction report", () => {
     expect(lines).toContain("By agent:");
     const at = lines.indexOf("By agent:");
     expect(lines.slice(at + 1, at + 3)).toEqual([
-      "  claude    2 turns · 2 replies filed · 1 hint sent",
-      "  codex     1 turn · 0 replies filed · 0 hints sent",
+      "  claude    2 turns · 2 replies filed · 1 hint sent over 2 turns",
+      "  codex     1 turn · 0 replies filed · 0 hints sent over 1 turn",
     ]);
   });
 
@@ -289,6 +382,21 @@ describe("interaction report", () => {
     expect(lines.at(-1)).toBe(
       "1 older turns were logged before moods were, and are left out of the comparison."
     );
+  });
+
+  test("says how many replies ended with the closing line, without the ones logged before it was recorded", () => {
+    const replies = [
+      { closingLine: true },
+      { closingLine: true },
+      { closingLine: false },
+      { mode: "NATIVE" },
+    ] as unknown as LoggedEvent[];
+
+    expect(closingLineLines(replies)).toEqual([
+      "",
+      "Closing line: at the end of 2 of 3 replies (67%)",
+    ]);
+    expect(closingLineLines(replies.slice(3))).toEqual([]);
   });
 
   test("says so when nothing was measured", () => {

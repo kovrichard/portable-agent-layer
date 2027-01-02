@@ -6,11 +6,13 @@ import { ROW_DAYS } from "./model-call-rows";
 export const runActivityTable = eventsOfTypeTable({
   name: "run-activity",
   summary:
-    "The last 30 days of turns, tool calls, edits, commits and compactions, with session, machine and folder",
+    "The last 30 days of turns, replies, tool calls, edits, commits and compactions, with session, machine and folder",
   window: { days: ROW_DAYS },
-  type: ["turn", "tool_call", "action", "commit", "compaction"],
-  version: 2,
+  type: ["turn", "reply", "tool_call", "action", "commit", "compaction"],
+  version: 3,
   kept: [
+    "reaction",
+    "agentId",
     "machine",
     "programs",
     "session",

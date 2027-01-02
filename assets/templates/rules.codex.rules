@@ -15,26 +15,6 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = [
-        "bun",
-        [
-            "~/.pal/tools/analyze.ts",
-            "~/.pal/tools/synthesize.ts",
-        ],
-    ],
-    decision = "allow",
-    justification = "PAL installed agent tools are safe to run without repeated approval",
-    match = [
-        "bun ~/.pal/tools/analyze.ts --help",
-        "bun ~/.pal/tools/synthesize.ts --help",
-    ],
-    not_match = [
-        "bun ~/.pal/tools/project.ts list",
-        "bun ./local-script.ts",
-    ],
-)
-
-prefix_rule(
     pattern = ["pal", "cli", "project"],
     decision = "allow",
     justification = "PAL project state commands are part of the installed PAL workflow",
@@ -45,27 +25,6 @@ prefix_rule(
     ],
     not_match = [
         "pal cli install",
-    ],
-)
-
-prefix_rule(
-    pattern = [
-        "pal",
-        "cli",
-        [
-            "analyze",
-            "synthesize",
-        ],
-    ],
-    decision = "allow",
-    justification = "PAL installed agent tools are safe to run without repeated approval",
-    match = [
-        "pal cli analyze --help",
-        "pal cli synthesize --help",
-    ],
-    not_match = [
-        "pal cli project list",
-        "pal cli uninstall",
     ],
 )
 

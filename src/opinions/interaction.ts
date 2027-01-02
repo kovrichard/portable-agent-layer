@@ -14,13 +14,13 @@ import {
 import { resolve } from "node:path";
 import { currentChannel } from "../bronze/channel";
 import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
-import { hearsPromptContext } from "../core/agent";
 import { paths } from "../core/paths";
 import { isSystemText, stripInjectedTags } from "../core/prompt-text";
-import { isEnabled } from "../core/settings";
+import { identity, isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
 import { eventsFrom } from "../silver/events-of-type";
 import { measuredTurns, turnsTable } from "../silver/turns";
+import { loadedSkill, storedSkill } from "../usage/loaded-skill";
 import { backAfterNotificationSec } from "../usage/waiting-on-user";
 import { asksForLess, followedHint, ignoredHintReminder } from "./interaction-hint-check";
 import {
@@ -40,7 +40,7 @@ import {
   reactionTo,
 } from "./interaction-reaction";
 import { keepSample, replyEnd } from "./interaction-samples";
-import { responseModeOf, turnExtras } from "./turn-extras";
+import { endsWithClosingLine, turnExtras } from "./turn-extras";
 import { NO_NARRATION, type TurnNarration } from "./turn-narration";
 
 interface ReplyShape {
@@ -62,6 +62,8 @@ export interface TurnEvent extends MoodTurn {
   reactionRules?: number;
   mood?: string;
   hinted?: boolean;
+  /** Whether PAL kept a hint to itself; missing on turns from when it still sent them. */
+  wouldHint?: boolean;
   complied?: boolean;
   runtime?: string;
 }
@@ -155,19 +157,34 @@ function legacyTurnsDir(): string {
   return paths.legacyTurns();
 }
 
-function logTurn(event: TurnEvent, prompt: string, text: string, id: string): void {
+function logTurn(
+  event: TurnEvent,
+  hint: string | null,
+  prompt: string,
+  text: string,
+  id: string
+): void {
   const { ts, session, channel, ...fields } = event;
-  logQuietly("turn", () =>
+  logQuietly("turn", () => {
+    const extras = turnExtras(prompt, text);
+    const skill = loadedSkill(extras.command);
     appendEvent(
       "turn",
       {
         ...fields,
-        ...turnExtras(prompt, text),
+        ...extras,
+        skillHash: skill?.hash ?? null,
         backAfterSec: backAfterNotificationSec(session, new Date(ts)),
       },
-      { id, ts, session, channel, content: { prompt: text } }
-    )
-  );
+      {
+        id,
+        ts,
+        session,
+        channel,
+        content: { prompt: text, ...(hint && { hint }), ...storedSkill(skill) },
+      }
+    );
+  });
 }
 
 function secondsBetween(from: string | undefined, to: Date): number | null {
@@ -189,7 +206,7 @@ function logReply(
       "reply",
       {
         ...features,
-        mode: responseModeOf(reply),
+        closingLine: endsWithClosingLine(reply, identity().ai.name),
         latencySec: secondsBetween(track.lastPromptAt, new Date(at)),
         turn: track.lastTurnId ?? null,
         narrationBlocks: narration.length,
@@ -361,28 +378,26 @@ function joinReminders(...reminders: (string | null)[]): string | null {
   return said.length ? said.join("\n") : null;
 }
 
-/** Logs the turn and returns a reminder when the session's picture changed, or a hint went unheeded. */
+/** Logs the turn, with the hint it earned. No agent hears it: while hints were sent, they showed no benefit. */
 export function observeTurn(
   prompt: string,
   session: string | undefined,
   now: Date = new Date(),
   channel: string | null = currentChannel(prompt)
-): string | null {
-  if (!session || isSystemText(prompt) || !isEnabled("interactionAwareness")) return null;
+): void {
+  if (!session || isSystemText(prompt) || !isEnabled("interactionAwareness")) return;
   const text = stripInjectedTags(prompt);
-  if (!text) return null;
+  if (!text) return;
   const track = trackOf(session);
   const history = historyOutside(session, now);
   const usualReply = usualReplyWords(history);
   const event = measureTurn(text, session, track, now, channel);
   const replyWords = event.reply?.words;
-  const complied = hearsPromptContext()
-    ? followedHint(track.mood, replyWords, usualReply)
-    : null;
+  const complied = followedHint(track.mood, replyWords, usualReply);
   const turnId = crypto.randomUUID();
   const recent = [...track.recent, event].slice(-RECENT_KEPT);
   const mood = readMood(recent, baseline(history));
-  const reminder = joinReminders(
+  const hint = joinReminders(
     moodReminder(mood, track.mood ?? ""),
     reminderForIgnoredHint(complied, mood.key, replyWords, usualReply, history)
   );
@@ -390,9 +405,11 @@ export function observeTurn(
     {
       ...event,
       mood: mood.key,
-      hinted: reminder !== null && hearsPromptContext(),
+      hinted: false,
+      wouldHint: hint !== null,
       ...(complied !== null && { complied }),
     },
+    hint,
     prompt,
     text,
     turnId
@@ -407,6 +424,4 @@ export function observeTurn(
     recent,
     mood: mood.key,
   });
-
-  return reminder;
 }

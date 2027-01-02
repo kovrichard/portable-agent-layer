@@ -4,6 +4,13 @@ import { resolve } from "node:path";
 import { buildClaudeMd } from "../src/context/claude-md";
 import { logContextInjected } from "../src/context/context-overhead";
 import { reload } from "../src/core/settings";
+import {
+  addOpinion,
+  opinionsContext,
+  projectOpinionsContext,
+} from "../src/opinions/adaptation-rules";
+import { writeProject } from "../src/progress/projects";
+import { fakeProject } from "./lib/projects-lib-fixture";
 import { freshTestDir } from "./lib/test-home";
 
 let home: string;
@@ -39,6 +46,7 @@ function writeMemory(path: string[], content: string) {
 beforeEach(() => {
   home = freshTestDir(import.meta.file);
   process.env.PAL_HOME = home;
+  delete process.env.CLAUDE_PROJECT_DIR;
   mkdirSync(resolve(home, "memory"), { recursive: true });
   reload();
 });
@@ -57,6 +65,28 @@ describe("logContextInjected", () => {
         semiStaticChars: "model".length + "lessons".length,
         dynamicChars: "reminder".length,
       },
+    ]);
+  });
+
+  test("counts the user's opinions once for each tier that carries them", () => {
+    addOpinion({ when: "Anywhere", steering: "Do it so.", evidence: [] });
+    addOpinion({ when: "In the shop", steering: "Do it so.", evidence: [] }, ["shop"]);
+    const digest = opinionsContext();
+    writeMemory(["relationship", "opinions-context.md"], digest);
+    const shop = resolve(home, "shop");
+    mkdirSync(resolve(shop, ".git"), { recursive: true });
+    writeProject(fakeProject({ name: "shop", path: shop, remote: "r" }));
+    process.env.CLAUDE_PROJECT_DIR = shop;
+    const project = projectOpinionsContext(["shop"]);
+
+    logContextInjected(null, `Scope\n${project}`, NOW);
+    logContextInjected(null, `Scope\n${project}\n${digest}`, NOW);
+    logContextInjected(null, "Scope", NOW);
+
+    expect(injected().map((e) => [e.rulesChars, e.reminderRulesChars])).toEqual([
+      [digest.length + project.length, project.length],
+      [digest.length * 2 + project.length, digest.length + project.length],
+      [digest.length, 0],
     ]);
   });
 

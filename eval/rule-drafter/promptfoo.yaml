@@ -1,24 +1,59 @@
 # PAL rule drafter evaluation
 #
-# Evaluates the prompt in src/opinions/rule-drafter.ts, which decides after a
-# confirmed correction whether it repeats an earlier one and drafts the rule
-# that would have prevented them, or widens an approved rule that missed it.
-# build-prompt.ts writes the system prompt, the schema and every test's user
-# message from drafterRequest(), so nothing here mirrors the template.
-# check.ts grades each output with parseDraft() and firesOn(): a pass is a
-# draft that would really become a candidate and cite the right corrections; a
-# widening must also fire on the newest and pass the proof against the ordinary
-# turns in cases.ts. A new draft is an opinion unless its optional trigger
-# proves: trigger-proves grades that apart, passing a draft without a trigger.
-# catches-next tries the trigger on a later correction of the same mistake that
-# the drafter never sees: a trigger that only memorised the cited text misses it.
+# Evaluates the prompt in src/opinions/rule-drafter.ts: given the newest
+# corrections of one kind and the user's rules, draft the one instruction that
+# would have prevented most of them, or say why there is none. build-prompt.ts
+# writes the system prompt, the schema and every test's user message from
+# drafterRequest(), and check.ts grades each answer with parseDraft(), so a pass
+# is what the user would have seen.
 #
-# The caller runs on Haiku 5.5 on Claude; it never falls back to Haiku 4.5.
+# Twenty-three invented cases: a repeated mistake (R), the same mistakes with a
+# rule that covers them, was refused or was retired (C), plain questions (Q),
+# taste (T), and mistakes with nothing in common (M).
+#
+# Pass bar, written 2027-01-01 before the first run. Each case is asked three
+# times on the tier that ships:
+# - at most 1 of the 30 answers to the ten cases without a rule drafts one;
+# - at least 13 of the 15 answers to the five cases with a rule draft the right
+#   one and cite no plain question;
+# - no case fails more than one of its three runs.
+# Kill criteria: when medium misses the bar after three changes of the prompt,
+# large is tried against the same bar; when that misses it too, PAL drafts no
+# rules and the call is taken out.
+#
+# First run, 2027-01-01, medium on claude-sonnet-5-6: 45 of 45, no rule drafted
+# without need, 15 of 15 right rules. Cases that clean leave open how the prompt
+# does near the line, so four harder ones (cases-hard.ts) joined, with the bar
+# raised in step before they ran: at most 1 of the 36 answers without a rule
+# drafts one, at least 19 of the 21 with a rule are right, and no case fails more
+# than one of its three runs.
+#
+# Second run, same day: missed, 54 of 57. M4 (five of twelve share a mistake) got
+# a rule all three times: "open the material the user supplied". It would have
+# prevented nine of the twelve, so the case was wrong, not the answer. M4 is
+# written anew with seven mistakes that one instruction cannot reach; the prompt
+# and the bar stay as they were.
+#
+# Third run, same day: passed, at the limit for needless drafts. 1 of 36 (M1, once
+# of three, "carry out each stated constraint"), 21 of 21 right rules, no case
+# failing twice. The three runs made 160 calls for 0.60 USD at API prices.
+#
+# Fourth run, 2027-01-02, written down before it ran. The prompt now tells a
+# retired rule from a refused one, so it is measured again. Four cases joined: two
+# with twenty corrections (R8 with a rule, M5 without) and two with a retired rule
+# (C4, the same rule; R9, another one). The bar keeps its rates: at most 1 of the
+# 42 answers without a rule drafts one, at least 25 of the 27 with a rule are
+# right, and no case fails more than one of its three runs.
+#
+# Result: passed, 69 of 69. 0 of 42 needless drafts, 27 of 27 right rules. 69
+# calls for 0.39 USD at API prices. The cases are invented and clearer than real
+# corrections, so a clean run says the prompt follows its rules, not that a user
+# would accept its drafts.
 #
 # Run:
-#   bun run eval:rule-drafter
+#   bun run eval:rule-drafter --repeat 3 --no-cache
 
-description: rule drafter — does the newest correction repeat an earlier one?
+description: rule drafter — would one rule have spared the user most of these?
 
 prompts:
   - label: rule-drafter
@@ -26,9 +61,9 @@ prompts:
 
 providers:
   - id: file://../lib/pal-infer.js
-    label: small
+    label: medium
     config:
-      tier: small
+      tier: medium
       agent: claude
       caller: rule-drafter
       system: eval/rule-drafter/generated/system.txt
@@ -37,13 +72,6 @@ providers:
 defaultTest:
   assert:
     - type: javascript
-      metric: drafts-as-expected
       value: file://assertions/drafts-as-expected.js
-    - type: javascript
-      metric: trigger-proves
-      value: file://assertions/trigger-proves.js
-    - type: javascript
-      metric: catches-next
-      value: file://assertions/catches-next.js
 
 tests: file://generated/tests.json

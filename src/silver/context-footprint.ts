@@ -1,10 +1,11 @@
 import { EVENT_FIELDS } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
+import { charsRead, modelCharsOfPrinted } from "../core/hook-model-text";
 import { eventsFrom } from "./events-of-type";
 import { slim } from "./rows";
 import type { SilverTable } from "./silver";
 
-/** One hour of one hook's runs in a session: how many ran and what they printed. */
+/** One hour of one hook's runs in a session: how many ran and what the model read of their output. */
 export interface HookHour {
   id: string;
   ts: string;
@@ -15,7 +16,9 @@ export interface HookHour {
   event: unknown;
   part: unknown;
   runs: number;
-  outputChars: number;
+  contextChars: number;
+  /** Older runs whose output may have steered the agent's program; counted in neither number above. */
+  leftOut: number;
 }
 
 export type FootprintRow = LoggedEvent | HookHour;
@@ -35,9 +38,17 @@ const INJECTED = new Set([
 const printed = (e: LoggedEvent) =>
   e.hook !== "LoadContext" && typeof e.outputChars === "number";
 
+function contextCharsOf(run: LoggedEvent): number | null {
+  if (typeof run.contextChars === "number") return run.contextChars;
+  const event = typeof run.event === "string" ? run.event : null;
+
+  return modelCharsOfPrinted(run.runtime, event, Number(run.outputChars));
+}
+
 function hourOf(run: LoggedEvent): HookHour {
   const ts = `${run.ts.slice(0, 13)}:00:00.000Z`;
   const { machine, session, hook, event, part } = run;
+  const contextChars = contextCharsOf(run);
 
   return {
     id: JSON.stringify([machine, session, hook, event, part, ts]),
@@ -48,10 +59,17 @@ function hourOf(run: LoggedEvent): HookHour {
     hook,
     event,
     part,
-    runs: 1,
-    outputChars: Number(run.outputChars),
+    runs: contextChars === null ? 0 : 1,
+    contextChars: contextChars ?? 0,
+    leftOut: contextChars === null ? 1 : 0,
   };
 }
+
+/** The reminder is hook output too, so the model may have read only its preview. */
+const startOf = (e: LoggedEvent): LoggedEvent =>
+  typeof e.dynamicChars === "number"
+    ? { ...slim(e, INJECTED), dynamicChars: charsRead(e.runtime, e.dynamicChars) }
+    : slim(e, INJECTED);
 
 /** Two rows of one hook hour add up; an event read twice is kept once. */
 const added = (seen: FootprintRow, row: FootprintRow): FootprintRow =>
@@ -59,7 +77,8 @@ const added = (seen: FootprintRow, row: FootprintRow): FootprintRow =>
     ? {
         ...seen,
         runs: seen.runs + row.runs,
-        outputChars: seen.outputChars + row.outputChars,
+        contextChars: seen.contextChars + row.contextChars,
+        leftOut: seen.leftOut + row.leftOut,
       }
     : seen;
 
@@ -77,7 +96,7 @@ function summed(rows: FootprintRow[]): FootprintRow[] {
 function footprintRows(events: LoggedEvent[]): FootprintRow[] {
   return summed(
     events.flatMap((e): FootprintRow[] => {
-      if (e.type === "context_injected") return [slim(e, INJECTED)];
+      if (e.type === "context_injected") return [startOf(e)];
 
       return printed(e) ? [hourOf(e)] : [];
     })
@@ -87,8 +106,8 @@ function footprintRows(events: LoggedEvent[]): FootprintRow[] {
 export const contextFootprintTable: SilverTable<FootprintRow[], FootprintRow[]> = {
   name: "context-footprint",
   summary:
-    "What each session start injected, and each hook's runs and printed characters per session and hour",
-  version: 3,
+    "What each session start injected, and each hook's runs and the characters of them the model read, per session and hour",
+  version: 4,
   window: "all",
   types: ["context_injected", "hook_run"],
   fromMonth: footprintRows,

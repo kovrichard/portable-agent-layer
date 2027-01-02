@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { run as analyze } from "../src/tools/agent/analyze";
-import { run as synthesize } from "../src/tools/agent/synthesize";
+import { run as interaction } from "../src/tools/agent/interaction";
+import { run as project } from "../src/tools/agent/project";
 import { freshTestDir } from "./lib/test-home";
 
 const TOOLS: [string, (argv: string[]) => Promise<number>][] = [
-  ["analyze", analyze],
-  ["synthesize", synthesize],
+  ["interaction report", (argv) => interaction(["report", ...argv])],
+  ["project list", (argv) => project(["list", ...argv])],
 ];
 
 let home: string;
@@ -45,17 +45,11 @@ describe.each(TOOLS)("pal cli %s", (name, run) => {
   });
 });
 
-const MISUSE: [string, string[], string][] = [
-  ["synthesize", ["--days", "x"], "--days must be a number"],
-];
-
-describe("a call the tool cannot act on", () => {
-  test.each(MISUSE)("%s %p is refused with its usage", async (name, argv, message) => {
-    const run = new Map(TOOLS).get(name);
-    if (!run) throw new Error(`no tool named ${name}`);
-    const { code, text } = await captured("error", () => run(argv));
-    expect(code).toBe(1);
-    expect(text).toContain(`error: ${message}`);
-    expect(text).toContain(`Usage: pal cli ${name}`);
-  });
+test("a call the tool cannot act on is refused with its usage", async () => {
+  const { code, text } = await captured("error", () =>
+    interaction(["report", "--days", "x"])
+  );
+  expect(code).toBe(1);
+  expect(text).toContain("error: --days must be a positive number");
+  expect(text).toContain("Usage: pal cli interaction report");
 });

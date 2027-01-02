@@ -167,7 +167,7 @@ describe("prompt line", () => {
     const text = renderSessionContext(mine, now);
     expect(text).not.toContain("Active in other sessions");
     expect(text).toContain("Parked:\n- One [a] (idle since 2026-10-18) — no stopped-at");
-    expect(renderTreeList(mine, false, now)).toContain(
+    expect(renderTreeList(mine, {}, now)).toContain(
       "  ‖ One [a] (idle since 2026-10-18)"
     );
   });
@@ -191,7 +191,7 @@ describe("tidying hints", () => {
     expect(renderSessionContext(tree())).toContain(
       "Done? (every PR merged, nothing recorded since):\n- Rename [a] — #131 merged 2026-10-19; close with pal cli progress done --node a"
     );
-    expect(renderTreeList(tree(), false)).toContain("  ✓? Rename [a]");
+    expect(renderTreeList(tree())).toContain("  ✓? Rename [a]");
   });
 
   test("a node listed under Done? is neither listed nor counted as parked", () => {
@@ -233,7 +233,7 @@ describe("CLI views", () => {
     open("b", "Detour", "a");
     open("c", "Other", null);
     appendEvent("pal", "c", "done", {}, file, at());
-    const list = renderTreeList(tree(), true).split("\n");
+    const list = renderTreeList(tree(), { done: true }).split("\n");
     expect(list[0]).toBe("◆ pal");
     expect(list).toContain("  ‖ Root [a] — no stopped-at recorded");
     expect(list).toContain("    ‖ Detour [b] — no stopped-at recorded");
@@ -276,7 +276,7 @@ describe("the tickets a node worked on", () => {
 
   test("are listed under the node by id and title", () => {
     nodeWithTickets();
-    const list = renderTreeList(tree(), false, new Date(clock), names).split("\n");
+    const list = renderTreeList(tree(), {}, new Date(clock), names).split("\n");
     const at = list.findIndex((l) => l.includes("Build it [a]"));
 
     expect(list.slice(at + 1, at + 3)).toEqual([
@@ -305,7 +305,7 @@ describe("the tickets a node worked on", () => {
       ["r2d4k9pa", "Two"],
       ["r2d4mm7c", "Three"],
     ]);
-    const list = renderTreeList(tree(), false, new Date(clock), projectTickets);
+    const list = renderTreeList(tree(), {}, new Date(clock), projectTickets);
 
     expect(list).toContain("    ISC-k7m2 One");
     expect(list).toContain("    ISC-r2d4k Two");

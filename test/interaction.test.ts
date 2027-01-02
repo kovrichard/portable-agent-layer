@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
+import { contentFor } from "../src/bronze/evidence";
 import { reload } from "../src/core/settings";
 import { observeTurn, recordReply, type TurnEvent } from "../src/opinions/interaction";
 import {
@@ -109,22 +117,25 @@ describe("measuring a turn", () => {
     });
   });
 
-  test("a reply is logged as its own event with mode and time since the prompt", () => {
+  test("a reply is logged as its own event with its closing line and time since the prompt", () => {
     observeTurn("first question here", "s1", T0);
-    recordReply("s1", "══════ PAL | NATIVE ══════\nthe answer?", at(42));
-    const reply = readFileSync(resolve(eventsDir(), "2026-09.jsonl"), "utf-8")
+    recordReply("s1", "the long part\n\n🗣️ Jarvis: the answer?", at(42));
+    recordReply("s1", "══════ PAL | NATIVE ══════\nno closing line", at(50));
+    const [reply, without] = readFileSync(resolve(eventsDir(), "2026-09.jsonl"), "utf-8")
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l))
-      .find((e) => e.type === "reply");
+      .filter((e) => e.type === "reply");
     expect(reply).toMatchObject({
       session: "s1",
-      mode: "NATIVE",
+      closingLine: true,
       latencySec: 42,
       asked: true,
       words: 7,
     });
     expect(JSON.stringify(reply)).not.toContain("the answer");
+    expect(without.closingLine).toBe(false);
+    expect(without).not.toHaveProperty("mode");
   });
 
   test("the session tracks are replaced in one step, so a reader never sees half a file", () => {
@@ -227,9 +238,7 @@ describe("measuring a turn", () => {
   });
 
   test("injected reminders and task notifications are not turns", () => {
-    expect(
-      observeTurn("<task-notification>done</task-notification>", "s1", T0)
-    ).toBeNull();
+    observeTurn("<task-notification>done</task-notification>", "s1", T0);
     observeTurn("<ide_selection>const x = 1;</ide_selection>real words", "s1", T0);
 
     expect(loggedEvents()).toHaveLength(1);
@@ -261,41 +270,62 @@ describe("measuring a turn", () => {
   test("records nothing when switched off", () => {
     setSettings({ dynamicContext: { interactionAwareness: false } });
     observeTurn("hello there", "s1", T0);
+    recordReply("s1", "Hi.", at(5));
 
-    expect(readdirSync(resolve(TEST_HOME, "memory")).includes("signals")).toBe(false);
+    expect(existsSync(eventsDir())).toBe(false);
   });
 });
 
-function fastShortTurn(session: string, i: number): string | null {
-  recordReply(session, "short answer", at(i * 30));
+/** Observes the turn and returns the hint stored with its text, or null. */
+function hintOn(prompt: string, session: string, now: Date) {
+  observeTurn(prompt, session, now);
+  const { id } = lastEvent() as TurnEvent & { id: string };
 
-  return observeTurn("yes pls", session, at(i * 30 + 10));
+  return contentFor(id)?.hint ?? null;
 }
 
-describe("telling the agent", () => {
-  test("speaks when the picture changes and stays quiet while it holds", () => {
-    observeTurn("start", "s1", T0);
-    const reminders = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
+function fastShortTurn(session: string, i: number) {
+  recordReply(session, "short answer", at(i * 30));
 
-    expect(reminders[0]).toBeNull();
-    expect(reminders[1]).toContain("short messages");
-    expect(reminders[1]).not.toContain("replying fast");
-    expect(reminders[2]).toContain("replying fast");
-    expect(reminders[3]).toBeNull();
+  return hintOn("yes pls", session, at(i * 30 + 10));
+}
+
+describe("the hint kept from the agent", () => {
+  test("is logged when the picture changes and is null while it holds", () => {
+    expect(hintOn("start", "s1", T0)).toBeNull();
+    const hints = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
+
+    expect(hints).toEqual([
+      null,
+      "<system-reminder>Interaction, measured over this sitting: the user is writing short messages (median 2 words, usually 30). Adapt how you reply to this.</system-reminder>",
+      "<system-reminder>Interaction, measured over this sitting: the user is replying fast (median 10s after your reply, usually 2m); writing short messages (median 2 words, usually 30). Adapt how you reply to this.</system-reminder>",
+      null,
+    ]);
   });
 
-  test("logs the mood each turn was read as, and whether the agent was told", () => {
+  test("leaves the mood measured, and the turn says a hint was due but not given", () => {
     observeTurn("start", "s1", T0);
 
     for (const i of [1, 2, 3, 4]) fastShortTurn("s1", i);
 
-    expect(loggedEvents().map((e) => [e.mood, e.hinted])).toEqual([
-      ["", false],
-      ["", false],
-      ["short", true],
-      ["fast,short", true],
-      ["fast,short", false],
+    expect(loggedEvents().map((e) => [e.mood, e.hinted, e.wouldHint])).toEqual([
+      ["", false, false],
+      ["", false, false],
+      ["short", false, true],
+      ["fast,short", false, true],
+      ["fast,short", false, false],
     ]);
+  });
+
+  test("is never handed to the caller", () => {
+    observeTurn("start", "s1", T0);
+    const returned = [1, 2, 3].map((i) => {
+      recordReply("s1", "short answer", at(i * 30));
+
+      return observeTurn("yes pls", "s1", at(i * 30 + 10)) as unknown;
+    });
+
+    expect(returned).toEqual([undefined, undefined, undefined]);
   });
 
   test("says once when the pattern is back to usual", () => {
@@ -303,7 +333,7 @@ describe("telling the agent", () => {
 
     for (const i of [1, 2, 3]) fastShortTurn("s1", i);
     recordReply("s1", "short answer", at(200));
-    const back = observeTurn(words(40), "s1", at(200 + 3 * 3600));
+    const back = hintOn(words(40), "s1", at(200 + 3 * 3600));
 
     expect(back).toContain("back to their usual pattern");
   });
@@ -315,9 +345,9 @@ describe("telling the agent", () => {
     seedHistory(terseHistory);
 
     observeTurn("start", "s1", T0);
-    const reminders = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
+    const hints = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
 
-    expect(reminders.every((r) => r === null)).toBe(true);
+    expect(hints).toEqual([null, null, null, null]);
   });
 
   test("the user's normal counts history already in the event stream", () => {
@@ -327,9 +357,9 @@ describe("telling the agent", () => {
     seedStreamedHistory(terseHistory);
 
     observeTurn("start", "s1", T0);
-    const reminders = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
+    const hints = [1, 2, 3, 4].map((i) => fastShortTurn("s1", i));
 
-    expect(reminders.every((r) => r === null)).toBe(true);
+    expect(hints).toEqual([null, null, null, null]);
   });
 });
 
@@ -385,77 +415,69 @@ function settleIntoFastShort(session: string): void {
   for (const i of [1, 2, 3, 4]) fastShortTurn(session, i);
 }
 
-describe("checking the hint worked", () => {
-  test("a reply that ignores a hint for less gets a reminder with numbers", () => {
+describe("checking whether the reply was short enough", () => {
+  test("a reply too long for a user who wants less is logged with the hint and its numbers", () => {
     seedReplyHistory(200);
     settleIntoFastShort("s1");
     recordReply("s1", words(300), at(150));
-    const reminder = observeTurn("ok", "s1", at(160));
 
-    expect(reminder).toContain("Your last reply was 300 words");
-    expect(reminder).toContain("usually 200");
-    expect(reminder).toContain("under 100 words");
-    expect(reminder).not.toContain("approved");
+    expect(hintOn("ok", "s1", at(160))).toBe(
+      "<system-reminder>Interaction: the user still wants less. Your last reply was 300 words (usually 200); keep this one under 100 words.</system-reminder>"
+    );
+    expect(lastEvent().hinted).toBe(false);
   });
 
-  test("the reminder cites the user's own approvals when they favour shorter replies", () => {
+  test("the hint cites the user's own approvals when they favour shorter replies", () => {
     seedShortRepliesApprovedMore();
     settleIntoFastShort("s1");
     recordReply("s1", words(300), at(150));
-    const reminder = observeTurn("ok", "s1", at(160));
 
-    expect(reminder).toContain(
+    expect(hintOn("ok", "s1", at(160))).toContain(
       "Replies under 180 words were approved 50% of the time, longer ones 10%."
     );
   });
 
-  test("a reply that follows the hint gets nothing more", () => {
+  test("a reply short enough earns no hint", () => {
     seedReplyHistory(200);
     settleIntoFastShort("s1");
     recordReply("s1", words(60), at(150));
 
-    expect(observeTurn("ok", "s1", at(160))).toBeNull();
+    expect(hintOn("ok", "s1", at(160))).toBeNull();
   });
 
   test("without a history of replies, no target is made up", () => {
     settleIntoFastShort("s1");
     recordReply("s1", words(300), at(150));
 
-    expect(observeTurn("ok", "s1", at(160))).toBeNull();
+    expect(hintOn("ok", "s1", at(160))).toBeNull();
   });
 
-  test("logs whether each reply written under a hint for less followed it", () => {
-    seedReplyHistory(200);
-    settleIntoFastShort("s1");
-    recordReply("s1", words(300), at(150));
-    observeTurn("ok", "s1", at(160));
+  test.each(["claude", "cursor"])(
+    "on %s, logs it for each reply to a user who wants less",
+    (agent) => {
+      process.env.PAL_AGENT = agent;
+      seedReplyHistory(200);
+      settleIntoFastShort("s1");
+      recordReply("s1", words(300), at(150));
+      observeTurn("ok", "s1", at(160));
 
-    const sessionTurns = loggedEvents().filter((e) => e.session === "s1");
-    expect(sessionTurns.map((e) => e.complied)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      true,
-      true,
-      false,
-    ]);
-  });
-
-  test("an agent that never hears hints is not judged on them", () => {
-    process.env.PAL_AGENT = "cursor";
-    seedReplyHistory(200);
-    settleIntoFastShort("s1");
-    recordReply("s1", words(300), at(150));
-
-    expect(observeTurn("ok", "s1", at(160))).toBeNull();
-    expect(lastEvent().complied).toBeUndefined();
-  });
+      const sessionTurns = loggedEvents().filter((e) => e.session === "s1");
+      expect(sessionTurns.map((e) => e.complied)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        true,
+        true,
+        false,
+      ]);
+    }
+  );
 
   test("once the user is back to usual, length is not nagged", () => {
     seedReplyHistory(200);
     settleIntoFastShort("s1");
     recordReply("s1", words(300), at(150));
-    const back = observeTurn(words(40), "s1", at(150 + 3 * 3600));
+    const back = hintOn(words(40), "s1", at(150 + 3 * 3600));
 
     expect(back).toContain("back to their usual pattern");
     expect(back).not.toContain("still wants less");

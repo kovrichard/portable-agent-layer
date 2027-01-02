@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
 import { loadMachine } from "../src/core/machine";
 import { reload } from "../src/core/settings";
-import { injectedSessions } from "../src/silver/context-injections";
+import {
+  injectedSessions,
+  newestStartBesidesRules,
+} from "../src/silver/context-injections";
 import { modelCallHours } from "../src/silver/model-calls";
 import { turnCalls } from "../src/silver/turn-costs";
 import { workDone } from "../src/silver/work-done";
@@ -152,7 +155,7 @@ describe("the context-injections silver table", () => {
     appendEvent(
       "context_injected",
       { instructionsChars: chars, semiStaticChars: chars * 2, dynamicChars: chars * 3 },
-      { ts, session, id }
+      { ts, session, id, runtime: "codex" }
     );
 
   test("adds up a session's injections across months, dated by its first", () => {
@@ -165,20 +168,74 @@ describe("the context-injections silver table", () => {
       {
         session: "s1",
         machine,
+        runtime: "codex",
+        project: null,
         since: "2026-09-30T10:00:00.000Z",
         instructionsChars: 11,
         semiStaticChars: 22,
         dynamicChars: 33,
+        besidesRules: { all: 6, reminder: 3 },
       },
       {
         session: "lonely",
         machine,
+        runtime: "codex",
+        project: null,
         since: "2026-10-02T10:00:00.000Z",
         instructionsChars: 5,
         semiStaticChars: 10,
         dynamicChars: 15,
+        besidesRules: { all: 30, reminder: 15 },
       },
     ]);
+  });
+
+  const started = (
+    ts: string,
+    session: string,
+    dynamicChars: number,
+    project: string | null = "shop"
+  ) =>
+    appendEvent(
+      "context_injected",
+      {
+        instructionsChars: 100,
+        semiStaticChars: 60,
+        dynamicChars,
+        rulesChars: 50,
+        reminderRulesChars: 30,
+      },
+      { ts, session, project }
+    );
+
+  test("the newest session start is known without the user's rules and without its compactions", () => {
+    expect(newestStartBesidesRules(["shop"])).toBeNull();
+    started("2026-10-01T09:00:00.000Z", "older", 8_000);
+    started("2026-10-02T10:00:00.000Z", "new", 40);
+    started("2026-10-02T12:00:00.000Z", "new", 9_000);
+    started("2026-10-01T10:00:00.000Z", "old", 7_000);
+
+    expect(newestStartBesidesRules(["shop"])).toEqual({
+      all: 150,
+      reminder: 10,
+      elsewhere: false,
+    });
+  });
+
+  test("the newest session start is the project's own, whichever project was worked on last", () => {
+    started("2026-10-01T10:00:00.000Z", "s1", 1_030, "former");
+    started("2026-10-02T10:00:00.000Z", "s2", 2_030, null);
+    started("2026-10-03T10:00:00.000Z", "s3", 3_030, "blog");
+    const reminder = (names: string[] | null) => {
+      const start = newestStartBesidesRules(names);
+
+      return [start?.reminder, start?.elsewhere];
+    };
+
+    expect(reminder(["shop", "former"])).toEqual([1_000, false]);
+    expect(reminder(["blog"])).toEqual([3_000, false]);
+    expect(reminder(null)).toEqual([2_000, false]);
+    expect(reminder(["new"])).toEqual([3_000, true]);
   });
 
   test("dates a session by its earliest injection even when that was logged later", () => {

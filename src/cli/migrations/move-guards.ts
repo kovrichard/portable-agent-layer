@@ -123,6 +123,7 @@ export function busyReasons(seams: Partial<GuardSeams> = {}): string[] {
     ...recentEventReason(all),
     ...liveProcessReason(paths.serverState(), "the control room", all),
     ...liveProcessReason(resolve(stateDir(), "collect.lock"), "a bronze collect", all),
+    ...liveProcessReason(resolve(stateDir(), "skill-check.lock"), "a skill check", all),
   ];
 }
 

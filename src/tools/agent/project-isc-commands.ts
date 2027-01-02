@@ -93,7 +93,7 @@ function cmdAddIsc(
     progressNode: nodeLabel(node.title, node.id),
     announce: announcement(idea, shown, title),
     reminder:
-      "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker, in any response mode — omitting it is a defect.",
+      "Surface the `announce` line to the user verbatim, on its own line. Every ticket or idea you add MUST be announced with its marker — omitting it is a defect.",
   });
 }
 

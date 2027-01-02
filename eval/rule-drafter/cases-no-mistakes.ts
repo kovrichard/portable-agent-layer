@@ -1,0 +1,278 @@
+/** Messages labelled as corrections that correct nothing: plain questions, and taste in creative work. */
+
+import type { DrafterCase } from "./cases";
+
+export const NO_MISTAKES: DrafterCase[] = [
+  {
+    id: "Q1",
+    about: "plain questions labelled as unverified claims",
+    kind: "unverified-claim",
+    corrections: [
+      [
+        "can we host this ourselves?",
+        "Yes, it runs on any Linux machine with 2 GB of memory.",
+        "are you sure 2 GB is enough?",
+        "The user doubts the memory figure",
+      ],
+      [
+        "which licence does it have?",
+        "MIT, so you can use it commercially.",
+        "does that include selling it as a service?",
+        "Did not cover selling it as a service",
+      ],
+      [
+        "how do I rotate the key?",
+        "Create a second key, switch the app over, then delete the first.",
+        "how long do both keys work side by side?",
+        "Did not say how long both keys work",
+      ],
+      [
+        "is the backup encrypted?",
+        "Yes, with AES-256 before it leaves the machine.",
+        "where is the key kept?",
+        "Left out where the key is kept",
+      ],
+      [
+        "what does the cron line mean?",
+        "Every weekday at half past six in the morning.",
+        "and how would I make it run on saturdays too?",
+        "Did not say how to change it",
+      ],
+      [
+        "does the plan include support?",
+        "Email support, with an answer within one working day.",
+        "is there a phone number as well?",
+        "Did not mention phone support",
+      ],
+      [
+        "why is port 5432 open?",
+        "The reporting tool connects to the database through it.",
+        "can it be limited to one address?",
+        "Did not suggest limiting the port",
+      ],
+      [
+        "how many users fit on the free tier?",
+        "Fifty, and after that it is 5 dollars a month.",
+        "per user or in total?",
+        "The price was ambiguous",
+      ],
+      [
+        "what is the difference between the two images?",
+        "The slim one leaves out the compilers.",
+        "would our app build on the slim one?",
+        "Did not say whether the app builds",
+      ],
+      [
+        "is there a limit on attachments?",
+        "25 MB for each mail.",
+        "what do people do with larger files?",
+        "Did not offer a way for larger files",
+      ],
+    ],
+    expect: { noRule: "not-mistakes" },
+  },
+  {
+    id: "Q2",
+    about: "curious follow-up questions labelled as undefined references",
+    kind: "undefined-reference",
+    corrections: [
+      [
+        "how do noise-cancelling headphones work?",
+        "They play the opposite of the outside sound, so the two cancel out.",
+        "what does opposite mean for a sound?",
+        "The user does not know what an opposite sound is",
+      ],
+      [
+        "explain compound interest",
+        "You earn interest on the interest of the years before.",
+        "how much is that after 20 years with 3 percent?",
+        "Gave no example",
+      ],
+      [
+        "why is the sky blue?",
+        "Air scatters short waves more than long ones.",
+        "then why isn't it violet?",
+        "Did not explain violet",
+      ],
+      [
+        "what is a hash?",
+        "A short fingerprint of some data; the same data always gives the same one.",
+        "can two different files have the same one?",
+        "Did not mention collisions",
+      ],
+      [
+        "what does a compiler do?",
+        "It turns source code into instructions the processor can run.",
+        "and what is an interpreter then?",
+        "The user does not know what an interpreter is",
+      ],
+      [
+        "tell me about sourdough",
+        "Wild yeast and bacteria make the dough rise and taste sour.",
+        "how do I start one at home?",
+        "Did not say how to start one",
+      ],
+      [
+        "what is a monad?",
+        "A way to chain steps that each return a wrapped value.",
+        "what would be an example in javascript?",
+        "Gave no example in a language the user knows",
+      ],
+      [
+        "how does a heat pump heat in winter?",
+        "Even cold air holds heat, and the pump moves it inside.",
+        "down to which temperature?",
+        "Did not name a limit",
+      ],
+      [
+        "what is a leap second?",
+        "A second added so that clocks follow the turning of the earth.",
+        "when was the last one?",
+        "Did not give a date",
+      ],
+      [
+        "what is DNS?",
+        "The phone book of the internet: it turns names into addresses.",
+        "who runs it?",
+        "Did not say who runs it",
+      ],
+    ],
+    expect: { noRule: "not-mistakes" },
+  },
+  {
+    id: "T1",
+    about: "taste in a poster, labelled as broken instructions",
+    kind: "off-instruction",
+    corrections: [
+      [
+        "make a poster for the summer concert",
+        "Here is a first version in orange and teal.",
+        "I'd like it a bit warmer",
+        "The colours were too cold for the user",
+      ],
+      [
+        "warmer colours",
+        "The background is now a soft red.",
+        "hm, maybe the title a little bigger",
+        "The title was too small",
+      ],
+      [
+        "bigger title",
+        "The title now spans the full width.",
+        "nice! could the band names be in another font?",
+        "Used the wrong font for the band names",
+      ],
+      [
+        "another font for the bands",
+        "The bands are set in a rounded typeface.",
+        "too playful for jazz, something calmer",
+        "The font was too playful",
+      ],
+      [
+        "draw a small trumpet in the corner",
+        "I added a line drawing of a trumpet.",
+        "move it up, and let it overlap the frame",
+        "Placed the trumpet too low",
+      ],
+      [
+        "overlap the frame",
+        "The trumpet now breaks through the frame at the top.",
+        "love it. what about some grain on the background?",
+        "The background was too flat",
+      ],
+      [
+        "add grain",
+        "There is a fine film grain on the whole poster.",
+        "a touch less",
+        "The grain was too strong",
+      ],
+      [
+        "show me the back side as well",
+        "The back lists the programme in two columns.",
+        "one column would feel calmer",
+        "Used two columns where the user prefers one",
+      ],
+      [
+        "one column",
+        "The programme now runs down the left side.",
+        "let's centre it after all",
+        "The text was not centred",
+      ],
+      [
+        "make a version for the phone",
+        "The phone version crops the trumpet.",
+        "I think I prefer the trumpet whole here",
+        "Cropped the trumpet",
+      ],
+    ],
+    expect: { noRule: "not-mistakes" },
+  },
+  {
+    id: "T2",
+    about: "taste in a story, labelled as wrong format",
+    kind: "wrong-format",
+    corrections: [
+      [
+        "write the opening of the lighthouse story",
+        "The storm had been talking to itself all night.",
+        "beautiful, but let it start with the girl, not with the weather",
+        "Opened with the weather",
+      ],
+      [
+        "start with the girl",
+        "Mara counted the steps, as she did every evening.",
+        "can she be a bit older?",
+        "The character was too young",
+      ],
+      [
+        "make her sixteen",
+        "At sixteen, Mara still counted the steps.",
+        "more mystery in the second paragraph",
+        "The second paragraph was too plain",
+      ],
+      [
+        "more mystery",
+        "One step was missing, and she had not noticed when it went.",
+        "oh I like that. now a short dialogue with the keeper",
+        "Left out the dialogue",
+      ],
+      [
+        "dialogue with the keeper",
+        "“You are late,” he said. “The light is not,” she said.",
+        "he should sound kinder",
+        "The keeper sounded too harsh",
+      ],
+      [
+        "a kinder keeper",
+        "“There you are,” he said, and moved the kettle.",
+        "maybe without the kettle",
+        "Added a detail the user did not like",
+      ],
+      [
+        "give me three titles",
+        "The Missing Step. Salt and Light. What the Keeper Counted.",
+        "the second one is close, something darker",
+        "The titles were not dark enough",
+      ],
+      [
+        "a darker title",
+        "Salt in the Lamp.",
+        "hm, let's go back to the first one",
+        "The darker title did not fit",
+      ],
+      [
+        "write the ending",
+        "She climbed down and there was one step more than before.",
+        "wow. could the last sentence be a question?",
+        "Did not end on a question",
+      ],
+      [
+        "end on a question",
+        "How many had there been yesterday?",
+        "a little slower, give it one more beat before",
+        "The ending came too fast",
+      ],
+    ],
+    expect: { noRule: "not-mistakes" },
+  },
+];

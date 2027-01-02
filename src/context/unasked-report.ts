@@ -12,7 +12,7 @@ import type { CorrectionKindName } from "../opinions/correction-kind";
 import { type OpinionEffect, opinionEffect } from "../opinions/correction-rates";
 import type { Reaction } from "../opinions/interaction-reaction";
 import { type UnattendedRun, unattendedRunsSince } from "../silver/deadline-runs";
-import { replyModesSince } from "../silver/reply-modes";
+import { loggedReplies } from "../silver/replies";
 import { loggedReverts, type Revert } from "../silver/reverts";
 import { settingChanges } from "../silver/setting-changes";
 import { measuredTurns } from "../silver/turns";
@@ -279,7 +279,7 @@ interface ProjectReply extends Reply {
 }
 
 const repliesSince = (since: Date): ProjectReply[] =>
-  replyModesSince(since)
+  loggedReplies(since)
     .map(({ id, ts, session, project }) => ({ id, ts, session: session ?? "", project }))
     .sort((a, b) => a.ts.localeCompare(b.ts));
 

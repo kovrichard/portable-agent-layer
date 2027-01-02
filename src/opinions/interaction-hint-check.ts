@@ -1,7 +1,7 @@
 /**
- * Whether a reply followed the hint it was written under. A label saying the user
- * wants less asks for a reply at most half the user's usual one, the same factor
- * of two the mood rules use to call a message short.
+ * Whether a reply was short enough for the mood it was written under. A label
+ * saying the user wants less asks for a reply at most half the user's usual one,
+ * the same factor of two the mood rules use to call a message short.
  */
 
 import { approvedShare, type Side, type Split } from "./interaction-preferences";
@@ -16,7 +16,7 @@ export function asksForLess(moodKey: string | undefined): boolean {
   return (moodKey ?? "").split(",").some((label) => ASKS_FOR_LESS.includes(label));
 }
 
-/** Null when the reply was not written under a hint for less, or nothing says what usual is. */
+/** Null when the reply was not written under a label for less, or nothing says what usual is. */
 export function followedHint(
   moodKey: string | undefined,
   replyWords: number | undefined,

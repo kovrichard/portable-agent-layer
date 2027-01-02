@@ -5,7 +5,6 @@ import { type StoreName, storeDir, storeNamed } from "../src/bronze/bronze";
 import { appendEvent } from "../src/bronze/events";
 import { appendImportLog } from "../src/bronze/import-log";
 import { recordAction } from "../src/bronze/ledger";
-import { emitRating } from "../src/bronze/signals";
 import { appendToolOutput } from "../src/bronze/tool-output";
 import {
   preserveTranscriptsOnce,
@@ -14,8 +13,7 @@ import {
 import { palHome } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { queueForReview } from "../src/knowledge/entity-extraction";
-import { recordCandidate } from "../src/opinions/adaptation-candidates";
-import { addDraft, decideRule } from "../src/opinions/adaptation-rules";
+import { addDraft } from "../src/opinions/adaptation-rules";
 import { watchReplyRules } from "../src/opinions/adaptation-steering";
 import { appendTurn } from "../src/opinions/adaptation-turns";
 import { watchClaims } from "../src/opinions/claim-log";
@@ -29,6 +27,7 @@ import { recordRunEstimate } from "../src/safety/run-estimates";
 import type { TeamLog } from "../src/team/log";
 import { appendTeamEvent, recordLog } from "../src/team/team-bronze";
 import { taskIsaCommands } from "../src/tools/agent/project-task-isa";
+import { draftInput, earlierRule } from "./lib/rules";
 import { freshTestDir } from "./lib/test-home";
 
 let HOME: string;
@@ -132,13 +131,7 @@ function stopWithAClaim(): void {
 }
 
 function fireAReplyRule(): void {
-  const rule = addDraft({
-    when: "Claiming tests pass",
-    trigger: { side: "reply", pattern: "tests? pass" },
-    steering: "Show the test output.",
-    evidence: [],
-  });
-  decideRule(rule.id, "approved");
+  earlierRule({ trigger: { side: "reply", pattern: "tests? pass" } });
   watchReplyRules({ session_id: "s1", last_assistant_message: "All tests pass." });
 }
 
@@ -181,7 +174,7 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
       before: "const a = 1;",
       after: "const a = 2;",
     }),
-  ratings: () => emitRating(7, "fine"),
+  ratings: () => writeFileSync(resolve(storeDir("ratings"), "ratings.jsonl"), "{}\n"),
   "claim-checks": stopWithAClaim,
   "labelled-turns": () =>
     appendTurn({
@@ -193,18 +186,8 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
     }),
   "rule-events": fireAReplyRule,
   "rule-candidates": () =>
-    recordCandidate(
-      {
-        when: "Reporting that tests pass",
-        trigger: { side: "reply", pattern: "tests? pass" },
-        steering: "Quote the test run.",
-        check: "The reply quotes a test run.",
-        evidence: [],
-      },
-      []
-    ),
-  rules: () =>
-    addDraft({ when: "Reporting a result", steering: "Quote it.", evidence: [] }),
+    writeFileSync(resolve(storeDir("rule-candidates"), "candidates.jsonl"), "{}\n"),
+  rules: () => addDraft(draftInput()),
   "run-estimates": () =>
     recordRunEstimate(
       {
