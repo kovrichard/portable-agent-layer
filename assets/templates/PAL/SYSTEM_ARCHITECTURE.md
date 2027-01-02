@@ -525,6 +525,7 @@ The orchestrator returns in milliseconds; subscription-CLI cold-start latency no
 - Dangerous shell commands (recursive deletes, permission changes)
 - Known secret file paths (.env, credentials, key files)
 - Command injection patterns in arguments
+- Git hooks: a command that skips or switches them off (`--no-verify`, `git commit -n`, `core.hooksPath`, `HUSKY=0`, `SKIP=…`) is refused; the user can still run it themselves
 
 ### What's NOT Protected
 

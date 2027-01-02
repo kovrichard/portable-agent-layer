@@ -41,6 +41,8 @@ describe("a file tool on a credential file", () => {
 describe("a shell command that shows a credential is denied", () => {
   test.each([
     "cat .env",
+    `cat "my dir"/.env`,
+    `cat ""'.env'`,
     "rtk read ~/.pal/.env",
     "head -3 ~/.aws/credentials",
     "grep -n DATABASE_URL .env",
@@ -94,6 +96,8 @@ describe("a shell command that uses a credential without showing it is allowed",
 describe("text that only mentions a credential file is left alone", () => {
   test.each([
     `git commit -m "keep .env out of the repo"`,
+    `git commit -m "move settings to app/.env"`,
+    `echo 'see app/.env'`,
     "grep -n '^\\.env' .gitignore",
     "rg 'node_modules|\\.env' -n src",
     "jq -r 'to_entries[]|.key' data.json",
