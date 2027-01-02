@@ -491,6 +491,7 @@ describe("sessionSummary", () => {
   test.each([
     ["with", "\n"],
     ["without", ""],
+    ["with spaces after", "\n  "],
   ])("counts the last turn once in a transcript %s a final newline", async (_, end) => {
     const turn = assistantLine({ input_tokens: 1_000 });
     const file = writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [turn, turn]);
