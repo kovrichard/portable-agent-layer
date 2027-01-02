@@ -26,21 +26,30 @@ function listTrackedFiles(): string[] {
     .filter((file) => existsSync(file));
 }
 
+function atLeastOne(files: string[], dir: string): string[] {
+  if (files.length === 0)
+    throw new Error(`no tracked file in ${dir}, so a scan of it would check nothing`);
+
+  return files;
+}
+
+function filesUnder(dir: string): string[] {
+  tracked ??= listTrackedFiles();
+  const root = `${resolve(REPO, dir)}/`.replaceAll("\\", "/");
+
+  return tracked.filter((file) => file.replaceAll("\\", "/").startsWith(root));
+}
+
 /** Absolute paths of the files git tracks under these repo folders, so build output and untracked files never count. */
 export function trackedFiles(...dirs: string[]): string[] {
-  tracked ??= listTrackedFiles();
-  const roots = dirs.map((dir) => `${resolve(REPO, dir)}/`.replaceAll("\\", "/"));
-
-  return tracked.filter((file) =>
-    roots.some((root) => file.replaceAll("\\", "/").startsWith(root))
-  );
+  return [...new Set(dirs.flatMap((dir) => atLeastOne(filesUnder(dir), dir)))];
 }
 
 /** Names of the tracked files directly inside one folder. */
 export function trackedNames(dir: string): string[] {
   const folder = resolve(REPO, dir);
 
-  return trackedFiles(dir)
-    .filter((file) => dirname(file) === folder)
-    .map((file) => file.slice(folder.length + 1));
+  const direct = filesUnder(dir).filter((file) => dirname(file) === folder);
+
+  return atLeastOne(direct, dir).map((file) => file.slice(folder.length + 1));
 }
