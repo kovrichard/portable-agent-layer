@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   existsSync,
   mkdirSync,
@@ -181,6 +182,30 @@ describe("the sweep finishes staged copies", () => {
     mkdirSync(resolve(at.target, "-sales/job.jsonl.gz", "blocker"), { recursive: true });
     expect(await preserveTranscripts(at)).toEqual({ copied: 0, unchanged: 0, failed: 1 });
     expect(staged()).toEqual(["-sales/job.jsonl~8-1700000000000"]);
+  });
+
+  test("skips a partial that a closing session finishes between listing and looking at it", async () => {
+    mkdirSync(resolve(stagingDir(at), "-p"), { recursive: true });
+    const finished = resolve(stagingDir(at), "-p/a.jsonl~1-1");
+    writeFileSync(`${finished}.partial`, "a");
+    writeTranscript("-sales/other.jsonl", '{"c":3}\n');
+    const list = fs.readdirSync;
+    const listing = spyOn(fs, "readdirSync").mockImplementation(((
+      ...args: Parameters<typeof list>
+    ) => {
+      const entries = list(...args);
+
+      if (args[0] === stagingDir(at) && existsSync(`${finished}.partial`))
+        renameSync(`${finished}.partial`, finished);
+
+      return entries;
+    }) as typeof list);
+    const result = await preserveTranscripts(at);
+    listing.mockRestore();
+
+    expect(result).toEqual({ copied: 2, unchanged: 0, failed: 0 });
+    expect(copied("-p/a.jsonl")).toBe("a");
+    expect(copied("-sales/other.jsonl")).toBe('{"c":3}\n');
   });
 
   test("removes a partial stage abandoned half an hour ago, and leaves a fresh one", async () => {
