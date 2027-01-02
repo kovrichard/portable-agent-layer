@@ -20,9 +20,9 @@ const FEWEST_CHARACTERS = 2000;
 const LONGEST_LINE = 240;
 
 const SENTENCES = /^.*[.!?](?=\s)/su;
+const MARKUP = /^(?:#{2,}\s*|(?:#|[-*+>]|\d+[.)])\s+)+|\*\*/g;
 /** A mode header, a rule, a table's edge, a code fence. */
-const DRAWN = /^[^\p{L}\p{N}\s]{3,}/u;
-const MARKUP = /^(?:#+|[-*+>]|\d+[.)])\s+|\*\*/g;
+const DRAWN = /^([^\p{L}\p{N}\s])\1\1|^[^\p{L}\p{N}]*$/u;
 
 function textsOf(messages: Message[], role: string): string[] {
   return messages
@@ -53,9 +53,8 @@ function shortened(text: string): string {
 function startOf(reply: string): string {
   return reply
     .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !DRAWN.test(line))
-    .map((line) => line.replace(MARKUP, ""))
+    .map((line) => line.trim().replace(MARKUP, ""))
+    .filter((line) => !DRAWN.test(line))
     .join(" ");
 }
 

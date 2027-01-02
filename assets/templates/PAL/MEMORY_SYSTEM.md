@@ -47,7 +47,7 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 | A rating signal | UserPromptOrchestrator rating capture | `records/ratings/ratings.jsonl` |
 | How a user turn went (pace, length, skimming, how it received the last reply) | Prompt-time interaction measurement (automatic, every agent; see the per-agent turn contract in SYSTEM_ARCHITECTURE.md); read it with `pal cli interaction report` | `turn` events in `records/bronze/events/` |
 | A rolling sample of labelled messages, for auditing the reaction rules; it holds message text, so sync leaves it on its machine | Prompt-time interaction measurement (automatic, `reactionSampling`) | `memory/adaptation/reaction-samples.json` |
-| Where a session's work stopped | `pal cli progress stopped`; for a session that left no note of its own, the Stop hook copies its last closing line, or the start of its last reply (no model) | `work/progress-tree/events.jsonl` |
+| Where a session's work stopped | `pal cli progress stopped`; for a session that left no note of its own, the Stop hook copies its last closing line, or the start of its last reply (no model), to the item it worked on; another session's note by hand stays unless this one recorded work there after it | `work/progress-tree/events.jsonl` |
 | That nobody returns to an item of the progress tree | The day's first session start (automatic); `pal cli progress stale` shows what it closed and why, `pal cli progress enter <id>` brings an item back, `pal cli progress stale --undo` the newest pass | `work/progress-tree/events.jsonl` |
 
 ## Format conventions

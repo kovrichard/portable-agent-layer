@@ -8,7 +8,7 @@ import { identity } from "../src/core/settings";
 import { noteSessionEnd } from "../src/hooks/handlers/session-note";
 import { appendEvent, readEvents } from "../src/progress/progress-tree";
 import { writeSessionName } from "../src/progress/session-names";
-import { readProjectHistory } from "../src/progress/work-tracking";
+import { appendProjectHistory, readProjectHistory } from "../src/progress/work-tracking";
 import {
   openNode,
   paths,
@@ -63,6 +63,22 @@ describe("a session that left no note of its own", () => {
     expect(stoppedAt()).toEqual(["Result The upload test passes."]);
   });
 
+  test.each([
+    ["**`foo.ts`** now retries", "`foo.ts` now retries"],
+    ["`--fast` skips the slow tests", "`--fast` skips the slow tests"],
+    ["### The upload test passes", "The upload test passes"],
+    ["###The upload test passes", "The upload test passes"],
+    ["> ## **Done**: see #12", "Done: see #12"],
+    ["#12 is merged", "#12 is merged"],
+    ["**`a.ts`** reads\n### Left\n1. ***`b.ts`***", "`a.ts` reads Left *`b.ts`*"],
+    ["---\n| a |\n|---|\n```ts\n***\nAll read.", "| a | All read."],
+  ])("gets the words of %j without their marks", (reply, words) => {
+    openNode();
+    endsWith(reply);
+
+    expect(stoppedAt()).toEqual([words]);
+  });
+
   test("gets a long start cut at a sentence, or else at a word", () => {
     openNode();
     const sentence = `The upload test passes ${"again ".repeat(25)}now.`;
@@ -103,22 +119,6 @@ describe("a session that left one", () => {
     expect(stoppedAt()).toEqual(["By hand."]);
   });
 
-  test("gets a note when the one by hand is another session's", () => {
-    openNode();
-    appendEvent(
-      scope(),
-      "n1",
-      "stopped",
-      { text: "Old." },
-      undefined,
-      undefined,
-      "other"
-    );
-    endsWith(closing("Copied."));
-
-    expect(stoppedAt()).toEqual(["Copied."]);
-  });
-
   test("gets no new node once it finished its own", () => {
     openNode();
     appendEvent(scope(), "n1", "done", {}, undefined, undefined, SESSION);
@@ -154,6 +154,16 @@ describe("a short session leaves nothing", () => {
 });
 
 describe("the project's history", () => {
+  const linesWritten = () => {
+    const [file] = readdirSync(storeDir("unbound-history"));
+    const written = readFileSync(resolve(storeDir("unbound-history"), file), "utf-8");
+
+    return written
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+  };
+
   test("gets one line per session and day, with the session's name", () => {
     writeSessionName(SESSION, "Upload Test Repair");
     endsWith(closing("First."));
@@ -166,9 +176,26 @@ describe("the project's history", () => {
         session: SESSION,
       },
     ]);
-    const [file] = readdirSync(storeDir("unbound-history"));
-    const written = readFileSync(resolve(storeDir("unbound-history"), file), "utf-8");
-    expect(written.trim().split("\n")).toHaveLength(1);
+    expect(linesWritten()).toHaveLength(1);
+  });
+
+  test("gets a line of its own for a second session on the same day", () => {
+    endsWith(closing("First."));
+    noteSessionEnd(sessionEndingWith(closing("Second.")), "other");
+
+    expect(readProjectHistory(paths.folder).map((entry) => entry.session)).toEqual([
+      SESSION,
+      "other",
+    ]);
+  });
+
+  test("gets a new line on a new day of the same session", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const earlier = { date: "2026-10-01", title: "Work", session: SESSION };
+    appendProjectHistory(paths.folder, earlier);
+    endsWith(closing("First."));
+
+    expect(linesWritten()).toMatchObject([earlier, { date: today, session: SESSION }]);
   });
 
   test("gets it also when the note was written by hand", () => {
