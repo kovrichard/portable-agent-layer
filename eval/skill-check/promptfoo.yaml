@@ -1,0 +1,37 @@
+# Skill check evaluation
+#
+# Evaluates the prompt in src/context/skill-check-prompt.ts, which reads a skill
+# and what happened after an agent loaded it, and says whether the skill's text
+# should change. Its verdicts run in shadow mode. The bar and the kill criterion
+# are in PASS_BAR.md, written before the first run. build-prompt.ts writes the
+# system prompt, the schema and every test from skillCheckRequest(), and check.ts
+# grades with readVerdict(), so nothing here mirrors the shipped code.
+#
+# F: the skill is at fault, and the change must name the right thing.
+# N: it is not, and any change is wrong.
+#
+# Run:
+#   bun run eval:skill-check
+
+description: skill check — should the skill's text change after this use?
+
+prompts:
+  - label: skill-check
+    raw: "{{user}}"
+
+providers:
+  - id: file://../lib/pal-infer.js
+    label: medium
+    config:
+      tier: medium
+      agent: claude
+      caller: skill-check
+      system: eval/skill-check/generated/system.txt
+      schema: eval/skill-check/generated/schema.json
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assertions/as-expected.js
+
+tests: file://generated/tests.json
