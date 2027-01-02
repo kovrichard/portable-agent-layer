@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { appendEvent } from "../src/bronze/events";
 import { forget } from "../src/bronze/evidence";
-import { formatChecks } from "../src/cli/skill-checks";
+import {
+  formatChecks,
+  skillChecksCommand,
+  skillLabelCommand,
+} from "../src/cli/skill-checks";
 import { labelSuggestion, skillCheckReport } from "../src/context/skill-check-report";
 import { reload } from "../src/core/settings";
+import { runCommand } from "../src/tools/lib/command";
+import { captureConsole } from "./lib/console-capture";
 import { freshTestDir } from "./lib/test-home";
 
 const NOW = new Date("2026-11-30T12:00:00.000Z");
@@ -56,6 +62,88 @@ function checked(
 }
 
 const report = (days = 60, skill?: string) => skillCheckReport(days, skill, NOW);
+
+async function run(command: typeof skillChecksCommand, ...args: string[]) {
+  const { log, error, restore } = captureConsole();
+
+  try {
+    const code = await runCommand(command, args, ["pal", "cli", "skill"]);
+
+    return { code, out: log.join("\n"), err: error.join("\n") };
+  } finally {
+    restore();
+  }
+}
+
+describe("pal cli skill checks", () => {
+  /** The command's window ends now, not at NOW. */
+  const beforeToday = (days: number) => days - (Date.now() - NOW.getTime()) / 86_400_000;
+  const show = (...args: string[]) => run(skillChecksCommand, ...args);
+
+  test("shows the last sixty days, or the days and the skill asked for", async () => {
+    checked("older", beforeToday(50), "a");
+    checked("newer", beforeToday(0.5), "b");
+    const shown = async (...args: string[]) =>
+      (await show(...args)).out.match(/^\w+(?=: 1 use looked at)/gm);
+
+    expect(await shown()).toEqual(["newer", "older"]);
+    expect(await shown("--days", "1")).toEqual(["newer"]);
+    expect(await shown("older")).toEqual(["older"]);
+  });
+
+  test("prints every check as JSON when asked", async () => {
+    checked("pages", beforeToday(1), "a");
+    const { code, out } = await show("--json");
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ days: 60, skills: [{ skill: "pages" }] });
+  });
+
+  test.each(["0", "1.5", "week"])("refuses a window of %s days", async (days) => {
+    const { code, err } = await show("--days", days);
+
+    expect(code).toBe(1);
+    expect(err).toContain("--days must be a whole number of days");
+  });
+
+  test("names all that was counted, except what never ran", () => {
+    const evidence = { missing: 1, failed: 2, retried: 3, corrected: 4, deviated: 5 };
+    checked("pages", 1, "a", { evidence: { ...evidence, unused: 6 } });
+
+    expect(formatChecks(report())).toContain(
+      "; counted: missing 1, failed 2, retried 3, corrected 4, deviated 5\n"
+    );
+  });
+});
+
+describe("pal cli skill label", () => {
+  const label = (...args: string[]) => run(skillLabelCommand, ...args);
+
+  test("records what the user said of a suggestion, and the bar counts it", async () => {
+    const [first, second, third] = ["a", "b", "c"].map((text) =>
+      checked("pages", 1, text)
+    );
+    const { code, out } = await label(first, "right");
+    await label(second, "right");
+    await label(third, "wrong");
+
+    expect([code, out]).toEqual([0, `Recorded: ${first} was right`]);
+    expect(report().labelled).toEqual({ right: 2, wrong: 1 });
+    expect(formatChecks(report())).toContain("2 right of 3");
+    expect(formatChecks(report())).toContain(", you said wrong");
+  });
+
+  test("refuses another word, and an id no suggestion has", async () => {
+    const id = checked("pages", 1, "a");
+    const other = await label(id, "maybe");
+    const unknown = await label("nothing", "right");
+
+    expect([other.code, unknown.code]).toEqual([1, 1]);
+    expect(other.err).toContain("say right or wrong");
+    expect(unknown.err).toContain("no single suggestion starts with nothing");
+    expect(report().labelled).toEqual({ right: 0, wrong: 0 });
+  });
+});
 
 describe("the checks of each skill", () => {
   test("the skill with the newest suggestion first, its suggestions newest first", () => {
