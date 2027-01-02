@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const REPO = resolve(import.meta.dir, "../..");
+/** Stryker runs the tests in a gitignored copy inside the checkout, where a plain `git ls-files` lists nothing. */
+const LIST_FROM_THE_TOP = ["git", "ls-files", "-z", "--full-name", ":/"];
 let spawnSyncBeforeTheGuard: typeof Bun.spawnSync | undefined;
 let tracked: string[] | undefined;
 
@@ -13,7 +15,7 @@ export function keepGitForTrackedFileLists(): void {
 function listTrackedFiles(): string[] {
   if (!spawnSyncBeforeTheGuard)
     throw new Error("test/setup.ts did not keep git for trackedFiles");
-  const listed = spawnSyncBeforeTheGuard(["git", "ls-files", "-z"], { cwd: REPO });
+  const listed = spawnSyncBeforeTheGuard(LIST_FROM_THE_TOP, { cwd: REPO });
   if (!listed.success) throw new Error(`git ls-files failed: ${listed.stderr}`);
 
   return listed.stdout

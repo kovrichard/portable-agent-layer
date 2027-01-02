@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   poCommand,
@@ -9,6 +9,7 @@ import {
 } from "../assets/plugins/dark-factory/scripts/task.mjs";
 import { FABLE_MODEL } from "../src/inference/models";
 import { FACTORY_MODELS, PLUGIN_DIR, ROLE_TIERS } from "../src/tools/dark-factory/stamp";
+import { trackedNames } from "./lib/tracked-files";
 
 describe("the product owner's model", () => {
   test("no factory tier is Fable, so no role can run on it", () => {
@@ -23,7 +24,7 @@ describe("the product owner's model", () => {
 
   test("no shipped role file names a Fable model", () => {
     const agents = resolve(PLUGIN_DIR, "agents");
-    const fableRoles = readdirSync(agents).filter((file) =>
+    const fableRoles = trackedNames(agents).filter((file) =>
       readFileSync(resolve(agents, file), "utf8").includes(FABLE_MODEL)
     );
     expect(fableRoles).toEqual([]);
