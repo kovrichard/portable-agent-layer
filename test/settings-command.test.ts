@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { contentDir, eventsSince } from "../src/bronze/events";
+import { contentFor } from "../src/bronze/evidence";
 import { setSetting, shownSetting } from "../src/cli/settings-command";
 import { valueAt, withValueAt } from "../src/core/setting-path";
 import { raw, reload, settingsPath } from "../src/core/settings";
@@ -67,9 +68,22 @@ describe("pal cli settings set", () => {
     expect(raw()).toEqual({ telemetry: { enabled: true } });
   });
 
-  test("a value that is not JSON is kept as text", () => {
-    setSetting("updateChannel", "canary");
-    expect(valueAt(raw(), "updateChannel")).toBe("canary");
+  test("so is mangled JSON with a space before it", () => {
+    expect(() => setSetting("team.share", " [acme]")).toThrow(/is not JSON/);
+  });
+
+  test.each([
+    ["updateChannel", "canary"],
+    ["identity.ai.catchphrase", "Hi, {name} here"],
+  ])("%s takes a value that is not JSON as text: %s", (key, text) => {
+    setSetting(key, text);
+    expect(valueAt(raw(), key)).toBe(text);
+  });
+
+  test("records the value before and after the change", () => {
+    setSetting("telemetry.enabled", "false");
+    const [change] = eventsSince("setting", new Date(0));
+    expect(contentFor(change.id)).toMatchObject({ previous: true, value: false });
   });
 });
 
