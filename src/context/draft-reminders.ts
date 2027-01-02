@@ -10,7 +10,6 @@
  */
 
 import { currentChannel, isHeadless } from "../bronze/channel";
-import { appendEvent } from "../bronze/events";
 import { isEnabled } from "../core/settings";
 import { localDay } from "../core/wall-clock";
 import {
@@ -19,18 +18,16 @@ import {
   waitingDrafts,
 } from "../opinions/adaptation-rules";
 import { draftNudge } from "../opinions/draft-nudge";
+import { noteDraftShown } from "../opinions/draft-shown";
 import { scopeOf } from "../progress/progress-tree";
 import { withCurrentProject } from "../progress/project-names";
 import { readRun } from "../safety/run-mode";
 import { daysWorkedAfter } from "../silver/days-worked";
-import { feedbackEvents } from "../silver/feedback";
 import { ruleDraftEvents } from "../silver/rule-drafts";
-import { isGivenUp } from "./feedback-asking";
+import { rowAsksAbout } from "./feedback-row";
 
 const REMIND_AFTER_DAYS = [1, 2, 4];
 const LAPSE_AFTER_DAYS = 8;
-const ROW_KNOWN_DAYS = 30;
-const DAY_MS = 86_400_000;
 
 interface Wait {
   shownOn: string[];
@@ -69,17 +66,9 @@ function somebodyReadsReplies(now: Date): boolean {
   );
 }
 
-/** One voice is enough: where the row was met lately, it asks, until the user ignored the draft there. */
-function isLeftToRow(draft: AdaptationRule, now: Date): boolean {
-  if (!isEnabled("feedbackRow")) return false;
-  const events = feedbackEvents(now);
-  const since = new Date(now.getTime() - ROW_KNOWN_DAYS * DAY_MS).toISOString();
-  const isMet = events.some(
-    (e) => e.ts >= since && (e.type === "feedback_seen" || e.via === "row")
-  );
-
-  return isMet && !isGivenUp(`rule-${draft.id}`, events);
-}
+/** One voice is enough, and only Claude Code has the row. */
+const isLeftToRow = (draft: AdaptationRule, now: Date): boolean =>
+  process.env.CLAUDE_CODE_ENTRYPOINT !== undefined && rowAsksAbout(draft.id, now);
 
 export function draftReminders(now: Date = new Date()): string[] {
   if (!isEnabled("adaptationRules")) return [];
@@ -89,18 +78,6 @@ export function draftReminders(now: Date = new Date()): string[] {
   return drafts
     .filter((draft) => isReminderDue(waitOf(draft, now)) && !isLeftToRow(draft, now))
     .map((draft) => draftNudge(withCurrentProject(draft)));
-}
-
-export function noteDraftShown(draft: string, now: Date = new Date()): void {
-  const today = localDay(now);
-  const isNoted = ruleDraftEvents(now).some(
-    (e) =>
-      e.type === "rule_draft_shown" &&
-      e.rule === draft &&
-      localDay(new Date(e.ts)) === today
-  );
-  if (!isNoted)
-    appendEvent("rule_draft_shown", { rule: draft }, { ts: now.toISOString() });
 }
 
 /** A reply that names a draft's id has passed it on, when the user is there to read it. */

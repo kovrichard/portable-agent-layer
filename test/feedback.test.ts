@@ -51,7 +51,7 @@ const event = (type: string, id: string, n: number, more: object = {}) =>
   }) as unknown as LoggedEvent;
 const seen = (id: string, n: number) => event("feedback_seen", id, n);
 const answered = (id: string, n: number, answer: string, messages = 0) =>
-  event("feedback_answer", id, n, { answer, messages, via: "row" });
+  event("feedback_answer", id, n, { answer, messages, place: "row" });
 
 const A = question("a");
 const B = question("b");
@@ -109,10 +109,21 @@ describe("how long a question stays", () => {
     expect(patience(clicks(waits))).toBe(messages);
   });
 
-  test("an answer after the row gave up counts as the longest wait", () => {
-    expect(messagesAtAnswer("a", [seen("a", 0), seen("a", 0)])).toBe(2);
-    expect(messagesAtAnswer("a", [seen("a", 0), answered("a", 0, "ignored")])).toBe(15);
-    expect(messagesAtAnswer("a", [answered("a", 0, "ignored"), seen("a", 2)])).toBe(1);
+  test("an answer the row never waited for says nothing about waiting", () => {
+    const untimed = Array.from({ length: 10 }, (_, i) => ({
+      ...answered(`q${i}`, i, "yes"),
+      messages: null,
+    }));
+    expect(patience(untimed)).toBe(10);
+  });
+
+  test("a late answer from elsewhere counts as the longest wait, a click in the row as it was", () => {
+    const back = [answered("a", 0, "ignored")];
+    expect(messagesAtAnswer("a", "row", [seen("a", 0), seen("a", 0)])).toBe(2);
+    expect(messagesAtAnswer("a", "row", back)).toBe(0);
+    expect(messagesAtAnswer("a", "command", back)).toBe(15);
+    expect(messagesAtAnswer("a", "panel", back)).toBe(15);
+    expect(messagesAtAnswer("a", "panel", [])).toBe(null);
   });
 });
 
@@ -155,12 +166,12 @@ describe("an answer goes to the store it is about", () => {
     expect(asked.text).toBe(
       "Would this fix the skill orchard? Replace push with publish."
     );
-    expect((await run("answer", asked.id, given, "--row")).code).toBe(0);
+    expect((await run("answer", asked.id, given, "--from", "row")).code).toBe(0);
     const [{ suggestions }] = skillCheckReport(60).skills;
     expect([suggestions[0].id, suggestions[0].label]).toEqual([check, label as never]);
     expect(openQuestions()).toEqual([]);
     expect(outcomes()).toMatchObject([
-      { question: asked.id, kind: "skill-fix", answer: given, messages: 0, via: "row" },
+      { question: asked.id, kind: "skill-fix", answer: given, messages: 0, place: "row" },
     ]);
   });
 
@@ -187,26 +198,65 @@ describe("an answer goes to the store it is about", () => {
 
 test("the tenth message past a question makes it ignored, which answers nothing", () => {
   suggestion();
-  const asked = questionNow() as Question;
+  const { id } = questionNow() as Question;
 
-  for (let n = 0; n < 9; n++) passOver(asked, "1.0.0");
-  expect(questionNow()?.id).toBe(asked.id);
+  for (let n = 0; n < 9; n++) passOver(id, "1.0.0");
+  expect(questionNow()?.id).toBe(id);
   expect(outcomes()).toEqual([]);
-  passOver(asked, "1.0.0");
+  passOver(id, "1.0.0");
   expect(outcomes()).toMatchObject([
-    { answer: "ignored", messages: 10, palVersion: "1.0.0" },
+    { answer: "ignored", messages: 10, palVersion: "1.0.0", place: "row" },
   ]);
   expect(questionNow()).toBe(null);
-  expect(openQuestions().map((q) => q.id)).toEqual([asked.id]);
+  expect(openQuestions().map((q) => q.id)).toEqual([id]);
+});
+
+test.each(["later", "ignored"])(
+  "another session still on a question that got %s today counts nothing",
+  (answer) => {
+    suggestion();
+    const { id } = questionNow() as Question;
+    appendEvent("feedback_answer", { question: id, answer, place: "row" });
+    passOver(id, "1.0.0");
+    expect(eventsSince("feedback_seen", new Date(0))).toEqual([]);
+    expect(questionNow(id)).toBe(null);
+  }
+);
+
+test("a newer question never takes the place of the one on show", () => {
+  suggestion("orchard");
+  const { id } = questionNow() as Question;
+  appendEvent(
+    "skill_check",
+    { skill: "pages", use: "u2", outcome: "judged", suggested: true, evidence: {} },
+    { ts: new Date(Date.now() + 1).toISOString(), content: { suggestion: "New." } }
+  );
+  const later = new Date(Date.now() + 1000);
+  expect(openQuestions(later)[0].id).not.toBe(id);
+  expect(questionNow(id, later)?.id).toBe(id);
+  expect(questionNow(undefined, later)?.id).not.toBe(id);
+});
+
+test("text Claude Code cannot draw is taken out", () => {
+  appendEvent(
+    "skill_check",
+    { skill: "s", use: "u", outcome: "judged", suggested: true, evidence: {} },
+    { content: { suggestion: "a\u001b[31mb\u0000c\u202ed", step: "x\u0007y" } }
+  );
+  const [{ text, reasons }] = openQuestions();
+  expect(text).toBe("Would this fix the skill s? a [31mb c d");
+  expect(reasons[0]).toBe("The step: x y");
 });
 
 test("the row gets the question and the list as JSON, and its message counts first", async () => {
   suggestion();
   const [{ id }] = openQuestions();
-  const shown = JSON.parse((await run("now", "--past", id)).out);
+  const shown = JSON.parse((await run("now", "--shown", id, "--passed")).out);
   expect([shown.question.id, shown.open.length]).toEqual([id, 1]);
   expect(eventsSince("feedback_seen", new Date(0))).toMatchObject([{ question: id }]);
-  expect(JSON.parse((await run("now", "--past", "gone")).out).question.id).toBe(id);
+
+  for (const more of [["--shown", "gone", "--passed"], ["--shown", id], ["--passed"]])
+    expect(JSON.parse((await run("now", ...more)).out).question.id).toBe(id);
   expect(eventsSince("feedback_seen", new Date(0)).length).toBe(1);
   expect((await run()).out).toContain(`pal cli feedback answer ${id} yes|no|later`);
 });
@@ -222,28 +272,70 @@ test("the setting empties the row and leaves the list", () => {
   expect(openQuestions().length).toBe(1);
 });
 
-test("the row and the agent never ask about the same rule", () => {
-  const draft = draftWaitingSince(new Date().toISOString());
-  const asked = { ...question(`rule-${draft.id}`), subject: draft.id };
-  expect(draftReminders().length).toBe(1);
-  passOver(asked, "1.0.0");
-  const later = new Date(Date.now() + 2 * DAY_MS);
-  appendEvent("turn", {}, { ts: later.toISOString(), session: "s" });
-  expect(draftReminders(later)).toEqual([]);
+describe("who asks about a rule draft", () => {
+  const NOW = day(40);
+  const rowUsed = (n: number, more: object = { question: "old", place: "row" }) =>
+    appendEvent("feedback_answer", more as never, { ts: day(n).toISOString() });
+  const agentAsks = () => draftReminders(NOW).length;
 
-  for (let n = 0; n < 2; n++)
-    appendEvent("feedback_answer", {
-      question: asked.id,
-      kind: "rule",
-      answer: "ignored",
-      via: "row",
-    });
-  expect(draftReminders(later).length).toBe(1);
+  beforeEach(() => {
+    process.env.CLAUDE_CODE_ENTRYPOINT = "cli";
+    draftWaitingSince(day(38).toISOString());
+  });
+
+  test("the agent, until the row is known to work here", () => {
+    expect(agentAsks()).toBe(1);
+    rowUsed(9);
+    expect(agentAsks()).toBe(1);
+    rowUsed(37, { question: "old", place: "command" });
+    expect(agentAsks()).toBe(1);
+  });
+
+  test("the row alone, where it works and has the draft on show", () => {
+    rowUsed(11);
+    expect(agentAsks()).toBe(0);
+  });
+
+  test("the agent, where there is no row: in another agent, or switched off", () => {
+    rowUsed(11);
+    delete process.env.CLAUDE_CODE_ENTRYPOINT;
+    expect(agentAsks()).toBe(1);
+    process.env.CLAUDE_CODE_ENTRYPOINT = "cli";
+    writeFileSync(
+      resolve(HOME, "memory", "pal-settings.json"),
+      JSON.stringify({ dynamicContext: { feedbackRow: false } })
+    );
+    reload();
+    expect(agentAsks()).toBe(1);
+  });
+
+  test("the agent, while the row is busy with another question", () => {
+    rowUsed(40);
+    expect(agentAsks()).toBe(1);
+  });
+
+  test("nobody, with learned rules off", () => {
+    writeFileSync(
+      resolve(HOME, "memory", "pal-settings.json"),
+      JSON.stringify({ dynamicContext: { adaptationRules: false } })
+    );
+    reload();
+    expect([agentAsks(), openQuestions(NOW).length]).toEqual([0, 0]);
+  });
+
+  test("a draft passed in the row was met that day, noted once", () => {
+    const { id } = questionNow() as Question;
+    passOver(id, "1.0.0");
+    passOver(id, "1.0.0");
+    expect(eventsSince("rule_draft_shown", new Date(0))).toMatchObject([
+      { rule: id.replace("rule-", "") },
+    ]);
+  });
 });
 
 test("the report counts per type and version, clicks only, and holds no words", async () => {
-  const gave = (kind: string, palVersion: string, answer: string, via = "row") =>
-    appendEvent("feedback_answer", { question: "q", kind, palVersion, answer, via });
+  const gave = (kind: string, palVersion: string, answer: string, place = "row") =>
+    appendEvent("feedback_answer", { question: "q", kind, palVersion, answer, place });
   gave("rule", "1.0.0", "yes");
   gave("rule", "1.0.0", "ignored");
   gave("rule", "1.0.1", "no");

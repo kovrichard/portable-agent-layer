@@ -1,6 +1,6 @@
 /** pal cli feedback — the open questions about PAL's own work, and the user's answers. */
 
-import { ANSWERS, type Answer } from "../context/feedback-asking";
+import { ANSWERS, type Answer, PLACES, type Place } from "../context/feedback-asking";
 import { openQuestions, type Question } from "../context/feedback-questions";
 import { type FeedbackReport, feedbackReport, ROW_BAR } from "../context/feedback-report";
 import {
@@ -8,7 +8,6 @@ import {
   passOver,
   questionNow,
   recordOutcome,
-  type Via,
 } from "../context/feedback-row";
 import { labelSuggestion } from "../context/skill-check-report";
 import { getInstalledVersion } from "../hooks/handlers/update-check";
@@ -34,7 +33,14 @@ const TAKES_EFFECT: Record<Question["kind"], (subject: string, yes: boolean) => 
     },
   };
 
-function answer(id: string, given: string, via: Via): number {
+function placeFrom(value: string | undefined): Place {
+  const place = PLACES.find((known) => known === (value ?? "command"));
+  if (!place) throw new UsageError(`--from must be one of ${PLACES.join(", ")}`);
+
+  return place;
+}
+
+function answer(id: string, given: string, place: Place): number {
   if (!isGiven(given)) throw new UsageError("say yes, no or later");
   const question = findQuestion(id);
 
@@ -53,7 +59,7 @@ function answer(id: string, given: string, via: Via): number {
     return 1;
   }
 
-  recordOutcome(question, given, { via, palVersion: getInstalledVersion() });
+  recordOutcome(question, { answer: given, place, palVersion: getInstalledVersion() });
   console.log(`Saved: ${given}`);
 
   return 0;
@@ -85,7 +91,7 @@ const JSON_OPTION = {
 export const feedbackCommand = group({
   summary: "Questions about PAL's own work, and your answers",
   details:
-    "PAL asks about what it suggests: a fix for a skill, a rule from your corrections. In Claude Code the newest question stands in a row above the prompt, at most one new one a day: 1 yes, 2 no, 3 later, 0 takes the answer back. Left alone for some messages (10 at first, then learned from your own clicks), it counts as ignored, comes back once on another day, and then only waits in this list. Ignored is never a no.\n\nNothing leaves this machine. pal cli settings set dynamicContext.feedbackRow false turns the row off; the list stays.",
+    "PAL asks about what it suggests: a fix for a skill, a rule from your corrections. In Claude Code the newest question stands in a row above the prompt, at most one new one a day: 1 yes, 2 no, 3 later, 0 takes the answer back. Left alone for some messages (10 at first, then learned from your own clicks), it counts as ignored, comes back once on another day, and then only waits in this list. Ignored is never a no.\n\nNothing is sent to PAL's makers or to a team. With `pal cli sync` set up, the answers travel to your own other machines, like all your events. pal cli settings set dynamicContext.feedbackRow false turns the row off; the list stays.",
   fallback: "list",
   commands: {
     list: leaf({
@@ -102,23 +108,29 @@ export const feedbackCommand = group({
       summary: "Answer a question; the answer is the user's, never the agent's own",
       args: "<id> <yes|no|later>",
       options: {
-        row: { type: "boolean", description: "The click came from the row" },
+        from: {
+          type: "string",
+          description: "Where the click was: row or panel (default command)",
+        },
       },
       run: ({ positionals: [id, given], values }) =>
-        answer(id, given, values.row === true ? "row" : "command"),
+        answer(id, given, placeFrom(values.from)),
     }),
     now: leaf({
       summary: "What the row shows now, as JSON, for the row itself",
       options: {
-        past: {
+        shown: {
           type: "string",
-          description: "First count a message sent past this question",
+          description: "The question the row stands on, which no newer one replaces",
+        },
+        passed: {
+          type: "boolean",
+          description: "First count a message the user sent past it",
         },
       },
-      run: ({ values }) => {
-        const passed = values.past ? findQuestion(values.past) : undefined;
-        if (passed) passOver(passed, getInstalledVersion());
-        printJson({ question: questionNow(), open: openQuestions() });
+      run: ({ values: { shown, passed } }) => {
+        if (shown && passed === true) passOver(shown, getInstalledVersion());
+        printJson({ question: questionNow(shown), open: openQuestions() });
       },
     }),
     report: leaf({

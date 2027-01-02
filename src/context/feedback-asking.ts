@@ -20,15 +20,23 @@ const DAY_MS = 86_400_000;
 export const ANSWERS = ["yes", "no", "later", "ignored"] as const;
 export type Answer = (typeof ANSWERS)[number];
 
+/** Where an answer came from: the row, the panel's list of the other questions, or a command. */
+export const PLACES = ["row", "panel", "command"] as const;
+export type Place = (typeof PLACES)[number];
+
 const isOutcome = (e: LoggedEvent) => e.type === "feedback_answer";
-const isClick = (e: LoggedEvent) =>
-  isOutcome(e) && e.via === "row" && (e.answer === "yes" || e.answer === "no");
+
+/** An answer the row never waited for says nothing about waiting, so it has no count. */
+const isTimedClick = (e: LoggedEvent) =>
+  isOutcome(e) &&
+  typeof e.messages === "number" &&
+  (e.answer === "yes" || e.answer === "no");
 
 /** How many messages nine of ten of the user's own clicks came within, and two more. */
 export function patience(events: readonly LoggedEvent[]): number {
   const waits = events
-    .filter(isClick)
-    .map((e) => Number(e.messages) || 0)
+    .filter(isTimedClick)
+    .map((e) => Number(e.messages))
     .sort((a, b) => a - b);
   if (waits.length < PATIENCE.answersNeeded) return PATIENCE.start;
   const covering = waits[Math.ceil(waits.length * 0.9) - 1];
@@ -42,7 +50,7 @@ const about = (id: string, events: readonly LoggedEvent[]) =>
 const timesIgnored = (id: string, events: readonly LoggedEvent[]) =>
   about(id, events).filter((e) => e.answer === "ignored").length;
 
-export const isGivenUp = (id: string, events: readonly LoggedEvent[]): boolean =>
+const isGivenUp = (id: string, events: readonly LoggedEvent[]): boolean =>
   timesIgnored(id, events) >= TIMES_IGNORED;
 
 /** Messages sent past the question since it last got an outcome. */
@@ -52,11 +60,16 @@ export function messagesPast(id: string, events: readonly LoggedEvent[]): number
   return own.length - 1 - own.findLastIndex(isOutcome);
 }
 
-/** An answer out of the list, after the row had given up, says the row was too quick. */
-export const messagesAtAnswer = (id: string, events: readonly LoggedEvent[]): number =>
-  timesIgnored(id, events) > 0 && messagesPast(id, events) === 0
-    ? PATIENCE.most
-    : messagesPast(id, events);
+/** An answer from elsewhere, after the row let the question go, says the row was too quick. */
+export function messagesAtAnswer(
+  id: string,
+  place: Place,
+  events: readonly LoggedEvent[]
+): number | null {
+  if (place === "row") return messagesPast(id, events);
+
+  return timesIgnored(id, events) > 0 ? PATIENCE.most : null;
+}
 
 function daysBetween(events: readonly LoggedEvent[]): number {
   return events.filter(isOutcome).reduce((days, { answer }) => {
@@ -76,15 +89,21 @@ function isNewOneDue(events: readonly LoggedEvent[], now: Date): boolean {
   return passed >= daysBetween(events);
 }
 
-/** `events` are oldest first, `open` newest first. */
+/**
+ * `events` are oldest first, `open` newest first. `shown` is the question the row stands
+ * on: a newer one never takes its place while the user may be reading it.
+ */
 export function questionFor(
   open: readonly Question[],
   events: readonly LoggedEvent[],
-  now: Date
+  now: Date,
+  shown?: string
 ): Question | null {
   const askable = open.filter(({ id }) => !isGivenUp(id, events));
   const begun = askable.find(({ id }) => messagesPast(id, events) > 0);
   if (begun) return begun;
 
-  return isNewOneDue(events, now) ? (askable[0] ?? null) : null;
+  if (!isNewOneDue(events, now)) return null;
+
+  return askable.find(({ id }) => id === shown) ?? askable[0] ?? null;
 }

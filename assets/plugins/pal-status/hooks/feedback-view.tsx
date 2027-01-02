@@ -9,6 +9,7 @@ const LABEL = " PAL ";
 const BUTTONS_WIDTH = 30;
 const MORE_WIDTH = 14;
 const LEAST_TEXT = 10;
+const FIRST_WIDE = "\u1100";
 const VIOLET = "#a78bfa";
 const ON_VIOLET = "#1c1917";
 const SAID = { yes: "Yes", no: "No", later: "Later" } as const;
@@ -17,6 +18,10 @@ const CHOICES = [
   ["no", "2"],
   ["later", "3"],
 ] as const;
+
+/** Chinese, Japanese, Korean and emoji take two columns; a few others are counted too wide. */
+const columnsOf = (text: string) =>
+  [...text].reduce((columns, letter) => columns + (letter > FIRST_WIDE ? 2 : 1), 0);
 
 function badge($: EngineInterface, e: Drawn) {
   const { Text } = $.ui.resolve(e);
@@ -62,7 +67,7 @@ function questionRow(
 ) {
   const { Box, Button, Text } = $.ui.resolve(e);
   const room = width - LABEL.length - BUTTONS_WIDTH;
-  const isWhole = text.length <= room;
+  const isWhole = columnsOf(text) <= room;
   const shown = text.slice(0, Math.max(LEAST_TEXT, room - MORE_WIDTH));
 
   return (
@@ -83,14 +88,15 @@ function questionRow(
   );
 }
 
-/** The row, or null when nothing is asked. */
+/** The row, or null when nothing is asked or a digit may be meant for the agent. */
 export async function feedbackRow($: EngineInterface, e: Drawn, width: number) {
-  const { question, given } = await feedbackNow($);
-  row.isDrawn = !given && question !== null;
-
+  const { question, given, isDigitTaken } = await feedbackNow($);
   if (given) return savedRow($, e, given.answer);
 
-  return question && questionRow($, e, question, width);
+  if (!question || isDigitTaken) return null;
+  row.isDrawn = true;
+
+  return questionRow($, e, question, width);
 }
 
 /** The question of the row first. */

@@ -41,7 +41,7 @@ function verdictOf(shown: number, answered: number): FeedbackReport["verdict"] {
 
 export function feedbackReport(now: Date = new Date()): FeedbackReport {
   const outcomes = feedbackEvents(now).filter(
-    (e) => e.type === "feedback_answer" && e.via === "row"
+    (e) => e.type === "feedback_answer" && e.place === "row"
   );
   const groups = Map.groupBy(outcomes, (e) => `${e.kind} ${e.palVersion}`);
   const counts = [...groups.values()].map(countsOf);

@@ -5,11 +5,15 @@
  */
 
 import { asReminderLine } from "../core/prompt-text";
+import { isEnabled } from "../core/settings";
 import { type AdaptationRule, waitingDrafts } from "../opinions/adaptation-rules";
 import { withCurrentProject } from "../progress/project-names";
 import { type SkillCheck, skillCheckReport } from "./skill-check-report";
 
 const SUGGESTION_DAYS = 60;
+
+/** Claude Code draws no text that holds a control character, and a turned direction misleads. */
+const UNDRAWABLE = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu;
 
 type QuestionKind = "skill-fix" | "rule";
 
@@ -23,6 +27,10 @@ export interface Question {
   reasons: string[];
 }
 
+const drawable = (text: string) => asReminderLine(text).replace(UNDRAWABLE, " ");
+
+export const ruleQuestionId = (draft: string): string => `rule-${draft}`;
+
 function aboutSkill(skill: string, check: SkillCheck): Question {
   const { id, ts, suggestion, step, quote } = check;
 
@@ -31,10 +39,10 @@ function aboutSkill(skill: string, check: SkillCheck): Question {
     kind: "skill-fix",
     subject: id,
     askedSince: ts,
-    text: asReminderLine(`Would this fix the skill ${skill}? ${suggestion}`),
+    text: drawable(`Would this fix the skill ${skill}? ${suggestion}`),
     reasons: [
-      ...(step ? [`The step: ${asReminderLine(step)}`] : []),
-      ...(quote ? [`What happened: ${asReminderLine(quote)}`] : []),
+      ...(step ? [drawable(`The step: ${step}`)] : []),
+      ...(quote ? [drawable(`What happened: ${quote}`)] : []),
       "Your answer marks the suggestion right or wrong. The skill is not changed.",
     ],
   };
@@ -45,18 +53,18 @@ function aboutRule(draft: AdaptationRule): Question {
   const { cited, shown } = draft.draftedFrom ?? {};
 
   return {
-    id: `rule-${draft.id}`,
+    id: ruleQuestionId(draft.id),
     kind: "rule",
     subject: draft.id,
     askedSince: draft.createdAt,
-    text: asReminderLine(
+    text: drawable(
       `Should I follow this rule ${where}? ${draft.when}: ${draft.steering}`
     ),
     reasons: [
       ...(cited
         ? [`It comes from ${cited} of your newest ${shown} such corrections.`]
         : []),
-      ...draft.evidence.map(asReminderLine),
+      ...draft.evidence.map(drawable),
     ],
   };
 }
@@ -69,9 +77,13 @@ const suggestedFixes = (now: Date): Question[] =>
         .map((check) => aboutSkill(skill, check))
   );
 
+const draftedRules = (): Question[] =>
+  isEnabled("adaptationRules")
+    ? waitingDrafts().map((draft) => aboutRule(withCurrentProject(draft)))
+    : [];
+
 /** Newest first. */
 export const openQuestions = (now: Date = new Date()): Question[] =>
-  [
-    ...suggestedFixes(now),
-    ...waitingDrafts().map((draft) => aboutRule(withCurrentProject(draft))),
-  ].sort((a, b) => b.askedSince.localeCompare(a.askedSince));
+  [...suggestedFixes(now), ...draftedRules()].sort((a, b) =>
+    b.askedSince.localeCompare(a.askedSince)
+  );

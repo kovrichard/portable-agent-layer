@@ -7,6 +7,7 @@ import {
   feedbackNow,
   loadFeedback,
   onMessage,
+  onReply,
   openPane,
   PANE,
   row,
@@ -61,7 +62,7 @@ export const register: Register = (on) => {
   on("turn.complete", async ($, e, next) => {
     await refresh($);
 
-    if (isSomebodyThere) void loadFeedback($);
+    if (isSomebodyThere && e.agentId === undefined) await onReply($, e.answer);
 
     return next(e);
   });
@@ -88,7 +89,7 @@ export const register: Register = (on) => {
   on("ui.render", { component: "Pane", requestId: PANE }, feedbackPane);
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
-    const { hasSurvey, isWorking, view, bodyColumns } = e.props;
+    const { hasSurvey, isCollapsed, isWorking, view, bodyColumns } = e.props;
     row.isDrawn = false;
     const text = await read($, notice);
 
@@ -104,7 +105,7 @@ export const register: Register = (on) => {
       );
     }
 
-    if (isWorking || view.agentId) return next(e);
+    if (isCollapsed || isWorking || view.agentId) return next(e);
 
     return (await feedbackRow($, e, bodyColumns)) ?? next(e);
   });
