@@ -134,13 +134,14 @@ export function opinionEffect(
 
 export const EFFECT_WINDOW_DAYS = (2 * MAX_WINDOW_MS) / 86_400_000;
 
+/** The turns are of every project, so they say nothing about an opinion of one. */
 export function opinionEffectOf(
   rule: AdaptationRule,
   rules: AdaptationRule[],
   turns: Turn[],
   now: Date = new Date()
 ): OpinionEffect | null {
-  if (!isOpinion(rule) || !rule.kind || !rule.decidedAt) return null;
+  if (!isOpinion(rule) || rule.project || !rule.kind || !rule.decidedAt) return null;
   const opinionKinds = rules.filter(isOpinion).flatMap((r) => (r.kind ? [r.kind] : []));
 
   return opinionEffect(rule.kind, new Date(rule.decidedAt), turns, opinionKinds, now);

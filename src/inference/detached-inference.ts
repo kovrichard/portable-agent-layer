@@ -10,7 +10,7 @@
  *   spawnDetachedInference(
  *     import.meta.filename,                  // re-invokes this script
  *     ["--sentiment", sessionId, msgB64],    // mode flag + payload args
- *     "rating"                                // scope for logs
+ *     "reaction"                              // scope for logs
  *   );
  *
  * Payloads over a few KB should be passed via file path (write to tmp,

@@ -61,10 +61,11 @@ describe("a skill as it stood when it was loaded", () => {
     expect(loadedSkill("local", resolve(HOME, "repo"))?.text).toBe("the project's");
   });
 
-  test("a built-in command, a path and no name are no skill", () => {
+  test("a built-in command, a plugin's skill, a path and no name are no skill PAL can read", () => {
     skillFile("SKILL.md", "outside", "pal");
 
     expect(loadedSkill("clear", HOME)).toBeNull();
+    expect(loadedSkill("team:deploy", HOME)).toBeNull();
     expect(loadedSkill("..", HOME)).toBeNull();
     expect(loadedSkill(null, HOME)).toBeNull();
   });

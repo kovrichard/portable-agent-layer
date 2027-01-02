@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { eventsSince } from "../src/bronze/events";
+import { appendEvent, eventsSince } from "../src/bronze/events";
 import { contentFor } from "../src/bronze/evidence";
 import type { Message } from "../src/bronze/transcript";
 import { runStopHandlers } from "../src/hooks/lib/stop";
+import { addDraft, readRules } from "../src/opinions/adaptation-rules";
 import { sandboxContextRuleDirs } from "./lib/context-rule-dirs";
 import { removeOnceReleased } from "./lib/remove-once-released";
+import { draftInput, draftWaitingSince } from "./lib/rules";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { testHome } from "./lib/test-home";
 
@@ -97,14 +99,42 @@ describe("runStopHandlers — the final reply", () => {
   test("a reply that passes on a due reminder clears it for the day", async () => {
     await runStopHandlers(transcriptOf("ask", "draft"), {
       sessionId: "s-nudge",
-      lastAssistantMessage:
-        "Done. Learning analysis is due too: want me to run /pal-analyze?",
+      lastAssistantMessage: "Done. The audit is due too: want me to run /reaction-audit?",
     });
 
     const shown = JSON.parse(
       readFileSync(resolve(HOME, "cache", "nudges-shown.json"), "utf-8")
     );
-    expect(Object.keys(shown)).toEqual(["analyze"]);
+    expect(Object.keys(shown)).toEqual(["reaction-audit"]);
+  });
+
+  test("a reply that names a waiting rule draft is an event, unless nobody reads it", async () => {
+    const draft = addDraft(draftInput());
+    const stop = (entrypoint: string) => {
+      process.env.CLAUDE_CODE_ENTRYPOINT = entrypoint;
+
+      return runStopHandlers(transcriptOf("ask", `pal cli rule approve ${draft.id}`), {
+        sessionId: "s-draft",
+      });
+    };
+    await stop("sdk-cli");
+    expect(eventsSince("rule_draft_shown", new Date(0))).toEqual([]);
+    await stop("cli");
+
+    expect(eventsSince("rule_draft_shown", new Date(0))).toMatchObject([
+      { rule: draft.id },
+    ]);
+  });
+
+  test("a rule draft nobody answered lapses at the end of a turn", async () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    draftWaitingSince(daysAgo(20));
+
+    for (let n = 19; n > 11; n--)
+      appendEvent("turn", {}, { ts: daysAgo(n), session: `s${n}` });
+    await runStopHandlers(transcriptOf("ask", "the answer"), { sessionId: "s-lapse" });
+
+    expect(readRules().map((rule) => rule.status)).toEqual(["lapsed"]);
   });
 });
 

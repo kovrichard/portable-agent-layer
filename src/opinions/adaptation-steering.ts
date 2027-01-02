@@ -10,6 +10,7 @@ import {
   hookSessionId,
   type StopTurnPayload,
 } from "../core/hook-payload";
+import { asReminderLine } from "../core/prompt-text";
 import { isEnabled } from "../core/settings";
 import {
   type AdaptationRule,
@@ -56,11 +57,13 @@ function logFire(
   appendFileSync(ruleEventsPath(), `${lines.join("\n")}\n`);
 }
 
+const reminderLine = ({ steering }: AdaptationRule) => asReminderLine(`- ${steering}`);
+
 function withinBudget(rules: AdaptationRule[]): AdaptationRule[] {
   let size = REMINDER_HEADER.length + "<system-reminder>\n\n</system-reminder>".length;
 
   return rules.filter((rule) => {
-    size += rule.steering.length + 3;
+    size += reminderLine(rule).length + 1;
 
     return size <= REMINDER_MAX;
   });
@@ -78,7 +81,7 @@ export function promptRulesReminder(
   return [
     "<system-reminder>",
     REMINDER_HEADER,
-    ...fired.map((rule) => `- ${rule.steering}`),
+    ...fired.map(reminderLine),
     "</system-reminder>",
   ].join("\n");
 }

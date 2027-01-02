@@ -1,21 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { runPostToolHandlers } from "../src/hooks/lib/post-tool";
-import { appendEvent, readEvents, readTree } from "../src/progress/progress-tree";
+import { readEvents } from "../src/progress/progress-tree";
+import { renderNodeDetail } from "../src/progress/progress-tree-render";
 import {
   attach,
   attachments,
-  factoryEvent,
-  nodeHoldingTask,
-  OTHER_TASK,
   openNode,
   PR,
   paths,
   SESSION,
   sessionStart,
   startEachTestInAFreshHome,
-  TASK,
   tree,
 } from "./lib/progress-tree-auto-attach-fixture";
 
@@ -267,124 +264,17 @@ describe("one payload shape per agent", () => {
   });
 });
 
-describe("a started factory build attaches its task", () => {
-  const BUILD = "node /plugins/dark-factory/scripts/build.mjs";
+describe("a run of the retired dark factory", () => {
+  const OLD_RUN = "dark-factory:2026-10-20-some-task";
 
-  test("in the foreground", () => {
+  test("stays on the node it was recorded on, and starting its script records no other", () => {
     openNode();
-    runClaude(`${BUILD} ${TASK}`, "building...\n");
-    expect(attachments()).toEqual([["n1", "run", `dark-factory:${TASK}`]]);
-  });
-
-  test("in the background", () => {
-    openNode();
-    runClaude(`${BUILD} ${TASK} > /tmp/build.log 2>&1 &`, "", {
-      tool_input: {
-        command: `${BUILD} ${TASK} > /tmp/build.log 2>&1 &`,
-        run_in_background: true,
-      },
-    });
-    expect(attachments()).toEqual([["n1", "run", `dark-factory:${TASK}`]]);
-  });
-
-  test("a command that only names the script, like git add, attaches nothing", () => {
-    openNode();
-    runClaude(
-      "git add assets/plugins/dark-factory/scripts/build.mjs assets/plugins/dark-factory/scripts/roles.mjs"
-    );
-    runClaude("cat /plugins/dark-factory/scripts/build.mjs | head");
-    expect(attachments()).toEqual([]);
-  });
-
-  test("the same task is not attached twice", () => {
-    openNode();
-    runClaude(`${BUILD} ${TASK}`);
-    runClaude(`${BUILD} ${TASK}`);
-    expect(attachments()).toEqual([["n1", "run", `dark-factory:${TASK}`]]);
-  });
-});
-
-describe("the factory's PR reaches the node holding the task", () => {
-  test.each(["pr_opened", "pr_adopted"])("%s attaches at session start", (event) => {
-    nodeHoldingTask();
-    factoryEvent(event, TASK);
+    attach("n1", "run", OLD_RUN);
+    runClaude("node /plugins/dark-factory/scripts/build.mjs 2026-12-30-another-task");
     sessionStart();
-    expect(attachments()).toContainEqual(["n1", "pr", PR]);
-  });
 
-  test("goes to the node holding that task, not the active one", () => {
-    nodeHoldingTask("n1");
-    openNode("n2");
-    factoryEvent("pr_opened", TASK);
-    sessionStart();
-    const holders = attachments().filter(([, kind]) => kind === "pr");
-    expect(holders).toEqual([["n1", "pr", PR]]);
-  });
-
-  test("a task no node holds attaches nothing", () => {
-    nodeHoldingTask();
-    factoryEvent("pr_opened", OTHER_TASK, "https://github.com/acme/widgets/pull/7");
-    sessionStart();
-    expect(attachments().filter(([, kind]) => kind === "pr")).toEqual([]);
-  });
-
-  test("two tasks on one node reporting the same PR attach it once", () => {
-    nodeHoldingTask();
-    attach("n1", "run", `dark-factory:${OTHER_TASK}`);
-    factoryEvent("pr_adopted", TASK);
-    factoryEvent("pr_opened", OTHER_TASK);
-    sessionStart();
-    expect(attachments().filter(([, kind]) => kind === "pr")).toEqual([["n1", "pr", PR]]);
-  });
-
-  test("a missing factory log writes nothing and fails nothing", () => {
-    nodeHoldingTask();
-    const before = readEvents().length;
-    expect(() => sessionStart()).not.toThrow();
-    expect(readEvents()).toHaveLength(before);
-  });
-
-  test("a line that does not parse is skipped and the rest still count", () => {
-    nodeHoldingTask();
-    appendFileSync(paths.factoryLog, "{not json\n");
-    factoryEvent("pr_opened", TASK);
-    expect(() => sessionStart()).not.toThrow();
-    expect(attachments()).toContainEqual(["n1", "pr", PR]);
-  });
-
-  test("only the session's own scope is checked", () => {
-    nodeHoldingTask();
-    const elsewhere = resolve(paths.home, "elsewhere");
-    mkdirSync(elsewhere, { recursive: true });
-    appendEvent(
-      elsewhere,
-      "x1",
-      "open",
-      { title: "Other", parent: null },
-      undefined,
-      undefined,
-      SESSION
-    );
-    appendEvent(
-      elsewhere,
-      "x1",
-      "attach",
-      { kind: "run", ref: `dark-factory:${OTHER_TASK}` },
-      undefined,
-      undefined,
-      SESSION
-    );
-    factoryEvent("pr_opened", OTHER_TASK, "https://github.com/acme/widgets/pull/7");
-    sessionStart();
-    const other = readTree(elsewhere, undefined, SESSION).nodes.get("x1");
-    expect(other?.artifacts.filter((a) => a.kind === "pr")).toEqual([]);
-  });
-
-  test("the factory log is read without being changed", () => {
-    nodeHoldingTask();
-    factoryEvent("pr_opened", TASK);
-    const before = readFileSync(paths.factoryLog, "utf-8");
-    sessionStart();
-    expect(readFileSync(paths.factoryLog, "utf-8")).toEqual(before);
+    expect(attachments()).toEqual([["n1", "run", OLD_RUN]]);
+    const [node] = tree().nodes.values();
+    expect(renderNodeDetail(tree(), node)).toContain(`run ${OLD_RUN}`);
   });
 });

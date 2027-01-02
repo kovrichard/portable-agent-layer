@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { assets, palHome, platform } from "../core/paths";
+import { palHome, platform } from "../core/paths";
 
 const ENTRY = "SKILL.md";
 const MAX_FILES = 200;
@@ -19,20 +19,16 @@ export interface LoadedSkill {
   files: string[];
 }
 
-const isSkillName = (name: string) => /^[\w-]+(?::[\w-]+)?$/.test(name);
+/** A plugin's skill is named `plugin:skill`, and only the agent knows its folder. */
+const isSkillName = (name: string) => /^[\w-]+$/.test(name);
 
-/** The user's own folder first, as the agent looks; a plugin's skill is named `plugin:skill`. */
-function foldersFor(name: string, cwd: string): string[] {
-  const [plugin, pluginSkill] = name.split(":");
-  if (pluginSkill) return [resolve(assets.plugins(), plugin, "skills", pluginSkill)];
-
-  return [
-    resolve(platform.claudeDir(), "skills", name),
-    resolve(palHome(), "skills", name),
-    resolve(cwd, ".claude", "skills", name),
-    resolve(cwd, ".agents", "skills", name),
-  ];
-}
+/** The user's own folder first, as the agent looks. */
+const foldersFor = (name: string, cwd: string): string[] => [
+  resolve(platform.claudeDir(), "skills", name),
+  resolve(palHome(), "skills", name),
+  resolve(cwd, ".claude", "skills", name),
+  resolve(cwd, ".agents", "skills", name),
+];
 
 const isOwnEntry = (name: string) => !name.startsWith(".") && name !== "node_modules";
 

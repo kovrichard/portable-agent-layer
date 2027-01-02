@@ -28,10 +28,8 @@ function run(command: string, args: string[]) {
  * fails the moment a tool joins the registry without one.
  */
 const READ_ONLY_ARGS: Record<string, string[]> = {
-  analyze: ["--help"],
   interaction: ["report"],
   project: ["list"],
-  synthesize: ["--help"],
 };
 
 beforeAll(() => {
@@ -65,8 +63,7 @@ describe("pal cli <tool> — the tilde-free path to a built-in tool", () => {
  * the assertion Phase 2's doc rewrite actually rests on.
  */
 const WRITE_CASES: Record<string, string[]> = {
-  synthesize: ["--force", "--days", "7"],
-  analyze: ["--actionable"],
+  project: ["create", "demo", "--path", TOOL_DIR],
 };
 
 /** Two homes mean two registries, so their generated ids differ by design. */

@@ -49,6 +49,11 @@ export const CORRECTION_KINDS = [
   "other",
 ] as const satisfies readonly CorrectionKindName[];
 
+/** Empty for `other`, which has none. */
+export function kindMeaning(kind: string): string {
+  return NAMED_KINDS[kind as NamedKind] ?? "";
+}
+
 export interface CorrectionKind {
   kind: CorrectionKindName;
   suggested: string;

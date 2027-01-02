@@ -57,10 +57,13 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 
 | Event | Written when |
 | ----- | ------------ |
-| `inference_call` | PAL makes a model call of its own (`pal cli infer`, ratings, naming, …) |
+| `inference_call` | PAL makes a model call of its own (`pal cli infer`, reaction labels, naming, …) |
 | `advisor_call` | `pal cli advise` asks the tier or model the `advisor` setting names to review the session: prompt version, model, how many transcript entries were read, shortened or omitted, characters sent, and the failure (`off` when the setting refused it); the advice goes to the content store |
 | `advisor_rating` | `pal cli advise rate` records the user's verdict on one piece of advice: the `advisor_call` id and `useful` or `noise` |
-| `judge_call` | PAL asks a typed judgment (`judge()`: ratings, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
+| `judge_call` | PAL asks a typed judgment (`judge()`: reactions, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
+| `rule_draft` | One kind of correction came back often enough and PAL looked for a rule: the kind, how many corrections were counted against which number, and the outcome: `drafted` with the rule's id, `not-mistakes`, `already-covered`, `nothing-shared`, `already-answered` (the user refused, retired or has the same words), `unusable` or `failed` (no answer to use), or `overtaken` (another session's draft was waiting by then); the model's answer goes to the content store |
+| `rule_draft_shown` | A reply somebody reads names a waiting rule draft, at most once a day: the draft's id |
+| `rule_decision` | The user approves, denies, adds, moves or retires a rule or an opinion, or a draft nobody answered is `lapsed`: its id, the decision and where it applies |
 | `skill_check` | The work a skill was loaded for is over (the next skill, a new topic, at most 10 messages, or a day of silence; skills loaded with no work between them share it), looked at after a stop, at most every quarter hour and by one process at a time: the skill, a hash of its files at load time, how far the use was followed, what code counted, why a model was asked or not (`no-work` when nothing was done after the load), its verdict (could it be followed, was it useful, whose fault), model and cost. In shadow: read it with `pal cli skill checks`. The failing step and the suggested change go to the content store; what was counted and what was quoted are kept there as the ids of the events they stand in, with the ids of all the model was shown, so forgetting one of them reaches the check |
 | `pal_update` | A self-update runs or is skipped, including `pal cli update` |
 | `pal_heartbeat` | The daily heartbeat is sent, fails or is skipped, with the exact payload sent |
@@ -68,6 +71,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | `memory_move` | Recorded data is backed up, moved, rolled back, refused, undone or swept by a migration: counts, hash total and the manifest or archive name; the paths go to the content store |
 | `prune` | A backup or a raw transcript copy is deleted under `retention`, by the stop hook, a collect, `pal cli backups prune` or `pal cli content prune`: its store, size, outcome and the window applied; the path goes to the content store |
 | `commitment` | An ISC is kept, dropped, reopened or snoozed, from the CLI or the control room |
+| `work_stale` | PAL closes a project's items nobody returned to (`closed`), says on its first pass what it would close (`announced`), or the user takes a pass back (`undone`): how many items, and for PAL's own two the limit in worked days and the two counts it was learned from; the item ids go to the content store |
 | `entity_first_seen` | A person, company, idea or research topic first enters the knowledge store |
 | `discord_nag` | The Discord bot reports a nag or its answer through `pal cli events discord-nag` |
 | `repo_state` | Every prompt in a git checkout: the commit, branch and count of uncommitted files the prompt starts from |
@@ -84,6 +88,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Web search / fetch domain | `tool_call.host` |
 | MCP server | `tool_call.mcpServer` |
 | Time to answer a permission prompt | `tool_call.promptWaitSec` |
+| Mood, and whether PAL would have given the agent a hint about it | `turn.mood`, `turn.wouldHint`; the hint goes to the content store word for word, as `hint`. `turn.hinted` is true only on turns from when PAL still sent hints, which carry no `turn.wouldHint` |
 | Time back after a notification | `turn.backAfterSec` |
 | Language, pasted size, images, slash command | `turn.language`, `turn.pastedChars`, `turn.images`, `turn.command` |
 | Response mode, prompt-to-reply time | `reply.mode`, `reply.latencySec` |

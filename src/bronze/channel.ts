@@ -46,6 +46,17 @@ function ownChannel(
   return lines.findLast((line) => line.sha256 === sha)?.channel;
 }
 
+/**
+ * Whether nobody reads a session's replies: `claude -p`, or an Agent SDK app that
+ * names no channel it passes them on to. Claude Code alone says how it was started.
+ * https://code.claude.com/docs/en/headless
+ */
+export function isHeadless(entrypoint: unknown, channel: unknown): boolean {
+  if (typeof entrypoint !== "string") return false;
+
+  return entrypoint === "sdk-cli" || (entrypoint.startsWith("sdk-") && !channel);
+}
+
 export function currentChannel(
   prompt?: string,
   env: NodeJS.ProcessEnv = process.env

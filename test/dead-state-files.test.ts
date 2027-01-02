@@ -31,10 +31,14 @@ describe("files no PAL reads any more", () => {
   test.each([
     "memory/state/last-handoff.json",
     "memory/state/signal-cache.json",
+    "memory/state/synthesis.json",
     "memory/state/pending-failure.d1e3.json",
     "memory/signals/token-usage.jsonl",
     "cache/algorithm-runs.json",
+    "cache/synthesis.json",
     "state/algorithm-review.json",
+    "state/captured-learnings.json",
+    "state/last-analyze.json",
   ])("removes %s", (path) => {
     write(at(path), "{}");
 
@@ -46,10 +50,19 @@ describe("files no PAL reads any more", () => {
   test("the clean-up names what it removes", () => {
     for (const named of [
       "ALGORITHM run cache",
-      "last algorithm review",
+      "last algorithm review and learning analysis",
+      "count of summarized sessions",
+      "rating averages",
       "content folder",
     ])
       expect(deadStateFiles().description).toContain(named);
+  });
+
+  test("keeps the ratings and the patterns older versions recorded", () => {
+    write(at("records", "ratings", "ratings.jsonl"), '{"rating":8}\n');
+    write(at("memory", "wisdom", "state", "graduated.json"), "{}");
+
+    expect(deadStateFiles().find()).toEqual([]);
   });
 
   test("removes the threads file once every open thread is in the progress tree", () => {

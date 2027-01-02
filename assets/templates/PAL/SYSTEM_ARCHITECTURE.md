@@ -58,7 +58,7 @@ PAL is built around a universal pattern for accomplishing any task: **Current St
 
 Everything feeds back into improving The Algorithm:
 - The **Memory System** captures signals from every interaction
-- The **Hook System** detects sentiment, ratings, and behavioral patterns
+- The **Hook System** labels how the user received each reply and measures their turns
 - The **Adaptation System** turns the user's corrections into rules and standing opinions
 
 ### 4. Scaffolding > Model
@@ -143,9 +143,9 @@ Skills are active orchestrators, not passive documentation:
 **Automatic capture and preservation of valuable work.**
 
 Every session, every insight, every decision — captured automatically:
-- Session summaries kept as project history
-- Ratings tracked (explicit and implicit)
-- Corrections drafted into rules for the user to approve
+- Where each session stopped, kept in the progress tree
+- Reactions to each reply labelled: corrected, praised, approved, …
+- Corrections counted, and a rule drafted for the user to approve when one kind keeps coming back
 
 ### 13. Permission to Fail
 
@@ -216,7 +216,7 @@ When the work a skill was loaded for is over, PAL counts in the background what 
 │                     │    - Prompt context (one merged system-reminder):
 │                     │      contextual steering, skill trigger matches,
 │                     │      approved rules, entity cards
-│                     │    - Rating capture (explicit/implicit)
+│                     │    - Reaction label (detached)
 │                     │    - Session naming (first prompt)
 └─────────────────────┘
 
@@ -231,13 +231,13 @@ When the work a skill was loaded for is over, PAL counts in the background what 
 ┌─────────────────────┐
 │       Stop          │──► StopOrchestrator.ts → runStopHandlers()
 │                     │    Detached (inference-bearing, fire-and-forget):
-│                     │    - Session intelligence (title, summary, insights, stopped-at)
+│                     │    - Entity extraction, agenda
 │                     │    Concurrent (Promise.allSettled):
 │                     │    - Work session capture
+│                     │    - Session note (stopped-at copied from the closing line)
 │                     │    - Project touch / history
 │                     │    - Persist last exchange (compaction recall)
-│                     │    - Cache last response (rating correlation)
-│                     │    - Synthesis pipeline
+│                     │    - Cache last response (for the next reaction label)
 │                     │    - Desktop notify
 │                     │    - Write context digests (semi-static sources)
 │                     │    - Auto-backup
@@ -259,7 +259,7 @@ Every agent's turns are measured and its replies filed under the session id the 
 | Cursor | `beforeSubmitPrompt` → `additional_context`, undocumented | `afterAgentResponse` `text` (`AgentResponse.ts`) |
 | Copilot CLI | `userPromptTransformed` → `modifiedTransformedPrompt` (`PromptTransformed.ts`) | `agentStop` transcript |
 
-The Copilot CLI drops what its `userPromptSubmitted` hook returns, so that hook only measures the turn and parks the context; `userPromptTransformed` fires next and appends it to the prompt the model receives. It also writes the reply to the `agentStop` transcript only after that hook returns, so a stop whose transcript still ends on the user's message hands off to a detached `StopDeferred.ts`, which waits for the reply before running the stop handlers. Cursor documents no context field on `beforeSubmitPrompt`, so PAL offers `additional_context` there but logs no interaction hint as sent until it is shown to reach the model; its documented context channel is session start. cursor-agent also runs every hook in `~/.claude/settings.json`, so when PAL's own Cursor hooks are installed, the copy registered with `--agent=claude` exits at once (`lib/cursor-shadow.ts`) and each Cursor event runs PAL once. `test/agent-turns.test.ts` and `test/agent-turns.spawn.test.ts` hold each agent to this table.
+The Copilot CLI drops what its `userPromptSubmitted` hook returns, so that hook only measures the turn and parks the context; `userPromptTransformed` fires next and appends it to the prompt the model receives. It also writes the reply to the `agentStop` transcript only after that hook returns, so a stop whose transcript still ends on the user's message hands off to a detached `StopDeferred.ts`, which waits for the reply before running the stop handlers. Cursor documents no context field on `beforeSubmitPrompt`, so PAL offers `additional_context` there without knowing whether it reaches the model; its documented context channel is session start. cursor-agent also runs every hook in `~/.claude/settings.json`, so when PAL's own Cursor hooks are installed, the copy registered with `--agent=claude` exits at once (`lib/cursor-shadow.ts`) and each Cursor event runs PAL once. `test/agent-turns.test.ts` and `test/agent-turns.spawn.test.ts` hold each agent to this table.
 
 ### Design Principles
 
@@ -300,9 +300,9 @@ The user's data sits in four folders under `~/.pal/`. Each holds one kind of dat
 | Folder | Holds | Export | Backup before a layout move |
 |---|---|---|---|
 | `memory/` | What PAL learned and recalls: knowledge, opinions, wisdom, adaptation rules, who the user is and their machines | yes | yes |
-| `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, ratings, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
+| `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
 | `work/` | The user's work, one folder per store: projects with their session history (`projects/`), history from unregistered folders (`unbound-history/`), the progress tree, task ISAs (`tasks/`), scheduled prompts (`schedules/`) | yes | yes |
-| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
+| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks, the day stale items were last closed and whether closing was announced. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
 
 Beside them, `settings.json` is the user's configuration, `cache/` holds what is rebuilt on the next read, and `backups/` holds the archives and manifests that migrations write.
 
@@ -317,10 +317,10 @@ memory/
 ├── relationship/
 │   └── opinions-context.md        # Approved opinions, rendered for native loading
 │
-└── learning/failures/             # Low-rating captures from older versions, no longer written
+└── learning/failures/             # Low-rating captures from older versions, no longer written or read
 
 records/                           # What happened, one folder per store
-├── ratings/ratings.jsonl          # Explicit + implicit ratings
+├── ratings/ratings.jsonl          # 1 to 10 ratings from older versions, no longer written or read
 └── ...                            # ledger, claim checks, labelled turns, rule events, reflections, ...
 
 work/                              # The user's work, one folder per store
@@ -334,26 +334,56 @@ work/                              # The user's work, one folder per store
 ```
 Session interaction
   │
-  ├─► [Prompt] Rating capture ──► records/ratings/ratings.jsonl
+  ├─► [SessionStart, the day's first] Items nobody returns to ──► closed as stale in work/progress-tree/events.jsonl
   │
-  ├─► [Stop] Session intelligence (Haiku) ──► projects/<slug>/ history, progress-tree stopped-at
+  ├─► [Stop] Session note (no model) ──► progress-tree stopped-at, projects/<slug>/ history
   │
-  ├─► [Stop] Correction check ──► adaptation/ rule drafts, approved with `pal cli rule`
-  │
-  └─► [Stop] Synthesis ──► cache/synthesis.json (read by the control room)
+  └─► [Prompt] Reaction labels ──► records/labelled-turns/, corrections counted per kind of mistake
 ```
+
+### Items Closed as Stale
+
+The progress tree (`pal cli progress`) closes an item by itself when nobody returns to it. Closed as stale is a state of its own, not finished: it leaves the lists and the session text, nothing that counts finished work counts it, and its tickets stay as they are.
+
+- **When.** After a number of days on which the item's project was worked on and nobody touched the item or anything under it. Calendar days do not count, so a project at rest closes nothing. A day is the user's own, in the timezone of PAL's settings, and UTC without one.
+- **The limit is learned.** Over all projects, each time an unfinished item was left alone is one case. After `d` such days the chance of a return is (cases of `d` or more days that ended with a return + 1) / (cases of `d` or more days + 2), and the limit is the first `d` from 5 to 60 where it is below 5%. Without history it is 60.
+- **What counts as a return.** Someone's work: open, enter, park, wait, done, a hand-written stopped, decide, attach (commits PAL attached included), follow-up. What PAL writes by itself does not count and makes no worked day: where git stood, how a PR ended, the note at a session's end, a closing.
+- **Never closed.** What waits on the user, what a session is on (the one starting, or one that wrote in the last two hours), what has a pull request PAL has not recorded as merged or closed, what has a follow-up due today or later, and what has an open item under it.
+- **Coming back.** Entering a closed item, recording on it, or opening something under it brings it back with all its notes, and counts as a return in the limit. The note at a resumed session's end brings it back too, but does not count as a return.
+- **Taking a pass back.** `pal cli progress stale --undo` opens everything the newest pass closed in this project, or with `--all` in every project, as it was. The undo names the pass and its items, so it holds whatever the clocks of two machines say, and when both had closed the same item. It is not a return, so the limit stays, and the items stay open until someone works on them and leaves them alone again. Running it again takes back the pass before.
+
+It runs at the first session start of the day, over every project. Each project's closings are one line of its log and one `work_stale` event in bronze. The next session of a project says how many were closed; `pal cli progress stale` shows the limit, the numbers behind it and the closed items, and `--preview` what the next pass would close.
+
+**The first pass only announces.** Where no pass has ever closed anything, the first one that would close something closes nothing: that session tells the user how many items it would be, how to see them and how to stop it. Nothing closes before a whole day the user worked on, in their own timezone, and at least 24 hours have passed since. `pal cli settings set dynamicContext.closeStaleItems false` turns closing off.
+
+**Why there was no shadow phase.** A new rule normally runs in shadow mode first, with its verdicts recorded and nothing acting on them. This one went live without that: it was backtested on months of real history, with the limit learned from the data before a date and its closings checked against what was returned to after it, and its first pass only announces. Every closing can be taken back.
 
 ### Opinion Lifecycle
 
 ```
-A rule the user states            A correction PAL detects
+A rule the user states            A kind of mistake the user keeps correcting
   │                                 │
-  └─► pal cli rule add-opinion      └─► rule draft ──► pal cli rule opinion <id>
+  └─► pal cli rule add-opinion      └─► rule draft ──► pal cli rule approve <id>
                 │                                 │
-                └────────► adaptation/ opinion ◄──┘
+                └────► opinion, rules.jsonl ◄─────┘
                                   │
-                                  └─► relationship/opinions-context.md, loaded natively every session
+                                  ├─► everywhere: relationship/opinions-context.md, loaded natively every session
+                                  └─► one project: the session-start reminder, in that project's sessions only
 ```
+
+A correction costs no drafting call. Code counts the confirmed corrections of each kind since PAL last looked at it (`src/opinions/draft-due.ts`). When a kind reaches its number, 20 at first, and no draft waits for an answer, one call on the medium tier reads its newest 20 corrections next to the user's rules, and drafts one rule or says why there is none: most of them correct no mistake, a rule covers them already, or they share nothing one instruction could prevent. Either way the count starts again. A no to a draft doubles the number of its kind, up to 160, and a yes halves it, down to 10. The draft applies in one project when every correction it cites comes from there, otherwise everywhere. Every look is a `rule_draft` event, every answer a `rule_decision` event, and the number is derived from the two. Drafts from before this (`set-aside`) wait for nothing.
+
+The model is told which rules are in force, refused or retired. A refused rule closes its topic; a retired one bars only the same rule, so a clearly different one may be drafted. Code has the last word on repeats: a draft in the exact words of a rule the user refused, retired or already has where the draft would apply is dropped (`already-answered`). Approving a draft whose words an opinion already has closes the draft and adds no double.
+
+A waiting draft is in `pal cli rule list` and the control room, and the agent tells the user about it (`src/context/draft-reminders.ts`): in the next session, then after 1, 2 and 4 more days of work. It lapses after 8 days of work without an answer, so one that nobody answers holds the others back for about 15 such days. Three things keep this honest:
+
+- **Only a reply somebody reads counts as shown** (`rule_draft_shown`). A headless Claude Code session (`claude -p`, or an SDK app that names no channel) and an unattended run neither get the reminder nor use it up. The other agents do not say that they run headless, so their replies count.
+- **Days are days the user worked**: those with a message or a session start outside headless sessions. A holiday uses up none.
+- **A lapse is no answer.** It is a `rule_decision` event with the decision `lapsed`. The draft stays on record and can still be approved or denied; the number of its kind stays as it is, and its corrections are counted again from the lapse.
+
+This went live without shadow mode, which departs from PAL's principle that a new prompt first runs without effect until it passes a backtest (principle 4 in the repository's `AGENTS.md`). The reason: a draft steers nothing until the user says yes, so the worst a bad one does is ask a needless question. Before it shipped, the prompt passed its eval (`eval/rule-drafter`) and was replayed once over real corrections. What neither shows is how often a user says yes; the `rule_decision` events will.
+
+An opinion applies everywhere unless it is saved with `--project`; `pal cli rule scope <id>` moves it. It names its project by slug and never by path, so it follows the project to another machine and through a rename. There is no limit on how many opinions there are or how long they are: `pal cli rule list` and `add-opinion` show what they add to a session, and warn when that is more than everything else PAL loads at session start.
 
 ---
 
@@ -365,14 +395,14 @@ A rule the user states            A correction PAL detects
 - CLAUDE.md / AGENTS.md — identity, modes, context routing table
 - Loaded once per session, always available, never re-fetched
 
-**Tier 2 — Semi-static** (pre-compiled at previous session stop, loaded natively):
-- Opinions, steering rules
+**Tier 2 — Semi-static** (pre-compiled at previous session stop and after every decision on a rule, loaded natively):
+- Opinions that apply everywhere, steering rules
 - Written to disk by `writeContextDigests()` at Stop time
 - Loaded natively per-agent: `@imports` in CLAUDE.md (Claude Code), `instructions[]` in opencode config, `.mdc` rules in `~/.cursor/rules/` (Cursor), `.instructions.md` in `~/.copilot/instructions/` (Copilot), always-on rules in `~/.gemini/config/plugins/pal/rules/` (Antigravity)
 - Content is global/user-level — safe to pre-compile (not project-scoped)
 
 **Tier 3 — Dynamic** (injected fresh each session by LoadContext hook):
-- Scope rules of the project's mode, progress tree, active projects
+- Scope rules of the project's mode, the project's own opinions, progress tree, active projects
 - Changes per-session or is project-scoped — can't be pre-compiled
 - Injected as `<system-reminder>` block via stdout
 - Each section independently toggleable in `~/.pal/settings.json → dynamicContext`, except the scope rules, which `mode` chooses
@@ -390,13 +420,18 @@ LoadContext.ts
   │
   └─► Build system-reminder (dynamic sections only):
       1. Scope rules of the project's mode (first, so a cut-off reminder still has them)
-      2. loadAtStartup files (user-configured)
-      3. Progress tree
-      4. Due nudges (learning analysis; Cursor only)
-      5. Opinions (Codex only; other agents load them natively)
-      6. Active projects
-      7. Steering rules (Codex only)
+      2. Opinions of this project only (every agent; see below for a compaction)
+      3. loadAtStartup files (user-configured)
+      4. Progress tree
+      5. Due nudges (a waiting rule draft; Cursor only)
+      6. Opinions that apply everywhere (Codex only; other agents load them natively)
+      7. Active projects
+      8. Steering rules (Codex only)
 ```
+
+After a compaction only Claude Code and Codex run the session-start hook again, and get a shorter reminder: the scope rules, this project's opinions and where the work stands. opencode builds the full reminder anew for every message, so it never loses it. Cursor, Copilot and Antigravity keep what the compaction summary kept.
+
+For Copilot the reminder is also written to `~/.copilot/instructions/pal-session.instructions.md`, without this project's opinions, because Copilot loads that file in every folder.
 
 ### Injection Budget
 
@@ -406,8 +441,13 @@ Design rules for anything injected by a hook (Tier 3 and per-prompt reminders):
 - Stay under 10,000 characters per hook output.
 - Put what matters most in the first 2,000 characters, in case a future change crosses the cap.
 - Measure before adding a section: pipe a SessionStart payload into `LoadContext.ts` and count the bytes.
+- A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`HOOK_OUTPUT_LIMIT` in `src/context/compact-recall.ts`).
 
-Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them. Other agents' limits are not documented here; check them before relying on the same budget.
+Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them.
+
+Codex [shortens a hook's `additionalContext`](https://learn.chatgpt.com/docs/hooks) above about 2,500 tokens (four bytes each), and its reminder also carries the everywhere opinions and the steering rules. So PAL's session-start hook sets `additionalContextLimit` to 20,000 tokens in `hooks.codex.json` (2027-01-02: thirty opinions already passed the default). Codex asks the user to trust a hook again whenever its entry changes, and skips it until then, so change that number rarely.
+
+Other agents' limits are not documented here; check them before relying on the same budget.
 
 ### On-Demand Context
 
@@ -419,7 +459,7 @@ Everything else loads via the routing table in CLAUDE.md. The AI reads files onl
 
 ### Subscription-First Model
 
-PAL's background inference (session naming, summaries, correction checks, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
+PAL's background inference (session naming, correction checks, entity extraction, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
 
 ### Routing Table
 

@@ -15,7 +15,7 @@ import { type LedgerFilter, ledgerFiles, parseSince } from "../ledger/query";
 import { ledgerView } from "../ledger/view";
 import { attention, markRead } from "./attention";
 import { calibrateRead, calibrateWrite } from "./calibrate";
-import { agenda, agentsAtWork, board, signal, summary } from "./data";
+import { agenda, agentsAtWork, board, summary } from "./data";
 import { projectDetail } from "./detail";
 import { matrix } from "./matrix";
 import { type PrefUpdate, readPrefs, validatePrefs, writePrefs } from "./prefs";
@@ -345,12 +345,7 @@ async function prefsWrite(request: Request): Promise<Response> {
   return failure ? json({ error: failure }, 400) : json(writePrefs(body as PrefUpdate));
 }
 
-const PAGE_DECISIONS: readonly PageDecision[] = [
-  "approved",
-  "denied",
-  "opinion",
-  "retired",
-];
+const PAGE_DECISIONS: readonly PageDecision[] = ["approved", "denied", "retired"];
 
 /** Decide a rule draft or retire a rule — the same rules `pal cli rule` reaches. */
 async function ruleWrite(request: Request): Promise<Response> {
@@ -385,7 +380,6 @@ const READS: Record<string, (url: URL) => Response | Promise<Response>> = {
   "/api/matrix": () => json(matrix()),
   "/api/board": () => json(board()),
   "/api/work": () => json(inProgressWork(openWork())),
-  "/api/signal": () => json(signal()),
   "/api/agents": (url) => withFilter(url, agentsAtWork),
   "/api/ledger": (url) => withFilter(url, ledgerView),
   "/api/project": (url) => oneProject(url.searchParams.get("slug")),

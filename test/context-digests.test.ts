@@ -25,6 +25,28 @@ beforeEach(() => {
   Object.assign(process.env, AGENT_DIR_VARS);
 });
 
+test("a file that cannot be written is returned and does not stop the files after it", () => {
+  const blocked = resolve(AGENT_DIR_VARS.PAL_CURSOR_DIR, "rules", "pal-steering.mdc");
+  mkdirSync(blocked, { recursive: true });
+  mkdirSync(AGENT_DIR_VARS.PAL_COPILOT_DIR, { recursive: true });
+  mkdirSync(PLUGIN_DIR, { recursive: true });
+
+  expect(writeContextDigests()).toEqual([blocked]);
+
+  const copilot = ["instructions", "pal-steering.instructions.md"];
+  expect(existsSync(resolve(AGENT_DIR_VARS.PAL_COPILOT_DIR, ...copilot))).toBe(true);
+  expect(existsSync(resolve(PLUGIN_DIR, "rules", "pal-steering.md"))).toBe(true);
+});
+
+test("an agent whose rules folder cannot be created has its file returned", () => {
+  mkdirSync(AGENT_DIR_VARS.PAL_CURSOR_DIR, { recursive: true });
+  writeFileSync(resolve(AGENT_DIR_VARS.PAL_CURSOR_DIR, "rules"), "a file");
+
+  expect(writeContextDigests()).toEqual([
+    resolve(AGENT_DIR_VARS.PAL_CURSOR_DIR, "rules", "pal-steering.mdc"),
+  ]);
+});
+
 describe("writeContextDigests for Antigravity", () => {
   test("writes each source as an always-on rule in the PAL plugin", () => {
     mkdirSync(PLUGIN_DIR, { recursive: true });

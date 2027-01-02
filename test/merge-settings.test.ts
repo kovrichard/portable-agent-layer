@@ -309,19 +309,16 @@ describe("PAL's plugin marketplace", () => {
   });
   const template = {
     extraKnownMarketplaces: marketplace("/pkg"),
-    enabledPlugins: { "dark-factory@pal": true },
+    enabledPlugins: { "pal-status@pal": true },
   };
 
-  test("the shipped template registers the package as a marketplace with dark-factory off", () => {
+  test("the shipped template registers the package as a marketplace with its status plugin on", () => {
     const shipped = loadSettingsTemplate(
       resolve(import.meta.dir, "../assets/templates/settings.claude.json"),
       "/pkg"
     );
     expect(shipped.extraKnownMarketplaces).toEqual(marketplace("/pkg"));
-    expect(shipped.enabledPlugins).toEqual({
-      "dark-factory@pal": false,
-      "pal-status@pal": true,
-    });
+    expect(shipped.enabledPlugins).toEqual({ "pal-status@pal": true });
   });
 
   test("install adds the marketplace and the plugin beside the user's own", () => {
@@ -338,7 +335,7 @@ describe("PAL's plugin marketplace", () => {
     });
     expect(merged.enabledPlugins).toEqual({
       "other@mine": true,
-      "dark-factory@pal": true,
+      "pal-status@pal": true,
     });
   });
 
@@ -350,12 +347,12 @@ describe("PAL's plugin marketplace", () => {
     expect(merged.extraKnownMarketplaces).toEqual(marketplace("/pkg"));
   });
 
-  test("a user who disabled dark-factory keeps it disabled", () => {
+  test("a user who disabled the plugin keeps it disabled", () => {
     const merged = mergeSettings(
-      { enabledPlugins: { "dark-factory@pal": false } },
+      { enabledPlugins: { "pal-status@pal": false } },
       template
     );
-    expect(merged.enabledPlugins).toEqual({ "dark-factory@pal": false });
+    expect(merged.enabledPlugins).toEqual({ "pal-status@pal": false });
   });
 
   test("uninstall removes only PAL's entries", () => {
@@ -365,7 +362,7 @@ describe("PAL's plugin marketplace", () => {
           ...marketplace("/pkg"),
           mine: { source: { source: "github", repo: "a/b" } },
         },
-        enabledPlugins: { "dark-factory@pal": true, "other@mine": true },
+        enabledPlugins: { "pal-status@pal": true, "other@mine": true },
       },
       template
     );
@@ -379,30 +376,5 @@ describe("PAL's plugin marketplace", () => {
     const cleaned = unmergeSettings(mergeSettings({}, template), template);
     expect(cleaned).not.toHaveProperty("extraKnownMarketplaces");
     expect(cleaned).not.toHaveProperty("enabledPlugins");
-  });
-});
-
-describe("env variables from the settings template", () => {
-  const template = { env: { DARK_FACTORY_HOME: "/home/pal/dark-factory" } };
-
-  test("install adds the variable beside the user's own", () => {
-    const merged = mergeSettings({ env: { EDITOR: "vim" } }, template);
-    expect(merged.env).toEqual({
-      EDITOR: "vim",
-      DARK_FACTORY_HOME: "/home/pal/dark-factory",
-    });
-  });
-
-  test("a user who moved the factory keeps their location", () => {
-    const merged = mergeSettings({ env: { DARK_FACTORY_HOME: "/elsewhere" } }, template);
-    expect(merged.env).toEqual({ DARK_FACTORY_HOME: "/elsewhere" });
-  });
-
-  test("uninstall removes only PAL's variable", () => {
-    const cleaned = unmergeSettings(
-      { env: { EDITOR: "vim", DARK_FACTORY_HOME: "/home/pal/dark-factory" } },
-      template
-    );
-    expect(cleaned.env).toEqual({ EDITOR: "vim" });
   });
 });

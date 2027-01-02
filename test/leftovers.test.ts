@@ -62,6 +62,50 @@ describe("Claude Code Grep()/Glob() rules", () => {
   });
 });
 
+describe("the retired dark-factory plugin in Claude Code's settings", () => {
+  const ID = "claude-dark-factory-plugin";
+  const settingsFile = () => at(".claude", "settings.json");
+
+  test.each([true, false])(
+    "set to %p, goes alone: PAL's other plugin and the user's own stay",
+    (enabled) => {
+      const kept = {
+        "pal-status@pal": true,
+        "formatter@mine": true,
+        "dark-factory@mine": false,
+      };
+      write(settingsFile(), {
+        enabledPlugins: { "dark-factory@pal": enabled, ...kept },
+        model: "keep",
+      });
+
+      expect(cleanUp(ID)).toEqual(["enabledPlugins.dark-factory@pal"]);
+      expect(json(settingsFile())).toEqual({ enabledPlugins: kept, model: "keep" });
+    }
+  );
+
+  test("takes the empty list with it", () => {
+    write(settingsFile(), {
+      enabledPlugins: { "dark-factory@pal": true },
+      model: "keep",
+    });
+
+    cleanUp(ID);
+
+    expect(json(settingsFile())).toEqual({ model: "keep" });
+  });
+
+  test.each([
+    ["no settings", null],
+    ["no plugins", { model: "keep" }],
+    ["only other plugins", { enabledPlugins: { "formatter@mine": true } }],
+  ])("with %s there is nothing to do", (_name, settings) => {
+    if (settings) write(settingsFile(), settings);
+
+    expect(leftover(ID).find()).toEqual([]);
+  });
+});
+
 describe("PROJECTS.md loaded at startup", () => {
   test("removes it and keeps the other startup files", () => {
     write(at("home", "memory", "pal-settings.json"), {
@@ -160,6 +204,8 @@ describe("allow rules for retired pal cli verbs", () => {
           "Bash(pal cli relationship-note *)",
           "Bash(pal cli wisdom-frame *)",
           "Bash(pal cli algorithm-reflect *)",
+          "Bash(pal cli analyze *)",
+          "Bash(pal cli synthesize *)",
         ],
       },
       model: "keep",
@@ -175,13 +221,15 @@ describe("allow rules for retired pal cli verbs", () => {
     });
 
     expect(leftover("retired-verb-rules").description).toContain(
-      "thread, algorithm-reflect, algorithm-synthesize — those commands are gone"
+      "algorithm-synthesize, analyze, synthesize — those commands are gone"
     );
     expect(cleanUp("retired-verb-rules")).toEqual([
       "Bash(pal cli thread *)",
       "Bash(pal cli relationship-note *)",
       "Bash(pal cli wisdom-frame *)",
       "Bash(pal cli algorithm-reflect *)",
+      "Bash(pal cli analyze *)",
+      "Bash(pal cli synthesize *)",
       "command(pal cli thread)",
       "command(pal cli algorithm-synthesize)",
     ]);

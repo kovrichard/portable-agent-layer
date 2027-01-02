@@ -9,33 +9,33 @@ import {
 import {
   addDraft,
   addOpinion,
-  type DraftInput,
   decideRule,
   retireRule,
 } from "../src/opinions/adaptation-rules";
+import { draftInput } from "./lib/rules";
 import { freshTestDir } from "./lib/test-home";
 
 beforeEach(() => {
   process.env.PAL_HOME = freshTestDir(import.meta.file);
 });
 
-const draft: DraftInput = {
-  when: "The user proposes a design and asks for an opinion",
-  trigger: { side: "prompt", pattern: "what do you think" },
-  steering: "Give a verdict; when you disagree, give an alternative.",
-  evidence: ["The user had to ask for an alternative twice."],
-};
+const draft = draftInput();
 
-const decisions = () =>
-  eventsSince("rule_decision", new Date(0)).map((e) => [e.rule, e.decision]);
+const recorded = () => eventsSince("rule_decision", new Date(0));
+const decisions = () => recorded().map((e) => [e.rule, e.decision]);
 
 describe("every rule decision is an event in bronze", () => {
-  test("approving a draft records the rule and the decision", () => {
-    const { id } = addDraft(draft);
+  test("approving a draft records the rule, the decision and where it applies", () => {
+    const everywhere = addDraft(draft);
+    const inShop = addDraft({ ...draft, project: "shop" });
 
-    decideRule(id, "approved");
+    decideRule(everywhere.id, "approved");
+    decideRule(inShop.id, "approved");
 
-    expect(decisions()).toEqual([[id, "approved"]]);
+    expect(recorded().map((e) => [e.rule, e.decision, e.scope])).toEqual([
+      [everywhere.id, "approved", null],
+      [inShop.id, "approved", "shop"],
+    ]);
   });
 
   test("denying a draft records it", () => {
@@ -44,14 +44,6 @@ describe("every rule decision is an event in bronze", () => {
     decideRule(id, "denied");
 
     expect(decisions()).toEqual([[id, "denied"]]);
-  });
-
-  test("keeping a draft as an opinion records it", () => {
-    const { id } = addDraft({ ...draft, trigger: undefined, kind: "no-verdict" });
-
-    decideRule(id, "opinion");
-
-    expect(decisions()).toEqual([[id, "opinion"]]);
   });
 
   test("retiring an approved rule records it", () => {
@@ -74,7 +66,7 @@ describe("every rule decision is an event in bronze", () => {
       evidence: [],
     });
 
-    expect(result.ok && decisions()).toEqual([[result.ok && result.rule.id, "added"]]);
+    expect(decisions()).toEqual([[result.rule.id, "added"]]);
   });
 
   test("a refused decision records nothing", () => {

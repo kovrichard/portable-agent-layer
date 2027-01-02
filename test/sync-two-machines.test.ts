@@ -1,19 +1,30 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeDir } from "../src/bronze/bronze";
+import { appendEvent } from "../src/bronze/events";
 import { appendImportLog } from "../src/bronze/import-log";
+import { projectOpinions } from "../src/context/project-opinions";
 import { writeContextDigests } from "../src/hooks/handlers/context-digests";
 import { queueForReview, type ReviewItem } from "../src/knowledge/entity-extraction";
 import { pendingReviews, rejectReview } from "../src/knowledge/entity-review";
-import { readCandidates, recordCandidate } from "../src/opinions/adaptation-candidates";
-import { addDraft, decideRule, readRules } from "../src/opinions/adaptation-rules";
+import {
+  addDraft,
+  addOpinion,
+  decideRule,
+  readRules,
+} from "../src/opinions/adaptation-rules";
 import { appendTurn, readTurns } from "../src/opinions/adaptation-turns";
 import { writeBinding } from "../src/progress/bindings";
+import { renameProject } from "../src/progress/project-rename";
+import { writeProject } from "../src/progress/projects";
 import { appendProjectHistory } from "../src/progress/work-tracking";
+import { ruleDraftEvents } from "../src/silver/rule-drafts";
 import { directoryStore } from "../src/sync/blob-store";
 import { randomKey } from "../src/sync/crypto";
 import { syncOnce } from "../src/sync/sync";
+import { fakeProject } from "./lib/projects-lib-fixture";
+import { draftInput } from "./lib/rules";
 import { freshTestDir } from "./lib/test-home";
 
 type Machine = "A" | "B";
@@ -72,6 +83,9 @@ const reviewItem = (id: string): ReviewItem => ({
   candidates: [],
 });
 
+/** What an earlier PAL on either machine still writes. */
+const candidatesFile = () => resolve(storeDir("rule-candidates"), "candidates.jsonl");
+
 function useOnce(machine: Machine, n: number): void {
   const at = new Date(Date.UTC(2026, 10, 27, 10, n));
   appendTurn(
@@ -84,17 +98,8 @@ function useOnce(machine: Machine, n: number): void {
     },
     at
   );
-  recordCandidate(
-    {
-      when: `Case ${machine}${n}`,
-      trigger: { side: "reply", pattern: "tests? pass" },
-      steering: "Quote the test run.",
-      check: "The reply quotes a test run.",
-      evidence: [],
-    },
-    []
-  );
-  const draft = addDraft({ when: `Draft ${machine}${n}`, steering: "s", evidence: [] });
+  appendFileSync(candidatesFile(), `${JSON.stringify({ id: `${machine}${n}` })}\n`);
+  const draft = addDraft(draftInput({ when: `Draft ${machine}${n}` }));
   decideRule(draft.id, "denied");
   writeContextDigests();
   queueForReview([reviewItem(`${machine}${n}`)]);
@@ -113,8 +118,6 @@ function useOnce(machine: Machine, n: number): void {
   appendProjectHistory(resolve(dir, "checkouts", "loose"), {
     date: "2026-11-27",
     title: `${machine}${n}`,
-    summary: "s",
-    insights: "i",
   });
 }
 
@@ -159,9 +162,7 @@ describe("two machines in normal use", () => {
       rules: readRules()
         .map((r) => [r.id, r.status])
         .sort(),
-      candidates: readCandidates()
-        .map((c) => c.id)
-        .sort(),
+      candidates: readFileSync(candidatesFile(), "utf-8").trim().split("\n").sort(),
       turns: readTurns(30, new Date("2026-11-28T00:00:00Z"))
         .map((t) => t.session)
         .sort(),
@@ -173,6 +174,50 @@ describe("two machines in normal use", () => {
 
     expect(on("B", view)).toEqual(a);
     expect(a.rules).toHaveLength(4);
+    expect(a.candidates).toHaveLength(4);
     expect(a.pending).toEqual(["A2", "B1", "B2"]);
+  });
+
+  test("an answer given on one machine counts for the next draft on the other", async () => {
+    const { id } = on("A", () => {
+      const draft = addDraft(draftInput());
+      appendEvent("rule_draft", { kind: draft.kind, outcome: "drafted", rule: draft.id });
+
+      return draft;
+    });
+    await converge();
+    on("B", () => decideRule(id, "denied"));
+    await converge();
+
+    expect(
+      on("A", ruleDraftEvents).map((e) => [e.rule, e.outcome ?? e.decision])
+    ).toEqual([
+      [id, "drafted"],
+      [id, "denied"],
+    ]);
+  });
+
+  test("a project's opinion reaches the other machine's checkout, also after a rename there", async () => {
+    const checkouts = { A: resolve(dir, "a-code"), B: resolve(dir, "b-code") };
+    const heard = (machine: Machine) =>
+      on(machine, () => projectOpinions(checkouts[machine]));
+    on("A", () => {
+      writeProject(fakeProject({ name: "shop", path: undefined, remote: "r" }));
+      writeBinding("shop", checkouts.A);
+      addOpinion({ when: "Naming", steering: "Snake case.", evidence: [] }, ["shop"]);
+    });
+    await converge();
+    on("B", () => writeBinding("shop", checkouts.B));
+
+    expect(on("B", readRules).map((r) => r.project)).toEqual(["shop"]);
+    expect(heard("B")).toContain("- Naming: Snake case.");
+    on("B", () => renameProject("shop", "store"));
+    await sync("B");
+    await sync("A");
+
+    expect([heard("A"), heard("B")]).toEqual([
+      expect.stringContaining("- Naming: Snake case."),
+      expect.stringContaining("- Naming: Snake case."),
+    ]);
   });
 });

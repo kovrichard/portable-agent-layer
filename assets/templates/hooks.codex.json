@@ -5,7 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run {{PKG_ROOT}}/src/hooks/LoadContext.ts --agent=codex"
+            "command": "bun run {{PKG_ROOT}}/src/hooks/LoadContext.ts --agent=codex",
+            "additionalContextLimit": 20000
           }
         ]
       }

@@ -57,7 +57,7 @@
       "description": "Dynamic context sections injected at session start. Set a key to false to disable it; an absent key takes its default, which is on except for the opt-ins.",
       "additionalProperties": false,
       "properties": {
-        "opinions": { "type": "boolean", "default": true, "description": "Tracked user opinions." },
+        "opinions": { "type": "boolean", "default": true, "description": "Opinions in the session-start reminder: the project's own, and on Codex the everywhere ones too." },
         "projects": { "type": "boolean", "default": true, "description": "Active projects list." },
         "contextualSteering": { "type": "boolean", "default": true, "description": "Prompt-time steering self-checks (see the steering section)." },
         "skillMatching": {
@@ -78,12 +78,12 @@
         "dueReminders": {
           "type": "boolean",
           "default": false,
-          "description": "Opt-in, off by default until 1.0. Due maintenance reminders (learning analysis, relationship reflect) with every prompt until a reply names their command; then quiet until the next day."
+          "description": "Opt-in, off by default until 1.0. Due maintenance reminders with every prompt until a reply names their command; then quiet until the next day. The one there is, the audit of the reaction rules, comes only in a checkout of PAL itself."
         },
         "interactionAwareness": {
           "type": "boolean",
           "default": true,
-          "description": "Measure each user turn (pace, message length, skimming, corrections; never the text) into memory/signals/interaction/, and tell the agent when the session's pattern changes."
+          "description": "Measure each user turn (pace, message length, skimming, corrections, mood) and each reply, and log both, with their text, in records/bronze/. It only measures: the agent is told nothing about it. Set false to log neither."
         },
         "reactionSampling": {
           "type": "boolean",
@@ -103,7 +103,7 @@
         "adaptationRules": {
           "type": "boolean",
           "default": true,
-          "description": "Let the rules you approved from your past corrections steer the agent: a rule triggered by your prompt is injected before the agent answers, and a reply that matches a rule's trigger is sent back to the agent once at stop. Each firing is logged to records/rule-events/rule-events.jsonl. Set false to switch every rule off. Reply-side rules do not run on Cursor, whose stop payload carries no reply text, or on opencode, whose plugin does not run the stop check."
+          "description": "Let the rules you approved from your past corrections steer the agent: a rule triggered by your prompt is injected before the agent answers, and a reply that matches a rule's trigger is sent back to the agent once at stop. Each firing is logged to records/rule-events/rule-events.jsonl. Also let PAL draft a rule, one call on the medium tier, when one kind of mistake keeps coming back, and tell you about it until you answer or it lapses. Set false to switch these rules and the drafting off; opinions keep steering. Reply-side rules do not run on Cursor, whose stop payload carries no reply text, or on opencode, whose plugin does not run the stop check."
         },
         "entityCards": {
           "type": "boolean",
@@ -119,6 +119,11 @@
           "type": "boolean",
           "default": false,
           "description": "Opt-in, off by default. When extraction creates a company, or a person with a known organization, research it on the web through the active agent (up to three per stop): website, LinkedIn, social accounts, the company registry entry, recent news, each with its source. A profile the model is sure of waits in `pal cli knowledge review`; accepting writes it to the entry. The name and what you said about it reach the agent's web search. Claude Code, Codex and Copilot only. Needs entityExtraction."
+        },
+        "closeStaleItems": {
+          "type": "boolean",
+          "default": true,
+          "description": "Close the progress tree's items nobody came back to, at the first session start of the day, by a limit learned from how often you do come back. The first time it only says how many it would close. `pal cli progress stale` shows them and why, `--undo` takes the newest pass back. Off closes nothing; what is closed already stays closed."
         },
         "skillChecks": {
           "type": "boolean",
@@ -325,7 +330,7 @@
           "type": "object",
           "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off. team-skill-change judges new team skill versions: absent, no model ever sees a team skill's changes.",
           "default": {},
-          "examples": [{ "rating": "shadow", "entity-extraction": "live" }],
+          "examples": [{ "reaction": "shadow", "entity-extraction": "live" }],
           "additionalProperties": { "enum": ["shadow", "live"], "description": "The caller's mode." }
         }
       }

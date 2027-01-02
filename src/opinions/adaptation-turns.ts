@@ -1,6 +1,6 @@
 /**
  * The turn log: every message the reaction rater labelled, with the end of the
- * reply it answered. Rule drafts are proven by replaying their trigger over it.
+ * reply it answered. Rule drafts are written from the corrections in it.
  *
  * One append-only file per month, so parallel sessions and other machines never
  * rewrite each other's lines. A relabelled turn is appended again with the time

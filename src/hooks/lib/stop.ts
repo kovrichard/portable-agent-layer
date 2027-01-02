@@ -23,6 +23,7 @@ import {
   withFinalReply,
 } from "../../bronze/transcript";
 import { acknowledgeMentioned } from "../../context/daily-nudge";
+import { lapseUnanswered, notePassedOn } from "../../context/draft-reminders";
 import {
   hookFinalReply,
   hookSessionId,
@@ -40,7 +41,7 @@ import { writeContextDigests } from "../handlers/context-digests";
 import { notifyDesktop } from "../handlers/desktop-notify";
 import { persistLastExchange } from "../handlers/persist-last-exchange";
 import { projectTouch } from "../handlers/project-touch";
-import { runSynthesis } from "../handlers/synthesis";
+import { noteSessionEnd } from "../handlers/session-note";
 import { resetTab } from "../handlers/tab";
 import { captureWorkSession } from "../handlers/work-session";
 import { spawnCollectIfDue } from "./collect-trigger";
@@ -50,7 +51,7 @@ import { preserveTranscriptsAfterTurn } from "./turn-transcripts";
 
 type Transcript = Message[];
 
-/** Session-intelligence reads the last 10 user messages; nothing else reads further back. */
+/** How far back in the transcript the stop handlers look. */
 const STOP_USER_MESSAGES = 10;
 
 interface ReplyWait {
@@ -187,7 +188,6 @@ export async function runStopHandlers(
   // detached subprocesses that write their results to disk.
   await timing.time("detach-inference", async () => {
     sweepStaleHandoffs();
-    await detachSessionIntelligence(transcript, options.sessionId);
     await detachEntityExtraction(transcript, options.sessionId);
     detachAgenda(options.sessionId);
   });
@@ -196,9 +196,9 @@ export async function runStopHandlers(
   // project-touch only fires when cwd resolves to an active registered project.
   const handlers: Record<string, unknown> = {
     "work-session": captureWorkSession(transcript, options.sessionId),
+    "session-note": Promise.resolve(noteSessionEnd(messages, options.sessionId)),
     tab: resetTab(),
     backup: autoBackup(),
-    synthesis: runSynthesis(),
     "project-touch": projectTouch(),
     "desktop-notify": notifyDesktop(options.sessionId),
     "context-digests": Promise.resolve(writeContextDigests()),
@@ -222,7 +222,7 @@ export async function runStopHandlers(
 }
 
 /**
- * Cache the last assistant response per session for RatingCapture.
+ * Cache the last assistant response per session for the reaction labels.
  * Stores a map of session_id → { response, ts } in last-responses.json.
  * Keeps at most MAX_CACHED_SESSIONS entries (evicts oldest by ts).
  */
@@ -281,7 +281,7 @@ function cacheLastResponse(
     }
 
     writeFileSync(cachePath, JSON.stringify(cache), "utf-8");
-    logDebug("runStopHandlers", "Cached last response for RatingCapture");
+    logDebug("runStopHandlers", "Cached last response for the reaction labels");
   } catch (err) {
     logError("runStopHandlers:cacheLastResponse", err);
   }
@@ -301,6 +301,8 @@ function recordFinalReply(
       lines ? turnNarration(lines, reply) : messagesNarration(messages, reply)
     );
     acknowledgeMentioned(reply);
+    notePassedOn(reply);
+    lapseUnanswered();
   } catch (err) {
     logError("runStopHandlers:recordReply", err);
   }
@@ -357,24 +359,6 @@ function collectAndCheckSkills(): void {
   if (!spawnCollectIfDue()) return;
   const scriptPath = resolve(assets.hooks(), "handlers", "skill-check.ts");
   spawnDetachedInference(scriptPath, ["--run"], "skill-check");
-}
-
-/** Spawn a detached child to run session-intelligence on a hand-off copy of the transcript. */
-async function detachSessionIntelligence(
-  transcript: string,
-  sessionId?: string
-): Promise<void> {
-  try {
-    const transcriptPath = await writeTranscriptHandoff(transcript);
-    const scriptPath = resolve(assets.hooks(), "handlers", "session-intelligence.ts");
-    spawnDetachedInference(
-      scriptPath,
-      ["--run", sessionId ?? "", transcriptPath],
-      "session-intelligence"
-    );
-  } catch (err) {
-    logError("detachSessionIntelligence", err);
-  }
 }
 
 async function detachEntityExtraction(

@@ -1,6 +1,7 @@
 /**
- * What `pal cli interaction report` says: how the user's turns went, and whether
- * the agent's replies changed while a measured label was in its context.
+ * What `pal cli interaction report` says: how the user's turns went, and how the
+ * agent's replies differ under each measured label. Turns from when PAL still told
+ * the agent about a label are compared apart from the turns since it stopped.
  */
 
 import type { ClaimRecord } from "../../opinions/claim-log";
@@ -25,6 +26,7 @@ interface ReplyUnderMood {
   approved: boolean | null;
   corrected: boolean;
   complied?: boolean;
+  hintsEnded: boolean;
 }
 
 interface HintFollowing {
@@ -44,6 +46,18 @@ interface AgentCounts {
   turns: number;
   replies: number;
   hints: number;
+  hintingTurns: number;
+}
+
+interface LabelComparison {
+  replies: number;
+  usual: ReplyStats;
+  byLabel: Record<string, ReplyStats>;
+}
+
+interface HintCounts {
+  turns: number;
+  hints: Record<string, number>;
 }
 
 export interface InteractionSummary {
@@ -52,11 +66,12 @@ export interface InteractionSummary {
   channels: Record<string, number>;
   agents: Record<string, AgentCounts>;
   reactions: Record<string, number>;
-  hints: Record<string, number>;
+  sent: HintCounts;
+  unsent: HintCounts;
   unlogged: number;
   readBeforeGoAhead: number;
-  usual: ReplyStats;
-  byLabel: Record<string, ReplyStats>;
+  whileHinting: LabelComparison;
+  sinceHintsEnded: LabelComparison;
   approvals: Approvals;
   approvalsByChannel: Record<string, Approvals>;
 }
@@ -98,25 +113,51 @@ function stats(replies: ReplyUnderMood[]): ReplyStats {
   };
 }
 
+const hintsHadEnded = (e: TurnEvent) => e.wouldHint !== undefined;
+
 /** The reply to a turn arrives with the session's next turn, written under that turn's mood. */
 function repliesUnderMood(events: TurnEvent[]): ReplyUnderMood[] {
-  const lastMood = new Map<string, string | undefined>();
+  const lastTurn = new Map<string, TurnEvent>();
   const replies: ReplyUnderMood[] = [];
 
   for (const e of events) {
-    const mood = lastMood.get(e.session);
-    if (e.reply && mood !== undefined)
+    const replied = lastTurn.get(e.session);
+    if (e.reply && replied?.mood !== undefined)
       replies.push({
-        labels: mood ? mood.split(",") : [],
+        labels: replied.mood ? replied.mood.split(",") : [],
         words: e.reply.words,
         approved: approvalIsKnown(e) ? e.reaction === "approved" : null,
         corrected: e.reaction === "corrected" || e.reaction === "repeated",
         complied: e.complied,
+        hintsEnded: hintsHadEnded(replied),
       });
-    lastMood.set(e.session, e.mood);
+    lastTurn.set(e.session, e);
   }
 
   return replies;
+}
+
+function comparison(replies: ReplyUnderMood[]): LabelComparison {
+  return {
+    replies: replies.length,
+    usual: stats(replies.filter((r) => r.labels.length === 0)),
+    byLabel: Object.fromEntries(
+      LABELS.map((label) => [
+        label,
+        stats(replies.filter((r) => r.labels.includes(label))),
+      ])
+    ),
+  };
+}
+
+function hintCounts(
+  events: TurnEvent[],
+  earnedHint: (e: TurnEvent) => boolean
+): HintCounts {
+  return {
+    turns: events.length,
+    hints: tally(events.filter(earnedHint).map((e) => e.mood || "back to usual")),
+  };
 }
 
 function reactionName(e: TurnEvent): string {
@@ -131,13 +172,15 @@ function byAgent(events: TurnEvent[]): Record<string, AgentCounts> {
 
   for (const e of events) {
     const agent = e.runtime ?? "unknown";
-    const counts = agents[agent] ?? { turns: 0, replies: 0, hints: 0 };
+    const counts = agents[agent] ?? { turns: 0, replies: 0, hints: 0, hintingTurns: 0 };
     agents[agent] = counts;
     counts.turns++;
 
     if (e.reply) counts.replies++;
 
     if (e.hinted) counts.hints++;
+
+    if (!hintsHadEnded(e)) counts.hintingTurns++;
   }
 
   return agents;
@@ -145,7 +188,9 @@ function byAgent(events: TurnEvent[]): Record<string, AgentCounts> {
 
 export function summarize(events: TurnEvent[]): InteractionSummary {
   const replies = repliesUnderMood(events);
-  const hinted = events.filter((e) => e.hinted);
+  const { ended = [], hinting = [] } = Object.groupBy(events, (e) =>
+    hintsHadEnded(e) ? "ended" : "hinting"
+  );
 
   return {
     turns: events.length,
@@ -154,15 +199,11 @@ export function summarize(events: TurnEvent[]): InteractionSummary {
     agents: byAgent(events),
     reactions: tally(events.flatMap((e) => (e.reaction ? [reactionName(e)] : []))),
     readBeforeGoAhead: events.filter((e) => e.reaction && !approvalIsKnown(e)).length,
-    hints: tally(hinted.map((e) => e.mood || "back to usual")),
+    sent: hintCounts(hinting, (e) => Boolean(e.hinted)),
+    unsent: hintCounts(ended, (e) => Boolean(e.wouldHint)),
     unlogged: events.filter((e) => e.mood === undefined).length,
-    usual: stats(replies.filter((r) => r.labels.length === 0)),
-    byLabel: Object.fromEntries(
-      LABELS.map((label) => [
-        label,
-        stats(replies.filter((r) => r.labels.includes(label))),
-      ])
-    ),
+    whileHinting: comparison(replies.filter((r) => !r.hintsEnded)),
+    sinceHintsEnded: comparison(replies.filter((r) => r.hintsEnded)),
     approvals: approvals(events),
     approvalsByChannel: approvalsByChannel(events),
   };
@@ -199,7 +240,12 @@ function words(s: ReplyStats): string {
   return s.medianWords === null ? "-" : `${Math.round(s.medianWords)}`;
 }
 
-function labelLine(label: string, s: ReplyStats, usual: ReplyStats): string {
+function labelLine(
+  label: string,
+  s: ReplyStats,
+  usual: ReplyStats,
+  followed: string
+): string {
   if (s.replies === 0) return `  ${label.padEnd(9)} no replies yet`;
   const parts = [
     `  ${label.padEnd(9)} ${s.replies} replies`,
@@ -209,9 +255,32 @@ function labelLine(label: string, s: ReplyStats, usual: ReplyStats): string {
   ];
 
   if (s.followed.checked)
-    parts.push(`followed ${s.followed.followed} of ${s.followed.checked}`);
+    parts.push(`${followed} ${s.followed.followed} of ${s.followed.checked}`);
 
   return parts.join(" · ");
+}
+
+function comparisonLines(
+  period: string,
+  followed: string,
+  { replies, usual, byLabel }: LabelComparison
+): string[] {
+  if (replies === 0) return [];
+
+  return [
+    "",
+    `${period}, replies written while a label was active, against replies while none was:`,
+    ...LABELS.map((label) => labelLine(label, byLabel[label], usual, followed)),
+  ];
+}
+
+function hintLines({ sent, unsent }: InteractionSummary): string[] {
+  return [
+    ...(sent.turns ? [`Hints sent: ${counts(sent.hints)}`] : []),
+    ...(unsent.turns
+      ? [`Hints ended, PAL only logs what it would have said: ${counts(unsent.hints)}`]
+      : []),
+  ];
 }
 
 const UNBACKED_LISTED = 5;
@@ -277,7 +346,9 @@ function agentLines(agents: Record<string, AgentCounts>): string[] {
       [
         `  ${agent.padEnd(9)} ${plural(c.turns, "turn")}`,
         `${plural(c.replies, "reply", "replies")} filed`,
-        `${plural(c.hints, "hint")} sent`,
+        ...(c.hintingTurns
+          ? [`${plural(c.hints, "hint")} sent over ${plural(c.hintingTurns, "turn")}`]
+          : []),
       ].join(" · ")
     );
 }
@@ -290,13 +361,12 @@ export function reportLines(summary: InteractionSummary, days: number): string[]
     `Interaction report, last ${period}`,
     `Turns: ${summary.turns} in ${plural(summary.sessions, "session")} · ${counts(summary.channels)}`,
     `Reactions: ${shares(summary.reactions)}`,
-    `Hints sent: ${counts(summary.hints)}`,
+    ...hintLines(summary),
     "",
     "By agent:",
     ...agentLines(summary.agents),
-    "",
-    "Replies written while a label was active, against replies while none was:",
-    ...LABELS.map((label) => labelLine(label, summary.byLabel[label], summary.usual)),
+    ...comparisonLines("While PAL sent hints", "followed", summary.whileHinting),
+    ...comparisonLines("Since hints ended", "short enough", summary.sinceHintsEnded),
     ...allApprovalLines(summary),
   ];
 

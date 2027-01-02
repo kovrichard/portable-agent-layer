@@ -7,10 +7,10 @@
 import { logError } from "../../core/log";
 import { labelPendingAnswers } from "../handlers/answer-label";
 import { capturePalBugSignal } from "../handlers/pal-bug";
-import { captureRating } from "../handlers/rating";
+import { captureReaction } from "../handlers/reaction";
 import { captureSessionName } from "../handlers/session-name";
 
-const HANDLER_NAMES = ["rating", "session-name", "pal-bug", "answer-label"];
+const HANDLER_NAMES = ["reaction", "session-name", "pal-bug", "answer-label"];
 
 export async function capturePrompt(
   prompt: string,
@@ -19,7 +19,7 @@ export async function capturePrompt(
   caller: string
 ): Promise<void> {
   const results = await Promise.allSettled([
-    captureRating(prompt, sessionId, sentAt),
+    captureReaction(prompt, sessionId, sentAt),
     captureSessionName(prompt, sessionId ?? ""),
     capturePalBugSignal(prompt, sessionId),
     labelPendingAnswers(prompt, sessionId),

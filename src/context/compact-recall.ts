@@ -11,8 +11,11 @@ import { resolve } from "node:path";
 import { openingUserText } from "../bronze/transcript";
 import { paths } from "../core/paths";
 
-/** Hook output is capped at 10,000 chars; the rest is headroom for the framing. */
-const MAX_OUTPUT = 9_000;
+/** 2027-01-01: past this many chars Claude Code shows only a preview, https://code.claude.com/docs/en/hooks. */
+export const HOOK_OUTPUT_LIMIT = 10_000;
+
+/** The rest is headroom for the framing. */
+const MAX_OUTPUT = HOOK_OUTPUT_LIMIT - 1_000;
 
 /** The user's half. The assistant's reply is the longer of the two in most turns. */
 const USER_SHARE = 0.4;

@@ -24,8 +24,8 @@ import {
   correctionKindOf,
   reactionJudgment,
   reactionLabelOf,
-} from "../src/opinions/rating-judgments";
-import { correctionCheckRequest, reactionRequest } from "../src/opinions/reaction-rating";
+} from "../src/opinions/reaction-judgments";
+import { correctionCheckRequest, reactionRequest } from "../src/opinions/reaction-label";
 import { freshTestDir } from "./lib/test-home";
 
 type Infer = typeof inference;
