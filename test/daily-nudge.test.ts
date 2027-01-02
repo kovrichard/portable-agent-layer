@@ -101,6 +101,13 @@ describe("the per-turn reminder", () => {
     expect(reminder).toContain("/pal-analyze");
   });
 
+  test("leaves the last line of the reply to the closing line", () => {
+    optInToDueReminders();
+    const reminder = dueNudgeReminder(morning) ?? "";
+    expect(reminder).toContain("above the closing line");
+    expect(reminder).not.toContain("at the end of");
+  });
+
   test("goes quiet once a reply has passed it on", () => {
     optInToDueReminders();
     acknowledgeMentioned("Learning analysis is due: /pal-analyze", morning);

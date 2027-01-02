@@ -90,7 +90,7 @@ export function dueNudgeReminder(now: Date = new Date()): string | null {
   if (!sections.length) return null;
 
   return [
-    "Tell the user in one line at the end of this reply that the following is due, naming its command. This comes back every turn until a reply does.",
+    "Tell the user in one line of this reply, above the closing line, that the following is due, naming its command. This comes back every turn until a reply does.",
     ...sections,
   ].join("\n\n");
 }
