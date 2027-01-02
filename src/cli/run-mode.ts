@@ -15,6 +15,7 @@ import {
   deadlineFrom,
   describeRun,
   estimateMinutesFrom,
+  highestTaskNumber,
   isOver,
   latestEndFor,
   MAX_SUBAGENTS,
@@ -29,6 +30,7 @@ import {
   untilLabel,
   writeRun,
 } from "../safety/run-mode";
+import { usualRunLength } from "../safety/usual-run-length";
 import { group, leaf, UsageError } from "../tools/lib/command";
 import { gatherRunStats } from "../tools/lib/run-stats";
 import { isInGitRepo } from "../usage/session-events";
@@ -212,17 +214,34 @@ function startUnattended(values: {
   writeRun(withCurrentSession(run));
   logRunStarted(run);
   console.log(describeRun(run));
+  const usual = usualRunLength(run.scope);
+
+  if (usual) console.log(usual);
+
   console.log(agendaRequest(run.picksTasks));
 
   return 0;
 }
 
-function logEntry(text: string): number {
+function taskNumber(text: string | undefined, run: Run): { task?: number } {
+  if (text === undefined) return {};
+  const highest = highestTaskNumber(run);
+  const task = /^\d+$/.test(text) ? Number(text) : 0;
+  if (task < 1 || task > highest)
+    throw new UsageError(
+      `--task takes the number of a task in \`pal cli unattended status\`, 1 to ${highest}, not "${text}"`
+    );
+
+  return { task };
+}
+
+function logEntry(text: string, taskText?: string): number {
   const found = runOf("unattended");
   if (!found) return noRun("unattended");
   const run = withCurrentSession(found);
   const now = new Date();
-  const logged = { ...run, log: [...run.log, { at: now.toISOString(), entry: text }] };
+  const entry = { at: now.toISOString(), entry: text, ...taskNumber(taskText, run) };
+  const logged = { ...run, log: [...run.log, entry] };
   writeRun(logged);
   logDeadlineRun("logged", logged, now, { entry: text });
   console.log(`Logged (${logged.log.length} entries).`);
@@ -414,7 +433,15 @@ export const unattendedCommand = group({
     log: leaf({
       summary: "Append a timestamped entry to the run's log",
       args: "<entry...>",
-      run: ({ positionals }) => logEntry(positionals.join(" ")),
+      options: {
+        task: {
+          type: "string",
+          value: "<n>",
+          description:
+            "The task it is about, by its number in status; its first and last entry say when it ran",
+        },
+      },
+      run: ({ values, positionals }) => logEntry(positionals.join(" "), values.task),
     }),
     status: leaf({
       summary: "Show the rules, tasks, log and time left",

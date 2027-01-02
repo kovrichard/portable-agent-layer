@@ -17,6 +17,8 @@ export type RunKind = "timebox" | "unattended" | "minimum";
 interface RunLogEntry {
   at: string;
   entry: string;
+  /** Its number in the run's list: tasks first, fallbacks after them, then what the run picked itself. */
+  task?: number;
 }
 
 export interface MinimumRound {
@@ -71,7 +73,7 @@ const APPROVED_TASKS_ONLY = [
 
 export const PICKS_TASKS_RULES = [
   "Do the approved tasks, then the fallbacks. With time left after those, pick your own until the deadline: the project's open tickets first, then its saved ideas. Take one you can finish alone before the deadline, that needs no decision from the user, costs nothing and can be fully undone. Skip one that another branch or session is already on.",
-  `Give each task you pick a new branch of its own from the branch pull requests go to, never merge it, and log why you picked it. Give these tasks their own list in the report, and list their commits under "${UNASKED_HEADING}" in your first reply once the user is back.`,
+  `Give each task you pick a new branch of its own from the branch pull requests go to, never merge it, and log why you picked it, under the next free task number. Give these tasks their own list in the report, and list their commits under "${UNASKED_HEADING}" in your first reply once the user is back.`,
 ];
 
 /** What the agenda has to say, because nowhere else does the user see these tasks beforehand. */
@@ -99,6 +101,7 @@ const defaultRules = (tasks: string[], subagents = 0) => [
   "Never delete, push, deploy or publish anything other than the report.",
   processRule(subagents),
   "Verify each step as you would with the user present, and log it when it lands.",
+  'Log when you start a task and when it is finished, both with its number: `pal cli unattended log --task <n> "…"`.',
 ];
 
 export const DEFAULT_UNATTENDED_RULES = defaultRules(APPROVED_TASKS_ONLY);
@@ -290,12 +293,25 @@ export function minutesLeft(run: Run, now: Date = new Date()): number {
   return Math.max(0, Math.ceil((Date.parse(run.until) - now.getTime()) / MINUTE_MS));
 }
 
-export function numbered(items: string[]): string[] {
-  return items.map((item, i) => `  ${i + 1}. ${item}`);
+export function numbered(items: string[], after = 0): string[] {
+  return items.map((item, i) => `  ${after + i + 1}. ${item}`);
+}
+
+/** The highest number `--task` takes: the last one listed, or the next free one when the run picks its own tasks. */
+export function highestTaskNumber(run: Run): number {
+  const listed = run.tasks.length + run.fallbacks.length;
+
+  if (!run.picksTasks) return listed;
+
+  return Math.max(listed, ...run.log.map(({ task }) => task ?? 0)) + 1;
 }
 
 function logLines(run: Run): string[] {
-  return run.log.map((l) => `  - ${localHourMinute(new Date(l.at))} ${l.entry}`);
+  return run.log.map(({ at, entry, task }) => {
+    const about = task ? `[${task}] ` : "";
+
+    return `  - ${localHourMinute(new Date(at))} ${about}${entry}`;
+  });
 }
 
 const RUN_NAMES: Record<RunKind, string> = {
@@ -357,7 +373,8 @@ export function describeRun(run: Run, now: Date = new Date()): string {
 
   if (run.tasks.length) lines.push("Tasks, in order:", ...numbered(run.tasks));
 
-  if (run.fallbacks.length) lines.push("Fallbacks:", ...numbered(run.fallbacks));
+  if (run.fallbacks.length)
+    lines.push("Fallbacks:", ...numbered(run.fallbacks, run.tasks.length));
 
   if (run.log.length) lines.push("Log:", ...logLines(run));
 

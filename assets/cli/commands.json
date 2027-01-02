@@ -2283,7 +2283,15 @@
         {
           "name": "log",
           "summary": "Append a timestamped entry to the run's log",
-          "args": "<entry...>"
+          "args": "<entry...>",
+          "options": [
+            {
+              "name": "task",
+              "type": "string",
+              "value": "<n>",
+              "description": "The task it is about, by its number in status; its first and last entry say when it ran"
+            }
+          ]
         },
         {
           "name": "status",

@@ -2,7 +2,9 @@
  * Each step of a time box or an unattended run, as one `deadline_run` event:
  * the start, every log entry, every stop it sent back, done and the end. The
  * task, tasks, rules, log text and the reason for an early done go to the
- * content store, so the run file is only a cache once the run ends.
+ * content store, so the run file is only a cache once the run ends. An entry
+ * logged with a task number carries it: a task's first entry is its start and
+ * its last one its end.
  */
 
 import { isAbsolute } from "node:path";
@@ -31,6 +33,7 @@ export function logDeadlineRun(
         done: run.done,
         picksTasks: run.picksTasks === true,
         subagents: run.subagents ?? 0,
+        ...(change === "logged" && { task: run.log.at(-1)?.task }),
       },
       { ts: now.toISOString(), project: projectOf(run), ...(content && { content }) }
     )

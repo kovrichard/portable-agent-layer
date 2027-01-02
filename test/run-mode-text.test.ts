@@ -277,7 +277,7 @@ describe("describeRun", () => {
         "  1. fix parser",
         "  2. add tests",
         "Fallbacks:",
-        "  1. lint",
+        "  3. lint",
         "Log:",
         "  - 16:10 parser fixed",
         "Marked done.",
