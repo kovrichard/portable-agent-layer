@@ -2,8 +2,10 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { contentById } from "../src/bronze/evidence";
+import { getPromptContext } from "../src/hooks/handlers/inject-retrieval";
 import { finishDeferredStop, stopTurn } from "../src/hooks/lib/stop";
-import { observeTurn } from "../src/opinions/interaction";
+import { observeTurn, recordReply } from "../src/opinions/interaction";
 import { transformedPromptResponse } from "../src/progress/parked-context";
 import {
   asAgent,
@@ -41,6 +43,64 @@ async function filedReply(session: string) {
     await Bun.sleep(50);
   }
 }
+
+/** What the model is handed for one prompt, by the way this agent takes it. */
+async function handedToModel(agent: string, prompt: string): Promise<string> {
+  const session = "h1";
+
+  if (agent === "opencode") {
+    const output = { parts: [{ type: "text", text: prompt }] };
+    const hooks = await opencodePlugin();
+    await asAgent(agent, () =>
+      hooks["chat.message"]({ sessionID: session, messageID: "m1" }, output)
+    );
+
+    return JSON.stringify(output.parts);
+  }
+
+  if (agent === "antigravity")
+    return (await asAgent(agent, () => getPromptContext(prompt, session))) ?? "";
+  const payload = { session_id: session, sessionId: session, prompt };
+  const written = await promptHookOutput(agent, payload as PromptPayload);
+
+  return written + (transformedPromptResponse(transformed({ sessionId: session })) ?? "");
+}
+
+/** Short, quick turns that change the session's picture and so earn a hint. */
+async function turnsThatEarnHints(agent: string): Promise<string> {
+  let handed = await handedToModel(agent, "start the work");
+
+  for (let i = 0; i < 4; i++) {
+    recordReply("h1", "short answer");
+    handed += await handedToModel(agent, "yes pls");
+  }
+
+  return handed;
+}
+
+describe.each([
+  "claude",
+  "codex",
+  "vscode",
+  "copilot",
+  "cursor",
+  "opencode",
+  "antigravity",
+])("%s, on turns that earn a hint", (agent) => {
+  test("hands the model its context without the hint, which is stored with the turn", async () => {
+    const handed = await turnsThatEarnHints(agent);
+
+    expect(handed).toContain("Now: ");
+    expect(handed).not.toContain("Interaction");
+    const turns = loggedTurns();
+    expect(turns).toHaveLength(5);
+    expect(turns.some((turn) => turn.hinted)).toBe(false);
+    expect(turns.map((turn) => turn.wouldHint)).toContain(true);
+    expect([...contentById().values()].map((row) => row.hint).join()).toContain(
+      "Interaction, measured over this sitting: the user is replying fast"
+    );
+  });
+});
 
 describe("cursor's prompt hook, which documents no context field", () => {
   test("logs the turn and still offers the context as additional_context", async () => {

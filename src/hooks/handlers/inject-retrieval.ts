@@ -66,6 +66,7 @@ export async function getPromptContext(
   lastPart?: string | null
 ): Promise<string | null> {
   const userText = isSystemText(prompt) ? "" : prompt;
+  if (userText) withinBudget(() => observeTurn(userText, sessionId), BUDGET_MS);
   const parts = [
     getWallClockReminder(),
     userText && withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
@@ -74,7 +75,6 @@ export async function getPromptContext(
     userText && withinBudget(() => promptRulesReminder(userText, sessionId), BUDGET_MS),
     withinBudget(() => observeRepoState(process.cwd(), sessionId ?? null), BUDGET_MS),
     withinBudget(() => progressTreePromptLine(userText, undefined, sessionId), BUDGET_MS),
-    userText && withinBudget(() => observeTurn(userText, sessionId), BUDGET_MS),
     withinBudget(() => dueNudgeReminder(), BUDGET_MS),
     userText &&
       withinBudget(() => getSteeringReminder(userText, selfCheckWording()), BUDGET_MS),

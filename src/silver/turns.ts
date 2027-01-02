@@ -19,7 +19,7 @@ const slimTurns = (events: LoggedEvent[]) => firstPerId(events.map((e) => slim(e
 export const turnsTable: SilverTable<LoggedEvent[], LoggedEvent[]> = {
   name: "turns",
   summary: "Every message the user sent, measured, without its text",
-  version: 2,
+  version: 3,
   window: "all",
   types: ["turn"],
   fromMonth: slimTurns,

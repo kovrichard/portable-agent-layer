@@ -83,7 +83,7 @@
         "interactionAwareness": {
           "type": "boolean",
           "default": true,
-          "description": "Measure each user turn (pace, message length, skimming, corrections; never the text) into memory/signals/interaction/, and tell the agent when the session's pattern changes."
+          "description": "Measure each user turn (pace, message length, skimming, corrections, mood) and each reply, and log both, with their text, in records/bronze/. It only measures: the agent is told nothing about it. Set false to log neither."
         },
         "reactionSampling": {
           "type": "boolean",

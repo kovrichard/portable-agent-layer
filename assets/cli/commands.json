@@ -2613,12 +2613,12 @@
     },
     {
       "name": "interaction",
-      "summary": "How the user's turns went, and whether replies changed under each label",
+      "summary": "How the user's turns went, and how replies differ under each label",
       "commands": [
         {
           "name": "report",
           "summary": "Print the interaction report",
-          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
+          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. PAL no longer tells the agent about a label;\nit logs the hint it would have given, and the turns since then are counted and\ncompared apart from the older ones. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
           "options": [
             {
               "name": "days",

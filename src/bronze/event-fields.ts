@@ -26,6 +26,7 @@ export const EVENT_FIELDS = {
     "reactionRules",
     "mood",
     "hinted",
+    "wouldHint",
     "complied",
     "language",
     "pastedChars",
