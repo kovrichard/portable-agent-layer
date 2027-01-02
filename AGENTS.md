@@ -26,6 +26,10 @@ These rank above every other rule in this file. Every new feature is designed ag
    - **The knowledge store:** facts about the world (people, companies, research). Silver over bronze, not a model of the user.
 6. **Irreversible actions are approved by the user.** Anything that cannot be undone or that leaves this machine: redacting bronze, a push or deploy, a message sent on the user's behalf, deleting what bronze does not hold.
 7. **Reversible actions may be auto-applied.** Each one lands in bronze with its actor, has a working undo, and is shown to the user. One that changes agent behavior broadly, such as a new rule, still goes to the user unless it has passed shadow mode.
+8. **Numbers about a user's habits are learned, not hard-coded.** When to close, remind, suggest or check comes from a small algorithm over that user's own history.
+   - It has a safe value without data, a lower and an upper bound, and a backtest on real history.
+   - The user can see the number and the reason for it, and can turn it off.
+   - Limits for safety, privacy and money are never learned.
 
 ## What is PAL
 
