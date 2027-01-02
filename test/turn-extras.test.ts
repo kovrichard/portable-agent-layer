@@ -59,6 +59,10 @@ describe("endsWithClosingLine", () => {
     ["it is the whole reply", `${CLOSING_MARK} Ada: Done.`],
     ["it ends a longer reply", `# Result\n\n- a\n\n${CLOSING_MARK} Ada: Done.`],
     ["only blank lines follow", `Work.\n${CLOSING_MARK} Ada: Done.\n\n  \n`],
+    [
+      "its paragraph is wrapped",
+      `${CLOSING_MARK} Ada: Done, but the docs\nare still open.`,
+    ],
   ])("is true when %s", (_, reply) => {
     expect(endsWithClosingLine(reply, "Ada")).toBe(true);
   });

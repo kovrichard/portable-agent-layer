@@ -69,11 +69,11 @@ describe("buildClaudeMd", () => {
     expect(result).toMatch(/closing line included.*AskUserQuestion/);
   });
 
-  test("lets the closing line stand alone only when the user needs nothing else", async () => {
+  test("puts a short reply after the mark as a whole, with its warnings and next step", async () => {
     const { buildClaudeMd } = await import("../src/context/claude-md");
 
     expect(buildClaudeMd()).toMatch(
-      /whole reply when there is nothing else the user needs\. A warning, an open point or the next step is never left out/
+      /one short paragraph needs no summary: .* after the mark, any warning, open point or next step included/
     );
   });
 

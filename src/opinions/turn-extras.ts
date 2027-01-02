@@ -76,7 +76,11 @@ export function turnExtras(prompt: string, text: string) {
 }
 
 export function endsWithClosingLine(reply: string, assistant: string): boolean {
-  const lastLine = reply.trimEnd().split("\n").at(-1) ?? "";
+  const lastParagraph =
+    reply
+      .trimEnd()
+      .split(/\n\s*\n/)
+      .at(-1) ?? "";
 
-  return closingLineOf(lastLine, assistant) !== null;
+  return closingLineOf(lastParagraph, assistant) !== null;
 }

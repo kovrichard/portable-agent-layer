@@ -51,7 +51,7 @@ The four data folders, `memory/`, `records/`, `work/` and `state/`, are describe
 Five conditions that say when complex work is finished: done was written down first, premises were checked, the reach is known, two failed fixes led to a new diagnosis, and every item has evidence. How to get there is the agent's judgment. They stand in the agent's instructions, under "Finished Work".
 
 ### The Closing Line
-Every reply ends with one line, `🗣️ <assistant's name>: <summary>`. It is the whole reply only when there is nothing else the user needs; a warning, an open point or the next step goes above it. A reply has no other fixed form. PAL logs whether each reply ended with it, and `pal cli interaction report` shows the share.
+Every reply ends with one line, `🗣️ <assistant's name>: <summary>`. A reply that fits in one short paragraph stands after the mark as a whole, its warnings and next step included. A reply has no other fixed form. PAL logs whether each reply ended with it, and `pal cli interaction report` shows the share.
 
 ### Skills (`assets/skills/`)
 Bundled skills installed into the agent's skill directory. Each has a `SKILL.md` defining triggers, workflows, and capabilities. Skills are the primary capability unit — they tell the AI what it can do and when to do it.
