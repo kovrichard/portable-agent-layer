@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
 import { runRule } from "../src/cli/rule";
@@ -310,6 +310,31 @@ describe("the files every project loads", () => {
     expect(filesWithTheRule()).toEqual(EVERY_AGENT);
     await rule("retire", id);
 
+    expect(filesWithTheRule()).toEqual([]);
+  });
+
+  test("are each written on their own, and one that cannot be is named", async () => {
+    register("demo");
+    await add("Naming a file");
+    const [{ id }] = readRules();
+    const cursorFile = resolve(AGENTS, "PAL_CURSOR_DIR", "rules", "pal-opinions.mdc");
+    const warning = `Warning: PAL could not write ${cursorFile}, so new sessions that load it do not see this change yet.`;
+    chmodSync(cursorFile, 0o444);
+
+    const unrelated = await add("Only in demo", "--project", "demo");
+    expect(unrelated.log.join("\n")).not.toContain("could not write");
+    const moved = await rule("scope", id, "--project", "demo");
+    expect(moved.code).toBe(0);
+    expect(moved.log).toContain(warning);
+    expect(readRules()[0].project).toBe("demo");
+    expect(filesWithTheRule()).toEqual(["cursor"]);
+    const retired = await rule("retire", id);
+    expect(retired.code).toBe(0);
+    expect(retired.log).toContain(warning);
+
+    chmodSync(cursorFile, 0o644);
+    const next = await add("Another");
+    expect(next.log.join("\n")).not.toContain("could not write");
     expect(filesWithTheRule()).toEqual([]);
   });
 

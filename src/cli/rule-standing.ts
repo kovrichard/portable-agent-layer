@@ -32,14 +32,23 @@ function required(name: string, value: string | undefined): string {
   return value.trim();
 }
 
+/** Rewrites the files every project loads, and says which of them still hold the old rules. */
+export function staleFileWarnings(): string[] {
+  return writeContextDigests().map(
+    (path) =>
+      `Warning: PAL could not write ${path}, so new sessions that load it do not see this change yet.`
+  );
+}
+
 /** Sizes are those of the project the rule is for, else of the one this folder is in. */
 function printSaved(rule: AdaptationRule, change: string, scope: RuleScope): number {
-  writeContextDigests();
+  const warnings = staleFileWarnings();
   const project = scope ?? projectNamesAt(process.cwd());
   console.log(
     [
       `Rule ${rule.id} ${change} ${appliesWhere(rule)}: ${rule.when}`,
       ...ruleSizeLines(project),
+      ...warnings,
     ].join("\n")
   );
 
