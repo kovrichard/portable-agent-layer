@@ -1,6 +1,6 @@
 /** How much the standing rules add to every session, in tokens of about four characters. */
 
-import { HOOK_OUTPUT_LIMIT } from "../context/compact-recall";
+import { CLAUDE_HOOK_TEXT_LIMIT } from "../core/agent";
 import {
   opinionsContext,
   opinionsIn,
@@ -47,7 +47,7 @@ function overHookLimit(project: ProjectNames): OverLimit | null {
   const rules = projectOpinionsContext(project).length;
   const rest = newestStartBesidesRules(project, ({ runtime }) => runtime !== "codex");
   if (rules === 0 || rest === null) return null;
-  const chars = rules + rest.reminder - HOOK_OUTPUT_LIMIT;
+  const chars = rules + rest.reminder - CLAUDE_HOOK_TEXT_LIMIT;
 
   return chars > 0 ? { chars, elsewhere: rest.elsewhere } : null;
 }
@@ -60,7 +60,7 @@ function reminderCutOff(project: ProjectNames | null): string[] {
   if (!project || !over) return [];
 
   return [
-    `Warning: with its rules, a session-start reminder of project ${project[0]} is about ${count(HOOK_OUTPUT_LIMIT + over.chars)} characters, ${count(over.chars)} over the ${count(HOOK_OUTPUT_LIMIT)} Claude Code passes on. It then shows only the first 2,000, so rules and the progress tree go missing. ${SHORTEN_RULES}${startNote(over.elsewhere)}.`,
+    `Warning: with its rules, a session-start reminder of project ${project[0]} is about ${count(CLAUDE_HOOK_TEXT_LIMIT + over.chars)} characters, ${count(over.chars)} over the ${count(CLAUDE_HOOK_TEXT_LIMIT)} Claude Code passes on. It then shows only the first 2,000, so rules and the progress tree go missing. ${SHORTEN_RULES}${startNote(over.elsewhere)}.`,
   ];
 }
 

@@ -13,6 +13,7 @@ import {
   selectAllowed,
 } from "../src/tools/lib/collectors/sqlite";
 import { freshTestDir } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 // Schema and message shape from a real opencode.db (column names and keys
 // only); the credential tables carry sentinels a leak would surface.
@@ -263,7 +264,7 @@ describe("a collector never reads a credential", () => {
   test("every shipped allow-list names no credential table or column", async () => {
     const allowLists = [];
 
-    for (const file of readdirSync(COLLECTORS_DIR)) {
+    for (const file of trackedNames(COLLECTORS_DIR)) {
       const module = await import(resolve(COLLECTORS_DIR, file));
 
       for (const [name, value] of Object.entries(module)) {
@@ -326,7 +327,7 @@ describe("a collector never reads a credential", () => {
   });
 
   test("only the allow-listed reader opens or queries a database", () => {
-    const offenders = readdirSync(COLLECTORS_DIR)
+    const offenders = trackedNames(COLLECTORS_DIR)
       .filter((f) => f !== "sqlite.ts")
       .filter((f) =>
         /new Database\(|\.query\(|\.prepare\(|\.run\(|\.exec\(/.test(

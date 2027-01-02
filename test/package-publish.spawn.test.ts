@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
@@ -13,6 +14,7 @@ const REPO = resolve(import.meta.dir, "..");
 /** `bun pm pack` walks gitignored trees such as .claude/worktrees, seconds on a used checkout. */
 function copyOfWhatGitWouldPublish(into: string): string {
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf-8"));
+  allowGitInTheRealRepository();
   const listed = spawnSync(
     "git",
     ["ls-files", "-co", "--exclude-standard", "-z", "--", "package.json", ...pkg.files],

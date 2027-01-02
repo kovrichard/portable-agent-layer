@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 
 const REPO = resolve(import.meta.dir, "..");
 const MANIFEST = "test/shipped-surface.json";
@@ -63,6 +64,7 @@ describe("the shipped-surface manifest", () => {
   test.skipIf(isCiPush)(
     "drops nothing it listed: an item that stops shipping moves to retired",
     () => {
+      allowGitInTheRealRepository();
       const now = everyListedItem(readFileSync(resolve(REPO, MANIFEST), "utf-8"));
       expect([...baseManifest()].filter((item) => !now.has(item))).toEqual([]);
     }

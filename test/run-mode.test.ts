@@ -152,10 +152,13 @@ describe("an unattended run", () => {
       tasks: ["fix the parser"],
       log: [{ at: BEFORE.toISOString(), entry: "parser fixed, abc123" }],
     });
-    const recall = runModeRecall(CWD, BEFORE) ?? "";
+    const recall = runModeRecall(CWD, BEFORE);
 
-    for (const part of ["never ask", "fix the parser", "parser fixed, abc123"])
-      expect(recall).toContain(part);
+    for (const part of ["never ask", "fix the parser"])
+      expect(recall?.orders).toContain(part);
+    expect(recall?.orders).not.toContain("parser fixed");
+    expect(recall?.history.join()).toContain("parser fixed, abc123");
+    expect(recall?.command).toBe("pal cli unattended status");
   });
 });
 
@@ -287,10 +290,13 @@ describe("a minimum run", () => {
     startMinimum({ rounds: [ROUND] });
     expect(runModePromptLine(CWD, BEFORE)).toContain("floor at");
     expect(runModePromptLine(CWD, BEFORE)).toContain("a sharp brief");
-    const recall = runModeRecall(CWD, BEFORE) ?? "";
+    const recall = runModeRecall(CWD, BEFORE);
 
-    for (const part of ["Minimum run: floor at", "clarity: 9/10", "weakest: w"])
-      expect(recall).toContain(part);
+    for (const part of ["Minimum run: floor at", "clarity: 9/10"])
+      expect(recall?.orders).toContain(part);
+    expect(recall?.orders).not.toContain("weakest: w");
+    expect(recall?.history.join()).toContain("weakest: w");
+    expect(recall?.command).toBe("pal cli minimum status");
   });
 });
 

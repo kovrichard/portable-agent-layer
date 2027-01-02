@@ -7,6 +7,7 @@
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeDir } from "../bronze/bronze";
+import { parseLines } from "../bronze/events";
 import type { Run } from "./run-mode";
 
 const MINUTE_MS = 60_000;
@@ -32,6 +33,10 @@ export interface RunEstimateRecord {
 export function runEstimatesFile(): string {
   return resolve(storeDir("run-estimates"), "run-estimates.jsonl");
 }
+
+/** As they stand in the file: a damaged line can be null or lack any field. */
+export const pastRunEstimates = (): (RunEstimateRecord | null)[] =>
+  parseLines<RunEstimateRecord | null>(runEstimatesFile());
 
 function minutesBetween(from: string, to: Date): number {
   return Math.round((to.getTime() - Date.parse(from)) / MINUTE_MS);

@@ -9,19 +9,24 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { openingUserText } from "../bronze/transcript";
+import { hookTextLimit } from "../core/agent";
 import { paths } from "../core/paths";
+import type { RunRecall } from "../safety/run-mode-gate";
 
-/** 2027-01-01: past this many chars Claude Code shows only a preview, https://code.claude.com/docs/en/hooks. */
-export const HOOK_OUTPUT_LIMIT = 10_000;
-
-/** The rest is headroom for the framing. */
-const MAX_OUTPUT = HOOK_OUTPUT_LIMIT - 1_000;
+/** The longest exchange or brief any agent gets back. */
+const MAX_OUTPUT = 9_000;
 
 /** The user's half. The assistant's reply is the longer of the two in most turns. */
 const USER_SHARE = 0.4;
 
 /** Held back for the reminder's headings and framing text. */
 const FRAMING_RESERVE = 300;
+
+/** Nothing is shortened below this: an exchange would then be more frame than text. */
+const SMALLEST_PIECE = 2 * FRAMING_RESERVE;
+
+/** How much shorter each next try is. */
+const NEXT_TRY = 0.9;
 
 export interface SavedExchange {
   sessionId: string;
@@ -54,10 +59,12 @@ function exchangeDir(): string {
   return resolve(paths.state(), "last-exchange");
 }
 
+const exchangeFile = (sessionId: string) => resolve(exchangeDir(), `${sessionId}.json`);
+
 /** The session's own file or nothing: any other file is another session's conversation. */
 export function findSavedExchange(sessionId?: string): string | null {
   if (!sessionId) return null;
-  const file = resolve(exchangeDir(), `${sessionId}.json`);
+  const file = exchangeFile(sessionId);
 
   return existsSync(file) ? file : null;
 }
@@ -78,6 +85,154 @@ export function buildRecall(saved: SavedExchange, budget = recallBudget()): stri
     ),
     "</system-reminder>",
   ].join("\n");
+}
+
+interface Recall {
+  orders: string;
+  exchange: string;
+  history: string[];
+  leftOut: string[];
+}
+
+const reminder = (lines: string[]) =>
+  ["<system-reminder>", ...lines, "</system-reminder>"].join("\n");
+
+function assemble({ orders, exchange, history, leftOut }: Recall): string {
+  const closing = [
+    ...(history.length > 0 ? ["## What the active run has logged, newest last"] : []),
+    ...(leftOut.length > 0
+      ? [`_Left out to keep this text short enough to reach you: ${leftOut.join("; ")}._`]
+      : []),
+    ...history,
+  ];
+  const blocks = [
+    orders
+      ? reminder(["## Active run — re-read before doing anything else", orders])
+      : "",
+    exchange,
+    closing.length > 0 ? reminder(closing) : "",
+  ];
+
+  return blocks.filter(Boolean).join("\n\n");
+}
+
+/**
+ * Claude Code hands the model our reminder tags escaped, and does not say whether
+ * it measures before or after: https://code.claude.com/docs/en/hooks#add-context-for-claude
+ */
+const lengthOnceEscaped = (text: string) =>
+  text.replaceAll(/<(?=\/?system-reminder>)/g, "&lt;").length;
+
+const lengthOf = (recall: Recall) => lengthOnceEscaped(assemble(recall));
+
+type KeptExchange = Pick<Recall, "exchange" | "leftOut">;
+
+function keptExchange(saved: SavedExchange | null, max: number): KeptExchange {
+  if (!saved) return { exchange: "", leftOut: [] };
+  const file = exchangeFile(saved.sessionId);
+
+  if (max < SMALLEST_PIECE)
+    return { exchange: "", leftOut: [`the last exchange (${file})`] };
+  const whole = { user: Number.POSITIVE_INFINITY, assistant: Number.POSITIVE_INFINITY };
+  const exchange = buildRecall(saved, recallBudget(max));
+  const isCut = exchange !== buildRecall(saved, whole);
+
+  return {
+    exchange,
+    leftOut: isCut ? [`the rest of the last exchange (${file})`] : [],
+  };
+}
+
+function missingEntries(run: RunRecall, shown: string[]): string[] {
+  const all = run.history.length;
+  const dropped = all - shown.length;
+  const cut = shown.filter((entry, i) => entry !== run.history[dropped + i]).length;
+  const missing = [
+    dropped > 0 ? `the oldest ${dropped} of the run's ${all} log entries` : "",
+    cut > 0 ? `part of ${cut} long log ${cut === 1 ? "entry" : "entries"}` : "",
+  ];
+
+  return missing.filter(Boolean).map((what) => `${what} (\`${run.command}\`)`);
+}
+
+function recallOf(run: RunRecall | null, shown: string[], kept: KeptExchange): Recall {
+  return {
+    orders: run?.orders ?? "",
+    exchange: kept.exchange,
+    history: shown,
+    leftOut: [...(run ? missingEntries(run, shown) : []), ...kept.leftOut],
+  };
+}
+
+/** An entry that fills the space on its own gets half of it, so that it pushes out no other. */
+function withoutGiants(history: string[], space: number): string[] {
+  if (space < SMALLEST_PIECE) return history;
+
+  return history.map((entry) =>
+    entry.length > space ? truncate(entry, Math.floor(space / 2)) : entry
+  );
+}
+
+function* withShorterOrders(recall: Recall, command: string): Generator<Recall> {
+  const whole = recall.orders.split("\n");
+  const shorter = (orders: string[], what: string) => ({
+    ...recall,
+    orders: orders.join("\n"),
+    leftOut: [...recall.leftOut, `${what} of the run's rules and tasks (\`${command}\`)`],
+  });
+  const cutTo = (max: number) => whole.map((line) => truncate(line, max));
+  const longest = Math.max(...whole.map((line) => line.length));
+
+  for (let max = longest * NEXT_TRY; max >= SMALLEST_PIECE; max *= NEXT_TRY)
+    yield shorter(cutTo(Math.floor(max)), "part");
+
+  const lines = cutTo(SMALLEST_PIECE);
+
+  for (let count = lines.length - 1; count > 0; count--)
+    yield shorter(lines.slice(0, count), `the last ${lines.length - count} lines`);
+}
+
+/** The recall in ever shorter forms: the log goes first, then the exchange, the run's orders last. */
+function* everShorter(
+  run: RunRecall | null,
+  saved: SavedExchange | null,
+  limit: number
+): Generator<Recall> {
+  const exchange = keptExchange(saved, MAX_OUTPUT);
+  const entries = run?.history ?? [];
+  yield recallOf(run, entries, exchange);
+
+  const shown = withoutGiants(entries, limit - lengthOf(recallOf(run, [], exchange)));
+
+  for (let dropped = 0; dropped <= shown.length; dropped++)
+    yield recallOf(run, shown.slice(dropped), exchange);
+
+  const shortest = recallOf(run, [], keptExchange(saved, 0));
+  const free = Math.min(MAX_OUTPUT, limit - lengthOf(shortest));
+
+  for (let max = free; max >= SMALLEST_PIECE; max = Math.floor(max * NEXT_TRY))
+    yield recallOf(run, [], keptExchange(saved, max));
+
+  yield shortest;
+
+  if (run) yield* withShorterOrders(shortest, run.command);
+}
+
+/** Everything a compacted session gets back, in the longest form its agent shows whole. */
+export function compactRecall(
+  run: RunRecall | null,
+  saved: SavedExchange | null,
+  limit: number | null = hookTextLimit()
+): string {
+  const room = limit ?? Number.POSITIVE_INFINITY;
+  let text = "";
+
+  for (const recall of everShorter(run, saved, room)) {
+    text = assemble(recall);
+    if (lengthOnceEscaped(text) <= room) break;
+  }
+
+  return text;
 }
 
 export interface SubagentPayload {

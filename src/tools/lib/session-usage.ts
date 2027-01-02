@@ -6,9 +6,11 @@
  * the token arithmetic, not the formatting.
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { lastTranscriptLine } from "../../bronze/transcript";
+import { transcriptBytes, transcriptLines } from "../../bronze/transcript-lines";
 import { costOfUsage } from "../../inference/models";
 import {
   cacheWritesOf,
@@ -117,29 +119,18 @@ function emptyUsage(): SessionUsage {
   };
 }
 
-function parseTranscriptLine(line: string): TranscriptLine[] {
-  if (!line) return [];
-
+function parseTranscriptLine(line: string): TranscriptLine | null {
   try {
-    return [JSON.parse(line) as TranscriptLine];
+    return JSON.parse(line) as TranscriptLine;
   } catch {
-    return [];
+    return null;
   }
 }
 
-function sessionEntries(transcript: string, sessionId: string): TranscriptLine[] {
-  return transcript
-    .split("\n")
-    .flatMap(parseTranscriptLine)
-    .filter((entry) => entry.sessionId === sessionId);
-}
+function withoutContent({ timestamp, message }: TranscriptLine): TranscriptLine {
+  const { id, model, usage } = message ?? {};
 
-function sessionDurationMs(entries: TranscriptLine[]): number {
-  const stamps = entries.flatMap((e) => (e.timestamp ? [e.timestamp] : []));
-  const [first, last] = [stamps[0], stamps.at(-1)];
-  if (!first || !last) return 0;
-
-  return new Date(last).getTime() - new Date(first).getTime();
+  return { timestamp, message: { id, model, usage } };
 }
 
 function addTurnUsage(total: SessionUsage, entry: TranscriptLine): void {
@@ -172,22 +163,51 @@ function addTurnUsage(total: SessionUsage, entry: TranscriptLine): void {
   total.models.add(model);
 }
 
-export function accumulateUsage(transcript: string, sessionId: string): SessionUsage {
-  const total = emptyUsage();
-  const entries = sessionEntries(transcript, sessionId);
-  const assistantTurns = entries.filter((e) => e.type === "assistant");
+/** Adds up one session line by line, and keeps of each turn only what is priced. */
+export function usageCounter(sessionId: string) {
+  const assistantTurns: TranscriptLine[] = [];
+  let first: string | undefined;
+  let last: string | undefined;
 
-  for (const entry of finalPerMessage(assistantTurns, (e) => e.message?.id)) {
-    addTurnUsage(total, entry);
-  }
+  return {
+    read(text: string): void {
+      const entry = parseTranscriptLine(text);
+      if (entry?.sessionId !== sessionId) return;
+      last = entry.timestamp || last;
+      first ??= last;
 
-  total.durationMs = sessionDurationMs(entries);
+      if (entry.type === "assistant") assistantTurns.push(withoutContent(entry));
+    },
+    total(): SessionUsage {
+      const total = emptyUsage();
 
-  return total;
+      for (const turn of finalPerMessage(assistantTurns, (t) => t.message?.id))
+        addTurnUsage(total, turn);
+
+      if (first && last) total.durationMs = Date.parse(last) - Date.parse(first);
+
+      return total;
+    },
+  };
 }
 
-function parseSession(filepath: string, sessionId: string): SessionUsage {
-  return accumulateUsage(readFileSync(filepath, "utf-8"), sessionId);
+async function usageOfSession(
+  filepath: string,
+  sessionId: string
+): Promise<SessionUsage> {
+  const counter = usageCounter(sessionId);
+  let readTo = 0;
+
+  for await (const { text, end } of transcriptLines(filepath)) {
+    counter.read(text);
+    readTo = end;
+  }
+
+  const endsWithoutNewline = readTo < transcriptBytes(filepath);
+
+  if (endsWithoutNewline) counter.read(lastTranscriptLine(filepath) ?? "");
+
+  return counter.total();
 }
 
 export function fmtTokens(n: number): string {
@@ -233,11 +253,14 @@ export function summaryLine(project: string, usage: SessionUsage): string {
 }
 
 /** Nothing to say when the session was not found, or made no model calls at all. */
-export function sessionSummary(sessionId: string, claudeDir: string): string | null {
+export async function sessionSummary(
+  sessionId: string,
+  claudeDir: string
+): Promise<string | null> {
   if (!sessionId) return null;
   const file = findSessionFile(sessionId, claudeDir);
   if (!file) return null;
-  const usage = parseSession(file.filepath, sessionId);
+  const usage = await usageOfSession(file.filepath, sessionId);
 
   return usage.calls === 0 ? null : summaryLine(file.project, usage);
 }

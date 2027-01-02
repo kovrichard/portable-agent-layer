@@ -1,0 +1,1 @@
+Run git in a fixture repository under .test/. This text is no git config on purpose: see real-repository.ts.

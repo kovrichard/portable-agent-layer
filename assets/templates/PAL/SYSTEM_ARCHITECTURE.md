@@ -443,7 +443,7 @@ Design rules for anything injected by a hook (Tier 3 and per-prompt reminders):
 - Stay under 10,000 characters per hook output.
 - Put what matters most in the first 2,000 characters, in case a future change crosses the cap.
 - Measure before adding a section: pipe a SessionStart payload into `LoadContext.ts` and count the bytes.
-- A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`HOOK_OUTPUT_LIMIT` in `src/context/compact-recall.ts`).
+- A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`CLAUDE_HOOK_TEXT_LIMIT` in `src/core/agent.ts`).
 
 Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them.
 

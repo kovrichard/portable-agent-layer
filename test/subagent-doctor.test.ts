@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { assets } from "../src/core/paths";
 import { lintSubagent, resolveSubagentFile } from "../src/tools/subagent-doctor";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { testHome } from "./lib/test-home";
+import { trackedNames } from "./lib/tracked-files";
 
 const ROOT = testHome(import.meta.file);
 
@@ -209,7 +210,7 @@ describe("subagent-doctor", () => {
   });
 
   test("every shipped subagent's antigravity block is clean", () => {
-    const shipped = readdirSync(assets.agents()).filter((f) => f.endsWith(".md"));
+    const shipped = trackedNames(assets.agents()).filter((f) => f.endsWith(".md"));
     expect(shipped.length).toBeGreaterThan(0);
 
     for (const file of shipped) {

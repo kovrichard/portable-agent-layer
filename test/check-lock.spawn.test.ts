@@ -7,6 +7,7 @@ import {
   lockDirs,
   lockInputsInCheckout,
 } from "../.agents/scripts/check-lock";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 import { outsideRepoHome } from "./lib/test-home";
 
 function run(cwd: string, command: string, args: string[]): void {
@@ -76,6 +77,7 @@ describe("driftedLocks", () => {
   });
 
   test("every bun.lock in this repo matches its package.json files", () => {
+    allowGitInTheRealRepository();
     expect(driftedLocks(resolve(import.meta.dir, ".."))).toEqual([]);
   });
 });

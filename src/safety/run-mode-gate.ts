@@ -20,12 +20,13 @@ import {
 import { awaitsReader, missedText, targetsPastFloor } from "./minimum-targets";
 import {
   clearRun,
-  describeRun,
+  describeOrders,
   isOver,
   latestEndLabel,
   minutesLeft,
   type Run,
   readRun,
+  runHistory,
   untilLabel,
   writeRun,
 } from "./run-mode";
@@ -311,10 +312,21 @@ export function runModePromptLine(cwd: string, now: Date = new Date()): string |
   return `<system-reminder>${promptLine(run, now)}</system-reminder>`;
 }
 
+export interface RunRecall {
+  orders: string;
+  history: string[];
+  /** Prints the whole run. */
+  command: string;
+}
+
 /** The run in full, for the context restored after a compaction. */
-export function runModeRecall(cwd: string, now: Date = new Date()): string | null {
+export function runModeRecall(cwd: string, now: Date = new Date()): RunRecall | null {
   const run = runIn(cwd, now);
   if (!run) return null;
 
-  return `<system-reminder>\n## Active run — re-read before doing anything else\n${describeRun(run, now)}\n</system-reminder>`;
+  return {
+    orders: describeOrders(run, now),
+    history: runHistory(run),
+    command: `pal cli ${run.kind} status`,
+  };
 }
