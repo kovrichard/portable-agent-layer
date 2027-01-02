@@ -7,8 +7,9 @@ import { contextCommand } from "../src/cli/context";
 import {
   contextFootprintSince,
   contextFootprintTable,
+  type HookHour,
 } from "../src/silver/context-footprint";
-import { forgetSilver } from "../src/silver/silver";
+import { forgetSilver, readSilver } from "../src/silver/silver";
 import { runCommand } from "../src/tools/lib/command";
 import { contextFootprint, type Listing } from "../src/tools/lib/context/footprint";
 import { footprintLines } from "../src/tools/lib/context/render";
@@ -129,7 +130,7 @@ describe("the context footprint", () => {
         oldRun("RtkWrap", "PreToolUse", 150),
         oldRun("RtkWrap", "PreToolUse", 0),
         oldRun("RtkWrap", "preToolUse", 3, "cursor"),
-        oldRun("StopOrchestrator", "Stop", 11),
+        oldRun("SecurityValidator", "PreToolUse", 311),
       ],
       []
     );
@@ -143,26 +144,51 @@ describe("the context footprint", () => {
     ]);
     expect(footprint.leftOut).toEqual([
       { hook: "RtkWrap", runs: 3 },
-      { hook: "StopOrchestrator", runs: 1 },
+      { hook: "SecurityValidator", runs: 1 },
     ]);
   });
 
   test("a hook's average is over the runs whose share is known", () => {
-    const stop = { event: "Stop" };
+    const beforeTool = { event: "PreToolUse" };
     const footprint = footprintOf(
       [
-        oldRun("StopOrchestrator", "Stop", 900),
-        { ...hookRun("old", "StopOrchestrator", 40), ...stop },
-        { ...hookRun("old", "StopOrchestrator", 20), ...stop },
+        oldRun("SecurityValidator", "PreToolUse", 900),
+        { ...hookRun("old", "SecurityValidator", 40), ...beforeTool },
+        { ...hookRun("old", "SecurityValidator", 20), ...beforeTool },
       ],
       []
     );
 
     expect(footprint.rows).toEqual([
       {
-        source: "Stop hook StopOrchestrator",
+        source: "PreToolUse hook SecurityValidator",
         charsPerSession: 60,
         note: "2 runs, 30 chars each",
+      },
+    ]);
+  });
+
+  test("a costly hook is not thinned out by sessions whose runs are left out", () => {
+    const beforeTool = { event: "PreToolUse" };
+    const old = Array.from({ length: 8 }, (_, i) => ({ session: `old-${i}` }));
+    const footprint = footprintOf(
+      [
+        ...old.flatMap((session) => [
+          { ...oldRun("Guard", "PreToolUse", 8109), ...session },
+          { ...oldRun("Guard", "PreToolUse", 0), ...session },
+        ]),
+        ...[1, 2, 3].map(() => ({ ...hookRun("new", "Guard", 4000), ...beforeTool })),
+        hookRun("without", "Other", 0),
+      ],
+      []
+    );
+
+    expect(footprint.hookSessions).toBe(10);
+    expect(footprint.rows).toEqual([
+      {
+        source: "PreToolUse hook Guard",
+        charsPerSession: 6000,
+        note: "1.5 runs, 4000 chars each, measured in 2 of 10 sessions",
       },
     ]);
   });
@@ -266,6 +292,22 @@ describe("the context-footprint silver table", () => {
     expect(rows.map((r) => [r.ts, "runs" in r && r.runs, r.contextChars])).toEqual([
       ["2026-06-02T10:00:00.000Z", 2, 150],
       ["2026-06-02T11:00:00.000Z", 1, 7],
+    ]);
+  });
+
+  test("builds a month again that version 3 stored, which held all a hook printed", () => {
+    run("2026-06-02T10:00:00.000Z", 100);
+    const [now] = contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"));
+    const { contextChars, leftOut: _, ...rest } = now as HookHour;
+    forgetSilver("context-footprint");
+    readSilver({
+      ...contextFootprintTable,
+      version: 3,
+      fromMonth: () => [{ ...rest, outputChars: contextChars }] as unknown as HookHour[],
+    });
+
+    expect(contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"))).toEqual([
+      now as HookHour,
     ]);
   });
 

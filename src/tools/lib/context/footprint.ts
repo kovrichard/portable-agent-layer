@@ -93,24 +93,42 @@ function hookLabel(hour: HookHour): string {
 const total = (hours: HookHour[], of: (hour: HookHour) => number) =>
   hours.reduce((sum, hour) => sum + of(hour), 0);
 
-function hookRows(hours: HookHour[], sessions: number): FootprintRow[] {
-  const byLabel = Map.groupBy(hours, hookLabel);
+const sessionOf = (hour: HookHour) => hour.session ?? "none";
 
-  return [...byLabel].flatMap(([source, group]) => {
-    const chars = total(group, (h) => h.contextChars);
-    const runs = total(group, (h) => h.runs);
+/** Sessions that cannot say what a hook cost: runs of it are left out and no other run had text. */
+function unmeasuredSessions(hours: HookHour[]): Set<string> {
+  const silent = [...Map.groupBy(hours, sessionOf)].filter(
+    ([, own]) =>
+      total(own, (h) => h.leftOut) > 0 && total(own, (h) => h.contextChars) === 0
+  );
 
-    if (chars === 0) return [];
-
-    return [
-      {
-        source,
-        charsPerSession: chars / sessions,
-        note: `${round(runs / sessions)} runs, ${Math.round(chars / runs)} chars each`,
-      },
-    ];
-  });
+  return new Set(silent.map(([session]) => session));
 }
+
+function hookRow(source: string, hours: HookHour[], sessions: number): FootprintRow[] {
+  const unmeasured = unmeasuredSessions(hours);
+  const known = hours.filter((hour) => !unmeasured.has(sessionOf(hour)));
+  const chars = total(known, (h) => h.contextChars);
+  const runs = total(known, (h) => h.runs);
+  const measured = sessions - unmeasured.size;
+  const fewer =
+    measured < sessions ? `, measured in ${measured} of ${sessions} sessions` : "";
+
+  if (chars === 0) return [];
+
+  return [
+    {
+      source,
+      charsPerSession: chars / measured,
+      note: `${round(runs / measured)} runs, ${Math.round(chars / runs)} chars each${fewer}`,
+    },
+  ];
+}
+
+const hookRows = (hours: HookHour[], sessions: number): FootprintRow[] =>
+  [...Map.groupBy(hours, hookLabel)].flatMap(([source, group]) =>
+    hookRow(source, group, sessions)
+  );
 
 function leftOutRuns(hours: HookHour[]): LeftOut[] {
   return [...Map.groupBy(hours, (hour) => String(hour.hook))]
@@ -121,7 +139,7 @@ function leftOutRuns(hours: HookHour[]): LeftOut[] {
 
 export function contextFootprint(silver: SilverRow[], listings: Listing[]): Footprint {
   const runs = silver.filter(isHookHour);
-  const hookSessions = new Set(runs.map((run) => run.session ?? "none")).size;
+  const hookSessions = new Set(runs.map(sessionOf)).size;
   const [first] = [...runs].sort((a, b) => a.ts.localeCompare(b.ts));
   const rows = [
     ...sessionStartRows(silver),

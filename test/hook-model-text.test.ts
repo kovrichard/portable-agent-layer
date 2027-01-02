@@ -174,9 +174,20 @@ describe("the model's share of a run that only recorded its whole output", () =>
     expect(modelCharsOfPrinted("claude", "PostToolUse", printed)).toBe(3);
   });
 
+  test("is a stop's reason, which its reply spells twice, and nothing of a tab title", () => {
+    const reason = "go on";
+    const printed = JSON.stringify({
+      decision: "block",
+      reason,
+      hookSpecificOutput: { hookEventName: "Stop", decision: "block", reason },
+    }).length;
+
+    expect(modelCharsOfPrinted("claude", "Stop", printed)).toBe(5);
+    expect(modelCharsOfPrinted("claude", "Stop", "\x1b]0;claude\x07".length)).toBe(0);
+  });
+
   test("is unknown where a reply could steer the program", () => {
     expect(modelCharsOfPrinted("claude", "PreToolUse", 130)).toBeNull();
-    expect(modelCharsOfPrinted("claude", "Stop", 11)).toBeNull();
     expect(modelCharsOfPrinted("claude", null, 130)).toBeNull();
     expect(modelCharsOfPrinted("cursor", "UserPromptSubmit", 236)).toBeNull();
   });

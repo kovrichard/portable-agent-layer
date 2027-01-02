@@ -114,6 +114,16 @@ const POST_TOOL_ENVELOPE = JSON.stringify({
   hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "" },
 }).length;
 
+const STOP_ENVELOPE = JSON.stringify({
+  decision: "block",
+  reason: "",
+  hookSpecificOutput: { hookEventName: "Stop", decision: "block", reason: "" },
+}).length;
+
+/** A stop printed either its reason, twice in one reply, or a tab title shorter than that reply. */
+const stopReasonChars = (printed: number) =>
+  Math.max(0, Math.round((printed - STOP_ENVELOPE) / 2));
+
 /**
  * The model's share of a run recorded before PAL kept it, from the one shape PAL
  * printed for that event; null where a reply could also steer the program.
@@ -128,6 +138,8 @@ export function modelCharsOfPrinted(
   if (agent !== "claude") return null;
 
   if (event === "PostToolUse") return Math.max(0, printed - POST_TOOL_ENVELOPE);
+
+  if (event === "Stop") return stopReasonChars(printed);
 
   return passesPlainText(agent, event) ? charsRead(agent, printed) : null;
 }
