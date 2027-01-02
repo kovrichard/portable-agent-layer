@@ -26,7 +26,7 @@ Sections:
   Emerging      Patterns with 2 occurrences → one more to graduate
 
 To crystallize a graduated pattern, record it as a standing opinion:
-  pal cli rule add-opinion --kind <kind> --when "<situation>" --steering "<instruction>"`;
+  pal cli rule add-opinion --when "<situation>" --steering "<instruction>"`;
 
 export const command = leaf({
   summary: "PAL Learning Analysis — unified graduation + ratings report",

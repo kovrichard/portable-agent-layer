@@ -2,20 +2,18 @@
  * Adaptation rules: "when this happens, steer like this", learned from the
  * user's corrections. A rule starts as a draft and only steers once the user
  * approves it. A denied rule stays on record so the same rule is not drafted again.
- * An opinion is an approved rule without a trigger: it steers every session, so
- * the opinions together are capped, and a new one past the cap is refused.
+ * An opinion is an approved rule without a trigger: it steers every session,
+ * everywhere or in one project only.
  */
 
 import { randomUUID } from "node:crypto";
 import { appendEvent } from "../bronze/events";
+import { asReminderLine } from "../core/prompt-text";
 import { readRuleLog, saveRule } from "./rule-log";
 
 /** "merged" is a widening whose trigger was folded into the rule it widens. */
 type RuleStatus = "draft" | "approved" | "denied" | "retired" | "merged";
 type Decision = "approved" | "denied" | "opinion";
-
-export const OPINION_CAP = 8;
-export const OPINION_CHARS = 1500;
 
 export interface RuleTrigger {
   /** Whether the pattern is matched against the user's prompt or the assistant's reply. */
@@ -46,17 +44,15 @@ export interface DraftInput {
   widens?: string;
   /** Its trigger failed the proof, so it can only be kept as an opinion or denied. */
   offer?: "opinion-only";
-  /** Why it cannot be kept as an opinion: too few corrections of its kind, or another targets it. */
-  opinionGate?: OpinionGate;
 }
-
-export type OpinionGate = { corrections: number } | { duplicates: string };
 
 export interface AdaptationRule extends DraftInput {
   id: string;
   status: RuleStatus;
   /** "always" makes an approved rule an opinion, injected every session. */
   delivery?: "always";
+  /** The only project the opinion steers, as it was named then; absent means everywhere. */
+  project?: string;
   createdAt: string;
   decidedAt?: string;
   retiredAt?: string;
@@ -79,44 +75,63 @@ export function readRules(): AdaptationRule[] {
   return readRuleLog<AdaptationRule>().filter((rule) => rule.status !== "merged");
 }
 
+/** A project's current name, then its former ones: a rule keeps the name it was saved under. */
+export type ProjectNames = readonly [string, ...string[]];
+
+/** Where an opinion applies: in one project, or everywhere (null). */
+export type RuleScope = ProjectNames | null;
+
+function isIn(scope: RuleScope, rule: AdaptationRule): boolean {
+  if (scope === null) return rule.project === undefined;
+
+  return rule.project !== undefined && scope.includes(rule.project);
+}
+
+export function opinionsIn(scope: RuleScope): AdaptationRule[] {
+  return readRules().filter((rule) => isOpinion(rule) && isIn(scope, rule));
+}
+
 function opinionLine(rule: Pick<AdaptationRule, "when" | "steering">): string {
-  return `- ${rule.when}: ${rule.steering}`;
+  return asReminderLine(`- ${rule.when}: ${rule.steering}`);
+}
+
+function opinionsSection(scope: RuleScope, heading: string[]): string {
+  const opinions = opinionsIn(scope);
+
+  return opinions.length === 0
+    ? ""
+    : [...heading, ...opinions.map(opinionLine)].join("\n");
 }
 
 export function opinionsContext(): string {
-  const opinions = readRules().filter(isOpinion);
-  if (opinions.length === 0) return "";
-
-  return [
+  return opinionsSection(null, [
     "## Opinions",
     "The user approved these from past corrections. Follow them on every turn:",
-    ...opinions.map(opinionLine),
-  ].join("\n");
+  ]);
 }
 
-function sameKindOpinion(rules: AdaptationRule[], added: AdaptationRule): string | null {
-  const taken = added.kind && rules.find((r) => isOpinion(r) && r.kind === added.kind);
-
-  return taken
-    ? `Opinion ${taken.id} already targets ${added.kind}, and two would share one rate; retire it first`
-    : null;
+export function projectOpinionsContext(names: ProjectNames): string {
+  return opinionsSection(names, [
+    `## Opinions for ${names[0]} only`,
+    "The user wants these in this project. Follow them on every turn:",
+  ]);
 }
 
-function opinionRefusal(rules: AdaptationRule[], added: AdaptationRule): string | null {
-  const opinions = [...rules.filter(isOpinion), added];
-  const sameKind = sameKindOpinion(rules, added);
-  if (sameKind) return sameKind;
+/** An empty digest leaves its file as it was, so once the last opinion left, the text says so. */
+export function opinionsDigest(): string {
+  const hadOpinions = readRules().some((rule) => rule.delivery === "always");
 
-  if (opinions.length > OPINION_CAP)
-    return `Opinions are capped at ${OPINION_CAP}; retire one first`;
-  const size = opinions.map(opinionLine).join("\n").length;
-  if (size > OPINION_CHARS)
-    return `Opinions are capped at ${OPINION_CHARS} characters, this one would make ${size}; retire one first`;
-
-  return null;
+  return opinionsContext() || (hadOpinions ? "## Opinions\nNone apply everywhere." : "");
 }
 
-type DecideResult = { ok: true; rule: AdaptationRule } | { ok: false; reason: string };
+/** "unchanged" marks a rule that already was as asked, so nothing was written. */
+interface Decided {
+  ok: true;
+  rule: AdaptationRule;
+  unchanged?: true;
+}
+
+type DecideResult = Decided | { ok: false; reason: string };
 
 export function addDraft(input: DraftInput): AdaptationRule {
   const rule: AdaptationRule = {
@@ -158,27 +173,15 @@ function decided(rule: AdaptationRule, decision: Decision): AdaptationRule {
   return { ...rule, status: decision, decidedAt };
 }
 
-function replaceRule(rule: AdaptationRule): DecideResult {
+function replaceRule(rule: AdaptationRule): Decided {
   saveRule(rule);
 
   return { ok: true, rule };
 }
 
-function gateReason(gate: OpinionGate): string {
-  return "corrections" in gate
-    ? `its kind has only ${gate.corrections} corrections`
-    : `${gate.duplicates} already targets its kind`;
-}
-
 function decisionRefusal(rule: AdaptationRule, decision: Decision): string | null {
   if (decision === "opinion" && rule.widens)
     return `Rule ${rule.id} widens a trigger; it cannot be an opinion`;
-
-  if (decision === "opinion" && !rule.kind)
-    return `Rule ${rule.id} has no correction kind, so its effect could not be measured`;
-
-  if (decision === "opinion" && rule.opinionGate)
-    return `Rule ${rule.id} cannot be an opinion: ${gateReason(rule.opinionGate)}`;
 
   if (decision === "approved" && !rule.trigger)
     return `Rule ${rule.id} has no trigger; keep it as an opinion or deny it`;
@@ -189,8 +192,13 @@ function decisionRefusal(rule: AdaptationRule, decision: Decision): string | nul
   return null;
 }
 
-export function recordRuleDecision(rule: string, decision: string): void {
-  appendEvent("rule_decision", { rule, decision });
+/** `scope` is the project an opinion was given, null for everywhere; absent when the decision sets none. */
+export function recordRuleDecision(
+  rule: string,
+  decision: string,
+  scope?: string | null
+): void {
+  appendEvent("rule_decision", { rule, decision, scope });
 }
 
 function recordedIfOk(id: string, decision: string, result: DecideResult): DecideResult {
@@ -214,20 +222,37 @@ function applyDecision(id: string, decision: Decision): DecideResult {
   if (refused) return { ok: false, reason: refused };
 
   if (rule.widens && decision === "approved") return approveWidening(rules, rule);
-  const result = decided(rule, decision);
-  const refusal = isOpinion(result) ? opinionRefusal(rules, result) : null;
 
-  return refusal ? { ok: false, reason: refusal } : replaceRule(result);
+  return replaceRule(decided(rule, decision));
 }
 
 export interface OpinionInput {
   when: string;
   steering: string;
-  kind: string;
+  kind?: string;
   evidence: string[];
 }
 
-export function addOpinion(input: OpinionInput): DecideResult {
+/** A project also hears what applies everywhere, so the same words there count too. */
+function sameWordsIn(
+  scope: RuleScope,
+  { when, steering }: OpinionInput,
+  besides?: string
+): AdaptationRule | undefined {
+  return [...opinionsIn(scope), ...opinionsIn(null)].find(
+    (r) => r.id !== besides && r.when === when && r.steering === steering
+  );
+}
+
+function placed(opinion: AdaptationRule, scope: RuleScope): AdaptationRule {
+  const { project: _former, ...everywhere } = opinion;
+
+  return scope === null ? everywhere : { ...everywhere, project: scope[0] };
+}
+
+export function addOpinion(input: OpinionInput, scope: RuleScope = null): Decided {
+  const saved = sameWordsIn(scope, input);
+  if (saved) return { ok: true, rule: saved, unchanged: true };
   const now = new Date().toISOString();
   const opinion: AdaptationRule = {
     ...input,
@@ -237,13 +262,33 @@ export function addOpinion(input: OpinionInput): DecideResult {
     createdAt: now,
     decidedAt: now,
   };
-  const rules = readRules();
-  const refusal = opinionRefusal(rules, opinion);
-  if (refusal) return { ok: false, reason: refusal };
-  saveRule(opinion);
-  recordRuleDecision(opinion.id, "added");
+  const result = replaceRule(placed(opinion, scope));
+  recordRuleDecision(opinion.id, "added", scope?.[0] ?? null);
 
-  return { ok: true, rule: opinion };
+  return result;
+}
+
+export function moveOpinion(id: string, scope: RuleScope): DecideResult {
+  const rule = readRules().find((r) => r.id === id);
+  if (!rule) return { ok: false, reason: `No rule with id ${id}` };
+
+  if (!isOpinion(rule))
+    return {
+      ok: false,
+      reason: `Rule ${id} is no standing opinion, so it cannot be kept to one project`,
+    };
+
+  if (isIn(scope, rule)) return { ok: true, rule, unchanged: true };
+  const twin = sameWordsIn(scope, rule, id);
+  if (twin)
+    return {
+      ok: false,
+      reason: `Rule ${twin.id} already says this there; retire ${id} instead`,
+    };
+  const result = replaceRule(placed(rule, scope));
+  recordRuleDecision(id, "moved", scope?.[0] ?? null);
+
+  return result;
 }
 
 export function retireRule(id: string): DecideResult {

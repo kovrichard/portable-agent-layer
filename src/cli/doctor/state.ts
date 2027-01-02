@@ -13,6 +13,7 @@ import {
   readLegacyOpinions,
 } from "../legacy-opinions";
 import { retiredKeysIn } from "../migrations/v7-retired-settings-keys";
+import { cutOffReminders, SHORTEN_RULES } from "../rule-size";
 import { type SchemaNode, settingsValueProblems } from "../settings-values";
 import { type Finding, failing, optional, passed, warning } from "./finding";
 import { backupSizeFindings, rawSizeFindings } from "./storage";
@@ -385,6 +386,12 @@ export function syncQuarantineFindings(home: string): Finding[] {
   ];
 }
 
+function projectRulesFindings(): Finding[] {
+  return cutOffReminders().map((title) =>
+    warning("rules.reminder", title, { say: SHORTEN_RULES })
+  );
+}
+
 export function stateFindings(): Finding[] {
   const home = palHome();
 
@@ -396,6 +403,7 @@ export function stateFindings(): Finding[] {
     ...backupSizeFindings(home),
     ...rawSizeFindings(home),
     ...legacyOpinionsFindings(readLegacyOpinions()),
+    ...projectRulesFindings(),
     dependencyFinding(),
   ];
 }

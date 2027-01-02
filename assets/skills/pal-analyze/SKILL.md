@@ -61,5 +61,5 @@ After showing results, ask:
 
 If yes to crystallizing:
 ```bash
-pal cli rule add-opinion --kind <correction kind> --when "<situation>" --steering "<instruction>" --evidence "<the recurring pattern>"
+pal cli rule add-opinion --when "<situation>" --steering "<instruction>" --evidence "<the recurring pattern>"
 ```

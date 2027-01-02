@@ -42,7 +42,7 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 
 | You want to capture | Go through | Lands at |
 |---------------------|------------|----------|
-| A rule the user states should hold from now on | `pal cli rule add-opinion` | `records/rules/rules.jsonl` |
+| A rule the user states should hold from now on | `pal cli rule add-opinion`, with `--project` when it is meant for one project | `records/rules/rules.jsonl` |
 | That a session worked on a project, one line a day with the session's name | Stop hook (automatic, no model) | `work/projects/<slug>/history.jsonl` |
 | A rating signal | UserPromptOrchestrator rating capture | `records/ratings/ratings.jsonl` |
 | How a user turn went (pace, length, skimming, how it received the last reply) | Prompt-time interaction measurement (automatic, every agent; see the per-agent turn contract in SYSTEM_ARCHITECTURE.md); read it with `pal cli interaction report` | `turn` events in `records/bronze/events/` |
@@ -52,7 +52,7 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 
 ## Format conventions
 
-- **Opinions**: One `when` situation and one imperative `steering` line each, stored as an append-only log in `records/rules/rules.jsonl` (each line a rule's whole state; the newest line per rule counts) and rendered to `relationship/opinions-context.md`.
+- **Opinions**: One `when` situation and one imperative `steering` line each, stored as an append-only log in `records/rules/rules.jsonl` (each line a rule's whole state; the newest line per rule counts). The ones that apply everywhere are rendered to `relationship/opinions-context.md`; one with a `project` is only told to that project's sessions, at their start.
 
 ## When NOT to write
 

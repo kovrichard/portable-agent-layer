@@ -5,6 +5,7 @@
  * CLI and the rule-review skill use.
  */
 
+import { writeContextDigests } from "../../hooks/handlers/context-digests";
 import { type Candidate, readCandidates } from "../../opinions/adaptation-candidates";
 import {
   type AdaptationRule,
@@ -19,9 +20,9 @@ import {
   type OpinionEffect,
   opinionEffectOf,
 } from "../../opinions/correction-rates";
-import { gateAdvice } from "../../opinions/opinion-gate";
 import { type RuleEffect, readRuleEvents, ruleEffects } from "../../opinions/rule-effect";
 import { ordinaryTurnsNeeded } from "../../opinions/rule-proof";
+import { withCurrentProject } from "../../progress/project-names";
 import type { WriteOutcome } from "./writes";
 
 const WINDOW_DAYS = 30;
@@ -30,11 +31,6 @@ const RECENT_CORRECTIONS = 10;
 export interface ActiveRule extends AdaptationRule {
   effect: RuleEffect;
   opinionEffect: OpinionEffect | null;
-}
-
-export interface DraftRule extends AdaptationRule {
-  /** Why it cannot be kept as an opinion, and what to do instead. */
-  gateAdvice?: string;
 }
 
 export type PageDecision = "approved" | "denied" | "opinion" | "retired";
@@ -53,7 +49,7 @@ interface TurnStats {
 
 export interface RelationshipView {
   windowDays: number;
-  drafts: DraftRule[];
+  drafts: AdaptationRule[];
   active: ActiveRule[];
   denied: AdaptationRule[];
   pipeline: PipelineCandidate[];
@@ -90,13 +86,9 @@ export function relationship(now: Date = new Date()): RelationshipView {
 
   return {
     windowDays: WINDOW_DAYS,
-    drafts: withStatus("draft").map((rule) => {
-      const advice = gateAdvice(rule, rules, opinionTurns, now);
-
-      return advice ? { ...rule, gateAdvice: advice } : rule;
-    }),
+    drafts: withStatus("draft"),
     active: withStatus("approved").map((rule) => ({
-      ...rule,
+      ...withCurrentProject(rule),
       effect: effects[rule.id] ?? NO_EFFECT,
       opinionEffect: opinionEffectOf(rule, rules, opinionTurns, now),
     })),
@@ -121,7 +113,8 @@ export function relationship(now: Date = new Date()): RelationshipView {
 export function decideFromPage(id: string, decision: PageDecision): WriteOutcome {
   const known = readRules().some((rule) => rule.id === id);
   const result = decision === "retired" ? retireRule(id) : decideRule(id, decision);
-  if (result.ok) return { ok: true, changed: true };
+  if (!result.ok) return { ok: false, status: known ? 409 : 404, error: result.reason };
+  writeContextDigests();
 
-  return { ok: false, status: known ? 409 : 404, error: result.reason };
+  return { ok: true, changed: true };
 }

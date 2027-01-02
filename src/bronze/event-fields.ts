@@ -77,7 +77,13 @@ export const EVENT_FIELDS = {
   pal_bug_signal: ["trigger", "surface", "verdict"],
   answer_labelled: ["toolUseId", "index", "label", "by", "source"],
   compaction: ["trigger", "withInstructions", "contextTokens", "agentId"],
-  context_injected: ["instructionsChars", "semiStaticChars", "dynamicChars"],
+  context_injected: [
+    "instructionsChars",
+    "semiStaticChars",
+    "dynamicChars",
+    "rulesChars",
+    "reminderRulesChars",
+  ],
   hook_timing: ["hook", "totalMs", "handlers"],
   advisor_call: [
     "promptVersion",
@@ -198,7 +204,7 @@ export const EVENT_FIELDS = {
   machine_named: ["machineId", "label", "os"],
   setting: ["key", "change"],
   prune: ["store", "outcome", "bytes", "keep", "olderThanDays", "trigger"],
-  rule_decision: ["rule", "decision"],
+  rule_decision: ["rule", "decision", "scope"],
   calibration_label: ["deck", "item", "answer"],
   decision: ["words"],
   promise: ["change", "dueInSec", "lateSec", "snoozes", "nags"],

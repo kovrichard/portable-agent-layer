@@ -30,8 +30,7 @@ const STORE = {
 };
 
 const ADVICE = [
-  "Write the ones worth keeping with `pal cli rule add-opinion --kind K --when W --steering S`, then run `pal cli rule legacy-opinions --reviewed`.",
-  "The new store holds at most 8 opinions, 1500 characters together, and one opinion per correction kind.",
+  "Write the ones worth keeping with `pal cli rule add-opinion --when W --steering S`, then run `pal cli rule legacy-opinions --reviewed`.",
 ];
 
 const STILL_LOADING =

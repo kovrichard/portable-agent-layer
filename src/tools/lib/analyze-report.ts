@@ -116,7 +116,7 @@ export function reportLines(result: AnalysisResult): string[] {
   if (result.candidates.length > 0) {
     lines.push(
       "  To crystallize: record it as a standing opinion.",
-      `  ${c.green('pal cli rule add-opinion --kind <kind> --when "<situation>" --steering "<instruction>"')}\n`
+      `  ${c.green('pal cli rule add-opinion --when "<situation>" --steering "<instruction>"')}\n`
     );
   }
 

@@ -368,8 +368,11 @@ A rule the user states            A correction PAL detects
                 │                                 │
                 └────────► adaptation/ opinion ◄──┘
                                   │
-                                  └─► relationship/opinions-context.md, loaded natively every session
+                                  ├─► everywhere: relationship/opinions-context.md, loaded natively every session
+                                  └─► one project: the session-start reminder, in that project's sessions only
 ```
+
+An opinion applies everywhere unless it is saved with `--project`; `pal cli rule scope <id>` moves it. It names its project by slug and never by path, so it follows the project to another machine and through a rename. There is no limit on how many opinions there are or how long they are: `pal cli rule list` and `add-opinion` show what they add to a session, and warn when that is more than everything else PAL loads at session start.
 
 ---
 
@@ -381,14 +384,14 @@ A rule the user states            A correction PAL detects
 - CLAUDE.md / AGENTS.md — identity, modes, context routing table
 - Loaded once per session, always available, never re-fetched
 
-**Tier 2 — Semi-static** (pre-compiled at previous session stop, loaded natively):
-- Opinions, steering rules
+**Tier 2 — Semi-static** (pre-compiled at previous session stop and after every decision on a rule, loaded natively):
+- Opinions that apply everywhere, steering rules
 - Written to disk by `writeContextDigests()` at Stop time
 - Loaded natively per-agent: `@imports` in CLAUDE.md (Claude Code), `instructions[]` in opencode config, `.mdc` rules in `~/.cursor/rules/` (Cursor), `.instructions.md` in `~/.copilot/instructions/` (Copilot), always-on rules in `~/.gemini/config/plugins/pal/rules/` (Antigravity)
 - Content is global/user-level — safe to pre-compile (not project-scoped)
 
 **Tier 3 — Dynamic** (injected fresh each session by LoadContext hook):
-- Scope rules of the project's mode, progress tree, active projects
+- Scope rules of the project's mode, the project's own opinions, progress tree, active projects
 - Changes per-session or is project-scoped — can't be pre-compiled
 - Injected as `<system-reminder>` block via stdout
 - Each section independently toggleable in `~/.pal/settings.json → dynamicContext`, except the scope rules, which `mode` chooses
@@ -406,13 +409,18 @@ LoadContext.ts
   │
   └─► Build system-reminder (dynamic sections only):
       1. Scope rules of the project's mode (first, so a cut-off reminder still has them)
-      2. loadAtStartup files (user-configured)
-      3. Progress tree
-      4. Due nudges (learning analysis; Cursor only)
-      5. Opinions (Codex only; other agents load them natively)
-      6. Active projects
-      7. Steering rules (Codex only)
+      2. Opinions of this project only (every agent; see below for a compaction)
+      3. loadAtStartup files (user-configured)
+      4. Progress tree
+      5. Due nudges (learning analysis; Cursor only)
+      6. Opinions that apply everywhere (Codex only; other agents load them natively)
+      7. Active projects
+      8. Steering rules (Codex only)
 ```
+
+After a compaction only Claude Code and Codex run the session-start hook again, and get a shorter reminder: the scope rules, this project's opinions and where the work stands. opencode builds the full reminder anew for every message, so it never loses it. Cursor, Copilot and Antigravity keep what the compaction summary kept.
+
+For Copilot the reminder is also written to `~/.copilot/instructions/pal-session.instructions.md`, without this project's opinions, because Copilot loads that file in every folder.
 
 ### Injection Budget
 
@@ -422,8 +430,13 @@ Design rules for anything injected by a hook (Tier 3 and per-prompt reminders):
 - Stay under 10,000 characters per hook output.
 - Put what matters most in the first 2,000 characters, in case a future change crosses the cap.
 - Measure before adding a section: pipe a SessionStart payload into `LoadContext.ts` and count the bytes.
+- A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`HOOK_OUTPUT_LIMIT` in `src/context/compact-recall.ts`).
 
-Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them. Other agents' limits are not documented here; check them before relying on the same budget.
+Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them.
+
+Codex [shortens a hook's `additionalContext`](https://learn.chatgpt.com/docs/hooks) above about 2,500 tokens (four bytes each), and its reminder also carries the everywhere opinions and the steering rules. So PAL's session-start hook sets `additionalContextLimit` to 20,000 tokens in `hooks.codex.json` (2027-01-02: thirty opinions already passed the default). Codex asks the user to trust a hook again whenever its entry changes, and skips it until then, so change that number rarely.
+
+Other agents' limits are not documented here; check them before relying on the same budget.
 
 ### On-Demand Context
 
