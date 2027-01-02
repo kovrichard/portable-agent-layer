@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { logDebug } from "../core/log";
 import { palHome, platform } from "../core/paths";
 
 const ENTRY = "SKILL.md";
@@ -65,7 +66,18 @@ function hashOf(dir: string, files: readonly string[]): string {
   return hasher.digest("hex");
 }
 
-/** Null when no folder holds the name: a built-in command, or a skill only the agent has. */
+/** `otherwise` when a file cannot be read: the event around the skill matters more than its text. */
+function ifReadable<T>(dir: string, otherwise: T, read: () => T): T {
+  try {
+    return read();
+  } catch (err) {
+    logDebug("loaded-skill", `Cannot read ${dir}: ${err}`);
+
+    return otherwise;
+  }
+}
+
+/** Null when no folder holds the name, as for a built-in command, or PAL may not read all of it. */
 export function loadedSkill(
   name: string | null,
   cwd: string = process.cwd()
@@ -73,14 +85,17 @@ export function loadedSkill(
   if (!name || !isSkillName(name)) return null;
   const dir = foldersFor(name, cwd).find((d) => existsSync(resolve(d, ENTRY)));
   if (!dir) return null;
-  const files = filesIn(dir);
 
-  return {
-    hash: hashOf(dir, files),
-    text: readFileSync(resolve(dir, ENTRY), "utf-8"),
-    dir,
-    files: files.filter((file) => file !== ENTRY),
-  };
+  return ifReadable(dir, null, () => {
+    const files = filesIn(dir);
+
+    return {
+      hash: hashOf(dir, files),
+      text: readFileSync(resolve(dir, ENTRY), "utf-8"),
+      dir,
+      files: files.filter((file) => file !== ENTRY),
+    };
+  });
 }
 
 /** What of a load goes to the content store, beside the call or the message that made it. */
@@ -94,10 +109,13 @@ export function filesAsLoaded(
   wanted: readonly string[]
 ): { name: string; text: string }[] {
   if (wanted.length === 0 || !existsSync(dir)) return [];
-  const files = filesIn(dir);
-  if (hashOf(dir, files) !== hash) return [];
 
-  return files
-    .filter((file) => wanted.includes(file))
-    .map((name) => ({ name, text: readFileSync(resolve(dir, name), "utf-8") }));
+  return ifReadable(dir, [], () => {
+    const files = filesIn(dir);
+    if (hashOf(dir, files) !== hash) return [];
+
+    return files
+      .filter((file) => wanted.includes(file))
+      .map((name) => ({ name, text: readFileSync(resolve(dir, name), "utf-8") }));
+  });
 }

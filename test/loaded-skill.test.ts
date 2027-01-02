@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { storeLocation } from "../src/bronze/bronze";
 import { parseLines } from "../src/bronze/events";
@@ -102,6 +102,28 @@ describe("the other files of a skill", () => {
 });
 
 describe("recording the load", () => {
+  test.skipIf(process.platform === "win32")(
+    "a file PAL may not read costs the skill's text, never the turn or the call",
+    () => {
+      skillFile("deploy/SKILL.md", "Run the deploy.");
+      skillFile("deploy/secret.md", "Mine alone.");
+      const { dir = "", hash = "" } = loadedSkill("deploy", HOME) ?? {};
+      chmodSync(resolve(dir, "secret.md"), 0o000);
+      observeTurn("/deploy to staging", "s1");
+      logToolCall({
+        session_id: "s1",
+        tool_name: "Skill",
+        tool_input: { skill: "deploy" },
+      });
+
+      expect(skillUsesSince(null).map((u) => [u.skill, u.hash])).toEqual([
+        ["deploy", null],
+        ["deploy", null],
+      ]);
+      expect(filesAsLoaded(dir, hash, ["secret.md"])).toEqual([]);
+    }
+  );
+
   test("a Skill call carries the hash, and the text sits beside its arguments", () => {
     skillFile("deploy/SKILL.md", "Run the deploy.");
     skillFile("deploy/guide.md", "Ask first.");

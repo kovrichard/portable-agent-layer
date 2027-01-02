@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { storeLocation } from "../src/bronze/bronze";
 import { textsOf } from "../src/bronze/event-texts";
 import {
   type AppendOptions,
@@ -226,6 +227,30 @@ describe("whether a model is asked", () => {
 
     expect(checks().map((c) => c.outcome)).toEqual(["judged", "over-limit"]);
     expect(asked).toHaveLength(1);
+  });
+
+  test("a limit that is no number is the usual one", async () => {
+    settings({ skillChecks: { perDay: "three" as unknown as number } });
+    usedApart(5);
+    await checkSkillUses(model(), NOW);
+
+    expect(asked).toHaveLength(3);
+  });
+
+  test("not at all while the event log cannot count the call", async () => {
+    usedApart(2);
+    const month = `${NOW.toISOString().slice(0, 7)}.jsonl`;
+    const thisMonth = resolve(storeLocation("events"), month);
+    appendEvent("compaction", {});
+    chmodSync(thisMonth, 0o444);
+
+    for (let sweep = 0; sweep < 2; sweep++)
+      await checkSkillUses(model(), NOW).catch(() => null);
+    expect(asked).toHaveLength(0);
+    chmodSync(thisMonth, 0o644);
+    await checkSkillUses(model(), NOW);
+
+    expect(asked).toHaveLength(2);
   });
 
   test("not at all when switched off, and nothing is recorded", async () => {

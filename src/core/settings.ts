@@ -181,7 +181,9 @@ export function retentionSettings(): NonNullable<PalSettingsData["retention"]> {
 const SKILL_CHECKS_PER_DAY = 3;
 
 export function skillChecksPerDay(): number {
-  return load().skillChecks?.perDay ?? SKILL_CHECKS_PER_DAY;
+  const asked: unknown = load().skillChecks?.perDay;
+
+  return typeof asked === "number" ? asked : SKILL_CHECKS_PER_DAY;
 }
 
 export function systemOneSettings(): PalSettingsData["systemOne"] {

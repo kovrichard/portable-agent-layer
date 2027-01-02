@@ -5,7 +5,7 @@
  */
 
 import { type EventText, textsOf } from "../bronze/event-texts";
-import { appendEvent, type LoggedEvent } from "../bronze/events";
+import { appendEvent, canAppendEvents, type LoggedEvent } from "../bronze/events";
 import { logError } from "../core/log";
 import { loadMachine } from "../core/machine";
 import { whileAlone } from "../core/run-lock";
@@ -191,7 +191,7 @@ function textsToKeep(read: ReadUse | null, { kept, refused }: Answer) {
 function record({ stretch, turns, read, due, answer }: Checked): void {
   const { use, ended } = stretch;
   const { outcome, kept, model, costUsd } = answer;
-  appendEvent(
+  const recorded = appendEvent(
     "skill_check",
     {
       skill: use.skill,
@@ -213,6 +213,7 @@ function record({ stretch, turns, read, due, answer }: Checked): void {
     },
     { session: use.session, content: textsToKeep(read, answer) }
   );
+  if (!recorded) throw new Error("the sweep stops: a check nobody counts has no limit");
 }
 
 interface Sweep {
@@ -268,6 +269,6 @@ export async function checkSkillUses(
   infer: typeof inference = inference,
   now: Date = new Date()
 ): Promise<void> {
-  if (!isEnabled("skillChecks")) return;
+  if (!isEnabled("skillChecks") || !canAppendEvents()) return;
   await whileAlone("skill-check.lock", (renew) => sweep(infer, now, renew));
 }
