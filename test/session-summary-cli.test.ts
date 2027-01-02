@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as childProcess from "node:child_process";
+import * as fs from "node:fs";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { palPkg } from "../src/core/paths";
@@ -89,6 +90,27 @@ describe("summarizeLatestSession", () => {
     transcript("alpha/a.jsonl", [line("older-line"), "{not json"]);
     summarize();
     expect(spawned).toEqual([]);
+  });
+
+  test("reads a large transcript from its end, and never whole", () => {
+    const filler = JSON.stringify({ sessionId: "filler", text: "x".repeat(1_000) });
+    const path = transcript("alpha/a.jsonl", [
+      ...Array.from({ length: 2_000 }, () => filler),
+      line("last"),
+    ]);
+    const wholeRead = spyOn(fs, "readFileSync");
+    summarize();
+    const filesReadWhole = wholeRead.mock.calls.map(([file]) => file);
+    wholeRead.mockRestore();
+    expect(summarizedSessions()).toEqual(["last"]);
+    expect(filesReadWhole).not.toContain(path);
+  });
+
+  test("finds a last line that is longer than the first read from the end", () => {
+    const long = JSON.stringify({ text: "x".repeat(700_000), sessionId: "long" });
+    transcript("alpha/a.jsonl", [line("earlier"), long]);
+    summarize();
+    expect(summarizedSessions()).toEqual(["long"]);
   });
 
   test("does nothing for an empty transcript", () => {

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { lastTranscriptLine } from "../bronze/transcript";
 import { palPkg } from "../core/paths";
 
 function latestTranscript(projectsDir: string): string {
@@ -34,7 +35,7 @@ function sessionIdOf(line: string): string | undefined {
 
 function summarizeSession(transcript: string): void {
   if (!transcript) return;
-  const lastLine = readFileSync(transcript, "utf-8").trim().split("\n").pop();
+  const lastLine = lastTranscriptLine(transcript);
   const sessionId = lastLine ? sessionIdOf(lastLine) : undefined;
   if (!sessionId) return;
   const summaryScript = resolve(palPkg(), "src", "tools", "session-summary.ts");

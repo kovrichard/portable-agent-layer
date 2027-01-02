@@ -220,6 +220,14 @@ export function readTranscriptTail(
   return { lines: (whole ? lines : lines.slice(1)).filter(Boolean), whole };
 }
 
+/** Read from the end, however long the line is; undefined for an empty transcript. */
+export function lastTranscriptLine(path: string): string | undefined {
+  for (let bytes = TAIL_FIRST_READ_BYTES; ; bytes *= 4) {
+    const { lines, whole } = readTranscriptTail(path, bytes);
+    if (whole || lines.length > 0) return lines.at(-1);
+  }
+}
+
 /** Extract string content from a message object */
 export function extractContent(msg: Message | undefined): string {
   if (!msg) return "";
