@@ -41,6 +41,8 @@ describe("a file tool on a credential file", () => {
 describe("a shell command that shows a credential is denied", () => {
   test.each([
     "cat .env",
+    `cat "my dir"/.env`,
+    `cat ""'.env'`,
     "rtk read ~/.pal/.env",
     "head -3 ~/.aws/credentials",
     "grep -n DATABASE_URL .env",

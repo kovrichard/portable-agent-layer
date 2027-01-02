@@ -28,6 +28,7 @@ const WRAPPER_ARGUMENT = /^(?:-.*|\d+(?:\.\d+)?[smhd]?)$/;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const HEREDOC_OPENER = /(?<!<)<<(?!<)-?\s*(['"]?)(\w+)\1/g;
 const QUOTED = String.raw`'[^']*'|"[^"\\]*(?:\\[\s\S][^"\\]*)*"`;
+const QUOTED_STRETCH = new RegExp(QUOTED, "g");
 /** A comment, a separator, or a stretch of text that holds neither. */
 const PIECE = new RegExp(
   String.raw`(?<=^|[\s;&|()])(#[^\n]*)|([;&|\n()])|\\(?:\r\n|[\s\S])|${QUOTED}|[^\\'"#;&|\n()]+|[\s\S]`,
@@ -55,7 +56,9 @@ export function wordsOf(segment: string): string[] {
   return segment.match(WORD) ?? [];
 }
 
-export const unquoted = (word: string) => word.replace(/^(["'])([\s\S]*)\1$/, "$2");
+/** The word as the program gets it: `"my dir"/.env` is one path. Quotes inside quotes stay. */
+export const unquoted = (word: string) =>
+  word.replace(QUOTED_STRETCH, (stretch) => stretch.slice(1, -1));
 
 export const isAssignment = (word: string) => ASSIGNMENT.test(word);
 

@@ -56,7 +56,7 @@ const SHORT_NO_VERIFY = new Map([
   ["commit", /^-[^-mFcCtSu]*n/],
   ["am", /^-[^-CpS]*n/],
 ]);
-const TAKES_NEXT_WORD = /^-[^-mFcCtSu]*[mFcCt]$/;
+const TAKES_NEXT_WORD = /^(?:-[^-mFcCtSu]*[mFcCt]|--message|--file)$/;
 const UNSETS = /^(?:--unset(?:-all)?|unset)$/;
 const REDIRECT = /^\d*(?:>>?|<)/;
 const REDIRECT_TARGET_FOLLOWS = /^\d*(?:>>?|<)$/;

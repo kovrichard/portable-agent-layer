@@ -124,6 +124,7 @@ describe("look-alikes leave the guard quiet", () => {
     `git commit -m "fix: say \\"no\\" to --no-verify in hooks"`,
     "git commit -m 'fix: don'\\''t pass -n to head'",
     `git commit --message="use --no-verify never"`,
+    `git commit --message "--no-verify"`,
     `git commit -m"use -n never"`,
     `git commit -m "x" # hooks run, no --no-verify`,
     "# git commit --no-verify\ngit commit -m x",
