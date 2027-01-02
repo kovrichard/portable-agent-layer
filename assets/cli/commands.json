@@ -1930,6 +1930,65 @@
       ]
     },
     {
+      "name": "helpers",
+      "summary": "Which subagents helped with a task, and what the checkers found",
+      "commands": [
+        {
+          "name": "record",
+          "summary": "Record one finished helper on the active item of the progress tree",
+          "details": "Give --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.",
+          "options": [
+            {
+              "name": "role",
+              "type": "string",
+              "description": "What it was, in one word"
+            },
+            {
+              "name": "job",
+              "type": "string",
+              "description": "What it did, in one line"
+            },
+            {
+              "name": "result",
+              "type": "string",
+              "value": "kept|redone|dropped",
+              "description": "Whether its work was used, done again or thrown away"
+            },
+            {
+              "name": "found",
+              "type": "string",
+              "value": "n",
+              "description": "What it found that the one who did the work had missed"
+            },
+            {
+              "name": "serious",
+              "type": "string",
+              "value": "n",
+              "description": "How many of those were serious (default 0)"
+            }
+          ]
+        },
+        {
+          "name": "report",
+          "summary": "How often each role was used and kept, what it found and what it cost",
+          "details": "Covers every project. A task is one item of the progress tree. Tokens are known only for a helper the agent waited for, and only when its --job was the description it was started with: a helper in the background leaves no count in the log.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "value": "n",
+              "description": "Only the last n days"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "progress",
       "summary": "The progress tree: what is active, parked, waiting, and where each piece stopped",
       "details": "Each node keeps where it stopped, its decisions and its artifacts. A detour is a child node, and done hands the work back to its parent.\n\nThe active node rides along in every session and prompt, and your own commits attach to it at the end of each turn.",

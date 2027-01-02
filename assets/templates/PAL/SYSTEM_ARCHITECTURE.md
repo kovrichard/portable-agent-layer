@@ -304,6 +304,8 @@ Beside them, `settings.json` is the user's configuration, `cache/` holds what is
 
 A store moves between folders only through an owner-run migration (`pal cli migrate <id>`), and reads its former folder until that runs. Every store PAL records to, with its group and folder, is listed in `src/bronze/bronze.ts`.
 
+What `pal cli helpers` records about subagents is part of the progress tree, not a store of its own: each one is a `helper_run` event in bronze that names the active item.
+
 ### Directory Structure
 
 ```
