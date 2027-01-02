@@ -93,6 +93,27 @@ describe("a hook's output", () => {
     const [before, after] = hookRuns().map((run) => run.outputChars as number);
     expect(after - before).toBe(5);
   });
+
+  test("counts what the model reads apart: plain text on a prompt, none of it on a stop", () => {
+    const savedAgent = process.env.PAL_AGENT;
+    process.env.PAL_AGENT = "claude";
+
+    try {
+      noteHookPayload({ hook_event_name: "UserPromptSubmit" });
+      logHookRun("X.ts", 0, 1);
+      noteHookOutput("abc");
+      logHookRun("X.ts", 0, 1);
+      noteHookPayload({ hook_event_name: "Stop" });
+      logHookRun("X.ts", 0, 1);
+    } finally {
+      if (savedAgent === undefined) delete process.env.PAL_AGENT;
+      else process.env.PAL_AGENT = savedAgent;
+    }
+
+    const [before, after, stop] = hookRuns().map((run) => run.contextChars as number);
+    expect(after - before).toBe(3);
+    expect(stop).toBe(0);
+  });
 });
 
 describe("the payload a hook read", () => {

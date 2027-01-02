@@ -311,7 +311,15 @@ export const EVENT_FIELDS = {
   worktree_pruned: ["branch"],
   worktree_prune_failed: ["branch"],
   git_state_injected: ["trigger", "source", "changed", "committedFiles", "chars"],
-  hook_run: ["hook", "event", "part", "durationMs", "exitCode", "outputChars"],
+  hook_run: [
+    "hook",
+    "event",
+    "part",
+    "durationMs",
+    "exitCode",
+    "outputChars",
+    "contextChars",
+  ],
   repo_state: ["head", "branch", "changed", "ahead", "behind"],
 } as const satisfies Record<string, readonly string[]>;
 
