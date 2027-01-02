@@ -56,6 +56,20 @@ describe("a table of one event type", () => {
     ]);
   });
 
+  test("holds only the events `where` lets in, judged by their whole event", () => {
+    const some = eventsOfTypeTable({
+      name: "test-some-runs",
+      summary: "some doctor runs for a test",
+      type: "doctor_run",
+      kept: [],
+      where: ({ session }) => session === "s",
+    });
+    run("a", "2026-11-02T10:00:00.000Z");
+    appendEvent("doctor_run", { failing: [] }, { session: "other" });
+
+    expect(eventsFrom(some, new Date(0)).map((e) => e.id)).toEqual(["a"]);
+  });
+
   test("an event logged twice, in different months, is one event", () => {
     run("a", "2026-11-02T10:00:00.000Z");
     run("a", "2026-12-02T10:00:00.000Z");
