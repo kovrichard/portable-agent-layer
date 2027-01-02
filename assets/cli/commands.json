@@ -2612,19 +2612,6 @@
       ]
     },
     {
-      "name": "analyze",
-      "summary": "PAL Learning Analysis — unified graduation + ratings report",
-      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --when \"<situation>\" --steering \"<instruction>\"",
-      "options": [
-        {
-          "name": "actionable",
-          "short": "a",
-          "type": "boolean",
-          "description": "Generate actionable recommendations via Haiku inference"
-        }
-      ]
-    },
-    {
       "name": "interaction",
       "summary": "How the user's turns went, and whether replies changed under each label",
       "commands": [
@@ -2921,24 +2908,6 @@
           "name": "rm",
           "summary": "Delete the entire project",
           "args": "<name>"
-        }
-      ]
-    },
-    {
-      "name": "synthesize",
-      "summary": "Aggregate recent PAL activity into compact state",
-      "details": "Output: ~/.pal/cache/synthesis.json",
-      "options": [
-        {
-          "name": "days",
-          "type": "string",
-          "value": "<n>",
-          "description": "Lookback window (default: 7)"
-        },
-        {
-          "name": "force",
-          "type": "boolean",
-          "description": "Skip 24h guard"
         }
       ]
     },

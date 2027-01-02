@@ -14,6 +14,7 @@ import { addDraft, decideRule } from "../src/opinions/adaptation-rules";
 import { renameProject } from "../src/progress/project-rename";
 import { writeProject } from "../src/progress/projects";
 import { fakeProject } from "./lib/projects-lib-fixture";
+import { makeReactionAuditDue } from "./lib/reaction-samples";
 import { draftInput, earlierRule } from "./lib/rules";
 import { freshTestDir } from "./lib/test-home";
 
@@ -41,48 +42,45 @@ describe("a due reminder", () => {
   const nextMorning = new Date("2026-10-01T08:00:00Z");
 
   test("is not used up by being built into a session", () => {
-    pendingToday("analyze", "## Due", morning);
-    expect(pendingToday("analyze", "## Due", evening)).toBe("## Due");
+    pendingToday("reaction-audit", "## Due", morning);
+    expect(pendingToday("reaction-audit", "## Due", evening)).toBe("## Due");
   });
 
   test("a reply naming its command clears it for the rest of the day", () => {
-    acknowledgeMentioned(
-      "Learning analysis is due. Want me to run /pal-analyze?",
-      morning
-    );
-    expect(pendingToday("analyze", "## Due", evening)).toBe("");
+    acknowledgeMentioned("The audit is due. Want me to run /reaction-audit?", morning);
+    expect(pendingToday("reaction-audit", "## Due", evening)).toBe("");
   });
 
   test("a reply that does not name it leaves it pending", () => {
     acknowledgeMentioned("Merged and verified on main.", morning);
-    expect(pendingToday("analyze", "## Due", evening)).toBe("## Due");
+    expect(pendingToday("reaction-audit", "## Due", evening)).toBe("## Due");
   });
 
   test("comes back the next day", () => {
-    acknowledgeMentioned("Run /pal-analyze?", morning);
-    expect(pendingToday("analyze", "## Due", nextMorning)).toBe("## Due");
+    acknowledgeMentioned("Run /reaction-audit?", morning);
+    expect(pendingToday("reaction-audit", "## Due", nextMorning)).toBe("## Due");
   });
 
   test("is acknowledged separately for each reminder", () => {
-    acknowledgeMentioned("Run /pal-analyze?", morning);
-    expect(pendingToday("reflect", "## Reflect due", evening)).toBe("## Reflect due");
+    acknowledgeMentioned("Run /reaction-audit?", morning);
+    expect(pendingToday("entity-review", "## Review due", evening)).toBe("## Review due");
   });
 
   test("nothing to remind stays empty", () => {
-    expect(pendingToday("analyze", "", morning)).toBe("");
+    expect(pendingToday("reaction-audit", "", morning)).toBe("");
   });
 
   test("the day turns over at the user's midnight, not UTC's", () => {
     setTimezone("Europe/Budapest");
-    acknowledgeMentioned("Run /pal-analyze?", new Date("2026-09-30T20:00:00Z"));
-    expect(pendingToday("analyze", "## Due", new Date("2026-09-30T22:30:00Z"))).toBe(
-      "## Due"
-    );
+    acknowledgeMentioned("Run /reaction-audit?", new Date("2026-09-30T20:00:00Z"));
+    expect(
+      pendingToday("reaction-audit", "## Due", new Date("2026-09-30T22:30:00Z"))
+    ).toBe("## Due");
   });
 
   test("an unreadable record shows the reminder rather than hiding it", () => {
     writeFileSync(resolve(paths.cache(), "nudges-shown.json"), "{ not json");
-    expect(pendingToday("analyze", "## Due", morning)).toBe("## Due");
+    expect(pendingToday("reaction-audit", "## Due", morning)).toBe("## Due");
   });
 });
 
@@ -98,20 +96,29 @@ describe("the per-turn reminder", () => {
   }
 
   test("is off until the user opts in", () => {
+    makeReactionAuditDue();
     expect(dueNudgeReminder(morning)).toBeNull();
   });
 
   test("asks the agent to tell the user what is due", () => {
+    makeReactionAuditDue();
     optInToDueReminders();
     const reminder = dueNudgeReminder(morning) ?? "";
     expect(reminder).toContain("Tell the user");
-    expect(reminder).toContain("/pal-analyze");
+    expect(reminder).toContain("/reaction-audit");
   });
 
   test("goes quiet once a reply has passed it on", () => {
+    makeReactionAuditDue();
     optInToDueReminders();
-    acknowledgeMentioned("Learning analysis is due: /pal-analyze", morning);
+    acknowledgeMentioned("The audit is due: /reaction-audit", morning);
     expect(dueNudgeReminder(morning)).toBeNull();
+  });
+
+  test("never mentions the retired learning analysis", () => {
+    makeReactionAuditDue();
+    optInToDueReminders();
+    expect(dueNudgeReminder(morning)).not.toContain("analy");
   });
 });
 
@@ -143,10 +150,11 @@ describe("the entity review reminder", () => {
 
   test("names the review command while items wait, without opting in to due reminders", () => {
     queueOneItem();
+    makeReactionAuditDue();
     const reminder = dueNudgeReminder(morning) ?? "";
     expect(reminder).toContain("1 person or company waits");
     expect(reminder).toContain("pal cli knowledge review");
-    expect(reminder).not.toContain("/pal-analyze");
+    expect(reminder).not.toContain("/reaction-audit");
   });
 
   test("goes quiet once a reply has passed it on", () => {

@@ -160,6 +160,8 @@ describe("allow rules for retired pal cli verbs", () => {
           "Bash(pal cli relationship-note *)",
           "Bash(pal cli wisdom-frame *)",
           "Bash(pal cli algorithm-reflect *)",
+          "Bash(pal cli analyze *)",
+          "Bash(pal cli synthesize *)",
         ],
       },
       model: "keep",
@@ -175,13 +177,15 @@ describe("allow rules for retired pal cli verbs", () => {
     });
 
     expect(leftover("retired-verb-rules").description).toContain(
-      "thread, algorithm-reflect, algorithm-synthesize — those commands are gone"
+      "algorithm-synthesize, analyze, synthesize — those commands are gone"
     );
     expect(cleanUp("retired-verb-rules")).toEqual([
       "Bash(pal cli thread *)",
       "Bash(pal cli relationship-note *)",
       "Bash(pal cli wisdom-frame *)",
       "Bash(pal cli algorithm-reflect *)",
+      "Bash(pal cli analyze *)",
+      "Bash(pal cli synthesize *)",
       "command(pal cli thread)",
       "command(pal cli algorithm-synthesize)",
     ]);

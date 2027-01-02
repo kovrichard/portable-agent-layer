@@ -6,6 +6,7 @@ import { addOpinion } from "../src/opinions/adaptation-rules";
 import { appendProjectHistory } from "../src/progress/work-tracking";
 import { readHealthNotice } from "../src/usage/health-cache";
 import { freshPalHomeEachTest } from "./lib/context-build-fixture";
+import { makeReactionAuditDue } from "./lib/reaction-samples";
 
 const { write } = freshPalHomeEachTest(import.meta.file);
 
@@ -46,35 +47,33 @@ describe("buildSystemReminder", () => {
     reload();
   }
 
+  const DUE = "## Reaction Rules Audit Due";
+
   test("leaves due reminders out until the user opts in", () => {
-    expect(buildSystemReminder({ agent: "cursor" })).not.toContain(
-      "## Learning Analysis Due"
-    );
+    makeReactionAuditDue();
+    expect(buildSystemReminder({ agent: "cursor" })).not.toContain(DUE);
   });
 
-  test("surfaces the analyze nudge at startup for an agent with no per-turn context", () => {
+  test("surfaces a due nudge at startup for an agent with no per-turn context", () => {
+    makeReactionAuditDue();
     optInToDueReminders();
     const out = buildSystemReminder({ agent: "cursor" });
 
-    expect(out).toContain("## Learning Analysis Due");
-    expect(out).toContain("/pal-analyze");
+    expect(out).toContain(DUE);
+    expect(out).toContain("/reaction-audit");
   });
 
-  test("keeps the analyze nudge in every session until a reply passes it on", () => {
+  test("keeps the due nudge in every session until a reply passes it on", () => {
+    makeReactionAuditDue();
     optInToDueReminders();
-    expect(buildSystemReminder({ agent: "cursor" })).toContain(
-      "## Learning Analysis Due"
-    );
-    expect(buildSystemReminder({ agent: "cursor" })).toContain(
-      "## Learning Analysis Due"
-    );
+    expect(buildSystemReminder({ agent: "cursor" })).toContain(DUE);
+    expect(buildSystemReminder({ agent: "cursor" })).toContain(DUE);
   });
 
   test("leaves due nudges to the per-turn context where the agent hears it", () => {
+    makeReactionAuditDue();
     optInToDueReminders();
-    expect(buildSystemReminder({ agent: "claude" })).not.toContain(
-      "## Learning Analysis Due"
-    );
+    expect(buildSystemReminder({ agent: "claude" })).not.toContain(DUE);
   });
 
   test("wraps content in a system-reminder with the current time", () => {

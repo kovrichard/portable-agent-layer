@@ -135,7 +135,6 @@ For any other domain, follow the workflow as written.
 - Finding the root cause of one failure, or decomposing a problem that has no per-unit numbers. That is the `first-principles` skill.
 - Open-ended thinking, brainstorming or weighing options. That is the `think` skill.
 - Diagnosing why a PAL hook, skill or automation did not fire. That is the `reflect` skill.
-- Analyzing PAL's own ratings and failure patterns. That is the `pal-analyze` skill.
 - Answering a health or scientific question. That is the `scientific-research` skill; this skill calls it for effect sizes and only ranks what it returns.
 - Levers that cannot be separated from each other (step 2). Say so instead of ranking.
 - Carrying out the fix. This skill ends at the proposal; the work starts after the user approves.

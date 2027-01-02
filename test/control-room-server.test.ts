@@ -2,12 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AutoUpdateStatus } from "../src/hooks/lib/auto-update";
-import type {
-  AgendaView,
-  AgentsView,
-  ProjectCard,
-  SignalView,
-} from "../src/tools/control-room/data";
+import type { AgendaView, AgentsView, ProjectCard } from "../src/tools/control-room/data";
 import type { Matrix } from "../src/tools/control-room/matrix";
 import type { ServerStatus } from "../src/tools/control-room/server";
 import type { LedgerView } from "../src/tools/ledger/view";
@@ -138,11 +133,11 @@ describe("what each route answers", () => {
     expect(cards.map((c) => [c.node, c.stoppedAt])).toEqual([["a", "half way"]]);
   });
 
-  test("/api/signal always carries the analysis badge", async () => {
+  test("no route serves the retired 1 to 10 ratings", async () => {
     const base = await listen();
-    const body = await getJson<SignalView>(`${base}/api/signal`);
-    expect(Object.keys(body.due)).toEqual(["analysis"]);
-    expect(body.series).toEqual([]);
+    expect((await fetch(`${base}/api/signal`)).status).toBe(404);
+    const summary = await getJson<object>(`${base}/api/summary`);
+    expect(Object.keys(summary)).toEqual(["since", "days", "actions", "refusals"]);
   });
 
   test("/api/agents takes the same window as the ledger", async () => {

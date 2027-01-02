@@ -26,7 +26,7 @@ describe("runStopHandlers — Stop hook non-blocking contract", () => {
     const start = Date.now();
     await runStopHandlers(messages, { sessionId: "test-stop-fast" });
     const elapsed = Date.now() - start;
-    // Non-inference handlers (synthesis, auto-graduate, etc.) still run
+    // Non-inference handlers (backup, context digests, etc.) still run
     // synchronously and may do real I/O. The contract this test enforces is
     // "no inference is awaited" — inference under claude --print is 15-30s
     // and would push elapsed well past 10s. Anything below proves detachment.
