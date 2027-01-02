@@ -8,9 +8,10 @@ import { toolUseIdOf, unappliedVerdictOf } from "../bronze/ledger-hook";
 import { isSensitivePath } from "../bronze/sensitive-path";
 import { appendToolOutput, type ToolOutputRow } from "../bronze/tool-output";
 import { FILE_TARGET_KEYS, normalizeToolUse, type ToolUseRequest } from "../core/agent";
-import { hookSessionId } from "../core/hook-payload";
+import { hookSessionId, subagentIdOf } from "../core/hook-payload";
 import { isPalSpawnedInference } from "../core/spawn-guard";
 import { callTraits, sizeOf, stringIn } from "./call-traits";
+import { type LoadedSkill, loadedSkill } from "./loaded-skill";
 import { permissionWaitSec } from "./waiting-on-user";
 
 const RESULT_KEYS = ["tool_response", "toolResult", "tool_output", "result"];
@@ -54,16 +55,26 @@ function toolCallFields(payload: Record<string, unknown>, call: ToolUseRequest) 
     outcome: outcomeOf(payload),
     denial: deniedByAutoMode(payload) ? "classifier:auto-mode" : null,
     toolUseId: toolUseIdOf(payload),
+    agentId: subagentIdOf(payload),
     durationMs: numberIn(payload, DURATION_KEYS) ?? numberIn(result, ["totalDurationMs"]),
     outputChars: sizeOf(result),
     ...subagentRun(result),
   };
 }
 
-function contentOf(payload: Record<string, unknown>, call: ToolUseRequest) {
+function contentOf(
+  payload: Record<string, unknown>,
+  call: ToolUseRequest,
+  skill: LoadedSkill | null
+) {
   const reason = unappliedVerdictOf(payload)?.reason;
 
-  return { tool: call.toolName, input: call.toolInput, ...(reason && { reason }) };
+  return {
+    tool: call.toolName,
+    input: call.toolInput,
+    ...(reason && { reason }),
+    ...(skill && { skillText: skill.text }),
+  };
 }
 
 function outputUnlessSensitive(
@@ -82,15 +93,18 @@ export function logToolCall(payload: Record<string, unknown> | null): void {
     const call = normalizeToolUse(payload);
     if (!payload || !call) return;
     const session = hookSessionId(payload) ?? null;
+    const called = toolCallFields(payload, call);
+    const skill = loadedSkill(called.skill);
     const fields = {
-      ...toolCallFields(payload, call),
+      ...called,
+      skillHash: skill?.hash ?? null,
       promptWaitSec: permissionWaitSec(session, call.toolName),
     };
     const ts = new Date().toISOString();
     const id = appendEvent("tool_call", fields, {
       ts,
       session,
-      content: contentOf(payload, call),
+      content: contentOf(payload, call, skill),
     });
     const output = resultOf(payload);
     if (id && output !== undefined)

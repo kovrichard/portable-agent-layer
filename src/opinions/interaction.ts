@@ -21,6 +21,7 @@ import { isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
 import { eventsFrom } from "../silver/events-of-type";
 import { measuredTurns, turnsTable } from "../silver/turns";
+import { loadedSkill } from "../usage/loaded-skill";
 import { backAfterNotificationSec } from "../usage/waiting-on-user";
 import { asksForLess, followedHint, ignoredHintReminder } from "./interaction-hint-check";
 import {
@@ -157,17 +158,26 @@ function legacyTurnsDir(): string {
 
 function logTurn(event: TurnEvent, prompt: string, text: string, id: string): void {
   const { ts, session, channel, ...fields } = event;
-  logQuietly("turn", () =>
+  logQuietly("turn", () => {
+    const extras = turnExtras(prompt, text);
+    const skill = loadedSkill(extras.command);
     appendEvent(
       "turn",
       {
         ...fields,
-        ...turnExtras(prompt, text),
+        ...extras,
+        skillHash: skill?.hash ?? null,
         backAfterSec: backAfterNotificationSec(session, new Date(ts)),
       },
-      { id, ts, session, channel, content: { prompt: text } }
-    )
-  );
+      {
+        id,
+        ts,
+        session,
+        channel,
+        content: { prompt: text, ...(skill && { skillText: skill.text }) },
+      }
+    );
+  });
 }
 
 function secondsBetween(from: string | undefined, to: Date): number | null {
