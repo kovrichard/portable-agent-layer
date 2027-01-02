@@ -32,6 +32,7 @@
     "entityExtraction": true,
     "entityResearch": false,
     "closeStaleItems": true,
+    "skillChecks": true,
     "steeringTestReport": false
   },
   "steering": {

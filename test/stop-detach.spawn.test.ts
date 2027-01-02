@@ -33,7 +33,7 @@ describe("runStopHandlers — Stop hook non-blocking contract", () => {
   // Each detached handler is spawned by path, so a rename is invisible to the
   // type checker and only shows up as a hook that quietly stopped running.
   test("every handler the stop hook spawns by path is on disk", () => {
-    const spawned = ["agenda", "entity-extraction"];
+    const spawned = ["agenda", "entity-extraction", "skill-check"];
 
     for (const name of spawned) {
       expect(

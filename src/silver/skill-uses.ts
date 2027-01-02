@@ -11,7 +11,13 @@ export interface SkillUse {
   session: string | null;
   skill: string;
   via: SkillRoute;
+  /** The skill's files when it was loaded; null for a command or a skill PAL has no folder of. */
+  hash: string | null;
+  /** The subagent that loaded it, null for the main conversation. */
+  agentId: string | null;
 }
+
+const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
 
 const use = (event: LoggedEvent, skill: unknown, via: SkillRoute): SkillUse[] =>
   typeof skill === "string" && skill
@@ -23,6 +29,8 @@ const use = (event: LoggedEvent, skill: unknown, via: SkillRoute): SkillUse[] =>
           session: event.session,
           skill,
           via,
+          hash: textOrNull(event.skillHash),
+          agentId: textOrNull(event.agentId),
         },
       ]
     : [];
@@ -37,7 +45,7 @@ export const skillUsesTable: SilverTable<SkillUse[], SkillUse[]> = {
   name: "skill-uses",
   summary:
     "Every skill the agent loaded with its Skill tool, and every slash command the user typed",
-  version: 1,
+  version: 2,
   window: "all",
   types: ["tool_call", "turn"],
   fromMonth: (events) => firstPerId(events.flatMap(usesOf)),

@@ -2586,6 +2586,30 @@
           ]
         },
         {
+          "name": "checks",
+          "summary": "What PAL found when it looked at each skill after its use, in shadow",
+          "details": "When the work a skill was loaded for is over, PAL counts in code what went wrong, and now and then asks a model whether the skill could be followed, whether it helped and what to change in it. Skills with the newest suggestion come first. Nothing is changed in any skill. A suggestion's text stays on the machine that made it. Switch it off with dynamicContext.skillChecks; skillChecks.perDay limits the model calls.",
+          "args": "[name]",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "description": "Window in days (default 60)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output, every check in it"
+            }
+          ]
+        },
+        {
+          "name": "label",
+          "summary": "Say whether a suggestion of `skill checks` was right, which its bar counts",
+          "details": "Right means the change would have helped. The id is the one `skill checks` shows; labelling it again replaces the earlier answer.",
+          "args": "<check> <right|wrong>"
+        },
+        {
           "name": "backtest",
           "summary": "Replay past prompts through every regex skill trigger and score its hints",
           "details": "Regex triggers run in shadow: they never show a hint until a backtest says they help. A trigger passes with at least 5 settled hints, 50% or more of them used. Each row counts the prompts a trigger would have fired on, and how many of those the agent then followed with that skill (used), did not (misfired) or has not settled yet (open). It reads the prompt text kept on this machine.",

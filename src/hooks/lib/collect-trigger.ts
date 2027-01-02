@@ -49,8 +49,9 @@ export function collectInChildProcess(): boolean {
   return done.status !== ANOTHER_COLLECT_RUNNING;
 }
 
-export function spawnCollectIfDue(): void {
-  if (!readsRealAgentDirs() || !collectDue()) return;
+/** True when it started a collect, so work that shares its clock can start too. */
+export function spawnCollectIfDue(): boolean {
+  if (!readsRealAgentDirs() || !collectDue()) return false;
 
   try {
     markCollected();
@@ -60,7 +61,11 @@ export function spawnCollectIfDue(): void {
       windowsHide: true,
     }).unref();
     logDebug("collect", "detached collect spawned");
+
+    return true;
   } catch (err) {
     logError("collect:spawn", err);
+
+    return false;
   }
 }

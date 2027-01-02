@@ -87,7 +87,8 @@
     "eval:pareto-analyze": "bun eval/pareto-analyze/build-prompt.ts && bun eval/run.ts pareto-analyze",
     "eval:pal-bug": "bun eval/pal-bug/build-prompt.ts && bun eval/run.ts pal-bug",
     "eval:answer-label": "bun eval/answer-label/build-prompt.ts && bun eval/run.ts answer-label",
-    "eval:team-skill-change": "bun eval/team-skill-change/build-prompt.ts && bun eval/run.ts team-skill-change"
+    "eval:team-skill-change": "bun eval/team-skill-change/build-prompt.ts && bun eval/run.ts team-skill-change",
+    "eval:skill-check": "bun eval/skill-check/build-prompt.ts && bun eval/run.ts skill-check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

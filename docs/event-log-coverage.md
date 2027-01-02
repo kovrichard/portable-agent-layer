@@ -64,6 +64,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | `rule_draft` | One kind of correction came back often enough and PAL looked for a rule: the kind, how many corrections were counted against which number, and the outcome: `drafted` with the rule's id, `not-mistakes`, `already-covered`, `nothing-shared`, `already-answered` (the user refused, retired or has the same words), `unusable` or `failed` (no answer to use), or `overtaken` (another session's draft was waiting by then); the model's answer goes to the content store |
 | `rule_draft_shown` | A reply somebody reads names a waiting rule draft, at most once a day: the draft's id |
 | `rule_decision` | The user approves, denies, adds, moves or retires a rule or an opinion, or a draft nobody answered is `lapsed`: its id, the decision and where it applies |
+| `skill_check` | The work a skill was loaded for is over (the next skill, a new topic, at most 10 messages, or a day of silence; skills loaded with no work between them share it), looked at after a stop, at most every quarter hour and by one process at a time: the skill, a hash of its files at load time, how far the use was followed, what code counted, why a model was asked or not (`no-work` when nothing was done after the load), its verdict (could it be followed, was it useful, whose fault), model and cost. In shadow: read it with `pal cli skill checks`. The failing step and the suggested change go to the content store; what was counted and what was quoted are kept there as the ids of the events they stand in, with the ids of all the model was shown, so forgetting one of them reaches the check |
 | `pal_update` | A self-update runs or is skipped, including `pal cli update` |
 | `pal_heartbeat` | The daily heartbeat is sent, fails or is skipped, with the exact payload sent |
 | `migration_run` | A migration runs from install or `pal cli migrate`, a dry run or `--undo` included: its id, `done` or `failed`, and its migrated and skipped counts; the result lines go to the content store |
@@ -81,7 +82,8 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Signal | Where it lives |
 | ------ | -------------- |
 | Subagent type, tokens, tool count | `tool_call.subagent*` on the Task / Agent call |
-| Skill loaded | `tool_call.skill` on the Skill call |
+| Skill loaded | `tool_call.skill` on the Skill call; `skillHash` there, or on the `turn` whose slash command named it, is the state of its files; its SKILL.md, its folder and the names of its other files go to the content store |
+| Tool call of a subagent | `tool_call.agentId`, on Claude Code |
 | Artifact published | `tool_call.tool` on the Artifact call |
 | Web search / fetch domain | `tool_call.host` |
 | MCP server | `tool_call.mcpServer` |

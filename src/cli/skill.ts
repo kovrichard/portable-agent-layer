@@ -21,6 +21,7 @@ import {
   resolveSkillDir,
 } from "../tools/lib/skill-doctor";
 import { skillBacktestCommand } from "./skill-backtest";
+import { skillChecksCommand, skillLabelCommand } from "./skill-checks";
 
 /** Entry names under ~/.pal/skills/, sorted; dangling links included. */
 function skillEntries(dir: string): string[] {
@@ -188,6 +189,8 @@ export const skillCommand = group({
       },
       run: ({ positionals, values }) => doctor(positionals[0], values.all === true),
     }),
+    checks: skillChecksCommand,
+    label: skillLabelCommand,
     backtest: skillBacktestCommand,
     "author-model": leaf({
       summary: "Print the flagship model that authors skills for the active agent",

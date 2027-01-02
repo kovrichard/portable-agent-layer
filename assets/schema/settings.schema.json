@@ -125,6 +125,11 @@
           "default": true,
           "description": "Close the progress tree's items nobody came back to, at the first session start of the day, by a limit learned from how often you do come back. The first time it only says how many it would close. `pal cli progress stale` shows them and why, `--undo` takes the newest pass back. Off closes nothing; what is closed already stays closed."
         },
+        "skillChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "After a skill was used and its work is over, count in code what went wrong and now and then ask a background model whether the skill could be followed and what to change in it. The model reads the skill and a bounded part of the session. Results are only recorded; see them with `pal cli skill checks`. False records nothing."
+        },
         "steeringTestReport": { "type": "boolean", "default": true, "description": "When true, the assistant notes to the user which steering self-check fired. For the dual-live test period; on when absent, and the shipped template sets it false." }
       }
     },
@@ -185,6 +190,20 @@
           "maximum": 36500,
           "examples": [90],
           "description": "Days PAL keeps its copy of an agent's transcript. Only a copy the event log has fully read is deleted; other files in the archive stay."
+        }
+      }
+    },
+    "skillChecks": {
+      "type": "object",
+      "description": "The background check of skills after their use. Switch it off with dynamicContext.skillChecks.",
+      "additionalProperties": false,
+      "properties": {
+        "perDay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 3,
+          "description": "How many times in 24 hours a model may be asked about a skill. A new or changed skill needs one call, a known one a call in 32 uses. A use past the limit is recorded with what code counted alone, and the skill's next use is asked about instead."
         }
       }
     },

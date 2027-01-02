@@ -120,6 +120,14 @@ describe("busyReasons", () => {
     writeFileSync(at("memory", "state", "collect.lock"), String(process.pid));
     expect(busyReasons({ ...idle, isAlive: () => true })).toEqual([]);
   });
+
+  test("names a running skill check, which writes to the log as well", () => {
+    writeFile(at("memory", "state", "skill-check.lock"), "778");
+
+    expect(busyReasons({ ...idle, isAlive: (pid) => pid === 778 })).toEqual([
+      "a skill check is running (pid 778)",
+    ]);
+  });
 });
 
 describe("diskShortfall", () => {

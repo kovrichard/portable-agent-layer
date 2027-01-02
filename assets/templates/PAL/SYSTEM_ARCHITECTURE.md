@@ -194,6 +194,10 @@ Brief description.
 - **Tools are optional**: Only add when the skill needs CLI automation
 - **Skills are agent-agnostic**: No agent-specific assumptions in SKILL.md
 
+### Checks After Use
+
+When the work a skill was loaded for is over, PAL counts in the background what went wrong and now and then asks a model whether the skill could be followed, whether it helped and what to change in it. This runs in shadow: nothing is shown unasked and no skill is edited. `pal cli skill checks [name]` lists the suggestions, newest first; `pal cli skill label <check> <right|wrong>` records whether one was right. `dynamicContext.skillChecks: false` in `~/.pal/settings.json` switches it off, and `skillChecks.perDay` (default 3) limits the model calls.
+
 ---
 
 ## Hook System Architecture

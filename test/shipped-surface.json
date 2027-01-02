@@ -295,6 +295,7 @@
     "home/settings.json#dynamicContext.projects",
     "home/settings.json#dynamicContext.reactionSampling",
     "home/settings.json#dynamicContext.repoState",
+    "home/settings.json#dynamicContext.skillChecks",
     "home/settings.json#dynamicContext.skillMatching",
     "home/settings.json#dynamicContext.steeringTestReport",
     "home/settings.json#dynamicContext.wallClock",
