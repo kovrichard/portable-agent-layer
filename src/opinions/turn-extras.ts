@@ -25,7 +25,6 @@ const PASTED_RE = /<pasted_content\b[^>]*>([\s\S]*?)<\/pasted_content[^>]*>/gi;
 const IMAGE_RE = /\[Image #\d+\]/g;
 const COMMAND_TAG_RE = /<command-name>\s*\/?([\w:-]+)\s*<\/command-name>/;
 const SLASH_RE = /^\/([\w:-]+)(?:\s|$)/;
-const MODE_RE = /═+\s*PAL(?:\s*\|\s*([A-Z]+))?\s*═+/;
 
 function tokens(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}']+/gu) ?? [];
@@ -72,11 +71,4 @@ export function turnExtras(prompt: string, text: string) {
     images: imageCount(prompt),
     command: slashCommandOf(prompt),
   };
-}
-
-export function responseModeOf(reply: string): string | null {
-  const match = MODE_RE.exec(reply.slice(0, 400));
-  if (!match) return null;
-
-  return match[1] ?? "MINIMAL";
 }

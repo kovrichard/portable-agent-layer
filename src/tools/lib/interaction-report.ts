@@ -3,6 +3,7 @@
  * the agent's replies changed while a measured label was in its context.
  */
 
+import type { LoggedEvent } from "../../bronze/events";
 import type { ClaimRecord } from "../../opinions/claim-log";
 import type { TurnEvent } from "../../opinions/interaction";
 import { median } from "../../opinions/interaction-mood";
@@ -228,6 +229,17 @@ export function claimCheckLines(records: ClaimRecord[]): string[] {
     ...unbacked
       .slice(-UNBACKED_LISTED)
       .flatMap((r) => (r.claims ?? []).map((c) => `  no command: ${c}`)),
+  ];
+}
+
+export function closingLineLines(replies: LoggedEvent[]): string[] {
+  const recorded = replies.filter((r) => typeof r.closingLine === "boolean");
+  if (recorded.length === 0) return [];
+  const closed = recorded.filter((r) => r.closingLine === true).length;
+
+  return [
+    "",
+    `Closing line: at the end of ${closed} of ${plural(recorded.length, "reply", "replies")} (${pct(closed / recorded.length)})`,
   ];
 }
 

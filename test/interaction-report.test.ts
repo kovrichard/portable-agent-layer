@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import type { LoggedEvent } from "../src/bronze/events";
 import type { TurnEvent } from "../src/opinions/interaction";
 import { REACTION_RULES } from "../src/opinions/interaction-reaction";
-import { reportLines, summarize } from "../src/tools/lib/interaction-report";
+import {
+  closingLineLines,
+  reportLines,
+  summarize,
+} from "../src/tools/lib/interaction-report";
 
 let clock = 0;
 
@@ -289,6 +294,21 @@ describe("interaction report", () => {
     expect(lines.at(-1)).toBe(
       "1 older turns were logged before moods were, and are left out of the comparison."
     );
+  });
+
+  test("says how many replies ended with the closing line, without the ones logged before it was recorded", () => {
+    const replies = [
+      { closingLine: true },
+      { closingLine: true },
+      { closingLine: false },
+      { mode: "NATIVE" },
+    ] as unknown as LoggedEvent[];
+
+    expect(closingLineLines(replies)).toEqual([
+      "",
+      "Closing line: at the end of 2 of 3 replies (67%)",
+    ]);
+    expect(closingLineLines(replies.slice(3))).toEqual([]);
   });
 
   test("says so when nothing was measured", () => {

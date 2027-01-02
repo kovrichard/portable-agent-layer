@@ -2614,7 +2614,7 @@
         {
           "name": "report",
           "summary": "Print the interaction report",
-          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
+          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Then how many replies ended with the\nclosing line the instructions ask for. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
           "options": [
             {
               "name": "days",

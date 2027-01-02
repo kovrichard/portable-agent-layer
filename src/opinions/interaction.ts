@@ -15,6 +15,7 @@ import { resolve } from "node:path";
 import { currentChannel } from "../bronze/channel";
 import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
 import { hearsPromptContext } from "../core/agent";
+import { closingLineOf } from "../core/closing-line";
 import { paths } from "../core/paths";
 import { isSystemText, stripInjectedTags } from "../core/prompt-text";
 import { isEnabled } from "../core/settings";
@@ -40,7 +41,7 @@ import {
   reactionTo,
 } from "./interaction-reaction";
 import { keepSample, replyEnd } from "./interaction-samples";
-import { responseModeOf, turnExtras } from "./turn-extras";
+import { turnExtras } from "./turn-extras";
 import { NO_NARRATION, type TurnNarration } from "./turn-narration";
 
 interface ReplyShape {
@@ -189,7 +190,7 @@ function logReply(
       "reply",
       {
         ...features,
-        mode: responseModeOf(reply),
+        closingLine: closingLineOf(reply) !== null,
         latencySec: secondsBetween(track.lastPromptAt, new Date(at)),
         turn: track.lastTurnId ?? null,
         narrationBlocks: narration.length,

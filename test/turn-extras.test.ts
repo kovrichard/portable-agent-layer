@@ -3,7 +3,6 @@ import {
   imageCount,
   languageOf,
   pastedChars,
-  responseModeOf,
   slashCommandOf,
 } from "../src/opinions/turn-extras";
 
@@ -50,24 +49,5 @@ describe("slashCommandOf", () => {
 
   test("a path in the middle of a prompt is not a command", () => {
     expect(slashCommandOf("read /etc/hosts please")).toBeNull();
-  });
-});
-
-describe("responseModeOf", () => {
-  test("reads the mode from the reply header", () => {
-    expect(responseModeOf("══════ PAL | ALGORITHM ══════\n🗒️ TASK")).toBe("ALGORITHM");
-    expect(responseModeOf("══════ PAL | NATIVE ══════\nx")).toBe("NATIVE");
-    expect(responseModeOf("══════ PAL ══════\n🗣️ hi")).toBe("MINIMAL");
-  });
-
-  test.each([
-    ["no spaces", "═PAL|NATIVE═"],
-    ["wide spaces", "══  PAL  |  NATIVE  ══"],
-  ])("reads a header written with %s", (_, header) => {
-    expect(responseModeOf(header)).toBe("NATIVE");
-  });
-
-  test("a reply without a header has no mode", () => {
-    expect(responseModeOf("Just text.")).toBeNull();
   });
 });

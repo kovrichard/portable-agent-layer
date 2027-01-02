@@ -84,5 +84,6 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Time to answer a permission prompt | `tool_call.promptWaitSec` |
 | Time back after a notification | `turn.backAfterSec` |
 | Language, pasted size, images, slash command | `turn.language`, `turn.pastedChars`, `turn.images`, `turn.command` |
-| Response mode, prompt-to-reply time | `reply.mode`, `reply.latencySec` |
+| Whether a reply ended with the closing line, prompt-to-reply time | `reply.closingLine`, `reply.latencySec` |
+| Response mode, on replies from before the modes were dropped | `reply.mode` |
 | Timezone change | `session_start.tz` and `session_start.utcOffsetMin`, compared across sessions |

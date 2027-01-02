@@ -38,7 +38,7 @@ export const EVENT_FIELDS = {
     "listItems",
     "headings",
     "asked",
-    "mode",
+    "closingLine",
     "latencySec",
     "turn",
     "narrationBlocks",
