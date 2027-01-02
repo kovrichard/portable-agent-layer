@@ -7,11 +7,13 @@
  * lives here instead; the entrypoint is left with stdin, stdout and the ledger.
  */
 
+import { toolUseIdOf } from "../bronze/ledger-hook";
 import {
   ANTIGRAVITY_WRITE_TOOLS,
   FILE_TARGET_KEYS,
   normalizeToolUse,
 } from "../core/agent";
+import { isSubagentPayload } from "../core/hook-payload";
 import { logDebug } from "../core/log";
 import { type RunToolCall, runModeRefusal } from "./run-mode-gate";
 import { checkBashCommand, checkFilePath } from "./security";
@@ -167,6 +169,23 @@ function shellCommandRefusal(
   };
 }
 
+function runCallOf(
+  input: Record<string, unknown>,
+  { toolName, toolInput }: NonNullable<ReturnType<typeof normalizeToolUse>>,
+  command: string | undefined,
+  filePath: string | undefined
+): RunToolCall {
+  return {
+    tool: toolName,
+    command: runsShellCommand(toolName) ? command : undefined,
+    filePath: writesFile(toolName) ? filePath : undefined,
+    bySubagent: isSubagentPayload(input),
+    callId: toolUseIdOf(input) ?? undefined,
+    isolation: firstStringArg(toolInput, ["isolation"]),
+    agentType: firstStringArg(toolInput, ["subagent_type", "agent_type"]),
+  };
+}
+
 export function decideRefusal(input: SecurityInput, cwd: string): GateRefusal | null {
   if (isShellExec(input)) return shellExecRefusal(input, cwd);
 
@@ -188,11 +207,7 @@ export function decideRefusal(input: SecurityInput, cwd: string): GateRefusal | 
   ]);
   const filePath = firstStringArg(toolUse.toolInput, FILE_TARGET_KEYS);
   const runRefusal = runModeGateRefusal(
-    {
-      tool: toolUse.toolName,
-      command: runsShellCommand(toolUse.toolName) ? command : undefined,
-      filePath: writesFile(toolUse.toolName) ? filePath : undefined,
-    },
+    runCallOf(input, toolUse, command, filePath),
     cwd,
     toolUse.hookEventName
   );

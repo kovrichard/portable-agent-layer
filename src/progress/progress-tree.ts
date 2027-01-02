@@ -11,133 +11,31 @@ import { storeDir } from "../bronze/bronze";
 import { mainCheckoutOf } from "./main-checkout";
 import { sameArtifact } from "./progress-artifact-match";
 import { progressSession } from "./progress-session";
+import { isHeld, isSomeonesWork, startLeftAlone, touch } from "./progress-tree-touch";
+import type {
+  ArtifactKind,
+  EventPayload,
+  NodeArtifact,
+  NodeStatus,
+  ScopeTree,
+  WorkEvent,
+  WorkNode,
+} from "./progress-tree-types";
 import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
+import { closeAsStale, closingsTakenBack, takeBackStale } from "./stale-replay";
 
-export type NodeStatus = "active" | "parked" | "waiting" | "done";
-
-export type ArtifactKind =
-  "commit" | "branch" | "pr" | "artifact" | "file" | "run" | "link" | "worktree" | "isc";
-
-export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
-  "commit",
-  "branch",
-  "pr",
-  "artifact",
-  "file",
-  "run",
-  "link",
-  "worktree",
-  "isc",
-];
-
-interface NodeLinks {
-  /** An ISC id; nodes linked before ids were strings hold the old number. */
-  isc?: string | number;
-  commitment?: string;
-}
-
-interface EventBase {
-  id: string;
-  ts: string;
-  scope: string;
-  node: string;
-  session?: string;
-}
-
-export type WorkEvent = EventBase &
-  (
-    | { type: "open"; title: string; parent: string | null; links?: NodeLinks }
-    | { type: "enter" }
-    | { type: "park"; stoppedAt?: string }
-    | { type: "wait"; on: string }
-    | { type: "done"; summary?: string }
-    | { type: "stopped"; text: string; auto?: true }
-    | { type: "decide"; text: string; why?: string }
-    | { type: "attach"; kind: ArtifactKind; ref: string; label?: string }
-    | { type: "follow-up"; text: string; due?: string }
-    | { type: "git-cursor"; branch: string; head: string; worktrees?: string[] }
-    | {
-        type: "pr-settled";
-        ref: string;
-        state: "merged" | "closed";
-        at: string;
-        stoppedAt?: string;
-        closes?: string[];
-      }
-  );
-
-type Payload<T extends WorkEvent["type"]> = Omit<
-  Extract<WorkEvent, { type: T }>,
-  keyof EventBase | "type"
->;
-
-interface Decision {
-  ts: string;
-  text: string;
-  why?: string;
-}
-
-interface Artifact {
-  ts: string;
-  kind: ArtifactKind;
-  ref: string;
-  label?: string;
-}
-
-interface FollowUp {
-  ts: string;
-  text: string;
-  due?: string;
-}
-
-export interface SettledPr {
-  ref: string;
-  state: "merged" | "closed";
-  at: string;
-  closes: string[];
-}
-
-export interface WorkNode {
-  id: string;
-  title: string;
-  parent: string | null;
-  status: NodeStatus;
-  stoppedAt: string | null;
-  waitingOn: string | null;
-  summary: string | null;
-  decisions: Decision[];
-  artifacts: Artifact[];
-  followUps: FollowUp[];
-  settledPrs: SettledPr[];
-  links: NodeLinks;
-  opened: string;
-  updated: string;
-}
-
-interface GitCursor {
-  branch: string;
-  head: string;
-  worktrees?: string[];
-}
+export {
+  ARTIFACT_KINDS,
+  type ArtifactKind,
+  type NodeStatus,
+  type ScopeTree,
+  type SettledPr,
+  type WorkEvent,
+  type WorkNode,
+} from "./progress-tree-types";
 
 export const PROJECT_ROOT = "root";
-
-/**
- * One project's tree: `root` is the project itself, the parent of every
- * top-level node, shared by all sessions and never stored. `active` is the
- * viewing session's node (null while it sits at the root); `lanes` holds every
- * session's, keyed by session ("" for none), and `laneSeen` when each last wrote.
- */
-export interface ScopeTree {
-  scope: string;
-  root: WorkNode;
-  active: string | null;
-  lanes: Map<string, string>;
-  laneSeen: Map<string, string>;
-  nodes: Map<string, WorkNode>;
-  gitCursor: GitCursor | null;
-}
 
 const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
 
@@ -196,7 +94,7 @@ export function appendEvent<T extends WorkEvent["type"]>(
   scope: string,
   node: string,
   type: T,
-  payload: Payload<T>,
+  payload: EventPayload<T>,
   file: string = progressTreeFile(),
   now: Date = new Date(),
   session: string | undefined = progressSession()
@@ -215,7 +113,7 @@ export function appendEvent<T extends WorkEvent["type"]>(
   return event;
 }
 
-function addArtifact(node: WorkNode, artifact: Artifact): void {
+function addArtifact(node: WorkNode, artifact: NodeArtifact): void {
   const known = node.artifacts.find((a) => sameArtifact(a, artifact));
   if (!known) node.artifacts.push(artifact);
   else known.label ??= artifact.label;
@@ -256,6 +154,8 @@ function emptyNode(
     links: {},
     opened: ts,
     updated: ts,
+    closedAsStale: null,
+    keptOpen: false,
   };
 }
 
@@ -286,10 +186,6 @@ function activate(tree: ScopeTree, node: WorkNode, lane: string): void {
   tree.lanes.set(lane, node.id);
 }
 
-function heldElsewhere(tree: ScopeTree, node: WorkNode): boolean {
-  return [...tree.lanes.values()].includes(node.id);
-}
-
 /** Finishing a detour hands the work back to the nearest unfinished ancestor no other session holds. */
 function returnToParent(tree: ScopeTree, node: WorkNode, lane: string): void {
   let parent = node.parent ? tree.nodes.get(node.parent) : undefined;
@@ -297,7 +193,7 @@ function returnToParent(tree: ScopeTree, node: WorkNode, lane: string): void {
   while (parent && parent.status === "done")
     parent = parent.parent ? tree.nodes.get(parent.parent) : undefined;
 
-  if (parent && !heldElsewhere(tree, parent)) activate(tree, parent, lane);
+  if (parent && !isHeld(tree, parent)) activate(tree, parent, lane);
 }
 
 const RECORDS: readonly WorkEvent["type"][] = [
@@ -307,16 +203,29 @@ const RECORDS: readonly WorkEvent["type"][] = [
   "follow-up",
 ];
 
-/** A session at its project root that records on a parked node has picked that work back up. */
-function wakeOnRecord(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
+function isFreeToPickUp(tree: ScopeTree, node: WorkNode): boolean {
+  return node.status === "parked" && !isHeld(tree, node);
+}
+
+/**
+ * Someone's work brings back an item closed as stale, and so does the note at a
+ * resumed session's end. A session at its project root that records on it, or on
+ * a parked node, has picked that work back up.
+ */
+function wake(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
+  const wasStale = node.status === "stale";
   const lane = laneOf(event);
+
+  if (isSomeonesWork(event)) touch(tree, node, event.ts);
+  else if (wasStale) startLeftAlone(tree, node, event.ts);
+
   if (!RECORDS.includes(event.type) || tree.lanes.has(lane)) return;
 
-  if (node.status === "parked" && !heldElsewhere(tree, node)) activate(tree, node, lane);
+  if (wasStale || isFreeToPickUp(tree, node)) activate(tree, node, lane);
 }
 
 function applyToNode(tree: ScopeTree, node: WorkNode, event: WorkEvent): void {
-  wakeOnRecord(tree, node, event);
+  wake(tree, node, event);
 
   switch (event.type) {
     case "enter":
@@ -373,7 +282,7 @@ function settlePr(
   if (event.stoppedAt) node.stoppedAt = event.stoppedAt;
 }
 
-function apply(tree: ScopeTree, event: WorkEvent): void {
+function apply(tree: ScopeTree, event: WorkEvent, takenBack: Set<string>): void {
   tree.laneSeen.set(laneOf(event), event.ts);
 
   if (event.type === "git-cursor") {
@@ -392,11 +301,24 @@ function apply(tree: ScopeTree, event: WorkEvent): void {
     return;
   }
 
+  if (event.type === "stale") {
+    closeAsStale(tree, event, takenBack);
+
+    return;
+  }
+
+  if (event.type === "stale-undone") {
+    takeBackStale(tree, event);
+
+    return;
+  }
+
   if (event.type === "open") {
     const parent = event.parent ?? PROJECT_ROOT;
     const node = emptyNode(event.node, event.title, parent, event.ts);
     node.links = event.links ?? {};
     tree.nodes.set(node.id, node);
+    touch(tree, node, event.ts);
     activate(tree, node, laneOf(event));
 
     return;
@@ -417,11 +339,15 @@ export function buildTree(
     active: null,
     lanes: new Map(),
     laneSeen: new Map(),
+    touched: new Map(),
     nodes: new Map(),
     gitCursor: null,
   };
 
-  for (const event of events) if (event.scope === scope) apply(tree, event);
+  const own = events.filter((event) => event.scope === scope);
+  const takenBack = closingsTakenBack(own);
+
+  for (const event of own) apply(tree, event, takenBack);
   tree.active = tree.lanes.get(session ?? "") ?? null;
 
   return tree;
@@ -450,7 +376,7 @@ function heldByOthers(
 
   for (const [lane, id] of tree.lanes) {
     const node = tree.nodes.get(id);
-    if (!node || id === tree.active) continue;
+    if (!node || node.status === "stale" || id === tree.active) continue;
     const since = tree.laneSeen.get(lane) ?? node.updated;
     if (now.getTime() - Date.parse(since) < IDLE_AFTER_MS) busy.push(node);
     else idle.push({ node, since });

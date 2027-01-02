@@ -16,9 +16,6 @@ describe("runStopHandlers — Stop hook non-blocking contract", () => {
   });
 
   test("returns within 2s — does not await any inference", async () => {
-    // A minimal valid transcript with >= 6 messages so session-intelligence
-    // would have spawned (had it been synchronous). After the detach refactor
-    // it must spawn and return.
     const messages = Array.from({ length: 8 }, (_, i) => ({
       role: i % 2 === 0 ? "user" : "assistant",
       content: `message ${i} `.repeat(50),
@@ -36,7 +33,7 @@ describe("runStopHandlers — Stop hook non-blocking contract", () => {
   // Each detached handler is spawned by path, so a rename is invisible to the
   // type checker and only shows up as a hook that quietly stopped running.
   test("every handler the stop hook spawns by path is on disk", () => {
-    const spawned = ["agenda", "session-intelligence", "entity-extraction"];
+    const spawned = ["agenda", "entity-extraction"];
 
     for (const name of spawned) {
       expect(

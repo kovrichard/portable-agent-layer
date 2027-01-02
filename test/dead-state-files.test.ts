@@ -35,6 +35,7 @@ describe("files no PAL reads any more", () => {
     "memory/signals/token-usage.jsonl",
     "cache/algorithm-runs.json",
     "state/algorithm-review.json",
+    "state/captured-learnings.json",
   ])("removes %s", (path) => {
     write(at(path), "{}");
 
@@ -47,6 +48,7 @@ describe("files no PAL reads any more", () => {
     for (const named of [
       "ALGORITHM run cache",
       "last algorithm review",
+      "count of summarized sessions",
       "content folder",
     ])
       expect(deadStateFiles().description).toContain(named);

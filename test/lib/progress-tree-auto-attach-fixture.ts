@@ -1,5 +1,5 @@
 import { beforeEach } from "bun:test";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { reload } from "../../src/core/settings";
 import { appendEvent, readTree, scopeOf } from "../../src/progress/progress-tree";
@@ -7,12 +7,10 @@ import { loadProgressTreeContext } from "../../src/progress/progress-tree-contex
 import { freshTestDir } from "./test-home";
 
 export const PR = "https://github.com/acme/widgets/pull/42";
-export const TASK = "2026-10-20-some-task";
-export const OTHER_TASK = "2026-10-20-other-task";
 export const SESSION = "sess-1";
-const SAVED_ENV = ["PAL_HOME", "PAL_AGENT", "CLAUDE_PROJECT_DIR", "DARK_FACTORY_HOME"];
+const SAVED_ENV = ["PAL_HOME", "PAL_AGENT", "CLAUDE_PROJECT_DIR"];
 
-export const paths = { home: "", folder: "", factoryLog: "" };
+export const paths = { home: "", folder: "" };
 let saved: Record<string, string | undefined> | undefined;
 
 export function setting(value: boolean) {
@@ -42,12 +40,9 @@ export function startEachTestInAFreshHome(testFile: string) {
     paths.home = freshTestDir(testFile);
     paths.folder = resolve(paths.home, "repo");
     mkdirSync(paths.folder, { recursive: true });
-    paths.factoryLog = resolve(paths.home, "factory", "events.jsonl");
-    mkdirSync(resolve(paths.home, "factory"), { recursive: true });
     process.env.PAL_HOME = paths.home;
     process.env.PAL_AGENT = "claude";
     process.env.CLAUDE_PROJECT_DIR = paths.folder;
-    process.env.DARK_FACTORY_HOME = resolve(paths.home, "factory");
     setting(true);
   });
 }
@@ -75,17 +70,5 @@ export function attach(node: string, kind: "pr" | "run", ref: string) {
   appendEvent(scope(), node, "attach", { kind, ref }, undefined, undefined, SESSION);
 }
 
-export function factoryEvent(event: string, task: string, pr = PR) {
-  appendFileSync(
-    paths.factoryLog,
-    `${JSON.stringify({ ts: new Date().toISOString(), event, task, pr })}\n`
-  );
-}
-
 export const sessionStart = () =>
   loadProgressTreeContext(paths.folder, SESSION, () => null);
-
-export function nodeHoldingTask(id = "n1", task = TASK) {
-  openNode(id);
-  attach(id, "run", `dark-factory:${task}`);
-}

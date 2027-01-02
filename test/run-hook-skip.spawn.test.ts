@@ -164,40 +164,15 @@ describe("run-hook clean-worktree skip", () => {
     expect(r.status).toBe(2);
   });
 
-  test("a dirty worktree is gated the same whatever factory role the session claims", () => {
-    const dir = makeRepo("no-factory-rules");
-    writeFileSync(resolve(dir, "tracked.txt"), "changed\n");
-    const handback = JSON.stringify({
-      tool_name: "StructuredOutput",
-      tool_input: { done: true, summary: "tests written" },
-    });
-
-    for (const role of ["test-writer", "code-writer", "reviewer"]) {
-      const r = spawnSync("bun", ["run", HOOK, "exit", "3"], {
-        cwd: dir,
-        encoding: "utf-8",
-        input: handback,
-        env: { ...process.env, DARK_FACTORY_ROLE: role },
-      });
-      expect(r.status).toBe(2);
-    }
-  });
-
   test("a subagent stop is gated the same whatever agent_type it names", () => {
-    const dir = makeRepo("no-factory-subagent-rules");
+    const dir = makeRepo("no-subagent-rules");
     writeFileSync(resolve(dir, "tracked.txt"), "changed\n");
-    const { DARK_FACTORY_ROLE: _unset, ...envWithoutRole } = process.env;
 
-    for (const agentType of [
-      "dark-factory:test-writer",
-      "dark-factory:reviewer",
-      "general-purpose",
-    ]) {
+    for (const agentType of ["some-plugin:reviewer", "general-purpose"]) {
       const r = spawnSync("bun", ["run", HOOK, "exit", "3"], {
         cwd: dir,
         encoding: "utf-8",
         input: JSON.stringify({ hook_event_name: "SubagentStop", agent_type: agentType }),
-        env: envWithoutRole,
       });
       expect(r.status).toBe(2);
     }

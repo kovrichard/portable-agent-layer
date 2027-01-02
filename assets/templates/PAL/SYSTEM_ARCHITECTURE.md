@@ -143,7 +143,7 @@ Skills are active orchestrators, not passive documentation:
 **Automatic capture and preservation of valuable work.**
 
 Every session, every insight, every decision — captured automatically:
-- Session summaries kept as project history
+- Where each session stopped, kept in the progress tree
 - Ratings tracked (explicit and implicit)
 - Corrections drafted into rules for the user to approve
 
@@ -227,9 +227,10 @@ Brief description.
 ┌─────────────────────┐
 │       Stop          │──► StopOrchestrator.ts → runStopHandlers()
 │                     │    Detached (inference-bearing, fire-and-forget):
-│                     │    - Session intelligence (title, summary, insights, stopped-at)
+│                     │    - Entity extraction, agenda
 │                     │    Concurrent (Promise.allSettled):
 │                     │    - Work session capture
+│                     │    - Session note (stopped-at copied from the closing line)
 │                     │    - Project touch / history
 │                     │    - Persist last exchange (compaction recall)
 │                     │    - Cache last response (rating correlation)
@@ -298,7 +299,7 @@ The user's data sits in four folders under `~/.pal/`. Each holds one kind of dat
 | `memory/` | What PAL learned and recalls: knowledge, opinions, wisdom, adaptation rules, who the user is and their machines | yes | yes |
 | `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, ratings, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
 | `work/` | The user's work, one folder per store: projects with their session history (`projects/`), history from unregistered folders (`unbound-history/`), the progress tree, task ISAs (`tasks/`), scheduled prompts (`schedules/`) | yes | yes |
-| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
+| `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks, the day stale items were last closed and whether closing was announced. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
 
 Beside them, `settings.json` is the user's configuration, `cache/` holds what is rebuilt on the next read, and `backups/` holds the archives and manifests that migrations write.
 
@@ -330,14 +331,33 @@ work/                              # The user's work, one folder per store
 ```
 Session interaction
   │
+  ├─► [SessionStart, the day's first] Items nobody returns to ──► closed as stale in work/progress-tree/events.jsonl
+  │
   ├─► [Prompt] Rating capture ──► records/ratings/ratings.jsonl
   │
-  ├─► [Stop] Session intelligence (Haiku) ──► projects/<slug>/ history, progress-tree stopped-at
+  ├─► [Stop] Session note (no model) ──► progress-tree stopped-at, projects/<slug>/ history
   │
   ├─► [Stop] Correction check ──► adaptation/ rule drafts, approved with `pal cli rule`
   │
   └─► [Stop] Synthesis ──► cache/synthesis.json (read by the control room)
 ```
+
+### Items Closed as Stale
+
+The progress tree (`pal cli progress`) closes an item by itself when nobody returns to it. Closed as stale is a state of its own, not finished: it leaves the lists and the session text, nothing that counts finished work counts it, and its tickets stay as they are.
+
+- **When.** After a number of days on which the item's project was worked on and nobody touched the item or anything under it. Calendar days do not count, so a project at rest closes nothing. A day is the user's own, in the timezone of PAL's settings, and UTC without one.
+- **The limit is learned.** Over all projects, each time an unfinished item was left alone is one case. After `d` such days the chance of a return is (cases of `d` or more days that ended with a return + 1) / (cases of `d` or more days + 2), and the limit is the first `d` from 5 to 60 where it is below 5%. Without history it is 60.
+- **What counts as a return.** Someone's work: open, enter, park, wait, done, a hand-written stopped, decide, attach (commits PAL attached included), follow-up. What PAL writes by itself does not count and makes no worked day: where git stood, how a PR ended, the note at a session's end, a closing.
+- **Never closed.** What waits on the user, what a session is on (the one starting, or one that wrote in the last two hours), what has a pull request PAL has not recorded as merged or closed, what has a follow-up due today or later, and what has an open item under it.
+- **Coming back.** Entering a closed item, recording on it, or opening something under it brings it back with all its notes, and counts as a return in the limit. The note at a resumed session's end brings it back too, but does not count as a return.
+- **Taking a pass back.** `pal cli progress stale --undo` opens everything the newest pass closed in this project, or with `--all` in every project, as it was. The undo names the pass and its items, so it holds whatever the clocks of two machines say, and when both had closed the same item. It is not a return, so the limit stays, and the items stay open until someone works on them and leaves them alone again. Running it again takes back the pass before.
+
+It runs at the first session start of the day, over every project. Each project's closings are one line of its log and one `work_stale` event in bronze. The next session of a project says how many were closed; `pal cli progress stale` shows the limit, the numbers behind it and the closed items, and `--preview` what the next pass would close.
+
+**The first pass only announces.** Where no pass has ever closed anything, the first one that would close something closes nothing: that session tells the user how many items it would be, how to see them and how to stop it. Nothing closes before a whole day the user worked on, in their own timezone, and at least 24 hours have passed since. `pal cli settings set dynamicContext.closeStaleItems false` turns closing off.
+
+**Why there was no shadow phase.** A new rule normally runs in shadow mode first, with its verdicts recorded and nothing acting on them. This one went live without that: it was backtested on months of real history, with the limit learned from the data before a date and its closings checked against what was returned to after it, and its first pass only announces. Every closing can be taken back.
 
 ### Opinion Lifecycle
 
@@ -424,7 +444,7 @@ Everything else loads via the routing table in CLAUDE.md. The AI reads files onl
 
 ### Subscription-First Model
 
-PAL's background inference (session naming, summaries, correction checks, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
+PAL's background inference (session naming, correction checks, entity extraction, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
 
 ### Routing Table
 

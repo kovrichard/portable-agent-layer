@@ -48,6 +48,16 @@ export function isSubagentPayload(payload: object | null | undefined): boolean {
   return subagentIdOf(payload) !== null;
 }
 
+/** The subagents Claude Code says are still going, which its Stop and SubagentStop carry; null when a payload does not say. */
+export function runningSubagentsOf(payload: object | null | undefined): string[] | null {
+  const { background_tasks } = (payload ?? {}) as { background_tasks?: unknown };
+  if (!Array.isArray(background_tasks)) return null;
+
+  return background_tasks.flatMap((task: { id?: unknown; type?: unknown } | null) =>
+    task?.type === "subagent" && typeof task.id === "string" ? [task.id] : []
+  );
+}
+
 interface WorkspacePayload {
   workspacePaths?: unknown;
   workspace_roots?: unknown;

@@ -43,11 +43,12 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 | You want to capture | Go through | Lands at |
 |---------------------|------------|----------|
 | A rule the user states should hold from now on | `pal cli rule add-opinion`, with `--project` when it is meant for one project | `records/rules/rules.jsonl` |
-| What a session did | Session-intelligence handler (automatic) | `work/projects/<slug>/history.jsonl` |
+| That a session worked on a project, one line a day with the session's name | Stop hook (automatic, no model) | `work/projects/<slug>/history.jsonl` |
 | A rating signal | UserPromptOrchestrator rating capture | `records/ratings/ratings.jsonl` |
 | How a user turn went (pace, length, skimming, how it received the last reply) | Prompt-time interaction measurement (automatic, every agent; see the per-agent turn contract in SYSTEM_ARCHITECTURE.md); read it with `pal cli interaction report` | `turn` events in `records/bronze/events/` |
 | A rolling sample of labelled messages, for auditing the reaction rules; it holds message text, so sync leaves it on its machine | Prompt-time interaction measurement (automatic, `reactionSampling`) | `memory/adaptation/reaction-samples.json` |
-| Where a session's work stopped | `pal cli progress stopped`, or the session-intelligence handler at the end of a session | `work/progress-tree/events.jsonl` |
+| Where a session's work stopped | `pal cli progress stopped`; for a session that left no note of its own, the Stop hook copies its last closing line, or the start of its last reply (no model), to the item it worked on; another session's note by hand stays unless this one recorded work there after it | `work/progress-tree/events.jsonl` |
+| That nobody returns to an item of the progress tree | The day's first session start (automatic); `pal cli progress stale` shows what it closed and why, `pal cli progress enter <id>` brings an item back, `pal cli progress stale --undo` the newest pass | `work/progress-tree/events.jsonl` |
 
 ## Format conventions
 

@@ -274,6 +274,17 @@
         ]
       }
     ],
+    "SubagentStop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun run {{PKG_ROOT}}/src/hooks/SubagentStop.ts --agent=claude"
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "matcher": "prompt_input_exit|logout|other",
@@ -296,7 +307,6 @@
     }
   },
   "enabledPlugins": {
-    "dark-factory@pal": false,
     "pal-status@pal": true
   }
 }
