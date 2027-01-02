@@ -13,6 +13,9 @@ import {
   renderPromptLine,
   renderSessionContext,
 } from "./progress-tree-render";
+import { closeStaleItemsOncePerDay } from "./stale-daily";
+import { renderAnnouncement } from "./stale-render";
+import { tellClosedAsStale } from "./stale-told";
 import { ticketsThatLookDone } from "./ticket-close-proposals";
 
 function sessionTree(cwd: string, hookSession: string | undefined) {
@@ -32,11 +35,20 @@ export function loadProgressTreeContext(
   hookSession?: string,
   gh: GhRunner = ghPrView
 ): string {
+  const announced = closeStaleItemsOncePerDay({ session: progressSession(hookSession) });
   settleAttachedPrs(scopeOf(cwd), cwd, { gh });
 
   const tree = sessionTree(cwd, hookSession);
+  const context = renderSessionContext(
+    tree,
+    new Date(),
+    ticketsThatLookDone(tree),
+    tellClosedAsStale(tree)
+  );
 
-  return renderSessionContext(tree, new Date(), ticketsThatLookDone(tree));
+  return [announced ? renderAnnouncement(announced) : "", context]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function progressTreePromptLine(

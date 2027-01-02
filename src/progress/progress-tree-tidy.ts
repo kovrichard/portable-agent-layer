@@ -51,7 +51,7 @@ function untouchedSince(node: WorkNode, merge: SettledPr): boolean {
 /** Open nodes whose every PR merged and that nothing was recorded on afterwards. */
 export function mergedButOpen(tree: ScopeTree): MergedNode[] {
   return [...tree.nodes.values()].flatMap((node) => {
-    if (node.status === "done") return [];
+    if (node.status === "done" || node.status === "stale") return [];
     const lastMerge = lastMergeOf(node);
 
     return lastMerge && untouchedSince(node, lastMerge) ? [{ node, lastMerge }] : [];

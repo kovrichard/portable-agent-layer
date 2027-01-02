@@ -119,6 +119,7 @@ export function needsRebuild(): boolean {
   return latestMtime(...sources) > outputMtime;
 }
 
+import { CLOSING_MARK } from "../core/closing-line";
 import { identity, settingsPath } from "../core/settings";
 
 /** Render AGENTS.md from the template using current state */
@@ -132,6 +133,7 @@ export function buildClaudeMd(): string {
 
   return template
     .replaceAll("{{ENVIRONMENT}}", env ? renderEnvironment(env) : "")
+    .replaceAll("{{CLOSING_MARK}}", CLOSING_MARK)
     .replaceAll("{{IDENTITY_NAME}}", id.ai.name)
     .replaceAll("{{IDENTITY_DISPLAY}}", id.ai.displayName)
     .replaceAll("{{IDENTITY_CATCHPHRASE}}", id.ai.catchphrase)

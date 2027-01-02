@@ -113,8 +113,6 @@ function useOnce(machine: Machine, n: number): void {
   appendProjectHistory(resolve(dir, "checkouts", "loose"), {
     date: "2026-11-27",
     title: `${machine}${n}`,
-    summary: "s",
-    insights: "i",
   });
 }
 

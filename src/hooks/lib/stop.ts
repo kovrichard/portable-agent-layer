@@ -40,6 +40,7 @@ import { writeContextDigests } from "../handlers/context-digests";
 import { notifyDesktop } from "../handlers/desktop-notify";
 import { persistLastExchange } from "../handlers/persist-last-exchange";
 import { projectTouch } from "../handlers/project-touch";
+import { noteSessionEnd } from "../handlers/session-note";
 import { runSynthesis } from "../handlers/synthesis";
 import { resetTab } from "../handlers/tab";
 import { captureWorkSession } from "../handlers/work-session";
@@ -50,7 +51,7 @@ import { preserveTranscriptsAfterTurn } from "./turn-transcripts";
 
 type Transcript = Message[];
 
-/** Session-intelligence reads the last 10 user messages; nothing else reads further back. */
+/** How far back in the transcript the stop handlers look. */
 const STOP_USER_MESSAGES = 10;
 
 interface ReplyWait {
@@ -187,7 +188,6 @@ export async function runStopHandlers(
   // detached subprocesses that write their results to disk.
   await timing.time("detach-inference", async () => {
     sweepStaleHandoffs();
-    await detachSessionIntelligence(transcript, options.sessionId);
     await detachEntityExtraction(transcript, options.sessionId);
     detachAgenda(options.sessionId);
   });
@@ -196,6 +196,7 @@ export async function runStopHandlers(
   // project-touch only fires when cwd resolves to an active registered project.
   const handlers: Record<string, unknown> = {
     "work-session": captureWorkSession(transcript, options.sessionId),
+    "session-note": Promise.resolve(noteSessionEnd(messages, options.sessionId)),
     tab: resetTab(),
     backup: autoBackup(),
     synthesis: runSynthesis(),
@@ -349,24 +350,6 @@ function detachAgenda(sessionId?: string): void {
     spawnDetachedInference(scriptPath, ["--run", sessionId ?? ""], "agenda");
   } catch (err) {
     logError("detachAgenda", err);
-  }
-}
-
-/** Spawn a detached child to run session-intelligence on a hand-off copy of the transcript. */
-async function detachSessionIntelligence(
-  transcript: string,
-  sessionId?: string
-): Promise<void> {
-  try {
-    const transcriptPath = await writeTranscriptHandoff(transcript);
-    const scriptPath = resolve(assets.hooks(), "handlers", "session-intelligence.ts");
-    spawnDetachedInference(
-      scriptPath,
-      ["--run", sessionId ?? "", transcriptPath],
-      "session-intelligence"
-    );
-  } catch (err) {
-    logError("detachSessionIntelligence", err);
   }
 }
 
