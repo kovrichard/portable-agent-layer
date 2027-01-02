@@ -47,7 +47,7 @@ function writeTranscript(project: string, name: string, lines: string[]): string
   const dir = resolve(CLAUDE_DIR, project);
   mkdirSync(dir, { recursive: true });
   const filepath = resolve(dir, name);
-  writeFileSync(filepath, lines.map((line) => `${line}\n`).join(""), "utf-8");
+  writeFileSync(filepath, lines.join("\n"), "utf-8");
 
   return filepath;
 }
@@ -486,6 +486,16 @@ describe("sessionSummary", () => {
     expect(line).toContain("repo");
     expect(line).toContain("20m");
     expect(line).toContain("2 calls");
+  });
+
+  test.each([
+    ["with", "\n"],
+    ["without", ""],
+  ])("counts the last turn once in a transcript %s a final newline", async (_, end) => {
+    const turn = assistantLine({ input_tokens: 1_000 });
+    const file = writeTranscript("-home-x-git-repo", `${SESSION}.jsonl`, [turn, turn]);
+    fs.appendFileSync(file, end);
+    expect(await sessionSummary(SESSION, CLAUDE_DIR)).toContain("2.0k tokens · 2 calls");
   });
 
   test("never holds the whole transcript, which can pass a gigabyte", async () => {

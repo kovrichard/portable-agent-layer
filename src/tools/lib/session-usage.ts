@@ -9,7 +9,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { transcriptLines } from "../../bronze/transcript-lines";
+import { lastTranscriptLine } from "../../bronze/transcript";
+import { transcriptBytes, transcriptLines } from "../../bronze/transcript-lines";
 import { costOfUsage } from "../../inference/models";
 import {
   cacheWritesOf,
@@ -195,8 +196,16 @@ async function usageOfSession(
   sessionId: string
 ): Promise<SessionUsage> {
   const counter = usageCounter(sessionId);
+  let readTo = 0;
 
-  for await (const { text } of transcriptLines(filepath)) counter.read(text);
+  for await (const { text, end } of transcriptLines(filepath)) {
+    counter.read(text);
+    readTo = end;
+  }
+
+  const endsWithoutNewline = readTo < transcriptBytes(filepath);
+
+  if (endsWithoutNewline) counter.read(lastTranscriptLine(filepath) ?? "");
 
   return counter.total();
 }
