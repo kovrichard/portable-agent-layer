@@ -80,6 +80,15 @@ describe("where a use of a skill ends", () => {
     expect(stretch([], NEXT_WEEK)?.events).toEqual([]);
   });
 
+  test("the silence is counted from the last thing that happened", () => {
+    const hour = 60;
+    const calls = [0, 20, 30].map((h) => event(`call${h}`, "tool_call", h * hour + 2));
+    const dayAfterTheSecond = new Date(at(45 * hour));
+
+    expect(stretch(calls.slice(0, 2), dayAfterTheSecond)?.ended).toBe("silence");
+    expect(stretch(calls, dayAfterTheSecond)).toBeNull();
+  });
+
   test("a slash command's own message is the request, not part of what followed", () => {
     const slash: SkillUse = { ...use, id: "ask", ts: at(0), via: "slash" };
     const session = [event("ask", "turn", 0), event("call", "tool_call", 2)];
@@ -159,5 +168,10 @@ describe("how many messages belong to a use", () => {
     expect(turnLimit([...uses(0, 17), ...uses(3, 2), 11])).toBe(4);
     expect(turnLimit(uses(0, 20))).toBe(TURN_BOUNDS.min);
     expect(turnLimit(uses(12, 20))).toBe(TURN_BOUNDS.max);
+  });
+
+  test("is the same whatever order the uses came in, and known from ten on", () => {
+    expect(turnLimit([11, ...uses(3, 2), ...uses(0, 17)])).toBe(4);
+    expect(turnLimit(uses(1, 10))).toBe(2);
   });
 });

@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { evidenceIn } from "../src/context/skill-check-evidence";
 import {
   readVerdict,
+  SAID_MAX,
   type SkillUseTold,
+  STRETCH_MAX,
   skillCheckRequest,
   stretchText,
 } from "../src/context/skill-check-prompt";
@@ -74,6 +76,65 @@ describe("the session as the model reads it", () => {
     expect(text).toMatch(/\[\d+ lines left out\]/);
   });
 
+  test("tells a few calls that worked one by one", () => {
+    const quiet = (count: number) =>
+      stretchText(Array.from({ length: count }, (_, i) => call(`ls ${i}`))).split("\n");
+
+    expect(quiet(3)).toEqual(
+      ["ls 0", "ls 1", "ls 2"].map((ls) => `CALL ok, Bash: ${ls}`)
+    );
+    expect(quiet(4)).toContain("[2 more calls, all ok]");
+  });
+
+  test("shortens a long message in its middle, and puts any message on one line", () => {
+    const said = (text: string) => stretchText([{ kind: "agent", turn: 0, text }]);
+    const whole = "a".repeat(SAID_MAX);
+    const [start, end] = said(`${whole}${"z".repeat(SAID_MAX)}`).split(" […] ");
+
+    expect(said(whole)).toBe(`AGENT: ${whole}`);
+    expect(start).toMatch(/^AGENT: a+$/);
+    expect(end).toMatch(/^z+$/);
+    expect(start.length + end.length).toBe("AGENT: ".length + SAID_MAX);
+    expect(said("  first\n\n  then \n")).toBe("AGENT: first then");
+  });
+
+  test("leaves out no line while all fit, and says how many it left out", () => {
+    const lineLength = 100;
+    const said: Step = {
+      kind: "agent",
+      turn: 0,
+      text: "x".repeat(lineLength - "AGENT: \n".length),
+    };
+    const fitting = STRETCH_MAX / lineLength;
+    const linesOf = (count: number) =>
+      stretchText(Array.from({ length: count }, () => said)).split("\n");
+    const tooMany = linesOf(fitting + 60);
+    const leftOut = Number(/\[(\d+) lines left out\]/.exec(tooMany.join("\n"))?.[1]);
+
+    expect(linesOf(fitting)).toHaveLength(fitting);
+    expect(linesOf(fitting).join("\n")).not.toContain("left out");
+    expect(tooMany.length - 1 + leftOut).toBe(fitting + 60);
+  });
+
+  test("the request names what never ran, ten at most, and nothing when all ran", () => {
+    const named = Array.from({ length: 12 }, (_, i) => `git step${i}`);
+    const skill = named.map((command) => `\`${command}\``).join("\n");
+    const neverRan = (ran: string[]) => {
+      const evidence = evidenceIn(
+        skill,
+        ran.map((command) => call(command))
+      );
+      const { user } = skillCheckRequest({ ...told(), evidence });
+
+      return user.split("\n").filter((line) => line.startsWith("never ran"));
+    };
+
+    expect(neverRan(["git step0"])).toEqual([
+      `never ran: ${named.slice(1, 11).join("; ")}`,
+    ]);
+    expect(neverRan(named)).toEqual([]);
+  });
+
   test("the request holds the skill, what the user had asked and the counts", () => {
     const { user, tier, caller } = skillCheckRequest(told());
 
@@ -108,6 +169,24 @@ describe("a skill the model cannot see whole", () => {
     expect(user).toContain("Titles are short.");
     expect(user).toMatch(
       /you do not see them: never say .*\npush\.ts\n<\/files_not_shown>/
+    );
+  });
+
+  test("shows three files at most and names the others, forty at most", () => {
+    const names = Array.from({ length: 50 }, (_, i) => `part-${i}.md`);
+    const filesRead = names.slice(0, 5).map((name) => ({ name, text: "Be brief." }));
+    const user = asked({ otherFiles: names, filesRead });
+    const unseen = /<files_not_shown>\n.*\n([\s\S]*)\n<\/files_not_shown>/.exec(
+      user
+    )?.[1];
+
+    expect(user.match(/<skill_file /g)).toHaveLength(3);
+    expect(unseen?.split("\n")).toEqual(names.slice(3, 43));
+  });
+
+  test("names every skill loaded for the same work", () => {
+    expect(asked({ together: ["notes", "mail"] })).toContain(
+      "for the same work as notes, mail;"
     );
   });
 
@@ -185,6 +264,26 @@ describe("what of an answer counts", () => {
 
     expect(readVerdict(whole, told())).toMatchObject({ kept: { quoted: at } });
     expect(readVerdict(cut, told())).toMatchObject({ kept: { quoted: { at: 0 } } });
+  });
+
+  test.each([
+    "  USER: Did it go out?",
+    "USER, before the load: put the page online",
+    "CALL FAILED, Bash: pal cli pages push → error: unknown command",
+    "AGENT:Not yet: push is gone",
+    "Not […] yet: push is gone, so I used publish.",
+  ])("a quote copied as the session was shown is found: %s", (quote) => {
+    expect(readVerdict(answer({ quote }), told())).toMatchObject({
+      kept: { quoted: { at: expect.any(Number) } },
+    });
+  });
+
+  test("an answer that leaves a text out, or gives no text there, counts without it", () => {
+    const bare = answer({ cause: "agent", step: null, quote: 3, suggestion: undefined });
+
+    expect(readVerdict(bare, told())).toMatchObject({
+      kept: { cause: "agent", step: "", quoted: null },
+    });
   });
 
   test("a step may stand in a file of the skill the agent opened", () => {

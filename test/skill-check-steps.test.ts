@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { LoggedEvent } from "../src/bronze/events";
-import { placeOf, quotedText, stepsOf } from "../src/context/skill-check-steps";
+import {
+  contentOf,
+  isTooShort,
+  placeOf,
+  quotedText,
+  stepsOf,
+} from "../src/context/skill-check-steps";
 
 const event = (type: string, more: Record<string, unknown> = {}) =>
   ({ id: "e1", ts: "2026-11-30T10:00:00.000Z", type, ...more }) as unknown as LoggedEvent;
@@ -22,6 +28,34 @@ describe("where a quote stands", () => {
   test("is nowhere when the words are not there, or are none", () => {
     expect(placeOf("run pal cli pages pull", "Run `pal cli pages push`")).toBeNull();
     expect(placeOf(" `` ", "anything")).toBeNull();
+  });
+
+  test("is not where the same letters make other words", () => {
+    expect(placeOf("the go-to fix is no where", "the go-to fix is nowhere")).toBeNull();
+    expect(found("fix  is\n\nhere", "the fix is  here")).toBe("fix is  here");
+  });
+
+  test("proves something from ten characters on, spaces around them not counted", () => {
+    expect(["push pages", "push page", "  push page  "].map(isTooShort)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+});
+
+describe("a call without a shell command", () => {
+  const call = event("tool_call", { tool: "Read", outcome: "ok" });
+  const inputOf = (input: unknown) =>
+    stepsOf(call, 0, { type: "tool_call", input }).map((step) => contentOf(step));
+
+  test("is told by its arguments, and by none when it had none", () => {
+    expect(inputOf({ file_path: "a.md" })).toEqual(['{"file_path":"a.md"}']);
+    expect([inputOf(null), inputOf(undefined)]).toEqual([["{}"], ["{}"]]);
+  });
+
+  test("is no step at all once its text is gone", () => {
+    expect(stepsOf(call, 0, undefined)).toEqual([]);
   });
 });
 

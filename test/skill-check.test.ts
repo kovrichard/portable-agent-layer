@@ -69,7 +69,7 @@ const model =
 
 /** Each event one minute after the last, two days before NOW unless told otherwise. */
 function log(
-  type: "turn" | "tool_call" | "reply",
+  type: "turn" | "tool_call" | "reply" | "compaction",
   fields: Record<string, unknown>,
   content: Record<string, unknown>,
   options: AppendOptions = {}
@@ -487,6 +487,143 @@ describe("what the user forgets after the check", () => {
 
     unforget(secret);
     expect(shown()).toContain("Say that the word is heron.");
+  });
+});
+
+describe("which events belong to a use", () => {
+  const builtIn = () => log("tool_call", { tool: "Skill", skill: "built-in" }, {});
+  const typedSkill = () => says("/notes", { command: "notes", skillHash: "h9" });
+
+  test.each([
+    ["a skill PAL has no files of", builtIn],
+    ["a skill the user typed", typedSkill],
+  ])("it ends at %s", async (_, next) => {
+    used();
+    next();
+    runs("pal cli pages push", "error: unknown command 'push'");
+    await checkSkillUses(model(), NOW);
+    const [check] = skillCheckEvents();
+
+    expect(check).toMatchObject({ skill: "pages", ended: "next-skill" });
+    expect(check).toMatchObject({ evidence: { failed: 0 } });
+  });
+
+  test("it goes on after a slash command that is no skill", async () => {
+    used();
+    says("/compact", { command: "compact" });
+    runs("pal cli pages push", "error: unknown command 'push'");
+    await checkSkillUses(model(), NOW);
+
+    expect(skillCheckEvents()[0]).toMatchObject({
+      ended: "silence",
+      evidence: { failed: 1 },
+    });
+  });
+
+  test("a compaction is no work done with the skill", async () => {
+    load();
+    log("compaction", { trigger: "auto" }, {});
+    await checkSkillUses(model(), NOW);
+
+    expect(checks()).toMatchObject([{ outcome: "no-work" }]);
+  });
+
+  test("they are told in the order they happened, whatever order the log has", async () => {
+    const later = new Date(NOW.getTime() - 86_400_000 - 3_600_000).toISOString();
+    log("reply", { words: 3 }, { reply: "It is online." }, { ts: later });
+    used();
+    await checkSkillUses(model(), NOW);
+    const user = asked[0]?.user ?? "";
+
+    expect(user).toContain("CALL ok, Bash: ls\nAGENT: It is online.\n");
+  });
+
+  test("how far it is followed is learned from the skill's own earlier uses", async () => {
+    for (let i = 0; i < 10; i++) {
+      appendEvent("skill_check", { skill: "pages", use: `p${i}`, lastSign: 7 });
+      appendEvent("skill_check", { skill: "notes", use: `n${i}`, lastSign: 0 });
+      appendEvent("skill_check", { skill: "pages", use: `none${i}`, lastSign: null });
+    }
+
+    used();
+
+    for (let i = 0; i < 12; i++) says(`message ${i}`);
+    await checkSkillUses(model(), NOW);
+
+    expect(skillCheckEvents().at(-1)).toMatchObject({ outcome: "judged", turns: 8 });
+  });
+});
+
+describe("what a check keeps", () => {
+  const checkOf = async (verdict: Parameters<typeof model>[0]) => {
+    await checkSkillUses(model(verdict), NOW);
+    const [check] = skillCheckEvents();
+
+    return { check, text: textOf(check) };
+  };
+
+  test("a use whose load was forgotten is named as such, and no model is asked", async () => {
+    forget(used());
+    await checkSkillUses(model(), NOW);
+
+    expect([asked, checks()]).toEqual([
+      [],
+      [{ outcome: "forgotten", due: null, cause: null }],
+    ]);
+  });
+
+  test("a quote from the request is kept as its place in the request", async () => {
+    const request = says("put the page online");
+    used();
+    const { text } = await checkOf({ ...FAULT, quote: "put the page online" });
+
+    expect(text?.quoted).toMatchObject({ id: request, at: 0, length: 19 });
+  });
+
+  test("a refused answer repeats no quote that stands in an event", async () => {
+    brokenUse();
+    const { text } = await checkOf({ ...FAULT, step: "Ask the team for a review" });
+
+    expect(text).toMatchObject({ refused: "step", said: { cause: "skill" } });
+    expect(text?.said).not.toHaveProperty("quote");
+  });
+
+  test("ten failed calls by their place, and all of them counted", async () => {
+    load();
+    const failed = Array.from({ length: 12 }, () =>
+      runs("pal cli pages push", "Exit code 1")
+    );
+    const { check, text } = await checkOf(CLEAN);
+
+    expect(check).toMatchObject({ evidence: { failed: 12 } });
+    expect(text?.evidence).toMatchObject({ failed: failed.slice(0, 10) });
+  });
+
+  test("a command that never ran by its name", async () => {
+    used();
+    const { text } = await checkOf(CLEAN);
+
+    expect(text?.evidence).toMatchObject({ unused: ["pal cli pages push"] });
+  });
+
+  test("the events the model was shown, each once, and none when it was not asked", async () => {
+    settings({ skillChecks: { perDay: 1 } });
+    const request = says("put the page online");
+    load();
+    const ran = runs("ls");
+    used("second", { session: "s2" });
+    await checkSkillUses(model(), NOW);
+    const [judged, overLimit] = skillCheckEvents().map(textOf);
+
+    expect(judged?.shown).toEqual([request, ran]);
+    expect(overLimit).not.toHaveProperty("shown");
+  });
+
+  test("an empty answer is a failed call, also one that tells no cost", async () => {
+    used();
+    await checkSkillUses(model("", { usage: undefined }), NOW);
+
+    expect(skillCheckEvents()).toMatchObject([{ outcome: "failed", costUsd: null }]);
   });
 });
 
