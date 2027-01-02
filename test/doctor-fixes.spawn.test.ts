@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { delimiter, dirname, resolve } from "node:path";
 import { linkDir, linkFile } from "./lib/links";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { outsideRepoHome } from "./lib/test-home";
 
@@ -149,15 +150,16 @@ function installFromTarball(root: string): string {
 }
 
 function trackedAndNewFiles(): string[] {
-  return spawnSync(
+  allowGitInTheRealRepository();
+  const listed = spawnSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    {
-      cwd: REPO,
-      encoding: "utf-8",
-    }
-  )
-    .stdout.split("\0")
+    { cwd: REPO, encoding: "utf-8" }
+  );
+  if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
+
+  return listed.stdout
+    .split("\0")
     .filter((file) => file && existsSync(resolve(REPO, file)));
 }
 

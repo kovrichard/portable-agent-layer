@@ -11,7 +11,7 @@ import { afterAll, beforeEach, mock } from "bun:test";
 import { mkdirSync } from "node:fs";
 import * as os from "node:os";
 import { resolve } from "node:path";
-import { guardFile, sharedRepoConfig } from "./lib/repo-config-tripwire";
+import { refuseGitInTheRealRepository } from "./lib/real-repository";
 import { refuseSubprocessesOutsideSpawnFiles } from "./lib/subprocess-guard";
 import {
   redirectTempIntoTestFolder,
@@ -102,14 +102,12 @@ function stopGitAtTestHomes() {
 
 stopGitAtTestHomes();
 
-/** A commit, fetch or push otherwise starts `git maintenance run --auto`: a tenth of a dark-factory test's processes. */
-function skipGitHousekeeping() {
-  process.env.GIT_CONFIG_COUNT = "1";
-  process.env.GIT_CONFIG_KEY_0 = "maintenance.auto";
-  process.env.GIT_CONFIG_VALUE_0 = "false";
+function keepGitOutOfTheRealRepository() {
+  refuseGitInTheRealRepository();
+  beforeEach(refuseGitInTheRealRepository);
 }
 
-skipGitHousekeeping();
+keepGitOutOfTheRealRepository();
 
 function seeTheTerminalCiSees() {
   process.stdout.isTTY = false;
@@ -126,18 +124,6 @@ function startEveryTestOnTheOriginalPath() {
 }
 
 startEveryTestOnTheOriginalPath();
-
-function failTheTestAfterOneThatRewritesTheRealRepoConfig() {
-  const config = sharedRepoConfig(import.meta.dir);
-  if (!config) return;
-  const changed = guardFile(config);
-  beforeEach(() => {
-    const problem = changed();
-    if (problem) throw new Error(problem);
-  });
-}
-
-failTheTestAfterOneThatRewritesTheRealRepoConfig();
 
 function keepTempFilesInAFolderTheRunRemoves() {
   redirectTempIntoTestFolder();

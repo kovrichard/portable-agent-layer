@@ -6,6 +6,7 @@ import {
   loadHandlers,
   setSettings,
 } from "./lib/inject-retrieval-fixture";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 
@@ -15,6 +16,7 @@ const TEST_HOME = injectRetrievalHome(import.meta.file);
 
 describe("injectPromptContext handler", () => {
   test("the repo state of the working directory rides along", async () => {
+    allowGitInTheRealRepository();
     await setSettings({ dynamicContext: { wallClock: false } });
     const { injectPromptContext } = await loadHandlers();
     const out = await captureStdout(() => injectPromptContext("anything goes here"));

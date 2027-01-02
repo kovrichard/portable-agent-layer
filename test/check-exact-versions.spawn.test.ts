@@ -5,8 +5,10 @@ import {
   nonExactVersions,
   trackedManifests,
 } from "../.agents/scripts/check-exact-versions";
+import { allowGitInTheRealRepository } from "./lib/real-repository";
 
 test("every tracked package.json in this repo pins every dependency exactly", () => {
+  allowGitInTheRealRepository();
   const root = resolve(import.meta.dir, "..");
   const manifests = trackedManifests(root);
   expect(manifests).toContain("package.json");
