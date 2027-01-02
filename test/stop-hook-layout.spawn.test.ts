@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { linkDir, linkFile } from "./lib/links";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
-import { testHome } from "./lib/test-home";
+import { outsideRepoHome, testHome } from "./lib/test-home";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
@@ -29,15 +30,19 @@ function put(dir: string, file: string, text: string) {
   writeFileSync(resolve(dir, file), text, "utf-8");
 }
 
-function makeRepo(name: string, gate: string): string {
+const TOOLS = resolve(import.meta.dir, "../node_modules");
+
+function makeRepo(name: string, gate: string, ownTools = true): string {
   const dir = resolve(ROOT, name);
   const biome = { formatter: { enabled: true, indentStyle: "space" } };
   put(dir, "package.json", `${JSON.stringify({ scripts: { gates: gate } }, null, 2)}\n`);
   put(dir, "biome.json", `${JSON.stringify(biome, null, 2)}\n`);
   put(dir, "klint.yaml", `include:\n  - src\n${KLINT_RULES}`);
   put(dir, "test/klint.yaml", `include:\n  - "."\n${KLINT_RULES}`);
-  put(dir, ".gitignore", ".klint\n");
+  put(dir, ".gitignore", ".klint\nnode_modules\n");
   put(dir, "src/committed.ts", BAD_LAYOUT);
+
+  if (ownTools) linkDir(TOOLS, resolve(dir, "node_modules"));
   git(dir, "init", "-q");
   git(dir, "config", "user.email", "t@example.com");
   git(dir, "config", "user.name", "t");
@@ -114,5 +119,61 @@ describe("the layout the stop hook fixes", () => {
     expect(stderr).toContain("broken-gate");
     expect(stderr).toContain("src/new.ts");
     expect(stderr).not.toContain("gates pass");
+  });
+});
+
+describe("what the stop hook never touches", () => {
+  test("anything at all in a checkout without its own tools, and no package is asked for", async () => {
+    const dir = makeRepo(outsideRepoHome(import.meta.file), "echo fine", false);
+    put(dir, "src/new.ts", BAD_LAYOUT);
+    const asked: string[] = [];
+    const registry = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (request) => {
+        asked.push(request.url);
+
+        return new Response("{}", { status: 404 });
+      },
+    });
+
+    const hook = Bun.spawn(["bun", "run", STOP_HOOK], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        BUN_CONFIG_REGISTRY: registry.url.href,
+        BUN_INSTALL_CACHE_DIR: resolve(ROOT, "empty-package-cache"),
+      },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    const code = await hook.exited;
+    await registry.stop(true);
+
+    expect(asked).toEqual([]);
+    expect(text(dir, "src/new.ts")).toBe(BAD_LAYOUT);
+    expect(code).toBe(0);
+  });
+
+  test("the committed files of a git repository nested in this one", () => {
+    const dir = makeRepo("nested-repo", "echo fine");
+    const nested = makeRepo("nested-repo/src/inner", "echo fine");
+
+    const { code } = stop(dir);
+
+    expect(text(nested, "src/committed.ts")).toBe(BAD_LAYOUT);
+    expect(code).toBe(0);
+  });
+
+  test.skipIf(process.platform === "win32")("a file behind a symlink", () => {
+    const dir = makeRepo("symlink", "echo fine");
+    put(ROOT, "elsewhere/outside.ts", BAD_LAYOUT);
+    linkFile(resolve(ROOT, "elsewhere/outside.ts"), resolve(dir, "src/link.ts"));
+    linkDir(resolve(ROOT, "elsewhere"), resolve(dir, "src/folder"));
+
+    const { code } = stop(dir);
+
+    expect(text(ROOT, "elsewhere/outside.ts")).toBe(BAD_LAYOUT);
+    expect(code).toBe(0);
   });
 });
