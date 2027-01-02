@@ -146,11 +146,9 @@ export const paths = {
   state: () => ensureDir(stateDir()),
   formerState: formerStateDir,
   research: () => ensureDir(home("memory", "research")),
-  wisdomState: () => ensureDir(home("memory", "wisdom", "state")),
   adaptation: () => ensureDir(home("memory", "adaptation")),
   knowledge: () => ensureDir(home("memory", "knowledge")),
   knowledgeDomain: (d: string) => ensureDir(home("memory", "knowledge", d)),
-  failures: () => ensureDir(home("memory", "learning", "failures")),
   legacyProjects: () => resolve(formerStateDir(), "progress"),
   transcriptHandoff: () => ensureDir(resolve(stateDir(), "transcript-handoff")),
   backups: () => ensureDir(home("backups")),
@@ -203,7 +201,6 @@ export const platform = {
 // Engine/asset paths (in PAL_PKG / repo root)
 export const assets = {
   skills: () => pkg("assets", "skills"),
-  plugins: () => pkg("assets", "plugins"),
   agents: () => pkg("assets", "agents"),
   hooks: () => pkg("src", "hooks"),
   telosTemplates: () => pkg("assets", "templates", "telos"),

@@ -3,7 +3,7 @@
  * Fans out to independent handlers via Promise.allSettled.
  *
  * Handlers:
- *  - rating: capture explicit/implicit sentiment ratings
+ *  - reaction: label how the message reacts to the reply before it
  *  - session-name: generate 4-word session headline on first prompt
  */
 
@@ -28,7 +28,7 @@ import { readStdinJSON } from "./lib/stdin";
 recordHookRunOnExit();
 
 // Recursion guard — the "prompt" inside a spawned inference is the dispatcher's
-// payload, not a real user message. Skip rating capture, session naming, etc.
+// payload, not a real user message. Skip the reaction label, session naming, etc.
 if (isPalSpawnedInference()) process.exit(0);
 
 if (duplicatesCursorHooks()) process.exit(0);

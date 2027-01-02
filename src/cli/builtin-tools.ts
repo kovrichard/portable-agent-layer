@@ -7,17 +7,13 @@
  * that calls it.
  */
 
-import { command as analyze } from "../tools/agent/analyze";
 import { command as interaction } from "../tools/agent/interaction";
 import { command as project } from "../tools/agent/project";
-import { command as synthesize } from "../tools/agent/synthesize";
 import type { Command } from "../tools/lib/command";
 
 export const builtinTools: Record<string, Command> = {
-  analyze,
   interaction,
   project,
-  synthesize,
 };
 
 export const builtinToolVerbs = Object.keys(builtinTools).sort();

@@ -6,7 +6,9 @@
 
 import {
   appendFileSync,
+  closeSync,
   existsSync,
+  openSync,
   readdirSync,
   readFileSync,
   type Stats,
@@ -218,6 +220,19 @@ export function appendEvent(
     logError("events:append", err);
 
     return null;
+  }
+}
+
+/** Asked before work that costs money and is limited by counting its events. */
+export function canAppendEvents(now: Date = new Date()): boolean {
+  try {
+    closeSync(openSync(resolve(eventsDir(), `${monthOf(now.toISOString())}.jsonl`), "a"));
+
+    return true;
+  } catch (err) {
+    logError("events:not-writable", err);
+
+    return false;
   }
 }
 

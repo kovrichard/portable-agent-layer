@@ -108,6 +108,8 @@ function evidence(
       session: "s1",
       skill: l.skill,
       via: "tool" as const,
+      hash: null,
+      agentId: null,
     })),
     now: new Date("2026-11-30T12:00:00.000Z"),
   };

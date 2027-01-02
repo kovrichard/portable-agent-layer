@@ -3,7 +3,7 @@
     "provider": "typesafe",
     "model": "jev-1.14.0",
     "callers": {
-      "rating": "shadow",
+      "reaction": "shadow",
       "entity-extraction": "live"
     }
   }

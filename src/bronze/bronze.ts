@@ -103,6 +103,7 @@ const STORES: readonly RecordedStore[] = [
     appendOnly: true,
     alsoInEventLog: true,
   },
+  /** Written by earlier versions only; listed so that what they recorded still moves and syncs. */
   {
     name: "ratings",
     group: "outside",
@@ -142,6 +143,7 @@ const STORES: readonly RecordedStore[] = [
     appendOnly: true,
     alsoInEventLog: false,
   },
+  /** Written by earlier versions only; listed so that what they recorded still moves and syncs. */
   {
     name: "rule-candidates",
     group: "outside",

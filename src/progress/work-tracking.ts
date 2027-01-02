@@ -101,7 +101,6 @@ export function readSession(sessionId: string): SessionRecord | undefined {
 
 export function writeSession(record: SessionRecord): void {
   const sessions = readSessions();
-  // Replace existing record with same sessionId, or append
   const idx = sessions.findIndex((s) => s.sessionId === record.sessionId);
   if (idx >= 0) {
     sessions[idx] = record;
@@ -134,7 +133,6 @@ function mentionedPaths(content: unknown): string[] {
   return pathMatches.filter((p) => !p.includes("://") && !p.includes("node_modules"));
 }
 
-/** Extract file paths mentioned in assistant messages */
 export function extractArtifacts(
   messages: { role: string; content: string | unknown }[]
 ): string[] {
@@ -213,8 +211,6 @@ export function extractHandoff(lastAssistant: string): string {
 interface ProjectHistoryEntry {
   date: string;
   title: string;
-  summary: string;
-  insights: string;
   session?: string;
 }
 
@@ -238,7 +234,7 @@ function projectHistoryFile(project: string): string {
 
 /**
  * Always an append, so the file syncs line by line between machines. A session
- * summarised again as it grows adds a newer line; readers keep the last one.
+ * that goes on another day adds a newer line; readers keep the last one.
  */
 export function appendProjectHistory(cwd: string, entry: ProjectHistoryEntry): void {
   const historyPath = historyFileFor(cwd);
@@ -258,13 +254,8 @@ function latestPerSession(entries: ProjectHistoryEntry[]): ProjectHistoryEntry[]
   );
 }
 
-/** Read the session history for a given cwd */
 export function readProjectHistory(cwd: string, limit = 15): ProjectHistoryEntry[] {
   return readHistoryFile(historyFileFor(cwd), limit);
-}
-
-export function lastSessionTitle(project: string): string | undefined {
-  return readHistoryFile(projectHistoryFile(project), 1)[0]?.title;
 }
 
 function readHistoryFile(historyPath: string, limit: number): ProjectHistoryEntry[] {

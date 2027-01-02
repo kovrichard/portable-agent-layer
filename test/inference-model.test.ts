@@ -76,13 +76,6 @@ describe("inferenceModel", () => {
     expect(isFixedModelRoute("opencode-spawn")).toBe(false);
   });
 
-  test("the rule drafter runs on Haiku 5.5 on the claude routes", () => {
-    expect(inferenceModel("claude-spawn", "small", "rule-drafter")).toBe(HAIKU_5_5_MODEL);
-    expect(inferenceModel("anthropic-api", "small", "rule-drafter")).toBe(
-      HAIKU_5_5_MODEL
-    );
-  });
-
   test("the correction-kind labeller runs on Haiku 5.5 on the claude routes", () => {
     expect(inferenceModel("claude-spawn", "small", "correction-kind")).toBe(
       HAIKU_5_5_MODEL
@@ -94,7 +87,7 @@ describe("inferenceModel", () => {
 
   test("a caller nobody evaluated stays on the route's own model", () => {
     expect(inferenceModel("claude-spawn", "small", "rating")).toBe(HAIKU_MODEL);
-    expect(inferenceModel("codex-spawn", "small", "rule-drafter")).toBe("gpt-6-luna");
+    expect(inferenceModel("codex-spawn", "small", "correction-kind")).toBe("gpt-6-luna");
   });
 
   test("flagship is Fable 5.1 on the claude routes and GPT-6 Astra on the openai routes", () => {
@@ -111,8 +104,10 @@ describe("inferenceModel", () => {
   });
 
   test("a caller evaluated on Haiku 5.5 still gets the tier it asks for above small", () => {
-    expect(inferenceModel("claude-spawn", "medium", "rule-drafter")).toBe(SONNET_MODEL);
-    expect(inferenceModel("claude-spawn", "flagship", "rule-drafter")).toBe(FABLE_MODEL);
+    const onRoute = (tier: "medium" | "flagship") =>
+      inferenceModel("claude-spawn", tier, "correction-kind");
+    expect(onRoute("medium")).toBe(SONNET_MODEL);
+    expect(onRoute("flagship")).toBe(FABLE_MODEL);
   });
 
   test("small is the default tier", () => {
@@ -138,7 +133,7 @@ describe("argv carries the tier's model", () => {
   });
 
   test("claude passes the caller's evaluated model", () => {
-    const args = buildClaudeArgs({ user: "hi", caller: "rule-drafter" });
+    const args = buildClaudeArgs({ user: "hi", caller: "correction-kind" });
     expect(flagValue(args, "--model")).toBe(HAIKU_5_5_MODEL);
   });
 

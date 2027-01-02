@@ -74,19 +74,37 @@ function pinnedFactoryHome(): string | null {
     : null;
 }
 
+function dropClaudeSetting(section: "env" | "enabledPlugins", key: string): void {
+  const settings = readJson<Json>(claudeSettings(), {});
+  const entries = settings[section] as Json;
+  delete entries[key];
+
+  if (Object.keys(entries).length === 0) delete settings[section];
+  writeJson(claudeSettings(), settings);
+}
+
 const claudeFactoryHomeOverride: Leftover = {
   id: "claude-factory-home-override",
   description:
-    "Remove the DARK_FACTORY_HOME PAL wrote into Claude Code settings, so the factory keeps its own home under ~/.dark-factory",
+    "Remove the DARK_FACTORY_HOME PAL wrote into Claude Code settings — the dark factory no longer ships",
   find: () => (pinnedFactoryHome() ? ["env.DARK_FACTORY_HOME"] : []),
-  remove() {
-    const settings = readJson<Json>(claudeSettings(), {});
-    const env = settings.env as Json;
-    delete env.DARK_FACTORY_HOME;
+  remove: () => dropClaudeSetting("env", "DARK_FACTORY_HOME"),
+};
 
-    if (Object.keys(env).length === 0) delete settings.env;
-    writeJson(claudeSettings(), settings);
-  },
+const FACTORY_PLUGIN = "dark-factory@pal";
+
+function listsFactoryPlugin(): boolean {
+  const plugins = readJson<Json>(claudeSettings(), {}).enabledPlugins as Json | undefined;
+
+  return plugins?.[FACTORY_PLUGIN] !== undefined;
+}
+
+const claudeFactoryPlugin: Leftover = {
+  id: "claude-dark-factory-plugin",
+  description:
+    "Remove the dark-factory plugin from Claude Code settings — PAL's marketplace no longer lists it",
+  find: () => (listsFactoryPlugin() ? [`enabledPlugins.${FACTORY_PLUGIN}`] : []),
+  remove: () => dropClaudeSetting("enabledPlugins", FACTORY_PLUGIN),
 };
 
 function startupFiles(settingsFile: string): string[] {
@@ -231,6 +249,8 @@ const RETIRED_VERBS = [
   "thread",
   "algorithm-reflect",
   "algorithm-synthesize",
+  "analyze",
+  "synthesize",
 ];
 
 const isRetiredVerbRule = (rule: string) =>
@@ -306,7 +326,6 @@ const CACHES_MOVED_OUT_OF_STATE = [
   "agenda.json",
   "goal-links.json",
   "counts.json",
-  "synthesis.json",
 ];
 
 const oldStateCache = (name: string) => resolve(paths.formerState(), name);
@@ -341,7 +360,7 @@ const cachesInState: Leftover = {
   },
 };
 
-const DEAD_STATE_FILES = ["last-handoff.json", "signal-cache.json"];
+const DEAD_STATE_FILES = ["last-handoff.json", "signal-cache.json", "synthesis.json"];
 const DEAD_EMPTY_FOLDERS = ["memory/content"];
 const OLD_TOKEN_USAGE = "memory/signals/token-usage.jsonl";
 
@@ -361,7 +380,10 @@ function deadFiles(): string[] {
     ...pendingFailureFiles(),
     resolve(palHome(), OLD_TOKEN_USAGE),
     resolve(paths.cache(), "algorithm-runs.json"),
+    resolve(paths.cache(), "synthesis.json"),
     resolve(paths.state(), "algorithm-review.json"),
+    resolve(paths.state(), "captured-learnings.json"),
+    resolve(paths.state(), "last-analyze.json"),
     ...(threadsMovedToTree() ? [oldThreads()] : []),
   ].filter((path) => existsSync(path));
 }
@@ -372,7 +394,7 @@ const deadFolders = () =>
 const deadStateFiles: Leftover = {
   id: "dead-state-files",
   description:
-    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, the ALGORITHM run cache silver replaced, the mark of the last algorithm review, and the empty content folder",
+    "Remove files no PAL reads any more: the old handoff, signal cache, pending failures, token usage, the threads the progress tree took over, the ALGORITHM run cache silver replaced, the marks of the last algorithm review and learning analysis, the count of summarized sessions, the rating averages, and the empty content folder",
   find: () => [...deadFiles(), ...deadFolders()],
   remove() {
     for (const path of deadFiles()) unlinkSync(path);
@@ -430,6 +452,7 @@ const retiredLearnedStores: Leftover = {
 export const LEFTOVERS: Leftover[] = [
   claudeFileToolRules,
   claudeFactoryHomeOverride,
+  claudeFactoryPlugin,
   startupProjectsFile,
   opencodePluginOldName,
   copilotInstructionsLink,

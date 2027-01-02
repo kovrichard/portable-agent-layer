@@ -9,10 +9,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { palHome, paths } from "../core/paths";
-import { opinionsContext } from "../opinions/adaptation-rules";
+import { opinionsDigest } from "../opinions/adaptation-rules";
 
 /** A single semi-static context source — built at session stop, loaded natively at session start. */
-interface SemiStaticSource {
+export interface SemiStaticSource {
   /** Absolute path used in @imports (CLAUDE.md), instructions[] (opencode), and digest writes. */
   readonly path: string;
   /** When true, session-stop handler writes build result to path. */
@@ -63,20 +63,22 @@ export function loadSteeringRules(): string {
   return readFileSafe(steeringRulesPath());
 }
 
+export function opinionsDigestPath(): string {
+  return resolve(paths.memory(), "relationship", "opinions-context.md");
+}
+
 /**
  * All semi-static context sources in load order.
  * Adding one entry here is the only change needed to extend coverage to all consumers.
  */
 export function getSemiStaticSources(): SemiStaticSource[] {
-  const memory = paths.memory();
-
   return [
     {
-      path: resolve(memory, "relationship", "opinions-context.md"),
+      path: opinionsDigestPath(),
       writesDigest: true,
       load: () => {
         try {
-          return opinionsContext();
+          return opinionsDigest();
         } catch {
           return "";
         }

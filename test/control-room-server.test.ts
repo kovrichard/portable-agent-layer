@@ -2,12 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { AutoUpdateStatus } from "../src/hooks/lib/auto-update";
-import type {
-  AgendaView,
-  AgentsView,
-  ProjectCard,
-  SignalView,
-} from "../src/tools/control-room/data";
+import type { AgendaView, AgentsView, ProjectCard } from "../src/tools/control-room/data";
 import type { Matrix } from "../src/tools/control-room/matrix";
 import type { ServerStatus } from "../src/tools/control-room/server";
 import type { LedgerView } from "../src/tools/ledger/view";
@@ -20,6 +15,7 @@ import {
   registerProject,
   runningServer,
 } from "./lib/control-room-server-fixture";
+import { draftInput, earlierRule } from "./lib/rules";
 import { seedWorkNode } from "./lib/work-node-fixture";
 
 // The HTTP surface is small enough to pin completely: where it listens, what
@@ -137,11 +133,11 @@ describe("what each route answers", () => {
     expect(cards.map((c) => [c.node, c.stoppedAt])).toEqual([["a", "half way"]]);
   });
 
-  test("/api/signal always carries the analysis badge", async () => {
+  test("no route serves the retired 1 to 10 ratings", async () => {
     const base = await listen();
-    const body = await getJson<SignalView>(`${base}/api/signal`);
-    expect(Object.keys(body.due)).toEqual(["analysis"]);
-    expect(body.series).toEqual([]);
+    expect((await fetch(`${base}/api/signal`)).status).toBe(404);
+    const summary = await getJson<object>(`${base}/api/summary`);
+    expect(Object.keys(summary)).toEqual(["since", "days", "actions", "refusals"]);
   });
 
   test("/api/agents takes the same window as the ledger", async () => {
@@ -605,12 +601,7 @@ describe("the relationship tab", () => {
   const draftRule = async () => {
     const { addDraft } = await import("../src/opinions/adaptation-rules");
 
-    return addDraft({
-      when: "Claiming tests pass",
-      trigger: { side: "reply", pattern: "tests? pass" },
-      steering: "Show the test output.",
-      evidence: [],
-    });
+    return addDraft(draftInput());
   };
 
   test("/api/relationship lists the drafts waiting", async () => {
@@ -618,31 +609,6 @@ describe("the relationship tab", () => {
     const base = await listen();
     const body = await getJson<{ drafts: { id: string }[] }>(`${base}/api/relationship`);
     expect(body.drafts.map((d) => d.id)).toEqual([draft.id]);
-  });
-
-  test("/api/relationship says why a gated draft is not offered as an opinion", async () => {
-    const { addDraft } = await import("../src/opinions/adaptation-rules");
-    const open = await draftRule();
-    const gated = addDraft({
-      when: "Claiming CI is green",
-      trigger: { side: "reply", pattern: "ci is green" },
-      steering: "Link the run.",
-      kind: "unverified-claim",
-      evidence: [],
-      opinionGate: { corrections: 2 },
-    });
-    const base = await listen();
-    const body = await getJson<{ drafts: { id: string; gateAdvice?: string }[] }>(
-      `${base}/api/relationship`
-    );
-    expect(body.drafts).toMatchObject([
-      { id: open.id },
-      {
-        id: gated.id,
-        gateAdvice: "2 corrections of its kind so far; an opinion needs 5",
-      },
-    ]);
-    expect(body.drafts[0].gateAdvice).toBeUndefined();
   });
 
   test("approving from the page decides the draft, and a second decision is refused", async () => {
@@ -655,16 +621,12 @@ describe("the relationship tab", () => {
     expect(second.status).toBe(409);
   });
 
-  test("a rule write keeps an opinion and retires it", async () => {
+  test("a rule write approves a draft and retires it", async () => {
     const draft = await draftRule();
     const base = await listen();
 
-    const kept = await post(base, "/api/rule", { id: draft.id, decision: "opinion" });
-    expect(kept.status).toBe(409);
-    expect(await kept.json()).toMatchObject({
-      error: `Rule ${draft.id} has no correction kind, so its effect could not be measured`,
-    });
-    await post(base, "/api/rule", { id: draft.id, decision: "approved" });
+    const kept = await post(base, "/api/rule", { id: draft.id, decision: "approved" });
+    expect(kept.status).toBe(200);
     const retired = await post(base, "/api/rule", { id: draft.id, decision: "retired" });
     expect(retired.status).toBe(200);
     expect(await retired.json()).toEqual({
@@ -678,7 +640,7 @@ describe("the relationship tab", () => {
     const base = await listen();
     const refused = await post(base, "/api/rule", { id: "x", decision: "maybe" });
     expect(await refused.json()).toEqual({
-      error: "decision must be one of approved, denied, opinion, retired",
+      error: "decision must be one of approved, denied, retired",
     });
   });
 
@@ -703,8 +665,9 @@ describe("the relationship tab", () => {
     });
   });
 
-  test("a decided rule leaves the bell", async () => {
+  test("a decided rule leaves the bell, and a draft of an earlier PAL never lights it", async () => {
     const draft = await draftRule();
+    earlierRule({ status: "draft" });
     const base = await listen();
     await post(base, "/api/rule", { id: draft.id, decision: "denied" });
     const body = await getJson<AttentionBody>(`${base}/api/attention`);

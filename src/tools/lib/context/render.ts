@@ -1,7 +1,7 @@
 import { count } from "../report-rows";
 import type { Footprint, FootprintRow } from "./footprint";
 
-const CHARS_PER_TOKEN = 4;
+export const CHARS_PER_TOKEN = 4;
 
 function numbers(chars: number): string {
   const tokens = Math.round(chars / CHARS_PER_TOKEN);

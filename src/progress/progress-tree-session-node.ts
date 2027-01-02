@@ -10,32 +10,25 @@ import { readSessionNames } from "./session-names";
 export function sessionNodeTitle(
   session: string | undefined,
   now: Date = new Date(),
-  names: Record<string, string> = readSessionNames(),
-  summaryTitle?: string
+  names: Record<string, string> = readSessionNames()
 ): string {
   const named = session ? names[session] : undefined;
 
-  return (
-    named ?? summaryTitle ?? `Session ${now.toISOString().slice(0, 16).replace("T", " ")}`
-  );
+  return named ?? `Session ${now.toISOString().slice(0, 16).replace("T", " ")}`;
 }
 
 export function openSessionNode(
   scope: string,
   session: string | undefined,
   file?: string,
-  now: Date = new Date(),
-  summaryTitle?: string
+  now: Date = new Date()
 ): string {
   const id = newNodeId(now.getTime());
   appendEvent(
     scope,
     id,
     "open",
-    {
-      title: sessionNodeTitle(session, now, readSessionNames(), summaryTitle),
-      parent: null,
-    },
+    { title: sessionNodeTitle(session, now), parent: null },
     file,
     now,
     session

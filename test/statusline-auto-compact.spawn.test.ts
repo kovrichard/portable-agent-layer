@@ -29,7 +29,6 @@ function statuslineEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME, USERPROFILE: HOME };
   delete env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   delete env.CLAUDE_CONFIG_DIR;
-  env.DARK_FACTORY_HOME = "";
   env.CLAUDECODE = "1";
 
   return { ...env, ...extra };

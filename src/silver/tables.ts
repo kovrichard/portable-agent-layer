@@ -8,6 +8,7 @@ import { contextFootprintTable } from "./context-footprint";
 import { contextInjectionsTable } from "./context-injections";
 import { deadlineRunsTable } from "./deadline-runs";
 import { doctorRunsTable } from "./doctor-runs";
+import { forgottenTable } from "./forgotten";
 import { heartbeatsTable } from "./heartbeats";
 import { honeytokenHitsTable } from "./honeytoken-hits";
 import { honeytokenTrailTable } from "./honeytoken-trail";
@@ -23,12 +24,14 @@ import { questionAnswersTable } from "./question-answers";
 import { questionCallsTable } from "./question-calls";
 import { replyModesTable } from "./reply-modes";
 import { revertsTable } from "./reverts";
+import { ruleDraftsTable } from "./rule-drafts";
 import { runActivityTable } from "./run-activity";
 import { sessionStartsTable } from "./session-starts";
 import { settingKeysTable, settingValuesTable } from "./setting-changes";
 import { shareCandidatesTable } from "./share-candidates";
 import { shareTextsTable } from "./share-texts";
 import { pruneSilver, refreshTables, type SilverTable } from "./silver";
+import { skillChecksTable } from "./skill-checks";
 import { skillHintsTable } from "./skill-hints";
 import { skillUsesTable } from "./skill-uses";
 import { syncsTable } from "./syncs";
@@ -54,6 +57,7 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   contextInjectionsTable as SilverTable<unknown, unknown>,
   deadlineRunsTable as SilverTable<unknown, unknown>,
   doctorRunsTable as SilverTable<unknown, unknown>,
+  forgottenTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
   honeytokenHitsTable as SilverTable<unknown, unknown>,
   honeytokenTrailTable as SilverTable<unknown, unknown>,
@@ -69,12 +73,14 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   questionCallsTable as SilverTable<unknown, unknown>,
   replyModesTable as SilverTable<unknown, unknown>,
   revertsTable as SilverTable<unknown, unknown>,
+  ruleDraftsTable as SilverTable<unknown, unknown>,
   runActivityTable as SilverTable<unknown, unknown>,
   sessionStartsTable as SilverTable<unknown, unknown>,
   settingKeysTable as SilverTable<unknown, unknown>,
   settingValuesTable as SilverTable<unknown, unknown>,
   shareCandidatesTable as SilverTable<unknown, unknown>,
   shareTextsTable as SilverTable<unknown, unknown>,
+  skillChecksTable as SilverTable<unknown, unknown>,
   skillHintsTable as SilverTable<unknown, unknown>,
   skillUsesTable as SilverTable<unknown, unknown>,
   syncsTable as SilverTable<unknown, unknown>,

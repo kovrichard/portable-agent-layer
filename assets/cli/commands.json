@@ -1690,16 +1690,19 @@
     {
       "name": "rule",
       "summary": "Review the rules PAL drafted from your corrections",
-      "details": "A draft steers nothing until it is approved, and a denied draft is never drafted again.\n\nAn opinion has no trigger and steers every session. There are at most 8 opinions, one per correction kind. list --all shows each one's correction-kind rate before and after its approval.",
+      "details": "When you have corrected one kind of mistake often enough, PAL drafts one rule, tells you, and reminds you on three later days you work. A draft steers nothing until it is approved, and a denied draft is never drafted again. Each no doubles how many corrections of that kind PAL waits for, each yes halves it. A draft you never answer lapses, which is neither: list --all still shows it, and approve and deny still work. A draft marked set-aside is from an earlier PAL, which drafted after every correction; it waits for nothing.\n\nAn approved draft is an opinion: it steers every session, everywhere or in one project only. There is no limit on how many you keep; every session loads them, so list and add-opinion show their size. list --all shows the rate of an opinion's correction kind before and after its approval, when it has one and applies everywhere.",
+      "aliases": {
+        "opinion": "approve"
+      },
       "commands": [
         {
           "name": "list",
-          "summary": "Drafts waiting for a decision",
+          "summary": "The draft waiting for a decision, with the corrections behind it",
           "options": [
             {
               "name": "all",
               "type": "boolean",
-              "description": "Every rule, not only the drafts"
+              "description": "Every rule, not only a waiting draft"
             },
             {
               "name": "json",
@@ -1710,12 +1713,7 @@
         },
         {
           "name": "approve",
-          "summary": "Approve a draft so it steers",
-          "args": "<id>"
-        },
-        {
-          "name": "opinion",
-          "summary": "Keep a draft as an opinion, steering every session without a trigger",
+          "summary": "Approve a draft, so it steers every session it applies to",
           "args": "<id>"
         },
         {
@@ -1731,12 +1729,8 @@
         {
           "name": "add-opinion",
           "summary": "Write an opinion by hand; it is approved at once",
+          "details": "It applies everywhere unless --project names one project. The same words saved twice stay one opinion.",
           "options": [
-            {
-              "name": "kind",
-              "type": "string",
-              "description": "The correction kind it prevents"
-            },
             {
               "name": "when",
               "type": "string",
@@ -1748,9 +1742,38 @@
               "description": "The instruction, imperative"
             },
             {
+              "name": "project",
+              "type": "string",
+              "value": "[<slug>]",
+              "description": "Only in this project; with no slug, the project of this folder"
+            },
+            {
               "name": "evidence",
               "type": "string",
               "description": "Why it is needed"
+            },
+            {
+              "name": "kind",
+              "type": "string",
+              "description": "The correction kind it prevents; list shows that kind's rate for a rule that applies everywhere"
+            }
+          ]
+        },
+        {
+          "name": "scope",
+          "summary": "Move an opinion to one project, or back to everywhere",
+          "args": "<id>",
+          "options": [
+            {
+              "name": "project",
+              "type": "string",
+              "value": "[<slug>]",
+              "description": "Only in this project; with no slug, the project of this folder"
+            },
+            {
+              "name": "everywhere",
+              "type": "boolean",
+              "description": "In every project"
             }
           ]
         },
@@ -1968,6 +1991,48 @@
               "name": "all",
               "type": "boolean",
               "description": "Include finished nodes"
+            },
+            {
+              "name": "stale",
+              "type": "boolean",
+              "description": "Include nodes closed as stale"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "As JSON"
+            }
+          ]
+        },
+        {
+          "name": "stale",
+          "summary": "What PAL closed because nobody returned to it, and how it chose the limit",
+          "details": "PAL closes an item when its project was worked on for some days and nobody touched the item or anything under it. The limit is learned from every time an item was left alone so far, over all projects, and lies between 5 and 60 such days. What waits on the user, what a session is on, what has an open pull request or a follow-up still due, and what has an open item under it stay open.\n\nClosed as stale is not finished: entering the item, or recording anything on it, brings it back with all its notes. It happens at the first session start of the day; the first time, PAL only says what it would close, and waits until you worked one more full day. pal cli settings set dynamicContext.closeStaleItems false turns it off.",
+          "options": [
+            {
+              "name": "scope",
+              "type": "string",
+              "description": "Project or folder the work belongs to (default: the current one)"
+            },
+            {
+              "name": "all",
+              "type": "boolean",
+              "description": "Every project, not this one alone"
+            },
+            {
+              "name": "preview",
+              "type": "boolean",
+              "description": "Show what the next pass would close; closes nothing"
+            },
+            {
+              "name": "undo",
+              "type": "boolean",
+              "description": "Take back the newest pass: its items are open again until worked on"
+            },
+            {
+              "name": "close",
+              "type": "boolean",
+              "description": "Close what has gone stale now, in every project"
             },
             {
               "name": "json",
@@ -2464,7 +2529,7 @@
     {
       "name": "server",
       "summary": "Start, stop and inspect the local control room",
-      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and a drawer with the signal and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
+      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
       "commands": [
         {
           "name": "start",
@@ -2519,6 +2584,30 @@
               "description": "Check every installed skill, one line each"
             }
           ]
+        },
+        {
+          "name": "checks",
+          "summary": "What PAL found when it looked at each skill after its use, in shadow",
+          "details": "When the work a skill was loaded for is over, PAL counts in code what went wrong, and now and then asks a model whether the skill could be followed, whether it helped and what to change in it. Skills with the newest suggestion come first. Nothing is changed in any skill. A suggestion's text stays on the machine that made it. Switch it off with dynamicContext.skillChecks; skillChecks.perDay limits the model calls.",
+          "args": "[name]",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "description": "Window in days (default 60)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output, every check in it"
+            }
+          ]
+        },
+        {
+          "name": "label",
+          "summary": "Say whether a suggestion of `skill checks` was right, which its bar counts",
+          "details": "Right means the change would have helped. The id is the one `skill checks` shows; labelling it again replaces the earlier answer.",
+          "args": "<check> <right|wrong>"
         },
         {
           "name": "backtest",
@@ -2595,26 +2684,13 @@
       ]
     },
     {
-      "name": "analyze",
-      "summary": "PAL Learning Analysis — unified graduation + ratings report",
-      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --kind <kind> --when \"<situation>\" --steering \"<instruction>\"",
-      "options": [
-        {
-          "name": "actionable",
-          "short": "a",
-          "type": "boolean",
-          "description": "Generate actionable recommendations via Haiku inference"
-        }
-      ]
-    },
-    {
       "name": "interaction",
-      "summary": "How the user's turns went, and whether replies changed under each label",
+      "summary": "How the user's turns went, and how replies differ under each label",
       "commands": [
         {
           "name": "report",
           "summary": "Print the interaction report",
-          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
+          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. PAL no longer tells the agent about a label;\nit logs the hint it would have given, and the turns since then are counted and\ncompared apart from the older ones. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
           "options": [
             {
               "name": "days",
@@ -2904,24 +2980,6 @@
           "name": "rm",
           "summary": "Delete the entire project",
           "args": "<name>"
-        }
-      ]
-    },
-    {
-      "name": "synthesize",
-      "summary": "Aggregate recent PAL activity into compact state",
-      "details": "Output: ~/.pal/cache/synthesis.json",
-      "options": [
-        {
-          "name": "days",
-          "type": "string",
-          "value": "<n>",
-          "description": "Lookback window (default: 7)"
-        },
-        {
-          "name": "force",
-          "type": "boolean",
-          "description": "Skip 24h guard"
         }
       ]
     },

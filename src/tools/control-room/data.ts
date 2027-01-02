@@ -4,11 +4,6 @@
  * never disagree about a project's state.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { ratingsFile } from "../../bronze/signals";
-import { paths } from "../../core/paths";
-import { loadAnalyzeNudge } from "../../opinions/analyze-nudge";
 import { type AgendaMove, readAgenda } from "../../progress/agenda-store";
 import { parseIscs } from "../../progress/isc-line";
 import {
@@ -27,7 +22,6 @@ import { isInProgress, openWork, type WorkCard, workOf } from "./work";
 
 const DAY_MS = 86_400_000;
 const SESSION_WINDOW_DAYS = 30;
-const SERIES_LENGTH = 60;
 
 export interface ProjectCard {
   slug: string;
@@ -54,7 +48,6 @@ export interface SummaryView {
   days: number;
   actions: number;
   refusals: number;
-  rating: number | null;
 }
 
 export interface AgendaView {
@@ -62,31 +55,6 @@ export interface AgendaView {
   ageHours: number | null;
   stale: boolean;
   moves: AgendaMove[];
-}
-
-export interface DueBadge {
-  state: "due" | "clear";
-  detail: string;
-}
-
-export interface RatingPoint {
-  ts: string;
-  rating: number;
-}
-
-export interface SignalView {
-  synthesizedAt: string | null;
-  ratings: {
-    count: number;
-    avg: number;
-    recentAvg: number;
-    lowCount: number;
-    trend: string;
-  } | null;
-  series: RatingPoint[];
-  due: {
-    analysis: DueBadge;
-  };
 }
 
 interface AgentsRow {
@@ -226,75 +194,20 @@ export function agenda(now: Date = new Date()): AgendaView {
   };
 }
 
-/** The nudge text is the verdict; the badge only strips its heading and emoji. */
-export function badgeFromNudge(nudge: string): DueBadge {
-  if (!nudge) return { state: "clear", detail: "" };
-  const detail = nudge.split("\n").slice(1).join(" ").replace(/^\W+/, "").trim();
-
-  return { state: "due", detail };
-}
-
-export function dueBadges(now: Date = new Date()) {
-  return { analysis: badgeFromNudge(loadAnalyzeNudge(now)) };
-}
-
-export function ratingSeries(limit = SERIES_LENGTH): RatingPoint[] {
-  const file = ratingsFile();
-  if (!existsSync(file)) return [];
-  const points: RatingPoint[] = [];
-
-  for (const line of readFileSync(file, "utf-8").split("\n")) {
-    if (!line.trim()) continue;
-
-    try {
-      const row = JSON.parse(line) as { ts?: string; rating?: number };
-      if (typeof row.rating === "number" && row.ts)
-        points.push({ ts: row.ts, rating: row.rating });
-    } catch {}
-  }
-
-  return points.slice(-limit);
-}
-
-function readSynthesis(): Record<string, unknown> | null {
-  const file = resolve(paths.cache(), "synthesis.json");
-  if (!existsSync(file)) return null;
-
-  try {
-    return JSON.parse(readFileSync(file, "utf-8"));
-  } catch {
-    return null;
-  }
-}
-
-export function signal(now: Date = new Date()): SignalView {
-  const s = readSynthesis();
-  const ratings = s?.ratings as SignalView["ratings"] | undefined;
-
-  return {
-    synthesizedAt: typeof s?.timestamp === "string" ? s.timestamp : null,
-    ratings: ratings ?? null,
-    series: ratingSeries(),
-    due: dueBadges(now),
-  };
-}
-
 /**
- * The morning tile: how much happened, how much was refused, and how it was
- * rated — three numbers over one window, so the page asks once instead of
- * pulling the whole ledger down to count it in the browser.
+ * The morning tile: how much happened and how much was refused, over one window,
+ * so the page asks once instead of pulling the whole ledger down to count it in
+ * the browser.
  */
 export function summary(days: number, now: Date = new Date()): SummaryView {
   const since = new Date(now.getTime() - days * DAY_MS);
   const stats = viewStats(queryLedger({ since }));
-  const ratings = readSynthesis()?.ratings as SignalView["ratings"] | undefined;
 
   return {
     since: since.toISOString(),
     days,
     actions: stats.total,
     refusals: stats.refusals,
-    rating: ratings?.recentAvg ?? null,
   };
 }
 

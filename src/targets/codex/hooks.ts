@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { canonicalPalCmd, isOutdatedPalHook } from "../pal-hook-command";
 
-type CodexHookCommand = { type: string; command: string; timeout?: number };
+type CodexHookCommand = {
+  type: string;
+  command: string;
+  timeout?: number;
+  /** Tokens of hook text Codex passes on whole; 2,500 when absent. */
+  additionalContextLimit?: number;
+};
 type CodexHookGroup = { matcher?: string; hooks: CodexHookCommand[] };
 type CodexHooks = {
   hooks?: Record<string, CodexHookGroup[]>;

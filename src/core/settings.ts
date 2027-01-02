@@ -50,6 +50,8 @@ export interface PalSettingsData {
   };
   /** The names pal cli privacy check looks for, besides or instead of the built-in ones. */
   privacy?: { names?: string[]; builtInNames?: boolean };
+  /** How often a model may look at a skill after its use; dynamicContext.skillChecks switches it all off. */
+  skillChecks?: { perDay?: number };
   /** What this machine shares with the team; default deny. */
   team?: {
     share?: Array<{ remote?: string; project?: string; events?: string[] }>;
@@ -173,6 +175,15 @@ export function telemetryEnabled(): boolean {
 
 export function retentionSettings(): NonNullable<PalSettingsData["retention"]> {
   return load().retention ?? {};
+}
+
+/** A few skills are new or changed on one day; a known one takes one call in 32 uses, and a use past the limit only waits for the next. */
+const SKILL_CHECKS_PER_DAY = 3;
+
+export function skillChecksPerDay(): number {
+  const asked: unknown = load().skillChecks?.perDay;
+
+  return typeof asked === "number" ? asked : SKILL_CHECKS_PER_DAY;
 }
 
 export function systemOneSettings(): PalSettingsData["systemOne"] {
