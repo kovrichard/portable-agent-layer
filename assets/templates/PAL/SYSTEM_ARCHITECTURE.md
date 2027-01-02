@@ -143,7 +143,7 @@ Skills are active orchestrators, not passive documentation:
 **Automatic capture and preservation of valuable work.**
 
 Every session, every insight, every decision — captured automatically:
-- Session summaries kept as project history
+- Where each session stopped, kept in the progress tree
 - Ratings tracked (explicit and implicit)
 - Corrections drafted into rules for the user to approve
 
@@ -227,9 +227,10 @@ Brief description.
 ┌─────────────────────┐
 │       Stop          │──► StopOrchestrator.ts → runStopHandlers()
 │                     │    Detached (inference-bearing, fire-and-forget):
-│                     │    - Session intelligence (title, summary, insights, stopped-at)
+│                     │    - Entity extraction, agenda
 │                     │    Concurrent (Promise.allSettled):
 │                     │    - Work session capture
+│                     │    - Session note (stopped-at copied from the closing line)
 │                     │    - Project touch / history
 │                     │    - Persist last exchange (compaction recall)
 │                     │    - Cache last response (rating correlation)
@@ -334,7 +335,7 @@ Session interaction
   │
   ├─► [Prompt] Rating capture ──► records/ratings/ratings.jsonl
   │
-  ├─► [Stop] Session intelligence (Haiku) ──► projects/<slug>/ history, progress-tree stopped-at
+  ├─► [Stop] Session note (no model) ──► progress-tree stopped-at, projects/<slug>/ history
   │
   ├─► [Stop] Correction check ──► adaptation/ rule drafts, approved with `pal cli rule`
   │
@@ -434,7 +435,7 @@ Everything else loads via the routing table in CLAUDE.md. The AI reads files onl
 
 ### Subscription-First Model
 
-PAL's background inference (session naming, summaries, correction checks, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
+PAL's background inference (session naming, correction checks, entity extraction, etc.) routes through whichever subscription CLI is currently hosting the session. No API key is required by default — the user already pays for the subscription that comes with their agent.
 
 ### Routing Table
 
