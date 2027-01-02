@@ -88,7 +88,7 @@ const passesPlainText = (agent: string, event: string | null) =>
 const CLAUDE_TEXT_CAP = 10_000;
 const CLAUDE_PREVIEW = 2_000;
 
-const charsRead = (agent: string, length: number) =>
+export const charsRead = (agent: string, length: number) =>
   agent === "claude" && length > CLAUDE_TEXT_CAP ? CLAUDE_PREVIEW : length;
 
 function replyIn(stdout: string): Fields {
@@ -137,9 +137,10 @@ export function modelCharsOfPrinted(
 
   if (agent !== "claude") return null;
 
-  if (event === "PostToolUse") return Math.max(0, printed - POST_TOOL_ENVELOPE);
+  if (event === "PostToolUse")
+    return charsRead(agent, Math.max(0, printed - POST_TOOL_ENVELOPE));
 
-  if (event === "Stop") return stopReasonChars(printed);
+  if (event === "Stop") return charsRead(agent, stopReasonChars(printed));
 
   return passesPlainText(agent, event) ? charsRead(agent, printed) : null;
 }

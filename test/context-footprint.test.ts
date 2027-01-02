@@ -264,6 +264,24 @@ describe("the context footprint", () => {
     ]);
     expect(footprint.hookSince).toBeNull();
   });
+
+  test("counts a reminder Claude Code cut as its preview, each start by itself", () => {
+    const start = (id: string, runtime: string, dynamicChars: number) => ({
+      ...injected(runtime),
+      id,
+      runtime,
+      dynamicChars,
+    });
+    const reminder = (events: LoggedEvent[]) =>
+      footprintOf(events, []).rows.find((row) => row.source.startsWith("Session-start"))
+        ?.charsPerSession;
+
+    expect(reminder([start("a", "claude", 15_000)])).toBe(2_000);
+    expect(reminder([start("a", "claude", 6_000), start("b", "claude", 6_000)])).toBe(
+      12_000
+    );
+    expect(reminder([start("a", "codex", 15_000)])).toBe(15_000);
+  });
 });
 
 describe("the context-footprint silver table", () => {
@@ -271,7 +289,7 @@ describe("the context-footprint silver table", () => {
     appendEvent(
       "hook_run",
       { hook, event: "UserPromptSubmit", outputChars },
-      { ts, session: "s" }
+      { ts, session: "s", runtime: "claude" }
     );
 
   test("sums each hook's runs per session and hour, the same however the reads fell", () => {

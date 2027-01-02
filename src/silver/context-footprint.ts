@@ -1,6 +1,6 @@
 import { EVENT_FIELDS } from "../bronze/event-fields";
 import type { LoggedEvent } from "../bronze/events";
-import { modelCharsOfPrinted } from "../core/hook-model-text";
+import { charsRead, modelCharsOfPrinted } from "../core/hook-model-text";
 import { eventsFrom } from "./events-of-type";
 import { slim } from "./rows";
 import type { SilverTable } from "./silver";
@@ -65,6 +65,12 @@ function hourOf(run: LoggedEvent): HookHour {
   };
 }
 
+/** The reminder is hook output too, so the model may have read only its preview. */
+const startOf = (e: LoggedEvent): LoggedEvent =>
+  typeof e.dynamicChars === "number"
+    ? { ...slim(e, INJECTED), dynamicChars: charsRead(e.runtime, e.dynamicChars) }
+    : slim(e, INJECTED);
+
 /** Two rows of one hook hour add up; an event read twice is kept once. */
 const added = (seen: FootprintRow, row: FootprintRow): FootprintRow =>
   isHookHour(seen) && isHookHour(row)
@@ -90,7 +96,7 @@ function summed(rows: FootprintRow[]): FootprintRow[] {
 function footprintRows(events: LoggedEvent[]): FootprintRow[] {
   return summed(
     events.flatMap((e): FootprintRow[] => {
-      if (e.type === "context_injected") return [slim(e, INJECTED)];
+      if (e.type === "context_injected") return [startOf(e)];
 
       return printed(e) ? [hourOf(e)] : [];
     })
