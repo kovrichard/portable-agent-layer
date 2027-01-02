@@ -81,6 +81,7 @@ interface V2Context {
       cb: V2Callback<{ readonly sessionID: string }>
     ): Promise<unknown>;
     context(input: { sessionID: string }): Promise<ReadonlyArray<V2SessionMessage>>;
+    get(input: { sessionID: string }): Promise<{ location: { directory: string } }>;
   };
   readonly shell: {
     hook(
@@ -192,12 +193,26 @@ function recordToolCall({ bridge, ctx }: V2State, event: V2ToolResult): void {
   );
 }
 
-async function onPrompt({ libs, promptContext }: V2State, event: V2SessionPrompt) {
+/** `ctx.location` is where the plugin loaded, not where each session works. */
+async function sessionFolder({ libs, ctx }: V2State, sessionID: string) {
+  try {
+    return (await ctx.session.get({ sessionID })).location.directory;
+  } catch (err) {
+    libs.logDebug("opencode:session.get", `No folder for ${sessionID}: ${err}`);
+
+    return ctx.location.directory;
+  }
+}
+
+async function onPrompt(state: V2State, event: V2SessionPrompt) {
+  const { libs, promptContext } = state;
   const text = event.prompt.text.trim();
   if (libs.isPalSpawnedInference() || !text) return;
 
   const sentAt = new Date();
-  const injectedText = (await libs.getPromptContext(text, event.sessionID)) ?? "";
+  const folder = await sessionFolder(state, event.sessionID);
+  const injectedText =
+    (await libs.getPromptContext(text, event.sessionID, null, folder)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
   await Promise.allSettled([
     libs.captureRating(text, event.sessionID, sentAt),
@@ -208,12 +223,14 @@ async function onPrompt({ libs, promptContext }: V2State, event: V2SessionPrompt
   else promptContext.delete(event.sessionID);
 }
 
-function onContext({ libs, promptContext }: V2State, event: V2SessionContext): void {
+async function onContext(state: V2State, event: V2SessionContext): Promise<void> {
+  const { libs, promptContext } = state;
   if (libs.isPalSpawnedInference()) return;
 
   const reminder = libs.buildSystemReminder({
     agent: "opencode",
     sessionId: event.sessionID,
+    cwd: await sessionFolder(state, event.sessionID),
   });
   const injected = promptContext.get(event.sessionID);
 

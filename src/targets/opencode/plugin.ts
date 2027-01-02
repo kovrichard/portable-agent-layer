@@ -165,6 +165,19 @@ interface PluginContext {
   directory: string;
 }
 
+/** Asked each time: one server has sessions of many folders, and a session can move. */
+async function sessionFolder({ libs, client, directory }: PluginContext, id?: string) {
+  if (!id) return directory;
+
+  try {
+    return (await client.session.get({ path: { id } })).data?.directory || directory;
+  } catch (err) {
+    libs.logDebug("opencode:session.get", `No folder for ${id}: ${err}`);
+
+    return directory;
+  }
+}
+
 function partsToText(parts: Array<Record<string, unknown>>): string {
   return parts
     .filter((p) => p?.type === "text" && !p.ignored && !p.synthetic)
@@ -344,15 +357,18 @@ function prependInjectedPart(
   output.parts = [injected, ...(output.parts ?? [])];
 }
 
-async function onChatMessage(libs: PalLibs, ...args: ChatMessageArgs): Promise<void> {
+async function onChatMessage(ctx: PluginContext, ...args: ChatMessageArgs) {
   const [input, output] = args;
+  const { libs } = ctx;
 
   if (libs.isPalSpawnedInference()) return;
   const text = partsToText(output.parts ?? []);
   if (!text.trim()) return;
 
   const sentAt = new Date();
-  const injectedText = (await libs.getPromptContext(text, input.sessionID)) ?? "";
+  const folder = await sessionFolder(ctx, input.sessionID);
+  const injectedText =
+    (await libs.getPromptContext(text, input.sessionID, null, folder)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
 
   await Promise.allSettled([
@@ -419,11 +435,12 @@ function palHooks(ctx: PluginContext): Hooks {
       const reminder = libs.buildSystemReminder({
         agent: "opencode",
         sessionId: input.sessionID,
+        cwd: await sessionFolder(ctx, input.sessionID),
       });
       if (reminder) output.system.push(reminder);
     },
     event: ({ event }) => onEvent(ctx, event),
-    "chat.message": (input, output) => onChatMessage(libs, input, output),
+    "chat.message": (input, output) => onChatMessage(ctx, input, output),
     "tool.execute.before": async (input, output: ShellCallOutput) =>
       beforeToolCall(libs, input, output),
     "permission.ask": async (input) => {

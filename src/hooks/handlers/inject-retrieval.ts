@@ -59,25 +59,33 @@ function writeForAgent(reminder: string, sessionId?: string): void {
  *  matches, entity cards — into one payload, or null when none of them
  *  produced anything. The clock leads: it is the only part that is true of the
  *  moment rather than of the prompt. The optional last part is appended after every other source.
+ *  A process that serves sessions of several folders gives the session's own.
  *  @lintignore dynamically imported by opencode plugin */
 export async function getPromptContext(
   prompt: string,
   sessionId?: string,
-  lastPart?: string | null
+  lastPart?: string | null,
+  sessionFolder?: string
 ): Promise<string | null> {
   const userText = isSystemText(prompt) ? "" : prompt;
+  const cwd = sessionFolder ?? process.cwd();
   const parts = [
     getWallClockReminder(),
-    userText && withinBudget(() => runModePromptLine(process.cwd()), BUDGET_MS),
-    userText &&
-      withinBudget(() => scheduledPromptsReminder(process.cwd(), sessionId), BUDGET_MS),
+    userText && withinBudget(() => runModePromptLine(cwd), BUDGET_MS),
+    userText && withinBudget(() => scheduledPromptsReminder(cwd, sessionId), BUDGET_MS),
     userText && withinBudget(() => promptRulesReminder(userText, sessionId), BUDGET_MS),
-    withinBudget(() => observeRepoState(process.cwd(), sessionId ?? null), BUDGET_MS),
-    withinBudget(() => progressTreePromptLine(userText, undefined, sessionId), BUDGET_MS),
+    withinBudget(() => observeRepoState(cwd, sessionId ?? null), BUDGET_MS),
+    withinBudget(
+      () => progressTreePromptLine(userText, sessionFolder, sessionId),
+      BUDGET_MS
+    ),
     userText && withinBudget(() => observeTurn(userText, sessionId), BUDGET_MS),
     withinBudget(() => dueNudgeReminder(), BUDGET_MS),
     userText &&
-      withinBudget(() => getSteeringReminder(userText, selfCheckWording()), BUDGET_MS),
+      withinBudget(
+        () => getSteeringReminder(userText, selfCheckWording(sessionFolder)),
+        BUDGET_MS
+      ),
     userText && getSkillReminder(userText, sessionId ?? null),
     userText &&
       isEnabled("entityCards") &&
