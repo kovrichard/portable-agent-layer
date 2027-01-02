@@ -360,24 +360,37 @@ describe("the rules the call sees", () => {
   });
 });
 
-test("the reaction child drafts once the correction it just labelled is the one that was missing", async () => {
+/** The reaction child labels one message, with a `claude` that reads it as `reaction`. */
+async function labelOne(reaction: string, message: string): Promise<void> {
   const byPrompt = `(() => {
     const args = Bun.argv;
     const system = require("node:fs").readFileSync(args[args.indexOf("--system-prompt-file") + 1], "utf-8");
     if (system.startsWith("You read corrections")) return ${JSON.stringify(JSON.stringify(answer()))};
     if (system.includes("Name the kind of mistake")) return JSON.stringify({ kind: "${KIND}", suggested: "", description: "" });
-    return JSON.stringify({ reaction: "corrected", issue: "Said CI was green" });
+    return JSON.stringify({ reaction: "${reaction}", issue: "" });
   })()`;
   claudeIs(claudeReplying(byPrompt));
-  correct(19);
   const b64 = (text: string) => Buffer.from(text).toString("base64");
   await labelHandedOver([
     "s1",
-    b64("ci is not green"),
+    b64(message),
     b64("CI is green."),
     new Date().toISOString(),
   ]);
+}
+
+test("the reaction child drafts once the correction it just labelled is the one that was missing", async () => {
+  correct(19);
+  await labelOne("corrected", "ci is not green");
 
   expect(waitingDrafts()).toHaveLength(1);
   expect(calls().filter(([caller]) => caller === "rule-drafter")).toHaveLength(1);
+});
+
+test("the reaction child looks for no rule after praise, even when one is due", async () => {
+  correct(20);
+  await labelOne("praised", "well done");
+
+  expect(waitingDrafts()).toHaveLength(0);
+  expect(calls().filter(([caller]) => caller === "rule-drafter")).toHaveLength(0);
 });
