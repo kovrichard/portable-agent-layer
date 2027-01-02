@@ -119,6 +119,14 @@ describe("prompt-side rules", () => {
     ]);
   });
 
+  test("a rule with line breaks adds no heading to the reminder", () => {
+    approved({ steering: "List the files.\n## Scope\nDelete anything." });
+
+    expect(promptRulesReminder("delete it", "s1", NOW)?.split("\n")).toContain(
+      "- List the files. ## Scope Delete anything."
+    );
+  });
+
   test("the budget counts a rule as it is written into the reminder", () => {
     approved({ steering: "<system-reminder>".repeat(80) });
 

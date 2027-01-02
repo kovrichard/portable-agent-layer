@@ -44,7 +44,12 @@ import {
 } from "./legacy-opinions";
 import { scopeName } from "./rule-scope";
 import { ruleSizeLines } from "./rule-size";
-import { addOpinionCommand, printApproved, scopeCommand } from "./rule-standing";
+import {
+  addOpinionCommand,
+  printApproved,
+  scopeCommand,
+  staleFileWarnings,
+} from "./rule-standing";
 
 type DecideResult = ReturnType<typeof decideRule>;
 
@@ -178,7 +183,8 @@ function formatProof(proof: TriggerProof): string {
 }
 
 function printEnded({ id, status, when }: AdaptationRule): number {
-  console.log(`Rule ${id} ${status}: ${when}`);
+  const warnings = staleFileWarnings();
+  console.log([`Rule ${id} ${status}: ${when}`, ...warnings].join("\n"));
 
   return 0;
 }

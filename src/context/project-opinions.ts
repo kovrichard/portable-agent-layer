@@ -15,8 +15,8 @@ export function projectOpinions(cwd: string = sessionDir()): string {
 }
 
 /** For text that outlives the session or reaches other projects. */
-export function withoutProjectOpinions(reminder: string): string {
-  const section = projectOpinions();
+export function withoutProjectOpinions(reminder: string, cwd?: string): string {
+  const section = projectOpinions(cwd);
 
   return section ? reminder.replace(`${section}\n`, "") : reminder;
 }

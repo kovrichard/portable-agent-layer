@@ -9,7 +9,7 @@
 
 import { randomUUID } from "node:crypto";
 import { appendEvent } from "../bronze/events";
-import { withoutReminderTags } from "../core/prompt-text";
+import { asReminderLine } from "../core/prompt-text";
 import { readRuleLog, saveRule } from "./rule-log";
 
 /**
@@ -117,7 +117,7 @@ export function opinionsIn(scope: RuleScope): AdaptationRule[] {
 }
 
 function opinionLine(rule: Pick<AdaptationRule, "when" | "steering">): string {
-  return withoutReminderTags(`- ${rule.when}: ${rule.steering}`);
+  return asReminderLine(`- ${rule.when}: ${rule.steering}`);
 }
 
 function opinionsSection(scope: RuleScope, heading: string[]): string {

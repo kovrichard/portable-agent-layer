@@ -4,6 +4,7 @@
  * `decideRule` or `retireRule`, the same rules the CLI and the rule-review skill use.
  */
 
+import { writeContextDigests } from "../../hooks/handlers/context-digests";
 import {
   type AdaptationRule,
   decideRule,
@@ -90,7 +91,8 @@ export function decideFromPage(id: string, decision: PageDecision): WriteOutcome
   const known = readRules().some((rule) => rule.id === id);
   const result =
     decision === "retired" ? retireRule(id) : decideRule(id, decision, scopeOfRule);
-  if (result.ok) return { ok: true, changed: true };
+  if (!result.ok) return { ok: false, status: known ? 409 : 404, error: result.reason };
+  writeContextDigests();
 
-  return { ok: false, status: known ? 409 : 404, error: result.reason };
+  return { ok: true, changed: true };
 }

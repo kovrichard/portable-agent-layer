@@ -12,7 +12,7 @@ import { palHome, paths } from "../core/paths";
 import { opinionsDigest } from "../opinions/adaptation-rules";
 
 /** A single semi-static context source — built at session stop, loaded natively at session start. */
-interface SemiStaticSource {
+export interface SemiStaticSource {
   /** Absolute path used in @imports (CLAUDE.md), instructions[] (opencode), and digest writes. */
   readonly path: string;
   /** When true, session-stop handler writes build result to path. */
