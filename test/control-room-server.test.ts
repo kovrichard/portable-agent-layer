@@ -20,6 +20,7 @@ import {
   registerProject,
   runningServer,
 } from "./lib/control-room-server-fixture";
+import { draftInput, earlierRule } from "./lib/rules";
 import { seedWorkNode } from "./lib/work-node-fixture";
 
 // The HTTP surface is small enough to pin completely: where it listens, what
@@ -605,12 +606,7 @@ describe("the relationship tab", () => {
   const draftRule = async () => {
     const { addDraft } = await import("../src/opinions/adaptation-rules");
 
-    return addDraft({
-      when: "Claiming tests pass",
-      trigger: { side: "reply", pattern: "tests? pass" },
-      steering: "Show the test output.",
-      evidence: [],
-    });
+    return addDraft(draftInput());
   };
 
   test("/api/relationship lists the drafts waiting", async () => {
@@ -630,11 +626,11 @@ describe("the relationship tab", () => {
     expect(second.status).toBe(409);
   });
 
-  test("a rule write keeps an opinion and retires it", async () => {
+  test("a rule write approves a draft and retires it", async () => {
     const draft = await draftRule();
     const base = await listen();
 
-    const kept = await post(base, "/api/rule", { id: draft.id, decision: "opinion" });
+    const kept = await post(base, "/api/rule", { id: draft.id, decision: "approved" });
     expect(kept.status).toBe(200);
     const retired = await post(base, "/api/rule", { id: draft.id, decision: "retired" });
     expect(retired.status).toBe(200);
@@ -649,7 +645,7 @@ describe("the relationship tab", () => {
     const base = await listen();
     const refused = await post(base, "/api/rule", { id: "x", decision: "maybe" });
     expect(await refused.json()).toEqual({
-      error: "decision must be one of approved, denied, opinion, retired",
+      error: "decision must be one of approved, denied, retired",
     });
   });
 
@@ -674,8 +670,9 @@ describe("the relationship tab", () => {
     });
   });
 
-  test("a decided rule leaves the bell", async () => {
+  test("a decided rule leaves the bell, and a draft of an earlier PAL never lights it", async () => {
     const draft = await draftRule();
+    earlierRule({ status: "draft" });
     const base = await listen();
     await post(base, "/api/rule", { id: draft.id, decision: "denied" });
     const body = await getJson<AttentionBody>(`${base}/api/attention`);

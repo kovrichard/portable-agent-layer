@@ -1,9 +1,10 @@
 /**
  * Adaptation rules: "when this happens, steer like this", learned from the
  * user's corrections. A rule starts as a draft and only steers once the user
- * approves it. A denied rule stays on record so the same rule is not drafted again.
- * An opinion is an approved rule without a trigger: it steers every session,
- * everywhere or in one project only.
+ * approves it, which makes it an opinion: it steers every session, everywhere or
+ * in one project only. A denied rule stays on record so the same rule is not
+ * drafted again. A rule with a trigger is one an earlier PAL drafted and the user
+ * approved; it steers only when its trigger matches.
  */
 
 import { randomUUID } from "node:crypto";
@@ -11,9 +12,15 @@ import { appendEvent } from "../bronze/events";
 import { asReminderLine } from "../core/prompt-text";
 import { readRuleLog, saveRule } from "./rule-log";
 
-/** "merged" is a widening whose trigger was folded into the rule it widens. */
-type RuleStatus = "draft" | "approved" | "denied" | "retired" | "merged";
-type Decision = "approved" | "denied" | "opinion";
+/**
+ * "lapsed" is a draft nobody answered; it waits no longer, but can still be answered.
+ * "merged" is a draft folded into a rule that says the same, or into the one whose
+ * trigger it widened in an earlier PAL.
+ * "set-aside" is never written: it is how a draft of an earlier PAL reads.
+ */
+type RuleStatus =
+  "draft" | "lapsed" | "approved" | "denied" | "retired" | "merged" | "set-aside";
+type Decision = "approved" | "denied";
 
 export interface RuleTrigger {
   /** Whether the pattern is matched against the user's prompt or the assistant's reply. */
@@ -21,7 +28,7 @@ export interface RuleTrigger {
   pattern: string;
 }
 
-/** Where the trigger fired when replayed over the turn log. */
+/** Where the trigger fired when an earlier PAL replayed it over the turn log. */
 export interface TriggerProof {
   firedCorrections: number;
   corrections: number;
@@ -29,26 +36,34 @@ export interface TriggerProof {
   ordinary: number;
 }
 
-export interface DraftInput {
+/** How many of the corrections PAL looked at the rule would have prevented. */
+interface DraftedFrom {
+  cited: number;
+  shown: number;
+}
+
+export interface OpinionInput {
   when: string;
-  /** Absent when the situation shows in no text a pattern could match; it can only be an opinion. */
-  trigger?: RuleTrigger;
   steering: string;
   /** The correction kind the rule prevents; its rate measures the rule. */
   kind?: string;
   evidence: string[];
+}
+
+export interface DraftInput extends OpinionInput {
+  draftedFrom: DraftedFrom;
+  /** The only project the cited corrections come from, as it is named now. */
+  project?: string;
+}
+
+export interface AdaptationRule extends OpinionInput {
+  id: string;
+  status: RuleStatus;
+  draftedFrom?: DraftedFrom;
+  trigger?: RuleTrigger;
   /** How to tell from a reply whether the steering was followed. */
   check?: string;
   proof?: TriggerProof;
-  /** The approved rule whose trigger this draft replaces with a wider one. */
-  widens?: string;
-  /** Its trigger failed the proof, so it can only be kept as an opinion or denied. */
-  offer?: "opinion-only";
-}
-
-export interface AdaptationRule extends DraftInput {
-  id: string;
-  status: RuleStatus;
   /** "always" makes an approved rule an opinion, injected every session. */
   delivery?: "always";
   /** The only project the opinion steers, as it was named then; absent means everywhere. */
@@ -62,18 +77,28 @@ export function isOpinion(rule: AdaptationRule): boolean {
   return rule.status === "approved" && rule.delivery === "always";
 }
 
-type Deliverable = Pick<AdaptationRule, "delivery" | "trigger"> & { status: string };
-
-export function isTriggerRule<R extends Deliverable>(
-  rule: R
-): rule is R & { trigger: RuleTrigger } {
+export function isTriggerRule(
+  rule: AdaptationRule
+): rule is AdaptationRule & { trigger: RuleTrigger } {
   return rule.status === "approved" && rule.delivery !== "always" && !!rule.trigger;
 }
 
-/** Every rule but the widenings already folded into the rule they widen. */
+/** An earlier PAL drafted after every correction and told nobody, so those drafts wait for no answer. */
+const asItStands = (rule: AdaptationRule): AdaptationRule =>
+  rule.status === "draft" && !rule.draftedFrom ? { ...rule, status: "set-aside" } : rule;
+
+/** Every rule but the drafts already folded into another rule. */
 export function readRules(): AdaptationRule[] {
-  return readRuleLog<AdaptationRule>().filter((rule) => rule.status !== "merged");
+  return readRuleLog<AdaptationRule>()
+    .filter((rule) => rule.status !== "merged")
+    .map(asItStands);
 }
+
+export const waitingDrafts = (): AdaptationRule[] =>
+  readRules().filter((rule) => rule.status === "draft");
+
+export const isAnswerable = ({ status }: AdaptationRule): boolean =>
+  status === "draft" || status === "lapsed";
 
 /** A project's current name, then its former ones: a rule keeps the name it was saved under. */
 export type ProjectNames = readonly [string, ...string[]];
@@ -145,32 +170,12 @@ export function addDraft(input: DraftInput): AdaptationRule {
   return rule;
 }
 
-function approveWidening(
-  rules: AdaptationRule[],
-  widening: AdaptationRule
-): DecideResult {
-  const target = rules.find((r) => r.id === widening.widens);
-  if (target?.status !== "approved")
-    return { ok: false, reason: `Rule ${widening.widens} is not an approved rule` };
-  const widened: AdaptationRule = {
-    ...target,
-    trigger: widening.trigger,
-    evidence: [...target.evidence, ...widening.evidence],
-    proof: widening.proof,
-  };
-  saveRule(widened);
-  saveRule({ ...widening, status: "merged", decidedAt: new Date().toISOString() });
-
-  return { ok: true, rule: widened };
-}
-
 function decided(rule: AdaptationRule, decision: Decision): AdaptationRule {
   const decidedAt = new Date().toISOString();
 
-  if (decision === "opinion")
-    return { ...rule, status: "approved", delivery: "always", decidedAt };
-
-  return { ...rule, status: decision, decidedAt };
+  return decision === "approved"
+    ? { ...rule, status: "approved", delivery: "always", decidedAt }
+    : { ...rule, status: "denied", decidedAt };
 }
 
 function replaceRule(rule: AdaptationRule): Decided {
@@ -179,18 +184,10 @@ function replaceRule(rule: AdaptationRule): Decided {
   return { ok: true, rule };
 }
 
-function decisionRefusal(rule: AdaptationRule, decision: Decision): string | null {
-  if (decision === "opinion" && rule.widens)
-    return `Rule ${rule.id} widens a trigger; it cannot be an opinion`;
-
-  if (decision === "approved" && !rule.trigger)
-    return `Rule ${rule.id} has no trigger; keep it as an opinion or deny it`;
-
-  if (decision === "approved" && rule.offer === "opinion-only")
-    return `Rule ${rule.id}'s trigger did not prove; keep it as an opinion or deny it`;
-
-  return null;
-}
+const whyNoDraft = ({ id, status }: AdaptationRule): string =>
+  status === "set-aside"
+    ? `Rule ${id} was set aside; to have it steer, write it with \`pal cli rule add-opinion\``
+    : `Rule ${id} was already ${status}`;
 
 /** `scope` is the project an opinion was given, null for everywhere; absent when the decision sets none. */
 export function recordRuleDecision(
@@ -201,47 +198,72 @@ export function recordRuleDecision(
   appendEvent("rule_decision", { rule, decision, scope });
 }
 
-function recordedIfOk(id: string, decision: string, result: DecideResult): DecideResult {
-  if (result.ok) recordRuleDecision(id, decision);
+type Worded = Pick<AdaptationRule, "when" | "steering">;
 
-  return result;
-}
-
-export function decideRule(id: string, decision: Decision): DecideResult {
-  return recordedIfOk(id, decision, applyDecision(id, decision));
-}
-
-function applyDecision(id: string, decision: Decision): DecideResult {
-  const rules = readRules();
-  const rule = rules.find((r) => r.id === id);
-  if (!rule) return { ok: false, reason: `No rule with id ${id}` };
-
-  if (rule.status !== "draft")
-    return { ok: false, reason: `Rule ${id} was already ${rule.status}` };
-  const refused = decisionRefusal(rule, decision);
-  if (refused) return { ok: false, reason: refused };
-
-  if (rule.widens && decision === "approved") return approveWidening(rules, rule);
-
-  return replaceRule(decided(rule, decision));
-}
-
-export interface OpinionInput {
-  when: string;
-  steering: string;
-  kind?: string;
-  evidence: string[];
-}
+const saysTheSame =
+  ({ when, steering }: Worded) =>
+  (rule: Worded): boolean =>
+    rule.when.trim() === when.trim() && rule.steering.trim() === steering.trim();
 
 /** A project also hears what applies everywhere, so the same words there count too. */
 function sameWordsIn(
   scope: RuleScope,
-  { when, steering }: OpinionInput,
+  words: Worded,
   besides?: string
 ): AdaptationRule | undefined {
-  return [...opinionsIn(scope), ...opinionsIn(null)].find(
-    (r) => r.id !== besides && r.when === when && r.steering === steering
-  );
+  return [...opinionsIn(scope), ...opinionsIn(null)]
+    .filter((rule) => rule.id !== besides)
+    .find(saysTheSame(words));
+}
+
+/** Words the user turned down or retired anywhere are not asked again; an approved rule answers only where it steers. */
+export const isAnsweredAlready = (words: Worded, scope: RuleScope): boolean =>
+  readRules()
+    .filter(saysTheSame(words))
+    .some(
+      (rule) =>
+        rule.status === "denied" ||
+        rule.status === "retired" ||
+        (rule.status === "approved" && (isIn(scope, rule) || isIn(null, rule)))
+    );
+
+/** A yes to words that already steer there closes the draft and leaves the one rule. */
+function approve(rule: AdaptationRule, scope: RuleScope): Decided {
+  const saved = sameWordsIn(scope, rule);
+  const approved = decided(rule, "approved");
+
+  if (!saved) return replaceRule(approved);
+  saveRule({ ...approved, status: "merged" });
+
+  return { ok: true, rule: saved, unchanged: true };
+}
+
+const scopeAsSaved = ({ project }: AdaptationRule): RuleScope =>
+  project === undefined ? null : [project];
+
+/** `scopeOf` may know former names of the rule's project, which hold the same words as well. */
+export function decideRule(
+  id: string,
+  decision: Decision,
+  scopeOf: (rule: AdaptationRule) => RuleScope = scopeAsSaved
+): DecideResult {
+  const rule = readRules().find((r) => r.id === id);
+  if (!rule) return { ok: false, reason: `No rule with id ${id}` };
+
+  if (!isAnswerable(rule)) return { ok: false, reason: whyNoDraft(rule) };
+  const approves = decision === "approved";
+  const result = approves
+    ? approve(rule, scopeOf(rule))
+    : replaceRule(decided(rule, decision));
+  recordRuleDecision(id, decision, approves ? (rule.project ?? null) : undefined);
+
+  return result;
+}
+
+/** Neither a no nor a yes: the draft stops waiting, so that it holds back no other. */
+export function lapseDraft(draft: AdaptationRule): void {
+  saveRule({ ...draft, status: "lapsed" });
+  recordRuleDecision(draft.id, "lapsed");
 }
 
 function placed(opinion: AdaptationRule, scope: RuleScope): AdaptationRule {
@@ -292,19 +314,17 @@ export function moveOpinion(id: string, scope: RuleScope): DecideResult {
 }
 
 export function retireRule(id: string): DecideResult {
-  return recordedIfOk(id, "retired", applyRetirement(id));
-}
-
-function applyRetirement(id: string): DecideResult {
   const rule = readRules().find((r) => r.id === id);
   if (!rule) return { ok: false, reason: `No rule with id ${id}` };
 
   if (rule.status !== "approved")
     return { ok: false, reason: `Rule ${id} is ${rule.status}, not approved` };
-
-  return replaceRule({
+  const result = replaceRule({
     ...rule,
     status: "retired",
     retiredAt: new Date().toISOString(),
   });
+  recordRuleDecision(id, "retired");
+
+  return result;
 }

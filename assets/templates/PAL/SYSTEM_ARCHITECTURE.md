@@ -145,7 +145,7 @@ Skills are active orchestrators, not passive documentation:
 Every session, every insight, every decision — captured automatically:
 - Where each session stopped, kept in the progress tree
 - Ratings tracked (explicit and implicit)
-- Corrections drafted into rules for the user to approve
+- Corrections counted, and a rule drafted for the user to approve when one kind keeps coming back
 
 ### 13. Permission to Fail
 
@@ -337,7 +337,7 @@ Session interaction
   │
   ├─► [Stop] Session note (no model) ──► progress-tree stopped-at, projects/<slug>/ history
   │
-  ├─► [Stop] Correction check ──► adaptation/ rule drafts, approved with `pal cli rule`
+  ├─► [Prompt] Correction labels ──► records/labelled-turns/, counted per kind of mistake
   │
   └─► [Stop] Synthesis ──► cache/synthesis.json (read by the control room)
 ```
@@ -362,15 +362,27 @@ It runs at the first session start of the day, over every project. Each project'
 ### Opinion Lifecycle
 
 ```
-A rule the user states            A correction PAL detects
+A rule the user states            A kind of mistake the user keeps correcting
   │                                 │
-  └─► pal cli rule add-opinion      └─► rule draft ──► pal cli rule opinion <id>
+  └─► pal cli rule add-opinion      └─► rule draft ──► pal cli rule approve <id>
                 │                                 │
-                └────────► adaptation/ opinion ◄──┘
+                └────► opinion, rules.jsonl ◄─────┘
                                   │
                                   ├─► everywhere: relationship/opinions-context.md, loaded natively every session
                                   └─► one project: the session-start reminder, in that project's sessions only
 ```
+
+A correction costs no drafting call. Code counts the confirmed corrections of each kind since PAL last looked at it (`src/opinions/draft-due.ts`). When a kind reaches its number, 20 at first, and no draft waits for an answer, one call on the medium tier reads its newest 20 corrections next to the user's rules, and drafts one rule or says why there is none: most of them correct no mistake, a rule covers them already, or they share nothing one instruction could prevent. Either way the count starts again. A no to a draft doubles the number of its kind, up to 160, and a yes halves it, down to 10. The draft applies in one project when every correction it cites comes from there, otherwise everywhere. Every look is a `rule_draft` event, every answer a `rule_decision` event, and the number is derived from the two. Drafts from before this (`set-aside`) wait for nothing.
+
+The model is told which rules are in force, refused or retired. A refused rule closes its topic; a retired one bars only the same rule, so a clearly different one may be drafted. Code has the last word on repeats: a draft in the exact words of a rule the user refused, retired or already has where the draft would apply is dropped (`already-answered`). Approving a draft whose words an opinion already has closes the draft and adds no double.
+
+A waiting draft is in `pal cli rule list` and the control room, and the agent tells the user about it (`src/context/draft-reminders.ts`): in the next session, then after 1, 2 and 4 more days of work. It lapses after 8 days of work without an answer, so one that nobody answers holds the others back for about 15 such days. Three things keep this honest:
+
+- **Only a reply somebody reads counts as shown** (`rule_draft_shown`). A headless Claude Code session (`claude -p`, or an SDK app that names no channel) and an unattended run neither get the reminder nor use it up. The other agents do not say that they run headless, so their replies count.
+- **Days are days the user worked**: those with a message or a session start outside headless sessions. A holiday uses up none.
+- **A lapse is no answer.** It is a `rule_decision` event with the decision `lapsed`. The draft stays on record and can still be approved or denied; the number of its kind stays as it is, and its corrections are counted again from the lapse.
+
+This went live without shadow mode, which departs from PAL's principle that a new prompt first runs without effect until it passes a backtest (principle 4 in the repository's `AGENTS.md`). The reason: a draft steers nothing until the user says yes, so the worst a bad one does is ask a needless question. Before it shipped, the prompt passed its eval (`eval/rule-drafter`) and was replayed once over real corrections. What neither shows is how often a user says yes; the `rule_decision` events will.
 
 An opinion applies everywhere unless it is saved with `--project`; `pal cli rule scope <id>` moves it. It names its project by slug and never by path, so it follows the project to another machine and through a rename. There is no limit on how many opinions there are or how long they are: `pal cli rule list` and `add-opinion` show what they add to a session, and warn when that is more than everything else PAL loads at session start.
 
@@ -412,7 +424,7 @@ LoadContext.ts
       2. Opinions of this project only (every agent; see below for a compaction)
       3. loadAtStartup files (user-configured)
       4. Progress tree
-      5. Due nudges (learning analysis; Cursor only)
+      5. Due nudges (learning analysis, a waiting rule draft; Cursor only)
       6. Opinions that apply everywhere (Codex only; other agents load them natively)
       7. Active projects
       8. Steering rules (Codex only)

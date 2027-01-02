@@ -24,7 +24,7 @@ memory/
 └── commitments.json
 ```
 
-`~/.pal/records/` holds what happened, one folder per store: `ratings/`, `claim-checks/`, `ledger/`, `labelled-turns/`, `rule-events/`, `rule-candidates/`, `run-estimates/`, `reflections/`, `sessions-archive/`, `review-queue/`, `import-log/`, and `raw/claude/` for transcript copies. A home that has not run `pal cli migrate v14-records-stores` keeps these stores in their former folders under `memory/`, and PAL reads them there.
+`~/.pal/records/` holds what happened, one folder per store: `ratings/`, `claim-checks/`, `ledger/`, `labelled-turns/`, `rule-events/`, `rule-candidates/` (kept from earlier versions, no longer written), `run-estimates/`, `reflections/`, `sessions-archive/`, `review-queue/`, `import-log/`, and `raw/claude/` for transcript copies. A home that has not run `pal cli migrate v14-records-stores` keeps these stores in their former folders under `memory/`, and PAL reads them there.
 
 `~/.pal/records/bronze/` holds the bronze event log: `events/YYYY-MM.jsonl`, the text events point to in `event-text/`, and the whole result of each tool call in `tool-output/`, keyed by its tool_call event id (withheld for a call on a sensitive path). Export leaves out `event-text/` and `tool-output/`. A home that has not run `pal cli migrate v16-bronze-to-records` keeps them in `memory/events/` and `memory/content/`.
 
@@ -44,6 +44,7 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 |---------------------|------------|----------|
 | A rule the user states should hold from now on | `pal cli rule add-opinion`, with `--project` when it is meant for one project | `records/rules/rules.jsonl` |
 | That a session worked on a project, one line a day with the session's name | Stop hook (automatic, no model) | `work/projects/<slug>/history.jsonl` |
+| A mistake the user keeps correcting | Counted from the labelled turns (automatic); the draft waits for `pal cli rule approve` or `deny` | `rule_draft`, `rule_draft_shown` and `rule_decision` events in `records/bronze/events/`, the rule in `records/rules/rules.jsonl` |
 | A rating signal | UserPromptOrchestrator rating capture | `records/ratings/ratings.jsonl` |
 | How a user turn went (pace, length, skimming, how it received the last reply) | Prompt-time interaction measurement (automatic, every agent; see the per-agent turn contract in SYSTEM_ARCHITECTURE.md); read it with `pal cli interaction report` | `turn` events in `records/bronze/events/` |
 | A rolling sample of labelled messages, for auditing the reaction rules; it holds message text, so sync leaves it on its machine | Prompt-time interaction measurement (automatic, `reactionSampling`) | `memory/adaptation/reaction-samples.json` |
@@ -59,4 +60,4 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 - Trivial exchanges (greetings, brief acknowledgments) → skip
 - Anything already captured in TELOS → skip
 - Anything that duplicates an existing opinion → skip
-- Anything the user has not stated as a rule — corrections are picked up from the turns automatically
+- Anything the user has not stated as a rule: PAL counts their corrections, and drafts a rule for their yes or no when one kind of mistake keeps coming back

@@ -1,6 +1,6 @@
 /** Every name a project has had, so what was saved under a former one is still found. */
 
-import type { ProjectNames } from "../opinions/adaptation-rules";
+import type { ProjectNames, RuleScope } from "../opinions/adaptation-rules";
 import { scopeOf } from "./progress-tree";
 import { canonicalProjectName } from "./project-aliases";
 import { readAllProjects } from "./projects";
@@ -12,6 +12,10 @@ export function projectNames(name: string): ProjectNames | null {
 
   return project ? [project.name, ...(project.aliases ?? [])] : null;
 }
+
+/** Where a rule applies, under every name its project has had. */
+export const scopeOfRule = ({ project }: { project?: string }): RuleScope =>
+  project === undefined ? null : (projectNames(project) ?? [project]);
 
 /** For showing a rule, which keeps the name its project had when it was saved. */
 export const withCurrentProject = <R extends { project?: string }>(rule: R): R =>

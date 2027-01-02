@@ -1,5 +1,5 @@
 /**
- * The entity-precheck and rule-recurring judgments as System One questions, each with its caller's current request as the fallback.
+ * The entity-precheck judgment as a System One question, with its caller's current request as the fallback.
  */
 
 import type {
@@ -10,7 +10,6 @@ import type {
   JudgeState,
 } from "../../inference/judgment";
 import { parseExtraction } from "../../knowledge/entity-extraction";
-import type { RequestedTurn } from "../../opinions/adaptation-turns";
 
 type InferenceRequest = JudgeFallback["request"];
 
@@ -21,17 +20,6 @@ const NAMES_ENTITY_QUESTION: JudgeQuestion = {
     true: "at least one individual or one organisation is mentioned by name",
     false:
       "no person or company is named; names of tools, products, programming languages and places do not count",
-  },
-};
-
-const RECURRING_QUESTION: JudgeQuestion = {
-  type: "noul",
-  instructions:
-    "`newest` is a correction the user just made to an AI assistant's reply, and `earlier` are the user's earlier corrections. Is `newest` the same kind of mistake as at least one earlier correction?",
-  criteria: {
-    true: "one instruction to the assistant would have prevented both `newest` and an earlier correction",
-    false:
-      "`newest` only shares a topic with the earlier corrections, or `earlier` is empty",
   },
 };
 
@@ -47,26 +35,6 @@ function namesEntityAnswers(output: string): JudgeAnswers | null {
   if (jsonOf(output) === undefined) return null;
 
   return { names_entity: { noul: parseExtraction(output).length > 0 } };
-}
-
-function recurringAnswers(output: string): JudgeAnswers | null {
-  const parsed = jsonOf(output);
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const { widens, recurring } = parsed as { widens?: unknown; recurring?: unknown };
-  if (typeof widens === "string" && widens.length > 0) return null;
-
-  if (typeof recurring !== "boolean") return null;
-
-  return { recurring: { noul: recurring } };
-}
-
-function correctionState(correction: RequestedTurn): Record<string, string> {
-  return {
-    ...(correction.prompt ? { request: correction.prompt } : {}),
-    reply_end: correction.replyEnd,
-    user_message: correction.message,
-    what_was_wrong: correction.issue,
-  };
 }
 
 function shadowJudgment(
@@ -95,23 +63,5 @@ export function entityPrecheckJudgment(
     { names_entity: NAMES_ENTITY_QUESTION },
     request,
     namesEntityAnswers
-  );
-}
-
-export function ruleRecurringJudgment(
-  corrections: RequestedTurn[],
-  request: InferenceRequest
-): JudgeRequest {
-  const [newest] = corrections.slice(-1);
-
-  return shadowJudgment(
-    "rule-recurring",
-    {
-      newest: correctionState(newest),
-      earlier: corrections.slice(0, -1).map(correctionState),
-    },
-    { recurring: RECURRING_QUESTION },
-    request,
-    recurringAnswers
   );
 }

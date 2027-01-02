@@ -1,18 +1,15 @@
 /**
- * The Relationship tab: the rule drafts waiting on the user, what the approved
- * rules did, the candidates still being proven, and the last 30 days of labelled
- * turns. A decision goes through `decideRule` or `retireRule`, the same rules the
- * CLI and the rule-review skill use.
+ * The Relationship tab: the rule draft waiting on the user, what the approved
+ * rules did, and the last 30 days of labelled turns. A decision goes through
+ * `decideRule` or `retireRule`, the same rules the CLI and the rule-review skill use.
  */
 
 import { writeContextDigests } from "../../hooks/handlers/context-digests";
-import { type Candidate, readCandidates } from "../../opinions/adaptation-candidates";
 import {
   type AdaptationRule,
   decideRule,
   readRules,
   retireRule,
-  type TriggerProof,
 } from "../../opinions/adaptation-rules";
 import { readTurns, type Turn } from "../../opinions/adaptation-turns";
 import {
@@ -21,8 +18,7 @@ import {
   opinionEffectOf,
 } from "../../opinions/correction-rates";
 import { type RuleEffect, readRuleEvents, ruleEffects } from "../../opinions/rule-effect";
-import { ordinaryTurnsNeeded } from "../../opinions/rule-proof";
-import { withCurrentProject } from "../../progress/project-names";
+import { scopeOfRule, withCurrentProject } from "../../progress/project-names";
 import type { WriteOutcome } from "./writes";
 
 const WINDOW_DAYS = 30;
@@ -33,12 +29,7 @@ export interface ActiveRule extends AdaptationRule {
   opinionEffect: OpinionEffect | null;
 }
 
-export type PageDecision = "approved" | "denied" | "opinion" | "retired";
-
-export type PipelineCandidate = Candidate & {
-  proof: TriggerProof;
-  ordinaryNeeded: number;
-};
+export type PageDecision = "approved" | "denied" | "retired";
 
 interface TurnStats {
   total: number;
@@ -52,7 +43,6 @@ export interface RelationshipView {
   drafts: AdaptationRule[];
   active: ActiveRule[];
   denied: AdaptationRule[];
-  pipeline: PipelineCandidate[];
   turns: TurnStats;
 }
 
@@ -86,33 +76,21 @@ export function relationship(now: Date = new Date()): RelationshipView {
 
   return {
     windowDays: WINDOW_DAYS,
-    drafts: withStatus("draft"),
+    drafts: withStatus("draft").map(withCurrentProject),
     active: withStatus("approved").map((rule) => ({
       ...withCurrentProject(rule),
       effect: effects[rule.id] ?? NO_EFFECT,
       opinionEffect: opinionEffectOf(rule, rules, opinionTurns, now),
     })),
     denied: withStatus("denied"),
-    pipeline: readCandidates().flatMap((candidate) =>
-      candidate.verdict === "passed" || candidate.verdict === "untriggered"
-        ? []
-        : [
-            {
-              ...candidate,
-              ordinaryNeeded:
-                candidate.verdict === "waiting"
-                  ? ordinaryTurnsNeeded(candidate.proof)
-                  : 0,
-            },
-          ]
-    ),
     turns: turnStats(turns),
   };
 }
 
 export function decideFromPage(id: string, decision: PageDecision): WriteOutcome {
   const known = readRules().some((rule) => rule.id === id);
-  const result = decision === "retired" ? retireRule(id) : decideRule(id, decision);
+  const result =
+    decision === "retired" ? retireRule(id) : decideRule(id, decision, scopeOfRule);
   if (!result.ok) return { ok: false, status: known ? 409 : 404, error: result.reason };
   writeContextDigests();
 

@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { runRule } from "../src/cli/rule";
-import { addDraft, decideRule, readRules } from "../src/opinions/adaptation-rules";
-import { saveRule } from "../src/opinions/rule-log";
+import {
+  addDraft,
+  type DraftInput,
+  decideRule,
+  isOpinion,
+  lapseDraft,
+  readRules,
+} from "../src/opinions/adaptation-rules";
+import { writeProject } from "../src/progress/projects";
+import { fakeProject } from "./lib/projects-lib-fixture";
+import { draftInput, earlierRule } from "./lib/rules";
 import { freshTestDir } from "./lib/test-home";
 
 let HOME: string;
@@ -21,15 +30,15 @@ beforeEach(() => {
   );
 });
 
-function seed(when: string) {
-  return addDraft({
-    when,
-    trigger: { side: "reply", pattern: "done" },
-    steering: "Show the evidence.",
-    kind: "unverified-claim",
-    evidence: ["Claimed done without a test run."],
-  });
-}
+const seed = (when: string, over: Partial<DraftInput> = {}) =>
+  addDraft(
+    draftInput({
+      when,
+      steering: "Show the evidence.",
+      evidence: ["Claimed done without a test run."],
+      ...over,
+    })
+  );
 
 describe("pal cli rule list", () => {
   test("shows drafts with their id, situation and steering", async () => {
@@ -42,82 +51,53 @@ describe("pal cli rule list", () => {
     expect(out).toContain("Show the evidence.");
   });
 
-  test("says when a draft can only be kept as an opinion", async () => {
-    const offer = "  offer: the trigger did not prove; keep it as an opinion or deny it";
-    const proven = seed("Claiming work is finished");
-    const opinionOnly = addDraft({
-      when: "Claiming tests pass",
-      trigger: { side: "reply", pattern: "tests pass" },
-      steering: "Show the run.",
-      kind: "no-verdict",
-      evidence: [],
-      offer: "opinion-only",
-    });
+  test("shows a draft's scope, its evidence and both answers, which go once it is decided", async () => {
+    writeProject(fakeProject({ name: "shop", path: undefined, remote: "r" }));
+    const { id } = seed("Claiming work is finished", { project: "shop" });
+    const block = () => printed.join("\n").split("\n\n")[0].split("\n");
+    const facts = [
+      "  steering: Show the evidence.",
+      "  scope: project shop",
+      "  kind: unverified-claim",
+      "  drafted from: 12 of the newest 20 corrections of its kind",
+      "  evidence: Claimed done without a test run.",
+    ];
 
     expect(await runRule(["list"])).toBe(0);
-    const [provenBlock, opinionOnlyBlock] = printed.join("\n").split("\n\n");
-    expect(provenBlock.split("\n")).toEqual([
-      `${proven.id}  [draft]  Claiming work is finished`,
-      "  trigger (reply): done",
-      "  steering: Show the evidence.",
-      "  scope: everywhere",
-      "  kind: unverified-claim",
-      "  evidence: Claimed done without a test run.",
+    expect(block()).toEqual([
+      `${id}  [draft]  Claiming work is finished`,
+      ...facts,
+      `  accept: pal cli rule approve ${id}`,
+      `  refuse: pal cli rule deny ${id}`,
     ]);
-    expect(opinionOnlyBlock.split("\n")).toContain(offer);
-
-    decideRule(opinionOnly.id, "opinion");
+    decideRule(id, "denied");
     printed = [];
     expect(await runRule(["list", "--all"])).toBe(0);
-    expect(printed.join("\n").split("\n")).not.toContain(offer);
+    expect(block()).toEqual([`${id}  [denied]  Claiming work is finished`, ...facts]);
   });
 
-  test("says when a draft has no trigger", async () => {
-    addDraft({
-      when: "Reporting a result",
-      steering: "Quote the evidence.",
-      kind: "unverified-claim",
-      evidence: [],
-      offer: "opinion-only",
-    });
+  test("leaves out the drafts of an earlier PAL, and --all shows them as set aside", async () => {
+    const { id } = earlierRule({ status: "draft" });
 
-    expect(await runRule(["list"])).toBe(0);
-    const lines = printed.join("\n").split("\n");
-    expect(lines).toContain("  offer: no trigger; keep it as an opinion or deny it");
-    expect(lines.some((line) => line.startsWith("  trigger"))).toBe(false);
-  });
-
-  test("offers a draft an earlier PAL held back for its kind", async () => {
-    const held = addDraft({
-      when: "Claiming tests pass",
-      trigger: { side: "reply", pattern: "tests pass" },
-      steering: "Show the run.",
-      kind: "no-verdict",
-      evidence: [],
-      offer: "opinion-only",
-    });
-    saveRule({ ...held, opinionGate: { duplicates: "o1" } });
-
-    expect(await runRule(["list"])).toBe(0);
-    const out = printed.join("\n");
-    expect(out).toContain(
-      "  offer: the trigger did not prove; keep it as an opinion or deny it"
+    await runRule(["list"]);
+    expect(printed.join("\n")).toStartWith("No drafts waiting.");
+    printed = [];
+    await runRule(["list", "--all"]);
+    expect(printed.join("\n").split("\n")).toContain(
+      `${id}  [set-aside]  Claiming tests pass`
     );
-    expect(out).not.toContain("no opinion:");
+    expect(printed.join("\n")).not.toContain("  accept:");
   });
 
-  test("shows the check and where the trigger fired in the turn log", async () => {
-    addDraft({
-      when: "Claiming tests pass",
-      trigger: { side: "reply", pattern: "tests pass" },
-      steering: "Show the run.",
-      evidence: [],
+  test("shows the trigger of an earlier PAL's rule, its check and where it fired", async () => {
+    earlierRule({
       check: "The reply quotes a test run.",
       proof: { firedCorrections: 2, corrections: 3, firedOrdinary: 1, ordinary: 43 },
     });
 
-    await runRule(["list"]);
+    await runRule(["list", "--all"]);
     const out = printed.join("\n");
+    expect(out).toContain("trigger (reply): tests? pass");
     expect(out).toContain("check: The reply quotes a test run.");
     expect(out).toContain("proof: fired on 2/3 corrections, 1/43 ordinary turns");
   });
@@ -143,29 +123,54 @@ describe("pal cli rule list", () => {
 });
 
 describe("pal cli rule approve / deny", () => {
-  test("approve turns the draft into an approved rule", async () => {
-    const rule = seed("Claiming work is finished");
+  test.each(["approve", "opinion"])(
+    "%s makes the draft an opinion and says where it applies",
+    async (command) => {
+      const everywhere = seed("Claiming work is finished");
+      const inShop = seed("Naming a file", { project: "shop" });
 
-    expect(await runRule(["approve", rule.id])).toBe(0);
-    expect(readRules()[0].status).toBe("approved");
+      expect(await runRule([command, everywhere.id])).toBe(0);
+      expect(await runRule([command, inShop.id])).toBe(0);
+      expect(printed.map((text) => text.split("\n")[0])).toEqual([
+        `Rule ${everywhere.id} approved, applies everywhere: Claiming work is finished`,
+        `Rule ${inShop.id} approved, applies in project shop only: Naming a file`,
+      ]);
+      expect(readRules().filter(isOpinion)).toHaveLength(2);
+    }
+  );
+
+  test("approve says when an opinion already says it, and keeps the one", async () => {
+    await runRule([
+      "add-opinion",
+      "--when",
+      "Naming a file",
+      "--steering",
+      "Show the evidence.",
+    ]);
+    const [{ id: saved }] = readRules();
+    const { id } = seed("Naming a file");
+    printed = [];
+
+    expect(await runRule(["approve", id])).toBe(0);
+    expect(printed.join("\n").split("\n").slice(0, 3)).toEqual([
+      `Draft ${id} says what an opinion already says, so it adds none.`,
+      `Rule ${saved} was already saved, applies everywhere: Naming a file`,
+      expect.stringMatching(/^Standing rules per session: 1 \(about \d+ tokens\)/),
+    ]);
+    expect(readRules().map((r) => r.id)).toEqual([saved]);
   });
 
-  test("a widening names its rule, and approving it says the rule's trigger changed", async () => {
-    const rule = seed("Claiming work is finished");
-    await runRule(["approve", rule.id]);
-    const widening = addDraft({
-      ...rule,
-      trigger: { side: "reply", pattern: "done|finished" },
-      widens: rule.id,
-    });
+  test("a lapsed draft leaves the list, and --all shows it with both answers", async () => {
+    const draft = seed("Claiming work is finished");
+    lapseDraft(draft);
 
     await runRule(["list"]);
-    expect(printed.join("\n")).toContain(`widens: ${rule.id}`);
-
-    expect(await runRule(["approve", widening.id])).toBe(0);
-    expect(printed.at(-1)).toBe(
-      `Rule ${rule.id} now triggers on: done|finished (widened by ${widening.id})`
-    );
+    expect(printed.join("\n")).toStartWith("No drafts waiting.");
+    printed = [];
+    await runRule(["list", "--all"]);
+    const lines = printed.join("\n").split("\n");
+    expect(lines).toContain(`${draft.id}  [lapsed]  Claiming work is finished`);
+    expect(lines).toContain(`  accept: pal cli rule approve ${draft.id}`);
   });
 
   test("deny records the denial", async () => {
@@ -195,16 +200,6 @@ describe("pal cli rule opinions", () => {
     "--steering",
     "Treat the current setup as a choice.",
   ];
-
-  test("opinion keeps a draft as an opinion", async () => {
-    const rule = seed("Claiming work is finished");
-
-    expect(await runRule(["opinion", rule.id])).toBe(0);
-    expect(printed.at(-1)).toBe(
-      `Rule ${rule.id} kept as an opinion: Claiming work is finished`
-    );
-    expect(readRules()[0]).toMatchObject({ status: "approved", delivery: "always" });
-  });
 
   test("add-opinion stores an approved opinion, and list --all shows its effect", async () => {
     expect(

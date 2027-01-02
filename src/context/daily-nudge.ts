@@ -6,6 +6,7 @@ import { localDay } from "../core/wall-clock";
 import { loadEntityReviewNudge } from "../knowledge/entity-review";
 import { loadAnalyzeNudge } from "../opinions/analyze-nudge";
 import { loadReactionAuditNudge } from "../opinions/reaction-audit";
+import { draftReminders } from "./draft-reminders";
 
 type ShownOn = Record<string, string>;
 
@@ -79,10 +80,12 @@ export function acknowledgeMentioned(reply: string, now: Date = new Date()): voi
 }
 
 export function dueNudgeSections(now: Date = new Date()): string[] {
-  return dueNudges()
+  const nudges = dueNudges()
     .filter(isSwitchedOn)
-    .map((nudge) => pendingToday(nudge.key, nudge.load(), now))
+    .map(({ key, load }) => pendingToday(key, load(), now))
     .filter(Boolean);
+
+  return [...nudges, ...draftReminders(now)];
 }
 
 export function dueNudgeReminder(now: Date = new Date()): string | null {

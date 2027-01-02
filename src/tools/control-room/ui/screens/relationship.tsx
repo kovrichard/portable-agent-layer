@@ -1,12 +1,7 @@
 import { useState } from "react";
 import type { AdaptationRule, TriggerProof } from "../../../../opinions/adaptation-rules";
 import type { OpinionEffect } from "../../../../opinions/correction-rates";
-import type {
-  ActiveRule,
-  PageDecision,
-  PipelineCandidate,
-  RelationshipView,
-} from "../../relationship";
+import type { ActiveRule, PageDecision, RelationshipView } from "../../relationship";
 import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { clock } from "../format";
@@ -16,8 +11,8 @@ import { decideRule } from "../lib/write";
 
 const REACTIONS = ["approved", "follow-up", "new-topic", "corrected", "repeated"];
 
-function proofLine(proof: TriggerProof | undefined): string {
-  if (!proof) return "not proven";
+function proofLine(proof: TriggerProof | undefined): string | undefined {
+  if (!proof) return undefined;
 
   return `fired on ${proof.firedCorrections}/${proof.corrections} corrections, ${proof.firedOrdinary}/${proof.ordinary} ordinary turns`;
 }
@@ -64,14 +59,6 @@ function Evidence({ items }: { items: string[] }) {
   );
 }
 
-function replacedTrigger(rule: AdaptationRule, active: ActiveRule[]): string | undefined {
-  if (!rule.widens) return undefined;
-  const target = active.find((r) => r.id === rule.widens);
-  if (!target?.trigger) return `the trigger of rule ${rule.widens}`;
-
-  return `/${target.trigger.pattern}/i`;
-}
-
 function useDecision(id: string, onDecided: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,31 +85,17 @@ function Refusal({ error }: { error: string | null }) {
   );
 }
 
-function offeredDecisions(rule: AdaptationRule): [PageDecision, string][] {
-  if (rule.widens) return [["approved", "Approve"]];
-  const asOpinion: [PageDecision, string] = ["opinion", "Keep as opinion"];
+const scopeLine = ({ project }: AdaptationRule) =>
+  project ? `project ${project}` : "everywhere";
 
-  if (rule.offer === "opinion-only") return [asOpinion];
-
-  return [["approved", "Approve as rule"], asOpinion];
+function countLine({ draftedFrom }: AdaptationRule): string | undefined {
+  return (
+    draftedFrom &&
+    `${draftedFrom.cited} of the newest ${draftedFrom.shown} corrections of its kind`
+  );
 }
 
-function offerLine(rule: AdaptationRule): string | undefined {
-  if (rule.offer !== "opinion-only") return undefined;
-  const why = rule.trigger ? "the trigger did not prove" : "no trigger";
-
-  return `${why}; keep it as an opinion or deny it`;
-}
-
-function Draft({
-  rule,
-  active,
-  onDecided,
-}: {
-  rule: AdaptationRule;
-  active: ActiveRule[];
-  onDecided: () => void;
-}) {
+function Draft({ rule, onDecided }: { rule: AdaptationRule; onDecided: () => void }) {
   const { error, busy, decide } = useDecision(rule.id, onDecided);
 
   return (
@@ -130,25 +103,18 @@ function Draft({
       <div className="font-heading text-[15px] font-semibold">{rule.when}</div>
       <Facts
         rows={[
-          ["replaces", replacedTrigger(rule, active)],
-          ...ruleFacts(rule),
+          ["steering", rule.steering],
+          ["scope", scopeLine(rule)],
           ["kind", rule.kind],
-          ["offer", offerLine(rule)],
+          ["drafted from", countLine(rule)],
         ]}
       />
       <Evidence items={rule.evidence} />
       <Refusal error={error} />
       <div className="flex flex-wrap gap-3">
-        {offeredDecisions(rule).map(([decision, label], i) => (
-          <Button
-            key={decision}
-            variant={i === 0 ? "primary" : undefined}
-            disabled={busy}
-            onClick={() => decide(decision)}
-          >
-            {label}
-          </Button>
-        ))}
+        <Button variant="primary" disabled={busy} onClick={() => decide("approved")}>
+          Approve
+        </Button>
         <Button disabled={busy} onClick={() => decide("denied")}>
           Deny
         </Button>
@@ -190,11 +156,7 @@ function Active({ rule, onDecided }: { rule: ActiveRule; onDecided: () => void }
     <div className="flex flex-col gap-2 border-t border-divider py-3 first:border-t-0">
       <div className="font-heading text-[15px] font-semibold">{rule.when}</div>
       <Facts
-        rows={[
-          ...ruleFacts(rule),
-          ["scope", rule.project ? `project ${rule.project}` : "everywhere"],
-          ...effectRows(rule),
-        ]}
+        rows={[...ruleFacts(rule), ["scope", scopeLine(rule)], ...effectRows(rule)]}
       />
       <Refusal error={error} />
       <div>
@@ -252,33 +214,6 @@ function LastDays({ view }: { view: RelationshipView }) {
   );
 }
 
-function pipelineLine(candidate: PipelineCandidate): string {
-  if (candidate.verdict === "waiting")
-    return `needs ${candidate.ordinaryNeeded} more ordinary turns`;
-
-  return `failed · ${proofLine(candidate.proof)}`;
-}
-
-function Pipeline({ candidates }: { candidates: PipelineCandidate[] }) {
-  return (
-    <Panel title="In the pipeline">
-      {candidates.length === 0 ? (
-        <Empty>Nothing being proven.</Empty>
-      ) : (
-        candidates.map((candidate) => (
-          <div
-            key={candidate.id}
-            className="flex flex-col gap-1 border-t border-divider py-2.5 text-[12.5px] first:border-t-0"
-          >
-            <span className="font-semibold">{candidate.when}</span>
-            <span className="text-neutral-700">{pipelineLine(candidate)}</span>
-          </div>
-        ))
-      )}
-    </Panel>
-  );
-}
-
 function Denied({ rules }: { rules: AdaptationRule[] }) {
   if (rules.length === 0) return null;
 
@@ -305,7 +240,7 @@ export function Relationship() {
   const [version, setVersion] = useState(0);
   const view = useLoaded<RelationshipView>(`/api/relationship?v=${version}`);
   if (view.state !== "ready") return <Pending value={view} />;
-  const { drafts, active, denied, pipeline } = view.data;
+  const { drafts, active, denied } = view.data;
   const reload = () => setVersion(version + 1);
 
   return (
@@ -314,9 +249,7 @@ export function Relationship() {
         {drafts.length === 0 ? (
           <Empty>No rule draft waits for a decision.</Empty>
         ) : (
-          drafts.map((rule) => (
-            <Draft key={rule.id} rule={rule} active={active} onDecided={reload} />
-          ))
+          drafts.map((rule) => <Draft key={rule.id} rule={rule} onDecided={reload} />)
         )}
       </Panel>
       <Panel title="Active rules">
@@ -327,7 +260,6 @@ export function Relationship() {
         )}
       </Panel>
       <LastDays view={view.data} />
-      <Pipeline candidates={pipeline} />
       <Denied rules={denied} />
     </div>
   );

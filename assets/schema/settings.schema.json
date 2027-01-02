@@ -103,7 +103,7 @@
         "adaptationRules": {
           "type": "boolean",
           "default": true,
-          "description": "Let the rules you approved from your past corrections steer the agent: a rule triggered by your prompt is injected before the agent answers, and a reply that matches a rule's trigger is sent back to the agent once at stop. Each firing is logged to records/rule-events/rule-events.jsonl. Set false to switch every rule off. Reply-side rules do not run on Cursor, whose stop payload carries no reply text, or on opencode, whose plugin does not run the stop check."
+          "description": "Let the rules you approved from your past corrections steer the agent: a rule triggered by your prompt is injected before the agent answers, and a reply that matches a rule's trigger is sent back to the agent once at stop. Each firing is logged to records/rule-events/rule-events.jsonl. Also let PAL draft a rule, one call on the medium tier, when one kind of mistake keeps coming back, and tell you about it until you answer or it lapses. Set false to switch these rules and the drafting off; opinions keep steering. Reply-side rules do not run on Cursor, whose stop payload carries no reply text, or on opencode, whose plugin does not run the stop check."
         },
         "entityCards": {
           "type": "boolean",

@@ -10,7 +10,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ensureDir, paths } from "../../core/paths";
-import { readRules } from "../../opinions/adaptation-rules";
+import { waitingDrafts } from "../../opinions/adaptation-rules";
+import { withCurrentProject } from "../../progress/project-names";
 import { readAllProjects } from "../../progress/projects";
 import { queryLedger } from "../ledger/query";
 import { displayTarget } from "../ledger/view";
@@ -124,8 +125,8 @@ function unranked(): AttentionItem[] {
 }
 
 function ruleDrafts(): AttentionItem[] {
-  return readRules()
-    .filter((rule) => rule.status === "draft")
+  return waitingDrafts()
+    .map(withCurrentProject)
     .map((rule) => ({
       id: `rule:${rule.id}`,
       source: "rules" as const,
@@ -133,7 +134,7 @@ function ruleDrafts(): AttentionItem[] {
       title: `Rule draft waiting: ${rule.when}`,
       detail: rule.steering,
       at: rule.createdAt,
-      project: null,
+      project: rule.project ?? null,
       href: "/relationship",
       read: false,
     }));

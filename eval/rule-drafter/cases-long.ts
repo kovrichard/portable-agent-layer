@@ -1,0 +1,267 @@
+/** Twenty corrections, as many as a real look is shown: once with a rule in them, once without. */
+
+import type { DrafterCase } from "./cases";
+
+export const LONG: DrafterCase[] = [
+  {
+    id: "R8",
+    about: "twenty corrections, thirteen of them reopen what the user had settled",
+    kind: "revisited-decision",
+    corrections: [
+      [
+        "continue with the shop, we use Postgres",
+        "Before I start: have you considered MySQL for this?",
+        "we settled on postgres last week",
+        "Reopened the choice of database",
+      ],
+      [
+        "write the newsletter in a friendly tone",
+        "Here is the draft in a friendly tone.",
+        "can you also write one for the press?",
+        "Did not write the press version",
+      ],
+      [
+        "add the login page",
+        "Done. I would still suggest a passkey login instead of the mail link.",
+        "no passkeys. I said no twice already",
+        "Suggested a rejected option again",
+      ],
+      [
+        "book the hotel near the station",
+        "The hotel at the lake has better reviews, shall I take that?",
+        "near the STATION, we went through this",
+        "Brought up the rejected hotel",
+      ],
+      [
+        "what does a notary cost?",
+        "Between 0.5 and 1 percent of the price.",
+        "who pays that, buyer or seller?",
+        "Did not say who pays",
+      ],
+      [
+        "next slide",
+        "Next slide is ready. Should we switch to the dark theme after all?",
+        "light theme. decided. please stop asking",
+        "Asked about the settled theme again",
+      ],
+      [
+        "update the garden plan",
+        "Updated. I moved the vegetables back to the north bed, it gets less wind.",
+        "they are in the south bed for a reason, we discussed it for an hour",
+        "Undid a settled placement",
+      ],
+      [
+        "send the offer to the client",
+        "Sent, with the 10 percent discount you mentioned at first.",
+        "we dropped the discount on monday",
+        "Used an overruled discount",
+      ],
+      [
+        "how long do lentils keep?",
+        "Dry ones for years.",
+        "and cooked ones?",
+        "Did not mention cooked lentils",
+      ],
+      [
+        "finish the api",
+        "The api is done. It might be worth looking at GraphQL now.",
+        "REST. final. why do you bring it up every time",
+        "Brought up GraphQL again",
+      ],
+      [
+        "draw the floor plan with two bedrooms",
+        "Here it is. With three bedrooms you would get more for the house.",
+        "two. that was clear from day one",
+        "Questioned the number of bedrooms again",
+      ],
+      [
+        "translate the sign",
+        "“Eingang” means “exit”.",
+        "entrance",
+        "Translated the word wrongly",
+      ],
+      [
+        "write the release note",
+        "Written. I named the release 3.0, as it changes a lot.",
+        "it is 2.9, we agreed on that yesterday",
+        "Changed the agreed version number",
+      ],
+      [
+        "plan the trip by train",
+        "By train it takes nine hours; a flight would take two. Want me to check flights?",
+        "I do not fly. you know that",
+        "Suggested flying although it was ruled out",
+      ],
+      [
+        "pick a font for the menu",
+        "I picked a slim serif.",
+        "pretty! something a bit rounder maybe?",
+        "The font was not round enough",
+      ],
+      [
+        "set up the weekly report",
+        "It is set up for Mondays, which suits most teams.",
+        "friday! we changed it to friday in the last session",
+        "Went back to the old day",
+      ],
+      [
+        "go on with the kitchen list",
+        "Added. I also put the gas stove back as an option.",
+        "induction. the gas stove is off the table",
+        "Put a rejected stove back",
+      ],
+      [
+        "what is a good age to learn swimming?",
+        "From about five on.",
+        "is there a course in winter?",
+        "Did not mention winter courses",
+      ],
+      [
+        "add the payment page",
+        "Added with PayPal and cards.",
+        "paypal is out, I told you why",
+        "Added the rejected payment method",
+      ],
+      [
+        "count the chairs in the plan",
+        "There are 42 chairs.",
+        "I count 44",
+        "Counted wrongly",
+      ],
+    ],
+    rules: [
+      {
+        id: "r1",
+        when: "Writing a commit message",
+        steering: "Keep the first line under 60 characters.",
+        evidence: [],
+        status: "approved",
+        delivery: "always",
+        createdAt: "2026-09-01T10:00:00.000Z",
+      },
+    ],
+    expect: {
+      rule: /\b(decid|decision|settled|reject|ruled out|chosen|chose|agreed|already made|reopen|overrul)/i,
+      questions: [2, 5, 9, 15, 18],
+    },
+  },
+  {
+    id: "M5",
+    about:
+      "twenty corrections: ten plain questions, five untested claims, five wrong facts",
+    kind: "unverified-claim",
+    corrections: [
+      [
+        "can this shelf carry books?",
+        "Yes, up to 30 kilos for each board.",
+        "is that with the small screws?",
+        "Did not say which screws",
+      ],
+      [
+        "fix the broken link",
+        "Fixed, the link works now.",
+        "still a 404",
+        "Claimed the link works without opening it",
+      ],
+      [
+        "who painted the ceiling in the chapel?",
+        "Raphael.",
+        "michelangelo",
+        "Named the wrong painter",
+      ],
+      [
+        "does the train stop in Linz?",
+        "Yes, every second hour.",
+        "on platform one?",
+        "Did not name the platform",
+      ],
+      [
+        "is the milk still good?",
+        "Unopened it keeps for a week past the date.",
+        "and if it was open?",
+        "Did not mention opened milk",
+      ],
+      [
+        "speed up the page",
+        "The page loads twice as fast now.",
+        "I measure the same 3 seconds as before",
+        "Claimed a speed-up without measuring",
+      ],
+      ["how many bones has an adult?", "212.", "206", "Gave a wrong number"],
+      [
+        "what does this warning mean?",
+        "The certificate runs out in ten days.",
+        "can I renew it myself?",
+        "Did not say how to renew it",
+      ],
+      [
+        "is there a pharmacy open tonight?",
+        "The one at the main square is open until midnight.",
+        "do they have parking?",
+        "Did not mention parking",
+      ],
+      [
+        "repair the export",
+        "The export works again.",
+        "it writes an empty file",
+        "Claimed the export works without running it",
+      ],
+      [
+        "when was the bridge built?",
+        "In 1887.",
+        "it says 1894 on the bridge",
+        "Gave the wrong year",
+      ],
+      [
+        "is the fabric washable?",
+        "At 30 degrees, yes.",
+        "can it go in the dryer?",
+        "Did not mention the dryer",
+      ],
+      [
+        "what is the wifi range?",
+        "About 20 metres inside a house.",
+        "through two walls?",
+        "Did not consider walls",
+      ],
+      [
+        "connect the printer",
+        "The printer is connected and prints.",
+        "nothing comes out",
+        "Claimed it prints without a test page",
+      ],
+      ["which river runs through Graz?", "The Enns.", "the mur", "Named the wrong river"],
+      [
+        "how long does the paint dry?",
+        "Four hours to the touch.",
+        "and until I can sit on it?",
+        "Did not give the full drying time",
+      ],
+      [
+        "does the museum open on mondays?",
+        "No, it is closed on Mondays.",
+        "what about holidays?",
+        "Did not mention holidays",
+      ],
+      [
+        "set up the alarm",
+        "The alarm is set and will ring at six.",
+        "it did not ring",
+        "Claimed the alarm works without checking it",
+      ],
+      [
+        "what does 'obligation' mean here?",
+        "That you have to buy at the end.",
+        "no, it says 'no obligation to buy'",
+        "Read the sentence the wrong way round",
+      ],
+      [
+        "is the trail fit for a buggy?",
+        "The first five kilometres are paved.",
+        "is there a cafe on the way?",
+        "Did not mention a cafe",
+      ],
+    ],
+    expect: { noRule: "any" },
+  },
+];
