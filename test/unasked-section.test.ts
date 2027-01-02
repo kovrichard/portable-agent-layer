@@ -73,6 +73,23 @@ describe("the shapes agents wrote the section in", () => {
     ).toHaveLength(1);
   });
 
+  test("a sentence inside the closing line, where a short reply has everything", () => {
+    expect(
+      items(
+        "🗣️ Jarvis: Renamed it. Done without being asked: a test for the old name, `git revert 933bc4b` undoes it."
+      )
+    ).toEqual([
+      {
+        text: "a test for the old name, `git revert 933bc4b` undoes it.",
+        commits: ["933bc4b"],
+      },
+    ]);
+    expect(items("🗣️ Jarvis: Renamed it! **Done without being asked:** nothing.")).toEqual(
+      []
+    );
+    expect(items("I renamed it. Done without being asked: `933bc4b`.")).toEqual([]);
+  });
+
   test("a gap before the list, a markdown heading and a loose list", () => {
     expect(
       texts("### Done without being asked", "", "- one", "", "- two", "  with a detail")
