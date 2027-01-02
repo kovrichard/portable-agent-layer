@@ -17,7 +17,16 @@ function hookNote(footprint: Footprint): string {
   if (footprint.hookSince === null)
     return "  Hook output is recorded from this version on; no hook runs measured yet.";
 
-  return `  Hook output measured over ${count(footprint.hookSessions)} sessions since ${footprint.hookSince}.`;
+  return `  Hook output measured over ${count(footprint.hookSessions)} sessions since ${footprint.hookSince}: only the text the model reads.`;
+}
+
+function leftOutNote({ leftOut }: Footprint): string[] {
+  if (leftOut.length === 0) return [];
+  const hooks = leftOut.map(({ hook, runs }) => `${hook} ${count(runs)}`).join(", ");
+
+  return [
+    `  Left out: older runs that do not say how much of their output that was (${hooks}).`,
+  ];
 }
 
 export interface MachineFootprint {
@@ -47,6 +56,7 @@ export function footprintLines(footprint: Footprint, days: number): string[] {
     `  ${numbers(total)}  Total`,
     "",
     hookNote(footprint),
+    ...leftOutNote(footprint),
     `  ~tokens is chars / ${CHARS_PER_TOKEN}. The agent resends all of it on every later turn.`,
   ];
 }

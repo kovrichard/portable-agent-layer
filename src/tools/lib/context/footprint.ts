@@ -19,10 +19,17 @@ export interface FootprintRow {
   note: string;
 }
 
+/** A hook's older runs, which do not say how much of their output the model read. */
+interface LeftOut {
+  hook: string;
+  runs: number;
+}
+
 export interface Footprint {
   rows: FootprintRow[];
   hookSessions: number;
   hookSince: string | null;
+  leftOut: LeftOut[];
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -90,7 +97,7 @@ function hookRows(hours: HookHour[], sessions: number): FootprintRow[] {
   const byLabel = Map.groupBy(hours, hookLabel);
 
   return [...byLabel].flatMap(([source, group]) => {
-    const chars = total(group, (h) => h.outputChars);
+    const chars = total(group, (h) => h.contextChars);
     const runs = total(group, (h) => h.runs);
 
     if (chars === 0) return [];
@@ -103,6 +110,13 @@ function hookRows(hours: HookHour[], sessions: number): FootprintRow[] {
       },
     ];
   });
+}
+
+function leftOutRuns(hours: HookHour[]): LeftOut[] {
+  return [...Map.groupBy(hours, (hour) => String(hour.hook))]
+    .map(([hook, group]) => ({ hook, runs: total(group, (h) => h.leftOut) }))
+    .filter(({ runs }) => runs > 0)
+    .sort((a, b) => b.runs - a.runs);
 }
 
 export function contextFootprint(silver: SilverRow[], listings: Listing[]): Footprint {
@@ -119,5 +133,6 @@ export function contextFootprint(silver: SilverRow[], listings: Listing[]): Foot
     rows: rows.sort((a, b) => b.charsPerSession - a.charsPerSession),
     hookSessions,
     hookSince: first === undefined ? null : localDay(new Date(first.ts)),
+    leftOut: leftOutRuns(runs),
   };
 }

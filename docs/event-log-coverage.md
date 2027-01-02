@@ -41,7 +41,14 @@ opencode does both in-process.
 `hook_run` is one event per PAL hook process, written on exit: the entry's name,
 the hook event and session from its payload, the exit code, and the milliseconds
 since the process started, so start-up and module loading count. `hook_timing`
-times the handlers inside the prompt and stop hooks only.
+times the handlers inside the prompt and stop hooks only. `outputChars` is all a
+hook printed; `contextChars` is the part of it the agent hands to its model, by
+that agent's hook documentation (`src/core/hook-model-text.ts`): added context, a
+block's reason, and plain text at a session start or a prompt. An order to the
+program, such as the command `rtk` swaps in, is output but not context. Runs
+recorded before `contextChars` existed count in `pal cli context` only where the
+event's one known reply shape says how much was context; the others are left out
+and named there.
 
 A tool that throws in opencode never reaches `tool.execute.after`; its message
 part turning to `error` is the only trace, and a call the user rejected there is

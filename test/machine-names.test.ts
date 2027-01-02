@@ -293,7 +293,7 @@ describe("pal cli silver", () => {
         "calibration-labels — Every calibration answer the user gave or undid (all of bronze)",
         "compaction-near — Every time the shadow rule judged a compaction close, with the window it used (all of bronze)",
         "compactions — When each session's context was compacted, what triggered it and how full it was (all of bronze)",
-        "context-footprint — What each session start injected, and each hook's runs and printed characters per session and hour (all of bronze)",
+        "context-footprint — What each session start injected, and each hook's runs and the characters of them the model read, per session and hour (all of bronze)",
         "context-injections — The context PAL injected into each session, in characters per tier (all of bronze)",
         "deadline-runs — Each step of a time box or unattended run, with the minutes left at it (all of bronze)",
         "doctor-runs — Every doctor run, with the checks that failed or warned (all of bronze)",

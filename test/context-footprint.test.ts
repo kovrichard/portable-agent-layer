@@ -30,14 +30,33 @@ const footprintOf = (events: LoggedEvent[], listings: Listing[]) =>
 const hookRun = (
   session: string | null,
   hook: string,
-  outputChars: number | undefined,
+  contextChars: number | undefined,
   part?: string,
   ts = "2026-06-02T10:00:00.000Z"
 ) =>
   event(
     "hook_run",
-    { hook, event: "UserPromptSubmit", part: part ?? null, outputChars },
+    {
+      hook,
+      event: "UserPromptSubmit",
+      part: part ?? null,
+      outputChars: contextChars === undefined ? undefined : contextChars + 1000,
+      contextChars,
+    },
     { session, ts }
+  );
+
+/** A run recorded before PAL kept the model's share of a hook's output. */
+const oldRun = (
+  hook: string,
+  hookEvent: string,
+  outputChars: number,
+  runtime = "claude"
+) =>
+  event(
+    "hook_run",
+    { hook, event: hookEvent, part: null, outputChars },
+    { session: "old", runtime, ts: "2026-06-02T10:00:00.000Z" }
   );
 
 const injected = (session: string) =>
@@ -91,6 +110,59 @@ describe("the context footprint", () => {
         source: "UserPromptSubmit hook SkillGuard",
         charsPerSession: 10,
         note: "0.5 runs, 20 chars each",
+      },
+    ]);
+  });
+
+  test("a hook that only steers the agent's program adds nothing", () => {
+    const footprint = footprintOf([hookRun("a", "RtkWrap", 0)], []);
+
+    expect(footprint.rows).toEqual([]);
+    expect(footprint.leftOut).toEqual([]);
+  });
+
+  test("an older run counts where its whole output was context, and is left out where that is unknown", () => {
+    const footprint = footprintOf(
+      [
+        oldRun("UserPromptOrchestrator", "UserPromptSubmit", 600),
+        oldRun("RtkWrap", "PreToolUse", 130),
+        oldRun("RtkWrap", "PreToolUse", 150),
+        oldRun("RtkWrap", "PreToolUse", 0),
+        oldRun("RtkWrap", "preToolUse", 3, "cursor"),
+        oldRun("StopOrchestrator", "Stop", 11),
+      ],
+      []
+    );
+
+    expect(footprint.rows).toEqual([
+      {
+        source: "UserPromptSubmit hook UserPromptOrchestrator",
+        charsPerSession: 600,
+        note: "1 runs, 600 chars each",
+      },
+    ]);
+    expect(footprint.leftOut).toEqual([
+      { hook: "RtkWrap", runs: 3 },
+      { hook: "StopOrchestrator", runs: 1 },
+    ]);
+  });
+
+  test("a hook's average is over the runs whose share is known", () => {
+    const stop = { event: "Stop" };
+    const footprint = footprintOf(
+      [
+        oldRun("StopOrchestrator", "Stop", 900),
+        { ...hookRun("old", "StopOrchestrator", 40), ...stop },
+        { ...hookRun("old", "StopOrchestrator", 20), ...stop },
+      ],
+      []
+    );
+
+    expect(footprint.rows).toEqual([
+      {
+        source: "Stop hook StopOrchestrator",
+        charsPerSession: 60,
+        note: "2 runs, 30 chars each",
       },
     ]);
   });
@@ -191,7 +263,7 @@ describe("the context-footprint silver table", () => {
     const rows = contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"));
     forgetSilver("context-footprint");
     expect(contextFootprintSince(new Date("2026-06-01T00:00:00.000Z"))).toEqual(rows);
-    expect(rows.map((r) => [r.ts, "runs" in r && r.runs, r.outputChars])).toEqual([
+    expect(rows.map((r) => [r.ts, "runs" in r && r.runs, r.contextChars])).toEqual([
       ["2026-06-02T10:00:00.000Z", 2, 150],
       ["2026-06-02T11:00:00.000Z", 1, 7],
     ]);
@@ -242,6 +314,7 @@ describe("the context footprint as printed", () => {
       ],
       hookSessions: 3,
       hookSince: "2026-06-02",
+      leftOut: [],
     };
 
     expect(footprintLines(footprint, 7)).toEqual([
@@ -250,13 +323,37 @@ describe("the context footprint as printed", () => {
       "       1,000       250  Skill listing  (2 skills, sized today)",
       "       1,000       250  Total",
       "",
-      "  Hook output measured over 3 sessions since 2026-06-02.",
+      "  Hook output measured over 3 sessions since 2026-06-02: only the text the model reads.",
+      "  ~tokens is chars / 4. The agent resends all of it on every later turn.",
+    ]);
+  });
+
+  test("names the hooks whose older runs are left out, most runs first", () => {
+    const lines = footprintLines(
+      {
+        rows: [],
+        hookSessions: 3,
+        hookSince: "2026-06-02",
+        leftOut: [
+          { hook: "RtkWrap", runs: 1200 },
+          { hook: "StopOrchestrator", runs: 7 },
+        ],
+      },
+      30
+    );
+
+    expect(lines.slice(-3)).toEqual([
+      "  Hook output measured over 3 sessions since 2026-06-02: only the text the model reads.",
+      "  Left out: older runs that do not say how much of their output that was (RtkWrap 1,200, StopOrchestrator 7).",
       "  ~tokens is chars / 4. The agent resends all of it on every later turn.",
     ]);
   });
 
   test("says when no hook output is measured yet", () => {
-    const lines = footprintLines({ rows: [], hookSessions: 0, hookSince: null }, 30);
+    const lines = footprintLines(
+      { rows: [], hookSessions: 0, hookSince: null, leftOut: [] },
+      30
+    );
 
     expect(lines.at(-2)).toBe(
       "  Hook output is recorded from this version on; no hook runs measured yet."
