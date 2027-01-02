@@ -121,7 +121,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|NotebookEdit|WebSearch|WebFetch|AskUserQuestion|Agent|Task|Workflow",
+        "matcher": "Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|WebSearch|WebFetch|AskUserQuestion|Agent|Task|Workflow",
         "hooks": [
           {
             "type": "command",

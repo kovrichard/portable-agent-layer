@@ -6,6 +6,7 @@
 import { lstatSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { COMMAND_PREFIX } from "../core/command-prefix";
+import { logError } from "../core/log";
 import { MODES } from "../core/modes";
 import { palHome, platform } from "../core/paths";
 import { guardHookBypass } from "../incubator/shield";
@@ -326,8 +327,16 @@ const changesItsOwnLevel = (segment: string): boolean => CHANGES_A_LEVEL.test(se
 const HOOKS_ARE_NEVER_SKIPPED =
   "Git hooks are never skipped. Fix what the failing hook reports and run the command again without the skip. If skipping is really what is needed, the user can run the command themselves";
 
-const hookSkipReason = (command: string) =>
-  guardHookBypass(command) ? HOOKS_ARE_NEVER_SKIPPED : null;
+/** opencode refuses a call whose check throws, so a fault in this one lets the command through. */
+function hookSkipReason(command: string): string | null {
+  try {
+    return guardHookBypass(command) ? HOOKS_ARE_NEVER_SKIPPED : null;
+  } catch (err) {
+    logError("security:hook-skips", err);
+
+    return null;
+  }
+}
 
 /** Check a bash command against blocked patterns. Returns reason string or null. */
 export function checkBashCommand(fullCommand: string): string | null {

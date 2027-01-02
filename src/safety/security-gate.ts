@@ -44,6 +44,7 @@ export interface GateRefusal {
 const SHELL_TOOLS = [
   "bash",
   "shell",
+  "monitor",
   "powershell",
   "local_shell",
   "runinterminal",

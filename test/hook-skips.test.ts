@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import * as log from "../src/core/log";
 import { reload } from "../src/core/settings";
+import * as shield from "../src/incubator/shield";
 import { guardHookBypass } from "../src/incubator/shield";
+import { checkBashCommand } from "../src/safety/security";
 import { decideRefusal } from "../src/safety/security-gate";
 import { freshTestDir } from "./lib/test-home";
 
@@ -67,15 +71,73 @@ describe("an environment that tells the hook managers to stand down", () => {
     "SKIP=lint,test git commit -m x",
     "env HUSKY=0 git commit -m x",
     "sudo SKIP=biome git push",
-    "export HUSKY=0",
+    "export HUSKY=0; git push",
     "export PATH=/x HUSKY_SKIP_HOOKS=true; git commit",
   ])("%s", (command) => {
     expect(ruleOf(command)).toBe("skip-env");
   });
 });
 
+describe("the forms an agent types by habit", () => {
+  test.each([
+    ["git commit -m x \\\n  --no-verify", "no-verify"],
+    ["git commit -m x \\\r\n  --no-verify", "no-verify"],
+    ["git commit --no-veri -m x", "no-verify"],
+    ["git push --no-verif", "no-verify"],
+    ["timeout 60 git push --no-verify", "no-verify"],
+    ["timeout -k 5 1.5m git push --no-verify", "no-verify"],
+    ["nice -n 5 git commit -n", "no-verify"],
+    ["if bun test; then git commit --no-verify -m x; fi", "no-verify"],
+    ["for f in a b; do git commit -n -m $f; done", "no-verify"],
+    ["! git push --no-verify", "no-verify"],
+    ["{ git push --no-verify; }", "no-verify"],
+    ["git.exe commit --no-verify", "no-verify"],
+    ["git am -n < x.patch", "no-verify"],
+    ["git merge --no-verify topic", "no-verify"],
+    [`git commit -m "say \\"no\\"" --no-verify`, "no-verify"],
+    ["git commit -m 'don'\\''t' -n", "no-verify"],
+    ["export SKIP=lint; git commit -m x", "skip-env"],
+    ["$env:HUSKY=0; git commit -m x", "skip-env"],
+    ['$env:HUSKY = "0"; git push', "skip-env"],
+    ["LEFTHOOK=0 git commit -m x", "skip-env"],
+    [
+      "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit",
+      "hooks-path",
+    ],
+  ])("%s", (command, rule) => {
+    expect(String(ruleOf(command))).toBe(rule);
+  });
+});
+
+test("a long line full of << is judged at once", () => {
+  const line = `echo '${"cout << x << y << endl; ".repeat(4_000)}' > a.cpp`;
+  const startedAt = performance.now();
+
+  expect(guardHookBypass(line)).toBeNull();
+  expect(guardHookBypass(`${"cat <<A <<B\n".repeat(4_000)}`)).toBeNull();
+  expect(guardHookBypass(`git commit -m "${'\\"'.repeat(50_000)}"`)).toBeNull();
+  expect(performance.now() - startedAt).toBeLessThan(1_000);
+});
+
 describe("look-alikes leave the guard quiet", () => {
   test.each([
+    `git commit -m "fix: say \\"no\\" to --no-verify in hooks"`,
+    "git commit -m 'fix: don'\\''t pass -n to head'",
+    `git commit --message="use --no-verify never"`,
+    `git commit -m"use -n never"`,
+    `git commit -m "x" # hooks run, no --no-verify`,
+    "# git commit --no-verify\ngit commit -m x",
+    `git grep "--no-verify"`,
+    "git log -S --no-verify",
+    "export SKIP=1; bun test",
+    "export HUSKY=0",
+    "git commit -m x; export HUSKY=0; bun install",
+    "git -c core.hooksPath=/dev/null clone https://example.com/a.git",
+    "git commit -m @'\nit's why\ngit commit -n\n'@",
+    "git merge -n topic",
+    "git rebase -n main",
+    "git commit -m x#1 -a",
+    "cat <<EOF\nno end; git status",
     "git log -n 5",
     "git log --oneline -n 3",
     "git push -n origin main",
@@ -136,6 +198,29 @@ describe("the pre-tool gate", () => {
   ])("refuses %s, in the wrapped and the flat shape", (command) => {
     for (const input of [call("Bash", { command }), { command }])
       expect(decideRefusal(input, "/work")?.command).toBe(command);
+  });
+
+  test.each(["PowerShell", "Monitor"])("covers Claude Code's %s tool too", (tool) => {
+    const command = "git push --no-verify";
+    const settings = readFileSync("assets/templates/settings.claude.json", "utf-8");
+    const gate = JSON.parse(settings).hooks.PreToolUse.find((entry: object) =>
+      JSON.stringify(entry).includes("SecurityValidator")
+    );
+
+    expect(decideRefusal(call(tool, { command }), "/work")?.command).toBe(command);
+    expect(gate.matcher.split("|")).toContain(tool);
+  });
+
+  test("a check that breaks is logged and lets the command through", () => {
+    const guard = spyOn(shield, "guardHookBypass").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    const logged = spyOn(log, "logError").mockImplementation(() => {});
+
+    expect(checkBashCommand("git status")).toBeNull();
+    expect(logged.mock.calls[0]?.[0]).toBe("security:hook-skips");
+    guard.mockRestore();
+    logged.mockRestore();
   });
 
   test("says what to do instead, and who may still skip them", () => {
