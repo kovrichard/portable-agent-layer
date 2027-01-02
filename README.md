@@ -182,6 +182,7 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | `create-subagent` | Scaffold a subagent and install it into every agent |
 | `deep-research` | Multi-agent parallel research in quick, standard, or extensive mode |
 | `first-principles` | Break down problems to fundamentals |
+| `fresh-review` | Have finished work tested against its goal by one helper that did not make it, before you accept it |
 | `minimum` | Keep working on a task for at least a given time, fixing its weakest part each pass |
 | `onboarding` | Interview the user to fill empty TELOS topics and the timezone, one topic at a time |
 | `pareto-analyze` | Find the few units that drive most of an outcome (tests, clients, costs, habits) and propose one move per top cause |
