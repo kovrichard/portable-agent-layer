@@ -16,7 +16,7 @@ import { currentChannel } from "../bronze/channel";
 import { appendEvent, type LoggedEvent, logQuietly } from "../bronze/events";
 import { paths } from "../core/paths";
 import { isSystemText, stripInjectedTags } from "../core/prompt-text";
-import { isEnabled } from "../core/settings";
+import { identity, isEnabled } from "../core/settings";
 import { localClock } from "../core/wall-clock";
 import { eventsFrom } from "../silver/events-of-type";
 import { measuredTurns, turnsTable } from "../silver/turns";
@@ -40,7 +40,7 @@ import {
   reactionTo,
 } from "./interaction-reaction";
 import { keepSample, replyEnd } from "./interaction-samples";
-import { responseModeOf, turnExtras } from "./turn-extras";
+import { endsWithClosingLine, turnExtras } from "./turn-extras";
 import { NO_NARRATION, type TurnNarration } from "./turn-narration";
 
 interface ReplyShape {
@@ -206,7 +206,7 @@ function logReply(
       "reply",
       {
         ...features,
-        mode: responseModeOf(reply),
+        closingLine: endsWithClosingLine(reply, identity().ai.name),
         latencySec: secondsBetween(track.lastPromptAt, new Date(at)),
         turn: track.lastTurnId ?? null,
         narrationBlocks: narration.length,

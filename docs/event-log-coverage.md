@@ -98,5 +98,6 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Mood, and whether PAL would have given the agent a hint about it | `turn.mood`, `turn.wouldHint`; the hint goes to the content store word for word, as `hint`. `turn.hinted` is true only on turns from when PAL still sent hints, which carry no `turn.wouldHint` |
 | Time back after a notification | `turn.backAfterSec` |
 | Language, pasted size, images, slash command | `turn.language`, `turn.pastedChars`, `turn.images`, `turn.command` |
-| Response mode, prompt-to-reply time | `reply.mode`, `reply.latencySec` |
+| Whether a reply ended with the closing line, prompt-to-reply time | `reply.closingLine`, `reply.latencySec` |
+| Response mode, on replies from before the modes were dropped | `reply.mode` |
 | Timezone change | `session_start.tz` and `session_start.utcOffsetMin`, compared across sessions |

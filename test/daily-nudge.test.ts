@@ -108,6 +108,14 @@ describe("the per-turn reminder", () => {
     expect(reminder).toContain("/reaction-audit");
   });
 
+  test("is an open point of the reply, with no place and no length of its own", () => {
+    makeReactionAuditDue();
+    optInToDueReminders();
+    const reminder = dueNudgeReminder(morning) ?? "";
+    expect(reminder).toContain("like any other open point");
+    expect(reminder).not.toMatch(/one line|closing line|at the end/);
+  });
+
   test("goes quiet once a reply has passed it on", () => {
     makeReactionAuditDue();
     optInToDueReminders();

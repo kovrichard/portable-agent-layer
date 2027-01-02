@@ -231,7 +231,7 @@ When the work a skill was loaded for is over, PAL counts in the background what 
 ┌─────────────────────┐
 │       Stop          │──► StopOrchestrator.ts → runStopHandlers()
 │                     │    Detached (inference-bearing, fire-and-forget):
-│                     │    - Entity extraction, agenda
+│                     │    - Entity extraction, agenda, skill check
 │                     │    Concurrent (Promise.allSettled):
 │                     │    - Work session capture
 │                     │    - Session note (stopped-at copied from the closing line)
@@ -264,9 +264,9 @@ The Copilot CLI drops what its `userPromptSubmitted` hook returns, so that hook 
 ### Design Principles
 
 - **Fail-open**: Hook errors never block the user's session
-- **Detached inference**: Long inference calls (session intelligence, entity extraction) spawn detached child processes that survive the hook returning. The parent hook exits in milliseconds — cold-start latency for the subscription CLI no longer blocks the next prompt.
+- **Detached inference**: Long inference calls (entity extraction, agenda, skill check) spawn detached child processes that survive the hook returning. The parent hook exits in milliseconds — cold-start latency for the subscription CLI no longer blocks the next prompt.
 - **Parallel execution**: Non-inference handlers run via `Promise.allSettled` — one failure doesn't block others
-- **Idempotent**: Handlers check for existing state before writing (session intelligence dedups by message count)
+- **Idempotent**: Handlers check for existing state before writing (the session note is not recorded again in the same words, and a session gets one line of project history a day)
 - **Timeout-aware**: Inference calls have hard timeouts (60s default; longer because they run detached and don't block the user)
 - **Race-safe**: Detached claim files use atomic `rename()` with ENOENT treated as a benign "already claimed" signal (opencode fires `session.idle` + `session.diff` concurrently)
 - **Subagent-aware**: `LoadContext.ts` skips heavy context loading for subagent sessions
@@ -392,7 +392,7 @@ An opinion applies everywhere unless it is saved with `--project`; `pal cli rule
 ### Three-Tier Design
 
 **Tier 1 — Operational** (loaded natively at agent startup):
-- CLAUDE.md / AGENTS.md — identity, modes, context routing table
+- CLAUDE.md / AGENTS.md — identity, closing line, conditions of finished work, context routing table
 - Loaded once per session, always available, never re-fetched
 
 **Tier 2 — Semi-static** (pre-compiled at previous session stop and after every decision on a rule, loaded natively):
@@ -488,13 +488,13 @@ The `CLAUDECODE` env var is unset *scoped to the child process only* (not delete
 
 ### Detached Inference Pattern
 
-Long inference calls (session intelligence, entity extraction) run via `spawnDetachedInference()`. The parent hook writes the transcript to a tmp file, spawns a detached child with `--run <args>`, and returns immediately. The child reads the tmp file, runs inference, writes results to disk, and unlinks the tmp file.
+Long inference calls (entity extraction, agenda, skill check) run via `spawnDetachedInference()`. The parent hook spawns a detached child with `--run <args>` and returns immediately; the child runs inference and writes its results to disk. Where the child needs the transcript, the parent writes it to a hand-off file first, and the child reads and unlinks it. The session note is not one of them: no model writes it, so it runs inside the hook.
 
 ```
 StopOrchestrator
   │
-  └─► detachSessionIntelligence(transcript, sessionId)
-        └─► [child] inference → projects/<slug>/ history, progress-tree stopped-at
+  └─► detachEntityExtraction(transcript, sessionId)
+        └─► [child] inference → memory/knowledge/
 ```
 
 The orchestrator returns in milliseconds; subscription-CLI cold-start latency no longer blocks the user's next prompt.

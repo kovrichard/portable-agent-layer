@@ -117,22 +117,25 @@ describe("measuring a turn", () => {
     });
   });
 
-  test("a reply is logged as its own event with mode and time since the prompt", () => {
+  test("a reply is logged as its own event with its closing line and time since the prompt", () => {
     observeTurn("first question here", "s1", T0);
-    recordReply("s1", "══════ PAL | NATIVE ══════\nthe answer?", at(42));
-    const reply = readFileSync(resolve(eventsDir(), "2026-09.jsonl"), "utf-8")
+    recordReply("s1", "the long part\n\n🗣️ Jarvis: the answer?", at(42));
+    recordReply("s1", "══════ PAL | NATIVE ══════\nno closing line", at(50));
+    const [reply, without] = readFileSync(resolve(eventsDir(), "2026-09.jsonl"), "utf-8")
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l))
-      .find((e) => e.type === "reply");
+      .filter((e) => e.type === "reply");
     expect(reply).toMatchObject({
       session: "s1",
-      mode: "NATIVE",
+      closingLine: true,
       latencySec: 42,
       asked: true,
       words: 7,
     });
     expect(JSON.stringify(reply)).not.toContain("the answer");
+    expect(without.closingLine).toBe(false);
+    expect(without).not.toHaveProperty("mode");
   });
 
   test("the session tracks are replaced in one step, so a reader never sees half a file", () => {
