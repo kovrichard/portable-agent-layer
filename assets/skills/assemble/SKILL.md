@@ -52,6 +52,7 @@ Decide whether $ARGUMENTS needs helpers (subagents), give each a role and a brie
    - Show that the check can fail: plant an error in a copy, never in the work itself, and have the same checker look at that copy first, then at the work, without knowing that an error was planted. Whoever plants the error is not the one who looks for it. A check that misses it proves nothing.
    - When two versions are compared, hide from the checker which is which.
    - Send the findings back to the same builder, which still knows the work, and have the checker check only the difference. Where the builder cannot be resumed, start a new helper with its brief, its result and the findings.
+   - To have finished work reviewed against its goal before the user accepts it, use `fresh-review`.
 7. **Accept nothing unread.** Join the parts yourself, and check the whole once more: parts that are right alone can disagree. Read the result yourself, run the decisive check yourself, and treat every report as a claim. Where there is no decisive check, read the parts the conclusion rests on against their source. Before a text goes out, ask the user about the quotes and facts only they know. You answer for the result.
 8. **Record each helper once, when its work is over**, re-checks included, with the total of all rounds. Use the description it was started with as `--job`; give each its own, so the report can find its tokens:
    ```bash
