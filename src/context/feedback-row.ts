@@ -33,10 +33,12 @@ interface Given {
 }
 
 export function recordOutcome(
-  { id, kind }: Question,
+  { id, kind, subject }: Question,
   { answer, place, palVersion }: Given,
   events: readonly LoggedEvent[] = feedbackEvents()
 ): void {
+  if (kind === "rule" && answer === "later") noteDraftShown(subject);
+
   appendEvent("feedback_answer", {
     question: id,
     kind,

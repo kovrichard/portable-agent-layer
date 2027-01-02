@@ -190,6 +190,35 @@ test("a slow look that began before the answer brings nothing back", async ($, o
   await ui.unmount();
 });
 
+test("nor does a look that began while the answer was being saved", async ($, on) => {
+  const { calls, pal, clock } = engine(on);
+  await start($);
+  let saved = () => {};
+  const saving = new Promise<void>((done) => {
+    saved = done;
+  });
+  let looked = () => {};
+  const looking = new Promise<void>((done) => {
+    looked = done;
+  });
+  pal.before = (call) => (call.startsWith("answer") ? saving : looking);
+  const ui = await $.ui.mount(band());
+  await ui.press({ key: "yes" });
+  const passing = clock.advance(10_000);
+
+  for (let n = 0; n < 50; n++) await ui.find({ key: "undo" });
+  expect(answers(calls).length).toBe(1);
+  await replied($, "done");
+  expect(calls.at(-1)).toContain("now");
+  saved();
+  await settled();
+  looked();
+  await settled();
+  await passing;
+  expect(await ui.find({ key: "yes" })).toBe(undefined);
+  await ui.unmount();
+});
+
 test("only a typed message past a visible question is counted", async ($, on) => {
   const { calls } = engine(on);
   await start($);
@@ -236,9 +265,21 @@ test("while a reply offers numbered choices, a digit is the agent's", async ($, 
   await replied($, "1. one\n2. two", { agentId: "helper" });
   expect(await ui.find({ key: "yes" })).toBe(undefined);
 
-  for (const reply of ["I did:\n1. this\n2. that", "Shall I go on?"]) {
+  for (const reply of ["I did:\n1. this\n2. that", "Shall I go on?", "Ok?\n2027 it is"]) {
     await replied($, reply);
     expect((await ui.find({ key: "yes" }))?.type).toBe("Button");
+  }
+
+  for (const choices of [
+    "Which?\n1 - a",
+    "Which?\n**1** - a",
+    "Which?\n**Option 1:** a",
+    "Which?\n| 1 | a |",
+    "Which?\n1️⃣ a",
+    "Pick one:\n1) a",
+  ]) {
+    await replied($, choices);
+    expect(await ui.find({ key: "yes" })).toBe(undefined);
   }
 
   await ui.unmount();

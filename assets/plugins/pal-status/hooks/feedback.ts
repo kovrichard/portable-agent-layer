@@ -8,7 +8,8 @@ export const COMMAND = "pal-questions";
 
 const UNDO_MS = 10_000;
 const TYPED = new Set(["composer", "bridge", "sdk"]);
-const NUMBERED_CHOICE = /^\W*[0-3][.):]\W/m;
+const NUMBERED_CHOICE = /^\W*(?:option\s+)?[0-3]\W/im;
+const ASKS = /\?|\b(?:pick|choose|select|reply with)\b/i;
 const NOTHING: Feedback = {
   question: null,
   open: [],
@@ -73,6 +74,7 @@ export async function saveGiven($: EngineInterface, at?: number): Promise<void> 
   }));
   const { id, answer, from } = given;
   const saved = await palFeedback($, ["answer", id, answer, "--from", from]);
+  saves.count += 1;
 
   if (saved === null)
     $.ui.toast("PAL could not save that answer; /pal-questions shows what is open");
@@ -107,7 +109,7 @@ export async function onMessage($: EngineInterface, origin: string): Promise<voi
 
 /** A digit typed at a reply that offers numbered choices is for the agent, not for PAL. */
 export async function onReply($: EngineInterface, reply: string): Promise<void> {
-  const isDigitTaken = reply.includes("?") && NUMBERED_CHOICE.test(reply);
+  const isDigitTaken = ASKS.test(reply) && NUMBERED_CHOICE.test(reply);
   await update($, feedback, (now) => ({ ...now, isDigitTaken }));
   void loadFeedback($);
 }

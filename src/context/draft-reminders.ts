@@ -28,6 +28,7 @@ import { rowAsksAbout } from "./feedback-row";
 
 const REMIND_AFTER_DAYS = [1, 2, 4];
 const LAPSE_AFTER_DAYS = 8;
+const DAYS_LEFT_TO_ROW = 1;
 
 interface Wait {
   shownOn: string[];
@@ -66,9 +67,21 @@ function somebodyReadsReplies(now: Date): boolean {
   );
 }
 
-/** One voice is enough, and only Claude Code has the row. */
-const isLeftToRow = (draft: AdaptationRule, now: Date): boolean =>
-  process.env.CLAUDE_CODE_ENTRYPOINT !== undefined && rowAsksAbout(draft.id, now);
+/**
+ * One voice is enough, and only Claude Code has the row. A row the user does not see
+ * (collapsed, or not drawn there) leaves no trace, so after a day of work without one
+ * the agent asks.
+ */
+const isLeftToRow = (draft: AdaptationRule, { quietDays }: Wait, now: Date): boolean =>
+  process.env.CLAUDE_CODE_ENTRYPOINT !== undefined &&
+  quietDays <= DAYS_LEFT_TO_ROW &&
+  rowAsksAbout(draft.id, now);
+
+function isForAgent(draft: AdaptationRule, now: Date): boolean {
+  const wait = waitOf(draft, now);
+
+  return isReminderDue(wait) && !isLeftToRow(draft, wait, now);
+}
 
 export function draftReminders(now: Date = new Date()): string[] {
   if (!isEnabled("adaptationRules")) return [];
@@ -76,7 +89,7 @@ export function draftReminders(now: Date = new Date()): string[] {
   if (drafts.length === 0 || !somebodyReadsReplies(now)) return [];
 
   return drafts
-    .filter((draft) => isReminderDue(waitOf(draft, now)) && !isLeftToRow(draft, now))
+    .filter((draft) => isForAgent(draft, now))
     .map((draft) => draftNudge(withCurrentProject(draft)));
 }
 

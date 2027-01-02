@@ -296,6 +296,23 @@ describe("who asks about a rule draft", () => {
     expect(agentAsks()).toBe(0);
   });
 
+  test("the agent, once a row nobody sees left the draft alone for two days of work", () => {
+    rowUsed(11);
+    const worked = (n: number) =>
+      appendEvent("turn", {}, { ts: day(n).toISOString(), session: `s${n}` });
+    worked(39);
+    expect(agentAsks()).toBe(0);
+    worked(40);
+    expect(agentAsks()).toBe(1);
+  });
+
+  test("nobody again today, after Later in the row", async () => {
+    const { id } = questionNow() as Question;
+    await run("answer", id, "later", "--from", "row");
+    expect(questionNow()).toBe(null);
+    expect(draftReminders()).toEqual([]);
+  });
+
   test("the agent, where there is no row: in another agent, or switched off", () => {
     rowUsed(11);
     delete process.env.CLAUDE_CODE_ENTRYPOINT;
