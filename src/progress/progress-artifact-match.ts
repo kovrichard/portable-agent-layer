@@ -3,13 +3,30 @@ type ArtifactRef = { kind: string; ref: string };
 const PR_URL_RE = /^https?:\/\//;
 const SHORT_SHA_LENGTH = 7;
 
-/** What `gh` can look up in a PR reference, without the words around it. Null when it names no PR. */
-export function prInRef(ref: string): string | null {
-  const named = ref.trim();
-  const [, repo, number] = /^([\w.-]+\/[\w.-]+)#(\d+)\b/.exec(named) ?? [];
+const BETWEEN_NUMBERS = /^(?:prs?|pull|requests?|and|&|\+)$/i;
+
+function markedPr(word: string): string | null {
+  const [, repo, number] = /^([\w.-]+\/[\w.-]+)#(\d+)\b/.exec(word) ?? [];
   if (repo) return `https://github.com/${repo}/pull/${number}`;
 
-  return /^(?:https?:\/\/\S+?\/pull\/\d+|#?\d+)\b/.exec(named)?.[0] ?? null;
+  return /^(?:https?:\/\/\S+?\/pull\/|#)\d+\b/.exec(word)?.[0] ?? null;
+}
+
+/**
+ * Every PR a reference names, as `gh` can look it up. A number without a mark
+ * counts only before the first other word: `166 Phase 3` names one.
+ */
+export function prsInRef(ref: string): string[] {
+  const words = ref.split(/[\s,;()]+|:(?=\s|$)/).filter(Boolean);
+  const isBare = (word: string) => /^\d+$/.test(word);
+  const firstOther = words.findIndex(
+    (word) => !isBare(word) && !BETWEEN_NUMBERS.test(word) && !markedPr(word)
+  );
+  const end = firstOther === -1 ? words.length : firstOther;
+
+  return words.flatMap(
+    (word, at) => markedPr(word) ?? (isBare(word) && at < end ? word : [])
+  );
 }
 
 function prNumberOf(ref: string): string | null {

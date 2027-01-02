@@ -176,6 +176,8 @@ describe("a PR is asked about by what gh can look up", () => {
     [`${prRef(166)} Phase 3a: evidence`, prRef(166)],
     [`${prRef(166)}/files`, prRef(166)],
     ["o/r#166", prRef(166)],
+    ["PR #166", "#166"],
+    ["pull request 166: evidence for 3 rules", "166"],
   ])("%s", (ref, asked) => {
     const calls: string[] = [];
     open("a");
@@ -185,6 +187,21 @@ describe("a PR is asked about by what gh can look up", () => {
 
     expect(calls).toEqual([asked]);
     expect(stoppedAtOf("a")).toBe("PR #166 merged 2026-10-19");
+  });
+
+  test.each([
+    ["560 561", ["560", "561"]],
+    ["PRs 560, 561", ["560", "561"]],
+    ["560 and 561", ["560", "561"]],
+    ["PR #560 and its follow-up #561", ["#560", "#561"]],
+    [`${prRef(560)}, ${prRef(561)}`, [prRef(560), prRef(561)]],
+  ])("each of %s", (ref, asked) => {
+    const calls: string[] = [];
+    open("a");
+    attachRef(ref);
+    settle(fakeGh({}, calls));
+
+    expect(calls).toEqual(asked);
   });
 
   test("one that names no PR is not asked about", () => {

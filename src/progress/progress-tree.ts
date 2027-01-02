@@ -23,7 +23,7 @@ import type {
 } from "./progress-tree-types";
 import { projectAliases } from "./project-aliases";
 import { readAllProjects, resolveProjectFromCwd } from "./projects";
-import { closeAsStale, closingsTakenBack } from "./stale-replay";
+import { closeAsStale, closingsTakenBack, takeBackStale } from "./stale-replay";
 
 export {
   ARTIFACT_KINDS,
@@ -303,6 +303,12 @@ function apply(tree: ScopeTree, event: WorkEvent, takenBack: Set<string>): void 
 
   if (event.type === "stale") {
     closeAsStale(tree, event, takenBack);
+
+    return;
+  }
+
+  if (event.type === "stale-undone") {
+    takeBackStale(tree, event);
 
     return;
   }
