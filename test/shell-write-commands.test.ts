@@ -112,8 +112,12 @@ describe("a program that acts on what the commands before it name", () => {
     (reader) => {
       expectWrite(["cat '/x/list'", reader], "/x/list");
       expectNoWrite(["cat list", reader, "cat /x/a"]);
-      expectNoWrite(["echo 'see /x/a for more'", reader]);
     }
+  );
+
+  test.each(["sh", "bash", "zsh", "dash"])(
+    "not %s, when a path only stands in a quoted sentence",
+    (shell) => expectNoWrite(["echo 'see /x/a for more'", shell])
   );
 
   test.each(["wc -l", "sort"])("not %s", (reader) =>
