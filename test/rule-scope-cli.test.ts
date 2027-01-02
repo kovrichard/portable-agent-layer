@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { appendEvent, eventsSince } from "../src/bronze/events";
 import { runRule } from "../src/cli/rule";
+import {
+  antigravityFilename,
+  copilotFilename,
+  cursorFilename,
+  getSemiStaticSources,
+} from "../src/context/semi-static";
 import {
   addDraft,
   projectOpinionsContext,
@@ -10,7 +16,9 @@ import {
 } from "../src/opinions/adaptation-rules";
 import { renameProject } from "../src/progress/project-rename";
 import { deleteProject, writeProject } from "../src/progress/projects";
+import { decideFromPage } from "../src/tools/control-room/relationship";
 import { captureConsole } from "./lib/console-capture";
+import { sandboxContextRuleDirs } from "./lib/context-rule-dirs";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { draftInput } from "./lib/rules";
@@ -245,6 +253,102 @@ describe("pal cli rule list", () => {
   });
 });
 
+describe("the files every project loads", () => {
+  const AGENTS = resolve(HOME, "agents");
+  const PLUGIN = resolve(AGENTS, "PAL_GEMINI_DIR", "config", "plugins", "pal");
+  const filesWithTheRule = () => {
+    const [opinions] = getSemiStaticSources().filter(({ slug }) => slug === "opinions");
+    const files = {
+      claude: opinions.path,
+      cursor: resolve(AGENTS, "PAL_CURSOR_DIR", "rules", cursorFilename(opinions)),
+      copilot: resolve(
+        AGENTS,
+        "PAL_COPILOT_DIR",
+        "instructions",
+        copilotFilename(opinions)
+      ),
+      antigravity: resolve(PLUGIN, "rules", antigravityFilename(opinions)),
+    };
+
+    return Object.entries(files)
+      .filter(([, path]) => readFileSync(path, "utf-8").includes("- Naming a file: "))
+      .map(([agent]) => agent);
+  };
+  const EVERY_AGENT = ["claude", "cursor", "copilot", "antigravity"];
+
+  beforeEach(() => {
+    removeOnceReleased(AGENTS);
+    sandboxContextRuleDirs(AGENTS);
+
+    for (const dir of ["PAL_CURSOR_DIR", "PAL_COPILOT_DIR"])
+      mkdirSync(resolve(AGENTS, dir), { recursive: true });
+    mkdirSync(PLUGIN, { recursive: true });
+  });
+
+  test("hold an everywhere rule as soon as it is saved, moved back or kept from a draft", async () => {
+    register("demo");
+    await add("Naming a file");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    const [{ id }] = readRules();
+    await rule("scope", id, "--project", "demo");
+    await rule("scope", id, "--everywhere");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("retire", id);
+    const draft = addDraft(draftInput({ when: "Naming a file" }));
+    await rule("approve", draft.id);
+
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+  });
+
+  test("lose a rule as soon as it moves to one project or is retired", async () => {
+    register("demo");
+    await add("Naming a file");
+    const [{ id }] = readRules();
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("scope", id, "--project", "demo");
+    expect(filesWithTheRule()).toEqual([]);
+    await rule("scope", id, "--everywhere");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    await rule("retire", id);
+
+    expect(filesWithTheRule()).toEqual([]);
+  });
+
+  test("are each written on their own, and one that cannot be is named", async () => {
+    register("demo");
+    await add("Naming a file");
+    const [{ id }] = readRules();
+    const cursorFile = resolve(AGENTS, "PAL_CURSOR_DIR", "rules", "pal-opinions.mdc");
+    const warning = `Warning: PAL could not write ${cursorFile}, so new sessions that load it do not see this change yet.`;
+    chmodSync(cursorFile, 0o444);
+
+    const unrelated = await add("Only in demo", "--project", "demo");
+    expect(unrelated.log.join("\n")).not.toContain("could not write");
+    const moved = await rule("scope", id, "--project", "demo");
+    expect(moved.code).toBe(0);
+    expect(moved.log).toContain(warning);
+    expect(readRules()[0].project).toBe("demo");
+    expect(filesWithTheRule()).toEqual(["cursor"]);
+    const retired = await rule("retire", id);
+    expect(retired.code).toBe(0);
+    expect(retired.log).toContain(warning);
+
+    chmodSync(cursorFile, 0o644);
+    const next = await add("Another");
+    expect(next.log.join("\n")).not.toContain("could not write");
+    expect(filesWithTheRule()).toEqual([]);
+  });
+
+  test("follow a decision made on the control room's page too", async () => {
+    const draft = addDraft(draftInput({ when: "Naming a file" }));
+    decideFromPage(draft.id, "approved");
+    expect(filesWithTheRule()).toEqual(EVERY_AGENT);
+    decideFromPage(draft.id, "retired");
+
+    expect(filesWithTheRule()).toEqual([]);
+  });
+});
+
 describe("the size of the rules", () => {
   const SIZE = (everywhere: string, project = "") =>
     `Standing rules per session: ${everywhere} everywhere${project}`;
@@ -338,7 +442,12 @@ describe("the size of the rules", () => {
 
 describe("the reminder a project's rules travel in", () => {
   const LIMIT = 10_000;
-  const started = (day: number, besidesRules: number, project = "here") =>
+  const started = (
+    day: number,
+    besidesRules: number,
+    project = "here",
+    runtime: "claude" | "codex" = "claude"
+  ) =>
     appendEvent(
       "context_injected",
       {
@@ -348,9 +457,22 @@ describe("the reminder a project's rules travel in", () => {
         rulesChars: 900,
         reminderRulesChars: 700,
       },
-      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}`, project }
+      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}`, project, runtime }
     );
   const listed = async () => (await rule("list")).log.slice(3);
+
+  test("never warns about Claude Code from the longer reminder Codex gets", async () => {
+    registerHere("here");
+    await add("Naming a file", "--project");
+    started(2, LIMIT, "here", "codex");
+    expect(await listed()).toEqual([]);
+    started(1, 0);
+    expect(await listed()).toEqual([]);
+    started(3, LIMIT);
+    started(4, 0, "here", "codex");
+
+    expect(await listed()).toEqual([expect.stringMatching(/^Warning: with its rules, /)]);
+  });
 
   test("warns once they push it over what Claude Code passes on, and by how much", async () => {
     registerHere("here");

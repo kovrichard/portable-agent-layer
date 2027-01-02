@@ -30,4 +30,3 @@ these count as security issues:
 - secrets from `~/.pal/.env` or your environment reaching logs, the event
   log, exports or a model prompt
 - a skill, hook or `pal cli` command that runs something the user did not ask for
-- the dark-factory plugin pushing, merging or deleting without the user

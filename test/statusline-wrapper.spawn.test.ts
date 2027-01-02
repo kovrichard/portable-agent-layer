@@ -22,7 +22,7 @@ function runInstalled(): string {
     model: { display_name: "Opus" },
     workspace: { current_dir: HOME },
   });
-  const env = { ...process.env, HOME, USERPROFILE: HOME, DARK_FACTORY_HOME: "" };
+  const env = { ...process.env, HOME, USERPROFILE: HOME };
   const installed = resolve(claudeDir, SCRIPT);
   const run = isWindows
     ? spawnSync(

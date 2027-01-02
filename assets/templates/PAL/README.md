@@ -65,6 +65,7 @@ Event hooks across the session lifecycle:
 - **UserPromptSubmit** → `UserPromptOrchestrator.ts` — reaction labels, session naming
 - **PreToolUse** → `SecurityValidator.ts` — block dangerous commands; `SkillGuard.ts` — block false-positive skill matches
 - **Stop** → `StopOrchestrator.ts` — work tracking, progress tree, project history, backups
+- **SubagentStop** (Claude Code) → `SubagentStop.ts` — frees the subagent's place in an unattended run
 
 ### Memory (`memory/`)
 Persistent storage across sessions:

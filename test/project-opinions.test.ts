@@ -8,11 +8,13 @@ import {
   contextEnvelope,
   writeCopilotInstructions,
 } from "../src/context/session-context";
+import { assets } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { writeContextDigests } from "../src/hooks/handlers/context-digests";
 import { addOpinion, moveOpinion } from "../src/opinions/adaptation-rules";
 import { renameProject } from "../src/progress/project-rename";
 import { writeProject } from "../src/progress/projects";
+import { loadCodexHooksTemplate, mergeCodexHooks } from "../src/targets/codex/hooks";
 import { fakeProject, projectsHome } from "./lib/projects-lib-fixture";
 import { removeOnceReleased } from "./lib/remove-once-released";
 import { outsideRepoHome } from "./lib/test-home";
@@ -125,6 +127,46 @@ describe("the opinions of one project at session start", () => {
     reload();
 
     expect(startsWith(shop, { agent: "claude" })).not.toContain(RULE);
+  });
+});
+
+describe("Codex, whose reminder also carries the everywhere opinions", () => {
+  const CODEX_DEFAULT = 2_500;
+  const codexTokens = (text: string) => Math.ceil(Buffer.byteLength(text) / 4);
+  const sessionStartHook = () => {
+    const template = loadCodexHooksTemplate(assets.codexHooksTemplate(), "/pkg");
+    const { hooks } = mergeCodexHooks(
+      {
+        hooks: {
+          SessionStart: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: "bun run /pkg/src/hooks/LoadContext.ts --agent=codex",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      template
+    );
+
+    return hooks?.SessionStart.flatMap((group) => group.hooks);
+  };
+
+  test("is told to pass on a hundred of them whole, in an install from before too", () => {
+    for (let n = 1; n <= 100; n++)
+      addOpinion({ when: `Case ${n}`, steering: "Do it so. ".repeat(33), evidence: [] });
+    const reminder = startsWith(project("shop"), { agent: "codex" });
+    const [hook, ...more] = sessionStartHook() ?? [];
+
+    expect(codexTokens(reminder)).toBeGreaterThan(CODEX_DEFAULT);
+    expect(hook.additionalContextLimit ?? CODEX_DEFAULT).toBeGreaterThan(
+      codexTokens(reminder)
+    );
+    expect(more).toEqual([]);
   });
 });
 

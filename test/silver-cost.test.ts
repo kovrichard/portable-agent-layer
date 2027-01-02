@@ -155,7 +155,7 @@ describe("the context-injections silver table", () => {
     appendEvent(
       "context_injected",
       { instructionsChars: chars, semiStaticChars: chars * 2, dynamicChars: chars * 3 },
-      { ts, session, id }
+      { ts, session, id, runtime: "codex" }
     );
 
   test("adds up a session's injections across months, dated by its first", () => {
@@ -168,6 +168,7 @@ describe("the context-injections silver table", () => {
       {
         session: "s1",
         machine,
+        runtime: "codex",
         project: null,
         since: "2026-09-30T10:00:00.000Z",
         instructionsChars: 11,
@@ -178,6 +179,7 @@ describe("the context-injections silver table", () => {
       {
         session: "lonely",
         machine,
+        runtime: "codex",
         project: null,
         since: "2026-10-02T10:00:00.000Z",
         instructionsChars: 5,

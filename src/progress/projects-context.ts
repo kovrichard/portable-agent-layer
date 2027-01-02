@@ -123,7 +123,7 @@ function otherProjectLine(p: ProjectProgress, last: string | undefined): string 
  *
  * For the cwd-resolved project (`→ here`): full detail with Context, Objectives
  * (from goal section), Next, and Blockers. Other recent projects: one line with
- * counts and the last session's title, enough to follow up from any folder.
+ * counts and what the last session worked on, enough to follow up from any folder.
  * Quiet ones (>14d) collapse to a single line of names.
  */
 function activeProjectLines(

@@ -95,7 +95,7 @@ Everything else runs through `pal cli`. Every command, its arguments and its opt
 | Codex | Full | Yes | Yes | Yes | Yes | `codex exec` |
 | Antigravity CLI | Full | Yes | Yes (plugin) | Yes (via the plugin's `rules/`) | Yes | `agy` |
 
-PAL's background inference (session naming, summaries, correction checks, etc.) runs through whichever subscription CLI is active — no API key required by default.
+PAL's background inference (session naming, correction checks, entity extraction, etc.) runs through whichever subscription CLI is active — no API key required by default.
 
 ---
 
@@ -222,13 +222,13 @@ Your setup should be able to travel with you.
 
 ## Features
 
-- **Memory across sessions**: when a session starts, PAL loads who you are, your active projects and where your last session's work stopped. When it ends, PAL saves a summary and any corrections for next time
+- **Memory across sessions**: when a session starts, PAL loads who you are, your active projects and where your last session's work stopped. When it ends, PAL saves where it stopped and any corrections for next time
 - **Learns from your corrections**: tell an agent it got something wrong and PAL labels the mistake. When the same kind keeps coming back, it drafts one rule and asks you. Approve it with `pal cli rule approve` and every agent follows it from the next session
 - **Done means checked**: before the first change, the agent writes down what must be true at the end, and the work counts as done only when a tool has shown each item
 - **Built-in skills**: research, PDFs, slide decks, frontend design, humanizing text and more. See [Skills](#skills)
 - **Cross-agent**: one memory shared by Claude Code, opencode, Cursor, GitHub Copilot, Codex and Antigravity CLI
 - **Cross-platform**: works on Windows, macOS and Linux
-- **No API key needed**: background work like session summaries runs through the CLI of the agent you're using, on the subscription you already pay for
+- **No API key needed**: background work like naming sessions runs through the CLI of the agent you're using, on the subscription you already pay for
 - **Guardrails**: a hook checks every command before it runs and blocks the destructive ones, like a recursive delete of your home directory, a disk format or a download piped into a shell
 - **A morning screen**: `pal cli server start` runs a local page that shows three moves for today and ranks every project and goal by urgency and importance
 - **Portable plain files**: your memory lives in `~/.pal` as plain files. `pal cli export` packs it into one zip and `pal cli import` restores it on another machine

@@ -1,5 +1,5 @@
 /**
- * A PR the session opened with `gh pr create`, a dark-factory build it started, and an artifact it published land on its active node without being recorded by hand.
+ * A PR the session opened with `gh pr create` and an artifact it published land on its active node without being recorded by hand.
  */
 
 import { unappliedVerdictOf } from "../bronze/ledger-hook";
@@ -20,9 +20,6 @@ import { openSessionNode } from "./progress-tree-session-node";
 
 const GH_PR_CREATE_RE = /\bgh\s+pr\s+create\b/;
 const PR_URL_RE = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
-const FACTORY_BUILD_RE =
-  /\b(?:node|bun)(?:\.exe)?\s+(?:run\s+)?["']?\S*\bdark-factory[\\/](?:\S*[\\/])?scripts[\\/]build\.mjs["']?\s+["']?(\w[\w.-]*)/;
-const FACTORY_RUN_PREFIX = "dark-factory:";
 const ARTIFACT_TOOL = "Artifact";
 const OUTPUT_KEYS = [
   "stdout",
@@ -91,10 +88,6 @@ function callFailed(payload: Record<string, unknown>): boolean {
   );
 }
 
-function callDenied(payload: Record<string, unknown>): boolean {
-  return unappliedVerdictOf(payload)?.outcome === "denied";
-}
-
 function commandOf(payload: Record<string, unknown>): string | null {
   const call = normalizeToolUse(payload);
 
@@ -105,10 +98,6 @@ function createdPrUrl(command: string, output: string): string | null {
   if (!GH_PR_CREATE_RE.test(command)) return null;
 
   return Array.from(output.matchAll(PR_URL_RE), (m) => m[0]).at(-1) ?? null;
-}
-
-function startedFactoryTask(command: string): string | null {
-  return FACTORY_BUILD_RE.exec(command)?.[1] ?? null;
 }
 
 function isPagePublish(input: Record<string, unknown>): boolean {
@@ -158,24 +147,12 @@ export function attachProgressFromToolCall(
   now: Date = new Date()
 ): void {
   try {
-    if (callDenied(payload)) return;
+    if (callFailed(payload)) return;
     const session = progressSession(hookSessionId(payload));
-    const artifact = callFailed(payload) ? null : publishedArtifact(payload);
+    const artifact = publishedArtifact(payload);
     if (artifact) attachToSessionNode(cwd, session, artifact, file, now);
     const command = commandOf(payload);
-    if (!command) return;
-    const task = startedFactoryTask(command);
-    if (task)
-      attachToSessionNode(
-        cwd,
-        session,
-        { kind: "run", ref: `${FACTORY_RUN_PREFIX}${task}` },
-        file,
-        now
-      );
-    const url = callFailed(payload)
-      ? null
-      : createdPrUrl(command, toolOutputText(payload));
+    const url = command ? createdPrUrl(command, toolOutputText(payload)) : null;
     if (url) attachToSessionNode(cwd, session, { kind: "pr", ref: url }, file, now);
   } catch {
     return;

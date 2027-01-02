@@ -146,6 +146,7 @@ export const EVENT_FIELDS = {
   ],
   pal_heartbeat: ["outcome", "payload", "status", "skipReason"],
   commitment: ["iscProject", "isc", "outcome", "surface", "snoozeDays"],
+  work_stale: ["change", "items", "afterDays", "leftAlone", "returned"],
   ticket: ["iscProject", "ticket", "status", "at", "since", "was"],
   entity_first_seen: ["domain", "entityType"],
   discord_nag: ["stage", "kind", "responseSec"],
@@ -304,6 +305,7 @@ export const EVENT_FIELDS = {
     "estimateMin",
     "done",
     "picksTasks",
+    "subagents",
   ],
   minimum_run: [
     "change",

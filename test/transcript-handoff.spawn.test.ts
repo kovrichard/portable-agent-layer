@@ -74,24 +74,17 @@ describe("Stop hook transcript hand-off folder", () => {
     const dir = handoffDir();
     expect(existsSync(dir)).toBe(true);
     const entries = readdirSync(dir);
-    expect(entries.length).toBe(2);
+    expect(entries.length).toBe(1);
 
     for (const name of entries) expect(statSync(resolve(dir, name)).isFile()).toBe(true);
 
-    const paths = spawned
-      .filter(
-        (s) => s.scope === "session-intelligence" || s.scope === "entity-extraction"
-      )
+    const [path] = spawned
+      .filter((s) => s.scope === "entity-extraction")
       .map((s) => s.args[2]);
-    expect(paths.length).toBe(2);
-    expect(new Set(paths).size).toBe(2);
-
-    for (const p of paths) {
-      expect(resolve(p, "..")).toBe(dir);
-      expect(JSON.parse(readFileSync(p, "utf-8"))).toEqual(
-        JSON.parse(JSON.stringify(messages))
-      );
-    }
+    expect(resolve(path, "..")).toBe(dir);
+    expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(
+      JSON.parse(JSON.stringify(messages))
+    );
 
     expect(readdirSync(osTmp).filter((n) => n.startsWith("pal-transcript-"))).toEqual([]);
   });
@@ -111,7 +104,7 @@ describe("Stop hook transcript hand-off folder", () => {
     expect(existsSync(young)).toBe(true);
   });
 
-  test("a second run removes nothing young and only adds its own two files", async () => {
+  test("a second run removes nothing young and only adds its own file", async () => {
     mkdirSync(handoffDir(), { recursive: true });
     const old = resolve(handoffDir(), "old.txt");
     const young = resolve(handoffDir(), "young.txt");
@@ -130,7 +123,7 @@ describe("Stop hook transcript hand-off folder", () => {
 
     for (const name of afterFirst) expect(afterSecond).toContain(name);
     expect(afterSecond).toContain("young.txt");
-    expect(afterSecond.length).toBe(afterFirst.length + 2);
+    expect(afterSecond.length).toBe(afterFirst.length + 1);
   });
 
   test("returns without throwing when the hand-off folder is a regular file", async () => {
@@ -146,7 +139,7 @@ describe("Stop hook transcript hand-off folder", () => {
 });
 
 describe("detached children delete their hand-off file", () => {
-  const children = ["session-intelligence", "entity-extraction"] as const;
+  const children = ["entity-extraction"] as const;
   const handlers = resolve(import.meta.dir, "../src/hooks/handlers");
 
   beforeEach(() => {

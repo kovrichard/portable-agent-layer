@@ -1,9 +1,10 @@
 /**
  * The adaptation rules as an append-only log: each line is one rule's whole
  * state at a time. Reading keeps each rule's newest line, so two machines that
- * draft and decide rules merge line by line. Rules from before the log, in
- * rules.json, read as lines stamped with their own last change until the
- * migration moves them in.
+ * draft and decide rules merge line by line; only a lapse gives way to any answer,
+ * because one machine can let a draft lapse that was answered on another. Rules
+ * from before the log, in rules.json, read as lines stamped with their own last
+ * change until the migration moves them in.
  */
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -14,6 +15,7 @@ import { paths } from "../core/paths";
 
 export interface LoggedRule {
   id: string;
+  status?: string;
   createdAt: string;
   decidedAt?: string;
   retiredAt?: string;
@@ -71,17 +73,29 @@ function newer<R extends LoggedRule>(kept: RuleLine<R>, other: RuleLine<R>): Rul
   return JSON.stringify(other) > JSON.stringify(kept) ? other : kept;
 }
 
+const isLapse = ({ rule }: RuleLine<LoggedRule>) => rule.status === "lapsed";
+
+const isAnswer = (line: RuleLine<LoggedRule>) =>
+  line.rule.status !== "draft" && !isLapse(line);
+
+function standing<R extends LoggedRule>(lines: RuleLine<R>[]): RuleLine<R> {
+  const counted = lines.some(isAnswer) ? lines.filter((line) => !isLapse(line)) : lines;
+
+  return counted.reduce(newer);
+}
+
 function newestLines<R extends LoggedRule>(): Map<string, RuleLine<R>> {
-  const newest = new Map<string, RuleLine<R>>();
+  const byRule = new Map<string, RuleLine<R>[]>();
 
   for (const text of [...legacyRuleLines(), logText()].join("\n").split("\n")) {
     const line = parseLine<R>(text);
     if (!line) continue;
-    const seen = newest.get(line.rule.id);
-    newest.set(line.rule.id, seen ? newer(seen, line) : line);
+    const lines = byRule.get(line.rule.id);
+    if (lines) lines.push(line);
+    else byRule.set(line.rule.id, [line]);
   }
 
-  return newest;
+  return new Map([...byRule].map(([id, lines]) => [id, standing(lines)]));
 }
 
 /** Every rule as its newest line has it, in the order the rules first appear. */

@@ -281,42 +281,6 @@ elif [ "$HEALTH_WARNINGS" -gt 1 ]; then
 fi
 [ "$HEALTH_MORE" -gt 0 ] && HEALTH_LABEL="$HEALTH_LABEL (+$HEALTH_MORE more)"
 
-# Dark factory: one line per task that is building or waiting on the user.
-# Reads the tail of each task's own event log, so it stays fast as logs grow.
-FACTORY_JQ='
-def secs: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
-def mins: (now - secs) / 60 | floor;
-$task[0] as $t
-| ($t.id | sub("^[0-9]{4}-[0-9]{2}-[0-9]{2}-"; "") | .[0:28]) as $name
-| (try ($t.pr | capture("/pull/(?<n>[0-9]+)").n) catch "") as $pr
-| if $t.status == "waiting" then "🏭 \($name) · ⏸ waiting on you"
-  else
-    (map(select(.event == "role_run")) | last) as $run
-    | (map(select(.event == "gate")) | last) as $gate
-    | last as $latest
-    | "🏭 \($name)"
-      + (if $run == null then " · starting"
-         elif $run.step != null and $run.planned != null then " · \($run.step)/\($run.planned) \($run.role) \($run.ts | mins)m"
-         else " · \($run.role) \($run.ts | mins)m" end)
-      + (if $gate == null then "" elif $gate.result == "pass" then " · gate ✓" else " · gate ✗" end)
-      + (if $pr != "" then " · PR #\($pr)" else "" end)
-      + (if $latest != null and ($latest.ts | mins) >= 35 then " · ⚠ no activity \($latest.ts | mins)m" else "" end)
-  end'
-FACTORY_LINES=()
-FACTORY_TASKS="${DARK_FACTORY_HOME:-$HOME/.dark-factory}/tasks"
-if [ -d "$FACTORY_TASKS" ]; then
-  for TASK_JSON in "$FACTORY_TASKS"/*/task.json; do
-    [ -f "$TASK_JSON" ] || continue
-    case "$(jq -r '.status // ""' "$TASK_JSON" 2>/dev/null)" in
-      running|waiting) ;;
-      *) continue ;;
-    esac
-    TASK_EVENTS="${TASK_JSON%/task.json}/events.jsonl"
-    FACTORY_LINE=$( { tail -n 300 "$TASK_EVENTS" 2>/dev/null || true; } | jq -rs --slurpfile task "$TASK_JSON" "$FACTORY_JQ" 2>/dev/null)
-    [ -n "$FACTORY_LINE" ] && FACTORY_LINES+=("$FACTORY_LINE")
-  done
-fi
-
 # PAL: The timebox, unattended or minimum run of this folder or of the project it is in
 RUN_JQ='
 def left: if . >= 60 then "\(. / 60 | floor)h\(. % 60)m" else "\(.)m" end;
@@ -371,12 +335,7 @@ fi
 # Line 3a: Health — the worst failure or the warning count, pointing to the doctor
 [ -n "$HEALTH_LABEL" ] && printf '%b%s%b\n' "$HEALTH_COLOR" "⚠️  $HEALTH_LABEL — pal cli doctor" "$RESET"
 
-# Line 3b: Dark-factory tasks that are building or waiting on the user
-for FACTORY_LINE in "${FACTORY_LINES[@]}"; do
-  echo -e "${CYAN}${FACTORY_LINE}${RESET}"
-done
-
-# Line 3c: The run this session works under
+# Line 3b: The run this session works under
 for RUN_LINE in "${RUN_LINES[@]}"; do
   echo -e "${YELLOW}${RUN_LINE}${RESET}"
 done

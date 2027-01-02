@@ -12,6 +12,8 @@ interface BesidesRules {
 export interface InjectedSession {
   session: string;
   machine: string;
+  /** The agent the session ran in. */
+  runtime: string;
   /** As it was named when the session started; null outside a project. */
   project: string | null;
   since: string;
@@ -30,6 +32,7 @@ function together(seen: InjectedSession, s: InjectedSession): InjectedSession {
   return {
     session: s.session,
     machine: seen.machine,
+    runtime: first.runtime,
     project: first.project,
     since: first.since,
     instructionsChars: seen.instructionsChars + s.instructionsChars,
@@ -70,6 +73,7 @@ const injectionOf = (e: LoggedEvent): Injection => ({
   id: e.id,
   session: e.session ?? e.id,
   machine: e.machine,
+  runtime: e.runtime,
   project: e.project,
   since: e.ts,
   instructionsChars: charsOf(e.instructionsChars),
@@ -91,7 +95,7 @@ export const injectedSessionsOf = (events: LoggedEvent[]): InjectedSession[] =>
 export const contextInjectionsTable: SilverTable<Injection[], InjectedSession[]> = {
   name: "context-injections",
   summary: "The context PAL injected into each session, in characters per tier",
-  version: 6,
+  version: 7,
   window: "all",
   types: ["context_injected"],
   fromMonth: (events) => onePerInjection(events.map(injectionOf)),
@@ -116,9 +120,12 @@ const newestOf = (sessions: InjectedSession[]): InjectedSession | undefined =>
 const startedIn = (names: ProjectOrNone, { project }: InjectedSession): boolean =>
   project === null ? names === null : (names?.includes(project) ?? false);
 
-/** Null while no session start is recorded anywhere. */
-export function newestStartBesidesRules(names: ProjectOrNone): NewestStart | null {
-  const sessions = injectedSessions();
+/** Null while no session start that counts is recorded anywhere. */
+export function newestStartBesidesRules(
+  names: ProjectOrNone,
+  counts: (session: InjectedSession) => boolean = () => true
+): NewestStart | null {
+  const sessions = injectedSessions().filter(counts);
   const own = newestOf(sessions.filter((s) => startedIn(names, s)));
   const start = own ?? newestOf(sessions);
 

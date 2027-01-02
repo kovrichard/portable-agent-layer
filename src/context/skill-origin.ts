@@ -18,19 +18,12 @@ function skillsIn(dir: string): string[] {
   return readdirSync(dir).filter((name) => existsSync(resolve(dir, name, "SKILL.md")));
 }
 
-/** An agent names a plugin's skill `plugin:skill`. */
-function shippedPluginSkills(): string[] {
-  const dir = assets.plugins();
-  if (!existsSync(dir)) return [];
+/** Logged uses still name them, as `plugin:skill`. */
+const RETIRED_PLUGIN_SKILLS = ["dark-factory:po", "dark-factory:build-with-agents"];
 
-  return readdirSync(dir).flatMap((plugin) =>
-    skillsIn(resolve(dir, plugin, "skills")).map((skill) => `${plugin}:${skill}`)
-  );
-}
-
-/** PAL's own skills, and the skills of the plugins it ships. */
+/** PAL's own skills, and the skills of the plugin it used to ship. */
 export function shippedSkillNames(): Set<string> {
-  return new Set([...skillsIn(assets.skills()), ...shippedPluginSkills()]);
+  return new Set([...skillsIn(assets.skills()), ...RETIRED_PLUGIN_SKILLS]);
 }
 
 /** Installed skills are the ones in ~/.pal/skills; anything else came from a plugin or the agent. */

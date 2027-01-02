@@ -119,7 +119,6 @@ const HOOK_MANAGED_FILES = [
   "AGENTS.md",
   "ratings.jsonl",
   "sessions.json",
-  "captured-learnings.json",
   "session-names.json",
   "last-responses.json",
   "graduated.json",

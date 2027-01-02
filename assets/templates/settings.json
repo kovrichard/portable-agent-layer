@@ -31,6 +31,7 @@
     "entityCards": true,
     "entityExtraction": true,
     "entityResearch": false,
+    "closeStaleItems": true,
     "steeringTestReport": false
   },
   "steering": {

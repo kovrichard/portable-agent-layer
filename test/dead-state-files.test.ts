@@ -37,6 +37,7 @@ describe("files no PAL reads any more", () => {
     "cache/algorithm-runs.json",
     "cache/synthesis.json",
     "state/algorithm-review.json",
+    "state/captured-learnings.json",
     "state/last-analyze.json",
   ])("removes %s", (path) => {
     write(at(path), "{}");
@@ -50,6 +51,7 @@ describe("files no PAL reads any more", () => {
     for (const named of [
       "ALGORITHM run cache",
       "last algorithm review and learning analysis",
+      "count of summarized sessions",
       "rating averages",
       "content folder",
     ])

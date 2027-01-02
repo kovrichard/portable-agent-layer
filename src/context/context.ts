@@ -10,6 +10,7 @@ import { sessionDir } from "../core/session-dir";
 import * as settings from "../core/settings";
 import { localNowLine } from "../core/wall-clock";
 import { opinionsContext } from "../opinions/adaptation-rules";
+import { lastWorkedOnTitles } from "../progress/last-worked-on";
 import {
   loadCompactedProgressContext,
   loadProgressTreeContext,
@@ -18,7 +19,6 @@ import {
   loadActiveProjectsContext,
   loadCurrentProjectContext,
 } from "../progress/projects-context";
-import { lastSessionTitle } from "../progress/work-tracking";
 import { awaitingNotice } from "../team/awaiting";
 import { readHealthNotice } from "../usage/health-cache";
 import { advisorCallingRule } from "./advisor-rule";
@@ -69,15 +69,13 @@ function wrapReminder(parts: string[]): string {
  * mode's scope rules, the project's opinions and where the work stands come
  * back: the active node and the project this session is in.
  */
-function compactedReminder(opts: { sessionId?: string }): string {
-  const project = settings.isEnabled("projects")
-    ? loadCurrentProjectContext(sessionDir())
-    : "";
+function compactedReminder(cwd: string, sessionId?: string): string {
+  const project = settings.isEnabled("projects") ? loadCurrentProjectContext(cwd) : "";
   const parts = [
-    scopeRules(),
-    projectOpinions(),
+    scopeRules(cwd),
+    projectOpinions(cwd),
     healthNoticeSection(),
-    loadCompactedProgressContext(sessionDir(), opts.sessionId),
+    loadCompactedProgressContext(cwd, sessionId),
     project,
     advisorCallingRule(),
   ];
@@ -103,11 +101,14 @@ export type AgentTarget = Extract<
  *
  * opts.agent — agent target; Claude Code skips semi-static sections (opinions,
  * steering) that load natively via @imports in CLAUDE.md.
+ * opts.cwd — the session's folder, for a process that serves sessions of several.
  */
 export function buildSystemReminder(
-  opts: { agent?: AgentTarget; sessionId?: string; lean?: boolean } = {}
+  opts: { agent?: AgentTarget; sessionId?: string; lean?: boolean; cwd?: string } = {}
 ): string {
-  if (opts.lean) return compactedReminder(opts);
+  const { cwd = sessionDir() } = opts;
+
+  if (opts.lean) return compactedReminder(cwd, opts.sessionId);
   // Semi-static sections loaded natively via @imports (Claude Code) or
   // instructions[] (opencode). Skip them from hook output for those agents.
   const skipSemiStatic =
@@ -118,16 +119,16 @@ export function buildSystemReminder(
 
   const startup = loadStartupFiles();
   const activeProjects = settings.isEnabled("projects")
-    ? loadActiveProjectsContext(sessionDir(), lastSessionTitle)
+    ? loadActiveProjectsContext(cwd, lastWorkedOnTitles())
     : "";
   const opinions =
     !skipSemiStatic && settings.isEnabled("opinions") ? opinionsContext() : "";
   const steering = skipSemiStatic ? "" : loadSteeringRules();
-  const progressTree = loadProgressTreeContext(sessionDir(), opts.sessionId);
+  const progressTree = loadProgressTreeContext(cwd, opts.sessionId);
   const dueNudges = opts.agent === "cursor" ? dueNudgeSections() : [];
   const parts = [
-    scopeRules(),
-    projectOpinions(),
+    scopeRules(cwd),
+    projectOpinions(cwd),
     healthNoticeSection(),
     awaitingNotice(palHome()),
   ].filter(Boolean);
