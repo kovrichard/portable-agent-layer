@@ -432,7 +432,11 @@ Design rules for anything injected by a hook (Tier 3 and per-prompt reminders):
 - Measure before adding a section: pipe a SessionStart payload into `LoadContext.ts` and count the bytes.
 - A project's opinions have no limit of their own, so `pal cli rule add-opinion`, `pal cli rule list` and `pal cli doctor` warn when they push the reminder over the cap (`HOOK_OUTPUT_LIMIT` in `src/context/compact-recall.ts`).
 
-Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them. Other agents' limits are not documented here; check them before relying on the same budget.
+Tier 1 and Tier 2 load as memory files, not hook output, so this cap does not apply to them.
+
+Codex [shortens a hook's `additionalContext`](https://learn.chatgpt.com/docs/hooks) above about 2,500 tokens (four bytes each), and its reminder also carries the everywhere opinions and the steering rules. So PAL's session-start hook sets `additionalContextLimit` to 20,000 tokens in `hooks.codex.json` (2027-01-02: thirty opinions already passed the default). Codex asks the user to trust a hook again whenever its entry changes, and skips it until then, so change that number rarely.
+
+Other agents' limits are not documented here; check them before relying on the same budget.
 
 ### On-Demand Context
 
