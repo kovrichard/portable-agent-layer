@@ -12,7 +12,7 @@ Three rules carry the skill:
 
 Merging, publishing, sending and spending stay with you: the skill never accepts the work itself. Where an agent has no subagents, it checks in a fresh reading against the goal and tells you that the review was not independent.
 
-A review is not cheap: about 4 to 6 minutes and 130,000 to 200,000 tokens. It is not for small changes that a test or a look would settle. At PAL's proactive level the agent runs it unasked before asking you to accept larger work; at the reactive level only when you ask, or after offering it in one line.
+A review is not cheap: 1 to 6 minutes and 50,000 to 200,000 tokens, depending on the size of the work. It is not for small changes that a test or a look would settle. At PAL's proactive level the agent runs it unasked before asking you to accept larger work; at the reactive level only when you ask, or after offering it in one line.
 
 See `SKILL.md` for the full workflow. Each review is recorded, so you can see whether reviews still find things:
 

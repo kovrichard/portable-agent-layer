@@ -20,7 +20,7 @@ Have $ARGUMENTS (a pull request, a branch, a document, a plan) reviewed by one h
 
 ## Workflow
 
-1. **Tell the user the cost in one line before you start.** Say about 5 minutes and 130,000 to 200,000 tokens, or the tokens in the `reviewer` row of `pal cli helpers report` when it knows them. When a test or a look would settle the question, stop here and do that instead.
+1. **Tell the user the cost in one line before you start.** Say 1 to 6 minutes and 50,000 to 200,000 tokens, depending on the size of the work, or the tokens in the `reviewer` row of `pal cli helpers report` when it knows them. When a test or a look would settle the question, stop here and do that instead.
 2. **Collect what the work is measured against**, from the conversation, the ticket (`pal cli project show-isc <project> <id>`) and the progress tree (`pal cli progress`):
    - the goal, in the user's own words;
    - the done criteria;
