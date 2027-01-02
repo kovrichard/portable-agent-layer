@@ -10,6 +10,7 @@ import { deadlineRunsTable } from "./deadline-runs";
 import { doctorRunsTable } from "./doctor-runs";
 import { forgottenTable } from "./forgotten";
 import { heartbeatsTable } from "./heartbeats";
+import { helperJobsTable, helperRunsTable } from "./helper-runs";
 import { honeytokenHitsTable } from "./honeytoken-hits";
 import { honeytokenTrailTable } from "./honeytoken-trail";
 import { judgeCallsTable } from "./judge-calls";
@@ -59,6 +60,8 @@ export const SILVER_TABLES: readonly SilverTable<unknown, unknown>[] = [
   doctorRunsTable as SilverTable<unknown, unknown>,
   forgottenTable as SilverTable<unknown, unknown>,
   heartbeatsTable as SilverTable<unknown, unknown>,
+  helperJobsTable as SilverTable<unknown, unknown>,
+  helperRunsTable as SilverTable<unknown, unknown>,
   honeytokenHitsTable as SilverTable<unknown, unknown>,
   honeytokenTrailTable as SilverTable<unknown, unknown>,
   judgeCallsTable as SilverTable<unknown, unknown>,

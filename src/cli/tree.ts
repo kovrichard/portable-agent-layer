@@ -26,6 +26,7 @@ import { costCommand } from "./cost";
 import { envCommand } from "./env";
 import { eventsCommand } from "./events";
 import { evidenceCommand } from "./evidence";
+import { helpersCommand } from "./helpers";
 import { honeytokenCommand } from "./honeytoken";
 import { identityCommand } from "./identity";
 import { inferCommand } from "./infer";
@@ -272,11 +273,12 @@ const localStoreCommands = {
   content: contentCommand,
 };
 
-/** How well PAL's own rules, runs and modes work, counted from what happened. */
+/** How well PAL's own rules, runs, modes and helpers work, counted from what happened. */
 const effectReportCommands = {
   correction: correctionCommand,
   compaction: compactionCommand,
   mode: modeCommand,
+  helpers: helpersCommand,
 };
 
 export function cliTree(admin: AdminHandlers): Group {

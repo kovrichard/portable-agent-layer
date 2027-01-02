@@ -77,16 +77,16 @@ export function contentFor(id: string): ContentRow | null {
 }
 
 /** The latest forget or unforget of each id decides; the full history stays in the log. */
-export function exclusions(): Exclusion[] {
-  const latest = new Map<string, LoggedEvent>();
-
-  for (const event of eventsSince("forgotten", new Date(0)))
-    latest.set(String(event.target), event);
+export function exclusionsIn(forgotten: LoggedEvent[]): Exclusion[] {
+  const latest = new Map(forgotten.map((event) => [String(event.target), event]));
 
   return [...latest.entries()]
     .filter(([, event]) => event.undone !== true)
     .map(([id, event]) => ({ id, since: event.ts }));
 }
+
+export const exclusions = (): Exclusion[] =>
+  exclusionsIn(eventsSince("forgotten", new Date(0)));
 
 function repliesByTurn(events: LoggedEvent[]): Map<unknown, LoggedEvent> {
   return new Map(ofType(events, "reply").map((e) => [e.turn, e]));

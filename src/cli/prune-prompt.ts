@@ -9,7 +9,7 @@ export function sizeLabel(bytes: number): string {
 
 function integerFrom(text: string, flag: string, least: number): number {
   const value = Number(text);
-  if (!Number.isInteger(value) || value < least)
+  if (!text.trim() || !Number.isInteger(value) || value < least)
     throw new UsageError(`${flag} must be a whole number of at least ${least}`);
 
   return value;

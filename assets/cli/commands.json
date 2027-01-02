@@ -1062,7 +1062,7 @@
     {
       "name": "evidence",
       "summary": "What PAL learns from: the turns the user typed, with their text",
-      "details": "forget keeps a turn or a reply out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
+      "details": "forget keeps a turn, a reply or a helper's record out of everything PAL learns without deleting its text, and unforget undoes it. Every forget and unforget stays in the event log.",
       "commands": [
         {
           "name": "turns",
@@ -1942,6 +1942,65 @@
               "name": "days",
               "type": "string",
               "description": "Window in days (default 60)"
+            },
+            {
+              "name": "json",
+              "type": "boolean",
+              "description": "Machine-readable output"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "helpers",
+      "summary": "Which subagents helped with a task, and what the checkers found",
+      "commands": [
+        {
+          "name": "record",
+          "summary": "Record one finished helper on the progress tree item you work on",
+          "details": "It lands on the active item, or on the one this session worked on last, finished or not.\n\nGive --found for a helper that checked another's work, also when it found nothing: that makes it a checker in the report. Use the description you started the helper with as --job, so the report can find its tokens.\n\nRecord each helper once, when its work is over, with the total of all rounds. The same role and job recorded again in the same task is the same helper: the newest result stands, with the highest --found and --serious. To correct a number downwards, first take the record back: pal cli evidence forget with the id it printed.",
+          "options": [
+            {
+              "name": "role",
+              "type": "string",
+              "description": "What it was, in one word"
+            },
+            {
+              "name": "job",
+              "type": "string",
+              "description": "What it did, in one line"
+            },
+            {
+              "name": "result",
+              "type": "string",
+              "value": "kept|redone|dropped",
+              "description": "Whether its work was used, done again or thrown away"
+            },
+            {
+              "name": "found",
+              "type": "string",
+              "value": "n",
+              "description": "What it found that the one who did the work had missed"
+            },
+            {
+              "name": "serious",
+              "type": "string",
+              "value": "n",
+              "description": "How many of those were serious (default 0)"
+            }
+          ]
+        },
+        {
+          "name": "report",
+          "summary": "How often each role was used and kept, what it found and what it cost",
+          "details": "Covers every project. The kill criterion is about checkers alone, and judges the newest five tasks that had one, whatever --days says. A task is a topmost item of the progress tree with everything under it.\n\nTokens are known only for a helper that Claude Code waited for, and only when its --job was the description of one subagent call in that session. A helper in the background leaves no count in the log, and no other agent, Codex included, logs one.",
+          "options": [
+            {
+              "name": "days",
+              "type": "string",
+              "value": "n",
+              "description": "Only the last n days"
             },
             {
               "name": "json",

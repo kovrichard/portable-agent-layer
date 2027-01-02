@@ -307,6 +307,14 @@ describe("pal cli evidence", () => {
     ]);
   });
 
+  test("forgotten names a helper's record by its job", async () => {
+    const id = appendEvent("helper_run", {}, { content: { job: "Check the undo" } });
+    forget(String(id));
+    await run("forgotten");
+
+    expect(printed[0]).toEndWith(`  ${id}  Check the undo`);
+  });
+
   test("unforget reports it, and fails on an id that is not forgotten", async () => {
     exchange("rename the helper please", "renamed it");
     const [turn] = userTurnsSince(T0);

@@ -8,7 +8,9 @@ interface EventsOfType {
   summary: string;
   type: EventType | readonly EventType[];
   kept: readonly string[];
-  /** Raised whenever `kept` changes, so every stored month is built again. */
+  /** Which of those events are rows; every one when left out. */
+  where?: (event: LoggedEvent) => boolean;
+  /** Raised whenever `kept` or `where` changes, so every stored month is built again. */
   version?: number;
   /** How far back the rows reach; older months are not kept. */
   window?: SilverWindow;
@@ -20,12 +22,13 @@ export function eventsOfTypeTable({
   summary,
   type,
   kept,
+  where = () => true,
   version = 1,
   window = "all",
 }: EventsOfType): SilverTable<LoggedEvent[], LoggedEvent[]> {
   const fields = new Set(["id", "ts", "type", ...kept]);
   const slimmed = (events: LoggedEvent[]) =>
-    firstPerId(events.map((e) => slim(e, fields)));
+    firstPerId(events.filter(where).map((e) => slim(e, fields)));
 
   return {
     name,
