@@ -4,11 +4,11 @@
  * would read from the same cursors and emit the same events twice.
  */
 
-import { rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { storeLocation } from "../../../bronze/bronze";
 import { logError } from "../../../core/log";
-import { paths, platform } from "../../../core/paths";
+import { platform } from "../../../core/paths";
+import { whileAlone } from "../../../core/run-lock";
 import { markCollected } from "../../../hooks/lib/collect-trigger";
 import { claudeBilling, claudeConfigFile } from "../../../usage/billing";
 import { opencodeDatabase } from "../agent-usage";
@@ -20,8 +20,6 @@ import { collectCopilot, copilotDatabase } from "./copilot";
 import { collectMachineNames } from "./machines";
 import { collectOpencode } from "./opencode";
 import { pruneRawBySetting } from "./raw-retention";
-
-const LOCK_STALE_MS = 10 * 60_000;
 
 const COLLECTORS: Record<string, () => number | Promise<number>> = {
   claude: () =>
@@ -44,31 +42,6 @@ const COLLECTORS: Record<string, () => number | Promise<number>> = {
     collectAntigravity(antigravityDatabase(platform.antigravityCliDir())),
   machines: collectMachineNames,
 };
-
-function lockPath(): string {
-  return resolve(paths.state(), "collect.lock");
-}
-
-function lockIsFresh(now: number): boolean {
-  try {
-    return now - statSync(lockPath()).mtimeMs < LOCK_STALE_MS;
-  } catch {
-    return false;
-  }
-}
-
-function takeLock(now: number): boolean {
-  try {
-    writeFileSync(lockPath(), String(process.pid), { flag: "wx" });
-
-    return true;
-  } catch {
-    if (lockIsFresh(now)) return false;
-    writeFileSync(lockPath(), String(process.pid));
-
-    return true;
-  }
-}
 
 async function runCollectors(): Promise<Record<string, number | "failed">> {
   const emitted: Record<string, number | "failed"> = {};
@@ -94,19 +67,14 @@ async function pruneRawAfterCollect(): Promise<void> {
   }
 }
 
-/** Null while another collect holds the lock. */
-export async function collectEvents(
-  now: number = Date.now()
-): Promise<Record<string, number | "failed"> | null> {
-  if (!takeLock(now)) return null;
+async function collectNow(now: number): Promise<Record<string, number | "failed">> {
+  markCollected(now);
+  const emitted = await runCollectors();
+  await pruneRawAfterCollect();
 
-  try {
-    markCollected(now);
-    const emitted = await runCollectors();
-    await pruneRawAfterCollect();
-
-    return emitted;
-  } finally {
-    rmSync(lockPath(), { force: true });
-  }
+  return emitted;
 }
+
+/** Null while another collect holds the lock. */
+export const collectEvents = (now: number = Date.now()) =>
+  whileAlone("collect.lock", () => collectNow(now), now);
