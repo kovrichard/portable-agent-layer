@@ -37,6 +37,10 @@
       "Bash(bun klint/cli.ts *)",
       "Bash(bun run klint *)",
       "Bash(bun eval/run.ts *)"
+    ],
+    "deny": [
+      "Bash(git commit --no-verify *)",
+      "Bash(git push --no-verify *)"
     ]
   }
 }

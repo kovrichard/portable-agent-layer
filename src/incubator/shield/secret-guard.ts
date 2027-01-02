@@ -119,7 +119,7 @@ function secretIn(token: string): string | null {
   return candidates.some((c) => c && guarded(expandHome(c))) ? bare : null;
 }
 
-const isProse = (word: string) => /^["']/.test(word) && /\s/.test(word);
+const isProse = (word: string) => /^(["'])[\s\S]*\1$/.test(word) && /\s/.test(word);
 
 interface Touch {
   secret: string;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { contentFor } from "../src/bronze/evidence";
 import { agentDirOverrides } from "../src/core/paths";
 import { reload } from "../src/core/settings";
 import { freshTestDir } from "./lib/test-home";
@@ -114,6 +115,18 @@ describe("the opencode V2 setup", () => {
     };
 
     expect(() => hook(hooks, "tool.execute.before")(event)).toThrow("PAL Security");
+  });
+
+  test("refuses to skip git hooks, and logs the refusal with its actor", async () => {
+    const { hooks } = await setUp();
+    const input = { command: "git push --no-verify" };
+    const event = { tool: "shell", sessionID: "ses_v2", id: "call_5", input };
+
+    expect(() => hook(hooks, "tool.execute.before")(event)).toThrow("never skipped");
+    const [refused] = streamed("action");
+    expect(refused).toMatchObject({ outcome: "blocked", runtime: "opencode" });
+    expect(refused?.actor).toBeTruthy();
+    expect(contentFor(String(refused?.id))?.command).toBe(input.command);
   });
 
   test("lets a write to an ordinary file through", async () => {

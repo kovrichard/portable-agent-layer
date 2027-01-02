@@ -24,11 +24,22 @@ export interface BypassVerdict {
 const SHELLS = /^(?:ba|z|da|k)?sh$/;
 const SCRIPT_FLAG = /^-[a-z]*c[a-z]*$/;
 const HOOKS_PATH = /^core\.hookspath(?:=|$)/i;
-/** husky 9 skips on HUSKY=0, husky 4 on any HUSKY_SKIP_HOOKS, pre-commit on any SKIP. */
+/** husky 9 and lefthook skip on 0, husky 4 on any HUSKY_SKIP_HOOKS, pre-commit on any SKIP. */
 const SKIPS_HOOKS = new Map([
   ["HUSKY", /^0$/],
   ["HUSKY_SKIP_HOOKS", /./],
+  ["LEFTHOOK", /^(?:0|false)$/],
   ["SKIP", /./],
+]);
+const RUNS_HOOKS = new Set([
+  "am",
+  "cherry-pick",
+  "commit",
+  "merge",
+  "pull",
+  "push",
+  "rebase",
+  "revert",
 ]);
 const GIT_VALUE_OPTIONS = new Set([
   "-C",
@@ -38,10 +49,20 @@ const GIT_VALUE_OPTIONS = new Set([
   "--namespace",
 ]);
 const CONFIG_OPTIONS = new Set(["-c", "--config-env"]);
-/** `-n` in a commit flag cluster, before any flag that takes the rest as its value. */
-const COMMIT_NO_VERIFY = /^-[^-mFcCtSu]*n/;
-const TAKES_NEXT_WORD = /^-[^-mFcCtSu]*[mFcCt]$/;
+/** git takes any unambiguous start of a long option. */
+const NO_VERIFY = /^--no-veri(?:fy?)?$/;
+/** `-n` in a flag cluster, before any flag that takes the rest as its value. */
+const SHORT_NO_VERIFY = new Map([
+  ["commit", /^-[^-mFcCtSu]*n/],
+  ["am", /^-[^-CpS]*n/],
+]);
+const TAKES_NEXT_WORD = /^(?:-[^-mFcCtSu]*[mFcCt]|--message|--file)$/;
 const UNSETS = /^(?:--unset(?:-all)?|unset)$/;
+const REDIRECT = /^\d*(?:>>?|<)/;
+const REDIRECT_TARGET_FOLLOWS = /^\d*(?:>>?|<)$/;
+const CONFIG_KEY_VARIABLE = /^GIT_CONFIG_KEY_\d+=(.*)$/;
+const POWERSHELL_VARIABLE = /^\$env:(\w+)\s*=\s*(\S+)$/i;
+const POWERSHELL_TEXT = /@(['"])\r?\n[\s\S]*?\n\1@/g;
 
 const verdict = (rule: BypassRule): BypassVerdict => ({ action: "deny", rule });
 
@@ -50,6 +71,9 @@ function skipsByEnv(assignment: string): boolean {
 
   return SKIPS_HOOKS.get(name)?.test(unquoted(value.join("="))) ?? false;
 }
+
+const namesHooksPath = (assignment: string) =>
+  HOOKS_PATH.test(unquoted(CONFIG_KEY_VARIABLE.exec(assignment)?.[1] ?? ""));
 
 interface GitCall {
   configs: string[];
@@ -80,12 +104,9 @@ function flagsOf(args: string[]): string[] {
 }
 
 function skipsVerify({ subcommand, args }: GitCall): boolean {
-  const flags = flagsOf(args);
+  const short = SHORT_NO_VERIFY.get(subcommand);
 
-  return (
-    flags.includes("--no-verify") ||
-    (subcommand === "commit" && flags.some((f) => COMMIT_NO_VERIFY.test(f)))
-  );
+  return flagsOf(args).some((flag) => NO_VERIFY.test(flag) || short?.test(flag));
 }
 
 function setsHooksPath({ subcommand, args }: GitCall): boolean {
@@ -95,43 +116,81 @@ function setsHooksPath({ subcommand, args }: GitCall): boolean {
   return key < args.length - 1 || args.slice(0, key).some((a) => UNSETS.test(a));
 }
 
-function gitVerdict(args: string[]): BypassVerdict | null {
-  const git = gitCallOf(args);
+function gitVerdict(git: GitCall, environment: string[]): BypassVerdict | null {
+  if (setsHooksPath(git)) return verdict("hooks-path");
+
+  if (!RUNS_HOOKS.has(git.subcommand)) return null;
+
+  if (environment.some(skipsByEnv)) return verdict("skip-env");
+
   if (skipsVerify(git)) return verdict("no-verify");
 
-  return git.configs.some((c) => HOOKS_PATH.test(c)) || setsHooksPath(git)
+  return git.configs.some((c) => HOOKS_PATH.test(c)) || environment.some(namesHooksPath)
     ? verdict("hooks-path")
     : null;
 }
 
-function segmentVerdict(segment: string): BypassVerdict | null {
-  const words = wordsOf(segment);
+const withoutRedirects = (words: string[]) =>
+  words.filter(
+    (word, i) => !REDIRECT.test(word) && !REDIRECT_TARGET_FOLLOWS.test(words[i - 1] ?? "")
+  );
+
+interface Step {
+  program: string;
+  args: string[];
+  environment: string[];
+}
+
+function stepOf(segment: string): Step {
+  const words = withoutRedirects(wordsOf(segment));
   const start = programStart(words);
-  const program = programOf(words.slice(start));
-  const args = words.slice(start + 1).map(unquoted);
+
+  return {
+    program: programOf(words.slice(start)),
+    args: words.slice(start + 1).map(unquoted),
+    environment: words.slice(0, start).filter(isAssignment),
+  };
+}
+
+/** What a step sets for every later one: `export X=…`, or `$env:X = …` in PowerShell. */
+function exportedBy(segment: string): string[] {
+  const powershell = POWERSHELL_VARIABLE.exec(segment);
+  if (powershell) return [`${powershell[1].toUpperCase()}=${powershell[2]}`];
+
+  const { program, args } = stepOf(segment);
+
+  return program === "export" ? args : [];
+}
+
+function stepVerdict(segment: string, exported: string[]): BypassVerdict | null {
+  const { program, args, environment } = stepOf(segment);
   const scriptAt = args.findIndex((a) => SCRIPT_FLAG.test(a)) + 1;
 
   if (SHELLS.test(program) && scriptAt > 0) return guardHookBypass(args[scriptAt] ?? "");
 
-  if (program === "export" && args.some(skipsByEnv)) return verdict("skip-env");
+  return program === "git"
+    ? gitVerdict(gitCallOf(args), [...exported, ...environment])
+    : null;
+}
 
-  if (program !== "git") return null;
+function stepVerdicts(command: string): (BypassVerdict | null)[] {
+  const exported: string[] = [];
 
-  return words.slice(0, start).filter(isAssignment).some(skipsByEnv)
-    ? verdict("skip-env")
-    : gitVerdict(args);
+  return segmentsOf(command).map((segment) => {
+    exported.push(...exportedBy(segment));
+
+    return stepVerdict(segment, exported);
+  });
 }
 
 /** Null when the command leaves git hooks alone. */
 export function guardHookBypass(command: string): BypassVerdict | null {
   const scripts: string[] = [];
-  const rest = withoutHeredocBodies(command, (opener, body) => {
+  const withoutTexts = command.replace(POWERSHELL_TEXT, "''");
+  const rest = withoutHeredocBodies(withoutTexts, (opener, body) => {
     if (SHELLS.test(heredocProgram(opener))) scripts.push(body);
   });
-  const verdicts = [
-    ...segmentsOf(rest).map(segmentVerdict),
-    ...scripts.map(guardHookBypass),
-  ];
+  const verdicts = [...stepVerdicts(rest), ...scripts.map(guardHookBypass)];
 
   return verdicts.find(Boolean) ?? null;
 }
