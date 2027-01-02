@@ -9,8 +9,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { lastTranscriptLine } from "../../bronze/transcript";
-import { transcriptBytes, transcriptLines } from "../../bronze/transcript-lines";
+import { transcriptLines } from "../../bronze/transcript-lines";
 import { costOfUsage } from "../../inference/models";
 import {
   cacheWritesOf,
@@ -203,9 +202,8 @@ async function usageOfSession(
     readTo = end;
   }
 
-  const endsWithoutNewline = readTo < transcriptBytes(filepath);
-
-  if (endsWithoutNewline) counter.read(lastTranscriptLine(filepath) ?? "");
+  const afterLastNewline = await Bun.file(filepath).slice(readTo).text();
+  counter.read(afterLastNewline);
 
   return counter.total();
 }

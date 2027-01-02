@@ -113,6 +113,17 @@ describe("summarizeLatestSession", () => {
     expect(summarizedSessions()).toEqual(["long"]);
   });
 
+  test("looks past blank lines at the end", () => {
+    const path = transcript("alpha/a.jsonl", []);
+
+    for (const end of ["\r\n\r\n", "\n  ", "\n\n"]) {
+      spawned = [];
+      writeFileSync(path, `${line("s1")}${end}`);
+      summarize();
+      expect(summarizedSessions()).toEqual(["s1"]);
+    }
+  });
+
   test("does nothing for an empty transcript", () => {
     const path = transcript("alpha/a.jsonl", []);
     writeFileSync(path, "");
