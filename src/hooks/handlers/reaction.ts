@@ -3,8 +3,9 @@
  * before it, and the labelled turn is stored.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { logError } from "../../core/log";
 import { paths } from "../../core/paths";
 import { isSystemText, stripInjectedTags } from "../../core/prompt-text";
 import { spawnDetachedInference } from "../../inference/detached-inference";
@@ -28,33 +29,23 @@ import {
 } from "../../opinions/reaction-label";
 import { draftRuleWhenDue } from "./rule-draft";
 
-/** Read cached last assistant response (written by StopOrchestrator), looked up by session */
-function getLastResponse(sessionId?: string): string {
+/** The session's last reply as the stop hook cached it, or "" when there is none to read. */
+function lastResponse(sessionId: string): string {
   try {
-    const cachePath = resolve(paths.state(), "last-responses.json");
-    if (!existsSync(cachePath)) return "";
-    const cache = JSON.parse(readFileSync(cachePath, "utf-8")) as Record<
-      string,
-      { response?: string }
-    >;
-    if (sessionId && cache[sessionId]) {
-      return cache[sessionId].response ?? "";
-    }
+    const cached = readFileSync(resolve(paths.state(), "last-responses.json"), "utf-8");
+    const bySession = JSON.parse(cached) as Record<string, { response?: string }>;
 
-    // No session match — return empty rather than wrong context
-    return "";
+    return bySession[sessionId]?.response ?? "";
   } catch {
-    /* non-critical */
+    return "";
   }
-
-  return "";
 }
 
-async function labelReaction(reply: string, message: string, sessionId?: string) {
+async function labelReaction(reply: string, message: string, sessionId: string) {
   return reactionLabelOf(await judge(reactionJudgment(reply, message, sessionId)));
 }
 
-async function checkCorrection(reply: string, message: string, sessionId?: string) {
+async function checkCorrection(reply: string, message: string, sessionId: string) {
   return correctionCheckOf(
     await judge(correctionCheckJudgment(reply, message, sessionId))
   );
@@ -64,7 +55,7 @@ async function labelCorrectionKind(
   reply: string,
   message: string,
   issue: string,
-  sessionId?: string
+  sessionId: string
 ) {
   return correctionKindOf(
     await judge(correctionKindJudgment(reply, message, issue, sessionId))
@@ -75,7 +66,7 @@ async function labelCorrectionKind(
 async function labelAndStore(
   message: string,
   reply: string,
-  sessionId: string | undefined,
+  sessionId: string,
   sentAt: Date
 ): Promise<void> {
   try {
@@ -84,7 +75,7 @@ async function labelAndStore(
       ? await checkCorrection(reply, message, sessionId)
       : null;
     const turn = turnFromLabels(
-      { session: sessionId ?? "", message, replyEnd: reply },
+      { session: sessionId, message, replyEnd: reply },
       settledLabel(first, check),
       check
     );
@@ -96,7 +87,6 @@ async function labelAndStore(
 
     if (turn?.confirmed) await draftRuleWhenDue(sessionId);
   } catch (err) {
-    const { logError } = await import("../../core/log");
     logError("reaction:child", err);
   }
 }
@@ -114,8 +104,9 @@ export function captureReaction(
   sessionId?: string,
   sentAt: Date = new Date()
 ): void {
-  const message = stripInjectedTags(prompt).trim();
-  const reply = replyEnd(getLastResponse(sessionId));
+  if (!sessionId) return;
+  const message = stripInjectedTags(prompt);
+  const reply = replyEnd(lastResponse(sessionId));
   if (!reply || !isLabelled(message) || !canInfer()) return;
 
   // claude --print has 3-5s of cold start, too slow for UserPromptSubmit.
@@ -124,7 +115,7 @@ export function captureReaction(
     import.meta.filename,
     [
       "--sentiment",
-      sessionId ?? "",
+      sessionId,
       Buffer.from(message).toString("base64"),
       Buffer.from(reply).toString("base64"),
       sentAt.toISOString(),
@@ -133,21 +124,16 @@ export function captureReaction(
   );
 }
 
-// Background reaction entry point
-if (process.argv[2] === "--sentiment") {
-  const sid = process.argv[3];
-  const msgB64 = process.argv[4];
-  const replyB64 = process.argv[5];
-  if (msgB64 && replyB64) {
-    const decode = (b64: string) => Buffer.from(b64, "base64").toString("utf-8");
-    const sentAt = new Date(process.argv[6] ?? "");
-    await labelAndStore(
-      decode(msgB64),
-      decode(replyB64),
-      sid === "" ? undefined : sid,
-      Number.isNaN(sentAt.getTime()) ? new Date() : sentAt
-    );
-  }
+const decode = (base64: string) => Buffer.from(base64, "base64").toString("utf-8");
 
+/** Labels what captureReaction handed over, in the order it hands it over.
+ *  @lintignore exported for test/reaction-labelling.spawn.test.ts */
+export async function labelHandedOver(args: string[]): Promise<void> {
+  const [session, message, reply, sentAt] = args;
+  await labelAndStore(decode(message), decode(reply), session, new Date(sentAt));
+}
+
+if (process.argv[2] === "--sentiment") {
+  await labelHandedOver(process.argv.slice(3));
   process.exit(0);
 }

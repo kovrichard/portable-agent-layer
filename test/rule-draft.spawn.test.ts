@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { appendEvent, eventsSince, eventTextMonths } from "../src/bronze/events";
 import { reload } from "../src/core/settings";
+import { labelHandedOver } from "../src/hooks/handlers/reaction";
 import { draftRuleWhenDue } from "../src/hooks/handlers/rule-draft";
 import {
   addDraft,
@@ -24,7 +25,6 @@ import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
-const REACTION = resolve(import.meta.dir, "../src/hooks/handlers/reaction.ts");
 const KIND = "unverified-claim";
 
 const answer = (over: Record<string, unknown> = {}) => ({
@@ -371,15 +371,12 @@ test("the reaction child drafts once the correction it just labelled is the one 
   claudeIs(claudeReplying(byPrompt));
   correct(19);
   const b64 = (text: string) => Buffer.from(text).toString("base64");
-  const args = [
-    "--sentiment",
+  await labelHandedOver([
     "s1",
     b64("ci is not green"),
     b64("CI is green."),
     new Date().toISOString(),
-  ];
-  await Bun.spawn(["bun", REACTION, ...args], { stdout: "ignore", stderr: "ignore" })
-    .exited;
+  ]);
 
   expect(waitingDrafts()).toHaveLength(1);
   expect(calls().filter(([caller]) => caller === "rule-drafter")).toHaveLength(1);
