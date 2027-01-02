@@ -166,6 +166,11 @@ describe("the model's share of a run that only recorded its whole output", () =>
     expect(modelCharsOfPrinted("claude", "SessionStart", 12_000)).toBe(2_000);
   });
 
+  test("is the preview for a long text after a tool or at a stop too", () => {
+    expect(modelCharsOfPrinted("claude", "PostToolUse", 12_000)).toBe(2_000);
+    expect(modelCharsOfPrinted("claude", "Stop", 24_000)).toBe(2_000);
+  });
+
   test("leaves the envelope out of a post-tool reply, which was never anything else", () => {
     const printed = JSON.stringify({
       hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "abc" },
