@@ -76,8 +76,9 @@ function rtkRewriter(rtkBin: string | null) {
 }
 
 async function loadGuardLibs() {
-  const { buildSystemReminder } =
-    await context<typeof import("../../context/context")>("context.ts");
+  const { findSessionFolder, sessionStartText } = (await import(
+    resolve(PAL_DIR, "src", "targets", "opencode", "session-folder.ts")
+  )) as typeof import("./session-folder");
   const { checkBashCommand, checkFilePath } =
     await safety<typeof import("../../safety/security")>("security.ts");
   const { findBinaryOnPath } = await core<typeof import("../../core/which")>("which.ts");
@@ -85,11 +86,12 @@ async function loadGuardLibs() {
     await core<typeof import("../../core/spawn-guard")>("spawn-guard.ts");
 
   return {
-    buildSystemReminder,
     checkBashCommand,
     checkFilePath,
+    findSessionFolder,
     isPalSpawnedInference,
     rtkRewrite: rtkRewriter(findBinaryOnPath("rtk")),
+    sessionStartText,
   };
 }
 
@@ -165,17 +167,11 @@ interface PluginContext {
   directory: string;
 }
 
-/** Asked each time: one server has sessions of many folders, and a session can move. */
-async function sessionFolder({ libs, client, directory }: PluginContext, id?: string) {
-  if (!id) return directory;
+function sessionFolder({ libs, client, directory }: PluginContext, id?: string) {
+  const ask = async () =>
+    id ? (await client.session.get({ path: { id } })).data?.directory : undefined;
 
-  try {
-    return (await client.session.get({ path: { id } })).data?.directory || directory;
-  } catch (err) {
-    libs.logDebug("opencode:session.get", `No folder for ${id}: ${err}`);
-
-    return directory;
-  }
+  return libs.findSessionFolder(ask, directory);
 }
 
 function partsToText(parts: Array<Record<string, unknown>>): string {
@@ -366,7 +362,7 @@ async function onChatMessage(ctx: PluginContext, ...args: ChatMessageArgs) {
   if (!text.trim()) return;
 
   const sentAt = new Date();
-  const folder = await sessionFolder(ctx, input.sessionID);
+  const { cwd: folder } = await sessionFolder(ctx, input.sessionID);
   const injectedText =
     (await libs.getPromptContext(text, input.sessionID, null, folder)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
@@ -432,11 +428,8 @@ function palHooks(ctx: PluginContext): Hooks {
   return {
     "experimental.chat.system.transform": async (input, output) => {
       if (libs.isPalSpawnedInference()) return;
-      const reminder = libs.buildSystemReminder({
-        agent: "opencode",
-        sessionId: input.sessionID,
-        cwd: await sessionFolder(ctx, input.sessionID),
-      });
+      const folder = await sessionFolder(ctx, input.sessionID);
+      const reminder = libs.sessionStartText(folder, input.sessionID);
       if (reminder) output.system.push(reminder);
     },
     event: ({ event }) => onEvent(ctx, event),

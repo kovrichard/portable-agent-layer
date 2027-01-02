@@ -38,8 +38,14 @@ beforeEach(() => {
   process.env.CLAUDE_PROJECT_DIR = shop;
 });
 
-const unknown = async () => {
-  throw new Error("no such session");
+type Get = () => Promise<unknown>;
+
+const NO_FOLDER: Record<string, Get> = {
+  throws: async () => {
+    throw new Error("no such session");
+  },
+  "returns an error": async () => ({ error: { name: "NotFoundError" } }),
+  "never answers": () => new Promise(() => {}),
 };
 
 const palPlugin = async () =>
@@ -54,11 +60,10 @@ interface Texts {
   prompt: string;
 }
 
-async function v1Texts(sessionFolder: string | null): Promise<Texts> {
-  const get = async () => ({ data: { directory: sessionFolder } });
+async function v1Texts(get: Get): Promise<Texts> {
   const hooks = await (await palPlugin()).server({
     directory: shop,
-    client: { session: { get: sessionFolder ? get : unknown } },
+    client: { session: { get } },
   });
   const system: string[] = [];
   await hooks["experimental.chat.system.transform"]({ sessionID: "oc1" }, { system });
@@ -70,16 +75,15 @@ async function v1Texts(sessionFolder: string | null): Promise<Texts> {
 
 type Hook = (event: Record<string, unknown>) => Promise<void>;
 
-async function v2Texts(sessionFolder: string | null): Promise<Texts> {
+async function v2Texts(get: Get): Promise<Texts> {
   const hooks = new Map<string, Hook>();
   const hook = async (name: string, run: Hook) => hooks.set(name, run);
-  const get = async () => ({ location: { directory: sessionFolder } });
   await (await palPlugin()).setup({
     location: { directory: shop },
     tool: { hook },
     permission: { hook },
     shell: { hook },
-    session: { hook, get: sessionFolder ? get : unknown },
+    session: { hook, get },
     event: { subscribe: async function* () {} },
   });
   const system: { text: string }[] = [];
@@ -94,7 +98,10 @@ describe.each([
   ["2.x", v2Texts],
 ])("the text opencode %s is given for one session", (_, textsFor) => {
   test("is that of the session's own folder, not of the one opencode started in", async () => {
-    const { start, prompt } = await textsFor(blog);
+    const { start, prompt } = await textsFor(async () => ({
+      data: { directory: blog },
+      location: { directory: blog },
+    }));
 
     expect(start).toContain("- In blog: Do it so.");
     expect(start).toContain("blog work");
@@ -104,10 +111,16 @@ describe.each([
     expect(prompt).not.toContain("shop");
   });
 
-  test("is that of the plugin's folder when opencode cannot say where the session is", async () => {
-    const { start, prompt } = await textsFor(null);
+  test.each(Object.entries(NO_FOLDER))(
+    "has no project's rules when opencode %s",
+    async (_case, get) => {
+      const { start, prompt } = await textsFor(get);
 
-    expect(start).toContain("- In shop: Do it so.");
-    expect(prompt).toContain("Progress: shop root");
-  });
+      expect(start).not.toContain("Opinions for");
+      expect(start).not.toContain("Do it so.");
+      expect(start).toContain("shop work");
+      expect(prompt).toContain("Progress: shop root");
+    },
+    4_000
+  );
 });

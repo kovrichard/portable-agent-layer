@@ -4,7 +4,6 @@
  * @opencode/plugin 2.4.2's promise API.
  */
 
-import type { buildSystemReminder } from "../../context/context";
 import type { logDebug, logError, logPromptSnapshot } from "../../core/log";
 import type { isPalSpawnedInference } from "../../core/spawn-guard";
 import type { getPromptContext } from "../../hooks/handlers/inject-retrieval";
@@ -12,11 +11,12 @@ import type { captureRating } from "../../hooks/handlers/rating";
 import type { captureSessionName } from "../../hooks/handlers/session-name";
 import type { runStopHandlers as palStopHandlers } from "../../hooks/lib/stop";
 import type { logAttention } from "../../usage/attention-events";
+import type { findSessionFolder, sessionStartText } from "./session-folder";
 
 interface PalLibs {
-  buildSystemReminder: typeof buildSystemReminder;
   captureRating: typeof captureRating;
   captureSessionName: typeof captureSessionName;
+  findSessionFolder: typeof findSessionFolder;
   getPromptContext: typeof getPromptContext;
   isPalSpawnedInference: typeof isPalSpawnedInference;
   logAttention: typeof logAttention;
@@ -24,6 +24,7 @@ interface PalLibs {
   logError: typeof logError;
   logPromptSnapshot: typeof logPromptSnapshot;
   runStopHandlers: typeof palStopHandlers;
+  sessionStartText: typeof sessionStartText;
 }
 
 type V2Callback<E> = (event: E) => Promise<void> | void;
@@ -194,14 +195,11 @@ function recordToolCall({ bridge, ctx }: V2State, event: V2ToolResult): void {
 }
 
 /** `ctx.location` is where the plugin loaded, not where each session works. */
-async function sessionFolder({ libs, ctx }: V2State, sessionID: string) {
-  try {
-    return (await ctx.session.get({ sessionID })).location.directory;
-  } catch (err) {
-    libs.logDebug("opencode:session.get", `No folder for ${sessionID}: ${err}`);
-
-    return ctx.location.directory;
-  }
+function sessionFolder({ libs, ctx }: V2State, sessionID: string) {
+  return libs.findSessionFolder(
+    async () => (await ctx.session.get({ sessionID })).location.directory,
+    ctx.location.directory
+  );
 }
 
 async function onPrompt(state: V2State, event: V2SessionPrompt) {
@@ -210,7 +208,7 @@ async function onPrompt(state: V2State, event: V2SessionPrompt) {
   if (libs.isPalSpawnedInference() || !text) return;
 
   const sentAt = new Date();
-  const folder = await sessionFolder(state, event.sessionID);
+  const { cwd: folder } = await sessionFolder(state, event.sessionID);
   const injectedText =
     (await libs.getPromptContext(text, event.sessionID, null, folder)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
@@ -227,11 +225,8 @@ async function onContext(state: V2State, event: V2SessionContext): Promise<void>
   const { libs, promptContext } = state;
   if (libs.isPalSpawnedInference()) return;
 
-  const reminder = libs.buildSystemReminder({
-    agent: "opencode",
-    sessionId: event.sessionID,
-    cwd: await sessionFolder(state, event.sessionID),
-  });
+  const folder = await sessionFolder(state, event.sessionID);
+  const reminder = libs.sessionStartText(folder, event.sessionID);
   const injected = promptContext.get(event.sessionID);
 
   for (const text of [reminder, injected]) {
