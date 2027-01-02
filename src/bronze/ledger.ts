@@ -10,7 +10,7 @@
  * Scope is deliberately narrow: edits and writes, which carry their own
  * before/after in the call. A shell command's effect is not derivable from its
  * arguments, so recording one honestly would need a different mechanism than
- * this file — see the AGENTS.md rule steering file changes onto the edit tools.
+ * this file.
  *
  * Reads and searches are excluded on purpose. They are queries, not actions,
  * and a ledger that logs them buries the changes among them.
