@@ -15,11 +15,11 @@ import { foldHistoryInto } from "../../progress/parked-history";
 import { discardEmptyFolder, type Migration, type MigrationResult } from "./migration";
 
 /**
- * PAL used to point the factory at `<PAL home>/dark-factory`, which put its git
- * worktrees under the PAL home. The factory keeps its folder at `~/.dark-factory`
- * on every machine, so this carries an install's tasks, worktrees and events
- * there. Nothing is overwritten: an item already in the new folder is left where
- * it is and reported as skipped, and event lines are appended.
+ * PAL used to ship the dark factory and to point it at `<PAL home>/dark-factory`,
+ * which put its git worktrees under the PAL home. Its folder moved to
+ * `~/.dark-factory`, so this carries an install's tasks, worktrees and events
+ * there: they are the user's. Nothing is overwritten: an item already in the new
+ * folder is left where it is and reported as skipped, and event lines are appended.
  */
 interface FactoryStep {
   label: string;

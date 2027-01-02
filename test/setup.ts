@@ -102,7 +102,7 @@ function stopGitAtTestHomes() {
 
 stopGitAtTestHomes();
 
-/** A commit, fetch or push otherwise starts `git maintenance run --auto`: a tenth of a dark-factory test's processes. */
+/** A commit, fetch or push otherwise starts `git maintenance run --auto`. */
 function skipGitHousekeeping() {
   process.env.GIT_CONFIG_COUNT = "1";
   process.env.GIT_CONFIG_KEY_0 = "maintenance.auto";

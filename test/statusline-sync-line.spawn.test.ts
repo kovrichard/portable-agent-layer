@@ -26,7 +26,7 @@ function syncStatus(status: Record<string, unknown>): void {
 }
 
 function render(): string {
-  const env = { ...process.env, HOME, USERPROFILE: HOME, DARK_FACTORY_HOME: "" };
+  const env = { ...process.env, HOME, USERPROFILE: HOME };
   const run = isWindows
     ? spawnSync(
         "powershell",
