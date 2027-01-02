@@ -120,6 +120,11 @@
           "default": false,
           "description": "Opt-in, off by default. When extraction creates a company, or a person with a known organization, research it on the web through the active agent (up to three per stop): website, LinkedIn, social accounts, the company registry entry, recent news, each with its source. A profile the model is sure of waits in `pal cli knowledge review`; accepting writes it to the entry. The name and what you said about it reach the agent's web search. Claude Code, Codex and Copilot only. Needs entityExtraction."
         },
+        "skillChecks": {
+          "type": "boolean",
+          "default": true,
+          "description": "After a skill was used and its work is over, count in code what went wrong and now and then ask a background model whether the skill could be followed and what to change in it. The model reads the skill and a bounded part of the session. Results are only recorded; see them with `pal cli skill checks`. False records nothing."
+        },
         "steeringTestReport": { "type": "boolean", "default": true, "description": "When true, the assistant notes to the user which steering self-check fired. For the dual-live test period; on when absent, and the shipped template sets it false." }
       }
     },
@@ -180,6 +185,20 @@
           "maximum": 36500,
           "examples": [90],
           "description": "Days PAL keeps its copy of an agent's transcript. Only a copy the event log has fully read is deleted; other files in the archive stay."
+        }
+      }
+    },
+    "skillChecks": {
+      "type": "object",
+      "description": "The background check of skills after their use. Switch it off with dynamicContext.skillChecks.",
+      "additionalProperties": false,
+      "properties": {
+        "perDay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 10,
+          "description": "How many times in 24 hours a model may be asked about a skill. A use past the limit is recorded with what code counted alone."
         }
       }
     },

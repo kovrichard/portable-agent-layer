@@ -202,7 +202,7 @@ export async function runStopHandlers(
     "project-touch": projectTouch(),
     "desktop-notify": notifyDesktop(options.sessionId),
     "context-digests": Promise.resolve(writeContextDigests()),
-    "collect-events": Promise.resolve(spawnCollectIfDue()),
+    "collect-events": Promise.resolve(collectAndCheckSkills()),
     transcripts: Promise.resolve(preserveTranscriptsAfterTurn()),
     sync: Promise.resolve(startSyncIfDue("turn")),
   };
@@ -350,6 +350,13 @@ function detachAgenda(sessionId?: string): void {
   } catch (err) {
     logError("detachAgenda", err);
   }
+}
+
+/** A skill's work ends long after the turn that loaded it, so its check shares the collect's slow clock. */
+function collectAndCheckSkills(): void {
+  if (!spawnCollectIfDue()) return;
+  const scriptPath = resolve(assets.hooks(), "handlers", "skill-check.ts");
+  spawnDetachedInference(scriptPath, ["--run"], "skill-check");
 }
 
 /** Spawn a detached child to run session-intelligence on a hand-off copy of the transcript. */

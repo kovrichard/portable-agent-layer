@@ -50,6 +50,8 @@ export interface PalSettingsData {
   };
   /** The names pal cli privacy check looks for, besides or instead of the built-in ones. */
   privacy?: { names?: string[]; builtInNames?: boolean };
+  /** How often a model may look at a skill after its use; dynamicContext.skillChecks switches it all off. */
+  skillChecks?: { perDay?: number };
   /** What this machine shares with the team; default deny. */
   team?: {
     share?: Array<{ remote?: string; project?: string; events?: string[] }>;
@@ -173,6 +175,12 @@ export function telemetryEnabled(): boolean {
 
 export function retentionSettings(): NonNullable<PalSettingsData["retention"]> {
   return load().retention ?? {};
+}
+
+const SKILL_CHECKS_PER_DAY = 10;
+
+export function skillChecksPerDay(): number {
+  return load().skillChecks?.perDay ?? SKILL_CHECKS_PER_DAY;
 }
 
 export function systemOneSettings(): PalSettingsData["systemOne"] {
