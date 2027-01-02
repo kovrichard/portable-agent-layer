@@ -2481,7 +2481,7 @@
     {
       "name": "server",
       "summary": "Start, stop and inspect the local control room",
-      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and a drawer with the signal and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
+      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
       "commands": [
         {
           "name": "start",
