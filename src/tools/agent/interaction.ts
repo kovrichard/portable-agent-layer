@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Interaction report — how the user's turns went, and whether replies changed
- * while a measured label was in the agent's context.
+ * Interaction report — how the user's turns went, and how replies differ under
+ * each measured label.
  *
  * Usage: pal cli interaction report [--days N]
  */
@@ -16,14 +16,16 @@ const DETAILS = `Reads the measured turns from the event log in records/bronze/e
 memory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the
 turns, replies filed and hints sent, and for each label (short, long, fast,
 skimming, friction) how the replies written while it was active compare with
-the replies written while none was. Last, the replies that claimed a result
+the replies written while none was. PAL no longer tells the agent about a label;
+it logs the hint it would have given, and the turns since then are counted and
+compared apart from the older ones. Last, the replies that claimed a result
 (records/claim-checks/), and which of them had no command behind the
 claim or were sent back.`;
 
 const DAY_MS = 86_400_000;
 
 export const command = group({
-  summary: "How the user's turns went, and whether replies changed under each label",
+  summary: "How the user's turns went, and how replies differ under each label",
   commands: {
     report: leaf({
       summary: "Print the interaction report",

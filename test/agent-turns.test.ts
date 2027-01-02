@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { hookSessionId } from "../src/core/hook-payload";
 import { fileFinalReply } from "../src/hooks/lib/hook-turn";
 import { finishDeferredStop, stopTurn } from "../src/hooks/lib/stop";
-import { observeTurn, recordReply } from "../src/opinions/interaction";
+import { observeTurn } from "../src/opinions/interaction";
 import {
   parkPromptContext,
   transformedPromptResponse,
@@ -13,7 +13,6 @@ import {
   asAgent,
   EARLIER_EXCHANGE,
   EVENT_LOG,
-  loggedTurns,
   opencode,
   opencodePlugin,
   paths,
@@ -27,41 +26,11 @@ import {
 
 startEachTestInACleanHome(import.meta.file);
 
-/** Short, quick turns that change the session's picture and so earn a hint. */
-function hintEarningTurns(session: string): void {
-  observeTurn("start the work", session);
-
-  for (let i = 0; i < 4; i++) {
-    recordReply(session, "short answer");
-    observeTurn("yes pls", session);
-  }
-}
-
-describe("cursor is not known to hear per-turn context", () => {
-  test("never logs a hint as sent", async () => {
-    await asAgent("cursor", () => hintEarningTurns("cu1"));
-
-    expect(loggedTurns().some((turn) => turn.hinted)).toBe(false);
-  });
-
-  test("the same turns do earn a hint where the agent can hear it", async () => {
-    await asAgent("claude", () => hintEarningTurns("cu1"));
-
-    expect(loggedTurns().some((turn) => turn.hinted)).toBe(true);
-  });
-});
-
 describe("copilot, whose prompt hook output is dropped", () => {
   test("drops context parked too long ago to belong to this prompt", async () => {
     parkPromptContext("cp1", "stale", new Date(Date.now() - 10 * 60_000));
 
     expect(transformedPromptResponse(transformed())).toBeNull();
-  });
-
-  test("logs a hint as sent, since it now reaches the model", async () => {
-    await asAgent("copilot", () => hintEarningTurns("cp1"));
-
-    expect(loggedTurns().some((turn) => turn.hinted)).toBe(true);
   });
 
   test("the install wires userPromptTransformed to that hook", () => {

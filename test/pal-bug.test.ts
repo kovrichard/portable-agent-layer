@@ -173,7 +173,7 @@ describe("capturePalBugSignal", () => {
   test("leaves alone messages without a PAL surface, commands and system text", () => {
     const { spawned, deps: d } = deps();
     capturePalBugSignal("the build is red", "s1", d);
-    capturePalBugSignal("/pal-analyze hooks", "s1", d);
+    capturePalBugSignal("/reflect hooks", "s1", d);
     capturePalBugSignal("<task-notification>hook done</task-notification>", "s1", d);
 
     expect(spawned).toEqual([]);

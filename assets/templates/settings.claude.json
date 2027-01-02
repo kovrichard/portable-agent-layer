@@ -48,9 +48,7 @@
       "Bash(bun ~/.pal/skills/*/tools/*.ts *)",
       "Bash(bun ~/.pal/tools/*.ts *)",
       "Bash(pal cli skill run *)",
-      "Bash(pal cli analyze *)",
-      "Bash(pal cli project *)",
-      "Bash(pal cli synthesize *)"
+      "Bash(pal cli project *)"
     ]
   },
   "skillOverrides": {

@@ -84,7 +84,7 @@ describe("caches-in-state leftover", () => {
     expect(cachesInState().find()).toEqual([]);
   });
 
-  test.each(["agenda.json", "goal-links.json", "counts.json", "synthesis.json"])(
+  test.each(["agenda.json", "goal-links.json", "counts.json"])(
     "moves %s, which regenerates, into the cache",
     (name) => {
       write(at("memory", "state", name), "{}");

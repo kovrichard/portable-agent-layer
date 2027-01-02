@@ -11,7 +11,7 @@ import {
   hasCurrentKind,
   withCorrectionKind,
 } from "./correction-kind";
-import { correctionKindJudgment, correctionKindOf } from "./rating-judgments";
+import { correctionKindJudgment, correctionKindOf } from "./reaction-judgments";
 
 export type KindLabeller = (turn: Turn) => Promise<CorrectionKind | null>;
 

@@ -78,12 +78,12 @@
         "dueReminders": {
           "type": "boolean",
           "default": false,
-          "description": "Opt-in, off by default until 1.0. Due maintenance reminders (learning analysis, relationship reflect) with every prompt until a reply names their command; then quiet until the next day."
+          "description": "Opt-in, off by default until 1.0. Due maintenance reminders with every prompt until a reply names their command; then quiet until the next day. The one there is, the audit of the reaction rules, comes only in a checkout of PAL itself."
         },
         "interactionAwareness": {
           "type": "boolean",
           "default": true,
-          "description": "Measure each user turn (pace, message length, skimming, corrections; never the text) into memory/signals/interaction/, and tell the agent when the session's pattern changes."
+          "description": "Measure each user turn (pace, message length, skimming, corrections, mood) and each reply, and log both, with their text, in records/bronze/. It only measures: the agent is told nothing about it. Set false to log neither."
         },
         "reactionSampling": {
           "type": "boolean",
@@ -311,7 +311,7 @@
           "type": "object",
           "description": "Each caller's mode by name. shadow records verdicts without acting on them; live acts on them; an absent caller is off. team-skill-change judges new team skill versions: absent, no model ever sees a team skill's changes.",
           "default": {},
-          "examples": [{ "rating": "shadow", "entity-extraction": "live" }],
+          "examples": [{ "reaction": "shadow", "entity-extraction": "live" }],
           "additionalProperties": { "enum": ["shadow", "live"], "description": "The caller's mode." }
         }
       }

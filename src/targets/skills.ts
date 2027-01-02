@@ -16,6 +16,7 @@ import { ensureSymlink } from "./symlink";
 export const palSkillsDir = () => resolve(palHome(), "skills");
 
 // 2026-12-02: think, analyze-pdf, council, extract-wisdom, entities, frontend-design and humanize retired as unused
+// 2027-01-02: pal-analyze retired with the 1 to 10 ratings it read
 export const RETIRED_SKILLS: readonly string[] = [
   "opinion",
   "pal-reflect",
@@ -27,6 +28,7 @@ export const RETIRED_SKILLS: readonly string[] = [
   "frontend-design",
   "humanize",
   "fyzz-chat-api",
+  "pal-analyze",
 ];
 
 const isRetiredSkill = (name: string) => RETIRED_SKILLS.includes(name);

@@ -4,7 +4,6 @@ import { paths } from "../core/paths";
 import { isEnabled, isOptedIn } from "../core/settings";
 import { localDay } from "../core/wall-clock";
 import { loadEntityReviewNudge } from "../knowledge/entity-review";
-import { loadAnalyzeNudge } from "../opinions/analyze-nudge";
 import { loadReactionAuditNudge } from "../opinions/reaction-audit";
 import { draftReminders } from "./draft-reminders";
 
@@ -19,7 +18,6 @@ interface DueNudge {
 
 const DUE_NUDGES: DueNudge[] = [
   { key: "reaction-audit", command: "/reaction-audit", load: loadReactionAuditNudge },
-  { key: "analyze", command: "/pal-analyze", load: loadAnalyzeNudge },
 ];
 
 function entityReviewNudge(): DueNudge {

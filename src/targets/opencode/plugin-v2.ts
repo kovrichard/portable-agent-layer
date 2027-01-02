@@ -7,14 +7,14 @@
 import type { logDebug, logError, logPromptSnapshot } from "../../core/log";
 import type { isPalSpawnedInference } from "../../core/spawn-guard";
 import type { getPromptContext } from "../../hooks/handlers/inject-retrieval";
-import type { captureRating } from "../../hooks/handlers/rating";
+import type { captureReaction } from "../../hooks/handlers/reaction";
 import type { captureSessionName } from "../../hooks/handlers/session-name";
 import type { runStopHandlers as palStopHandlers } from "../../hooks/lib/stop";
 import type { logAttention } from "../../usage/attention-events";
 import type { findSessionFolder, sessionStartText } from "./session-folder";
 
 interface PalLibs {
-  captureRating: typeof captureRating;
+  captureReaction: typeof captureReaction;
   captureSessionName: typeof captureSessionName;
   findSessionFolder: typeof findSessionFolder;
   getPromptContext: typeof getPromptContext;
@@ -213,7 +213,7 @@ async function onPrompt(state: V2State, event: V2SessionPrompt) {
     (await libs.getPromptContext(text, event.sessionID, null, folder)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
   await Promise.allSettled([
-    libs.captureRating(text, event.sessionID, sentAt),
+    libs.captureReaction(text, event.sessionID, sentAt),
     libs.captureSessionName(text, event.sessionID),
   ]);
 

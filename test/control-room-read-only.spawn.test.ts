@@ -77,7 +77,6 @@ const GETS = [
   "/api/matrix",
   "/api/board",
   "/api/work",
-  "/api/signal",
   "/api/agents",
   "/api/ledger",
   "/api/projects",

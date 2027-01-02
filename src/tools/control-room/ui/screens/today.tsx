@@ -1,8 +1,7 @@
 import { useState } from "react";
-import type { AgendaView, SignalView, SummaryView } from "../../data";
+import type { AgendaView, SummaryView } from "../../data";
 import type { Matrix, MatrixItem } from "../../matrix";
 import type { WorkCard } from "../../work";
-import { Badge } from "../components/badge";
 import {
   Table,
   TableBody,
@@ -11,7 +10,6 @@ import {
   TableHeader,
   TableRow,
 } from "../components/table";
-import { tenths } from "../format";
 import { Empty, Panel, Pending } from "../frame";
 import { type Loaded, useLoaded } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -106,13 +104,9 @@ function Fortnight() {
 
   return (
     <Panel title={`Last ${FORTNIGHT_DAYS} days`}>
-      <dl className="m-0 grid grid-cols-3 gap-2">
+      <dl className="m-0 grid grid-cols-2 gap-2">
         <Figure n={s ? String(s.actions) : "—"} label="actions" />
         <Figure n={s ? String(s.refusals) : "—"} label="refusals" />
-        <Figure
-          n={s?.rating === null || !s ? "—" : tenths(s.rating)}
-          label="rating, last 10"
-        />
       </dl>
     </Panel>
   );
@@ -129,24 +123,6 @@ function Figure({ n, label }: { n: string; label: string }) {
   );
 }
 
-function DueBadges() {
-  const signal = useLoaded<SignalView>("/api/signal");
-  if (signal.state !== "ready") return <Pending value={signal} />;
-  const due = Object.entries(signal.data.due).filter(([, b]) => b.state === "due");
-  if (due.length === 0) return <Empty>Nothing is due.</Empty>;
-
-  return (
-    <div className="flex flex-col gap-2">
-      {due.map(([name, badge]) => (
-        <div key={name} className="text-[12px]">
-          <Badge variant="accent">{name}</Badge>
-          <span className="ml-2 text-neutral-700">{badge.detail}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Sidebar({ matrix, work }: { matrix: Matrix; work: WorkCard[] }) {
   return (
     <aside className="flex flex-col gap-6">
@@ -157,9 +133,6 @@ function Sidebar({ matrix, work }: { matrix: Matrix; work: WorkCard[] }) {
         <GoalsList goals={goalsOf(matrix)} />
       </Panel>
       <Fortnight />
-      <Panel title="Needs a run">
-        <DueBadges />
-      </Panel>
     </aside>
   );
 }

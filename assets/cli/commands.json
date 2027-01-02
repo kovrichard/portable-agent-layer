@@ -2529,7 +2529,7 @@
     {
       "name": "server",
       "summary": "Start, stop and inspect the local control room",
-      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and a drawer with the signal and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
+      "details": "The control room is the morning screen, a local page to open before a terminal: three moves for today, an urgent and important grid over every project and every stated goal, where you left off, and the action ledger. No model runs when the page loads.\n\nThe page listens on 127.0.0.1 only.",
       "commands": [
         {
           "name": "start",
@@ -2660,26 +2660,13 @@
       ]
     },
     {
-      "name": "analyze",
-      "summary": "PAL Learning Analysis — unified graduation + ratings report",
-      "details": "Reads all captured failures (rating ≤3),\ngroups recurring patterns via Dice similarity on context text,\nand summarizes rating trends.\n\nSections:\n  Ratings       Overall average, low/high counts\n  Graduation    Patterns with 3+ occurrences → ready to crystallize\n  Emerging      Patterns with 2 occurrences → one more to graduate\n\nTo crystallize a graduated pattern, record it as a standing opinion:\n  pal cli rule add-opinion --when \"<situation>\" --steering \"<instruction>\"",
-      "options": [
-        {
-          "name": "actionable",
-          "short": "a",
-          "type": "boolean",
-          "description": "Generate actionable recommendations via Haiku inference"
-        }
-      ]
-    },
-    {
       "name": "interaction",
-      "summary": "How the user's turns went, and whether replies changed under each label",
+      "summary": "How the user's turns went, and how replies differ under each label",
       "commands": [
         {
           "name": "report",
           "summary": "Print the interaction report",
-          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
+          "details": "Reads the measured turns from the event log in records/bronze/events/ and the older\nmemory/signals/interaction/ files (features only, no text) and prints turns, channels, reactions, the hints sent, per agent the\nturns, replies filed and hints sent, and for each label (short, long, fast,\nskimming, friction) how the replies written while it was active compare with\nthe replies written while none was. PAL no longer tells the agent about a label;\nit logs the hint it would have given, and the turns since then are counted and\ncompared apart from the older ones. Last, the replies that claimed a result\n(records/claim-checks/), and which of them had no command behind the\nclaim or were sent back.",
           "options": [
             {
               "name": "days",
@@ -2969,24 +2956,6 @@
           "name": "rm",
           "summary": "Delete the entire project",
           "args": "<name>"
-        }
-      ]
-    },
-    {
-      "name": "synthesize",
-      "summary": "Aggregate recent PAL activity into compact state",
-      "details": "Output: ~/.pal/cache/synthesis.json",
-      "options": [
-        {
-          "name": "days",
-          "type": "string",
-          "value": "<n>",
-          "description": "Lookback window (default: 7)"
-        },
-        {
-          "name": "force",
-          "type": "boolean",
-          "description": "Skip 24h guard"
         }
       ]
     },

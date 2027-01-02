@@ -57,10 +57,10 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 
 | Event | Written when |
 | ----- | ------------ |
-| `inference_call` | PAL makes a model call of its own (`pal cli infer`, ratings, naming, …) |
+| `inference_call` | PAL makes a model call of its own (`pal cli infer`, reaction labels, naming, …) |
 | `advisor_call` | `pal cli advise` asks the tier or model the `advisor` setting names to review the session: prompt version, model, how many transcript entries were read, shortened or omitted, characters sent, and the failure (`off` when the setting refused it); the advice goes to the content store |
 | `advisor_rating` | `pal cli advise rate` records the user's verdict on one piece of advice: the `advisor_call` id and `useful` or `noise` |
-| `judge_call` | PAL asks a typed judgment (`judge()`: ratings, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
+| `judge_call` | PAL asks a typed judgment (`judge()`: reactions, correction kinds, `pal cli judge`): mode, route, System One provider, model, tokens, cost, latency, failure, and both sides' answers |
 | `rule_draft` | One kind of correction came back often enough and PAL looked for a rule: the kind, how many corrections were counted against which number, and the outcome: `drafted` with the rule's id, `not-mistakes`, `already-covered`, `nothing-shared`, `already-answered` (the user refused, retired or has the same words), `unusable` or `failed` (no answer to use), or `overtaken` (another session's draft was waiting by then); the model's answer goes to the content store |
 | `rule_draft_shown` | A reply somebody reads names a waiting rule draft, at most once a day: the draft's id |
 | `rule_decision` | The user approves, denies, adds, moves or retires a rule or an opinion, or a draft nobody answered is `lapsed`: its id, the decision and where it applies |
@@ -86,6 +86,7 @@ These come from PAL code, not from a runtime hook, so every runtime has them.
 | Web search / fetch domain | `tool_call.host` |
 | MCP server | `tool_call.mcpServer` |
 | Time to answer a permission prompt | `tool_call.promptWaitSec` |
+| Mood, and whether PAL would have given the agent a hint about it | `turn.mood`, `turn.wouldHint`; the hint goes to the content store word for word, as `hint`. `turn.hinted` is true only on turns from when PAL still sent hints, which carry no `turn.wouldHint` |
 | Time back after a notification | `turn.backAfterSec` |
 | Language, pasted size, images, slash command | `turn.language`, `turn.pastedChars`, `turn.images`, `turn.command` |
 | Response mode, prompt-to-reply time | `reply.mode`, `reply.latencySec` |

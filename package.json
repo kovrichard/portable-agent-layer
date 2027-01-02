@@ -76,7 +76,6 @@
     "prepack": "bun run build:ui",
     "install:all": "bun run src/cli/index.ts cli install",
     "uninstall": "bun run src/cli/index.ts cli uninstall",
-    "tool:synthesize": "bun run src/tools/agent/synthesize.ts",
     "eval:goal-links": "bun eval/run.ts goal-links",
     "eval:reaction": "bun eval/run.ts reaction",
     "eval:correction-check": "bun eval/run.ts correction-check",

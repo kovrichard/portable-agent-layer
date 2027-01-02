@@ -4,11 +4,8 @@ import { resolve } from "node:path";
 import {
   agentsAtWork,
   askingReasons,
-  badgeFromNudge,
   board,
-  dueBadges,
   type ProjectCard,
-  ratingSeries,
   sortBoard,
 } from "../src/tools/control-room/data";
 import { freshTestDir } from "./lib/test-home";
@@ -152,37 +149,6 @@ describe("board", () => {
       card({ slug: "asking", updated: "2026-07-01", asking: ["1 blocker"] }),
     ]);
     expect(sorted.map((c) => c.slug)).toEqual(["asking", "new-quiet", "old-quiet"]);
-  });
-});
-
-describe("signal", () => {
-  test("a silent nudge is a clear badge; a spoken one is due, minus its heading and emoji", () => {
-    expect(badgeFromNudge("")).toEqual({ state: "clear", detail: "" });
-    expect(badgeFromNudge("## Learning Analysis Due\n📊 Never run — offer it.")).toEqual({
-      state: "due",
-      detail: "Never run — offer it.",
-    });
-  });
-
-  test("the learning analysis is due when it never ran", () => {
-    expect(dueBadges(NOW).analysis.state).toBe("due");
-  });
-
-  test("the rating series is the tail of ratings.jsonl, bad lines skipped", () => {
-    const dir = resolve(HOME, "memory", "signals");
-    mkdirSync(dir, { recursive: true });
-    const rows = Array.from({ length: 70 }, (_, i) =>
-      JSON.stringify({
-        ts: `2026-07-${String((i % 28) + 1).padStart(2, "0")}T00:00:00.000Z`,
-        rating: (i % 10) + 1,
-      })
-    );
-    rows.splice(10, 0, "not json", JSON.stringify({ ts: "x", note: "no rating" }));
-    writeFileSync(resolve(dir, "ratings.jsonl"), `${rows.join("\n")}\n`, "utf-8");
-    const series = ratingSeries();
-    expect(series).toHaveLength(60);
-    expect(series.at(-1)?.rating).toBe(10);
-    expect(ratingSeries(3).map((p) => p.rating)).toEqual([8, 9, 10]);
   });
 });
 

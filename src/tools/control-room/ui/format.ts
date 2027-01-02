@@ -18,7 +18,3 @@ export function clock(iso: string): string {
 
   return `${day} ${time}`;
 }
-
-export function tenths(n: number): string {
-  return n.toFixed(1);
-}

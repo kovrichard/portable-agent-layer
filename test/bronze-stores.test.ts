@@ -5,7 +5,6 @@ import { type StoreName, storeDir, storeNamed } from "../src/bronze/bronze";
 import { appendEvent } from "../src/bronze/events";
 import { appendImportLog } from "../src/bronze/import-log";
 import { recordAction } from "../src/bronze/ledger";
-import { emitRating } from "../src/bronze/signals";
 import { appendToolOutput } from "../src/bronze/tool-output";
 import {
   preserveTranscriptsOnce,
@@ -175,7 +174,7 @@ const WRITE_ONE: Record<StoreName, () => unknown> = {
       before: "const a = 1;",
       after: "const a = 2;",
     }),
-  ratings: () => emitRating(7, "fine"),
+  ratings: () => writeFileSync(resolve(storeDir("ratings"), "ratings.jsonl"), "{}\n"),
   "claim-checks": stopWithAClaim,
   "labelled-turns": () =>
     appendTurn({

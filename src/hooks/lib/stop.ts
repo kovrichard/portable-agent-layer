@@ -42,7 +42,6 @@ import { notifyDesktop } from "../handlers/desktop-notify";
 import { persistLastExchange } from "../handlers/persist-last-exchange";
 import { projectTouch } from "../handlers/project-touch";
 import { noteSessionEnd } from "../handlers/session-note";
-import { runSynthesis } from "../handlers/synthesis";
 import { resetTab } from "../handlers/tab";
 import { captureWorkSession } from "../handlers/work-session";
 import { spawnCollectIfDue } from "./collect-trigger";
@@ -200,7 +199,6 @@ export async function runStopHandlers(
     "session-note": Promise.resolve(noteSessionEnd(messages, options.sessionId)),
     tab: resetTab(),
     backup: autoBackup(),
-    synthesis: runSynthesis(),
     "project-touch": projectTouch(),
     "desktop-notify": notifyDesktop(options.sessionId),
     "context-digests": Promise.resolve(writeContextDigests()),
@@ -224,7 +222,7 @@ export async function runStopHandlers(
 }
 
 /**
- * Cache the last assistant response per session for RatingCapture.
+ * Cache the last assistant response per session for the reaction labels.
  * Stores a map of session_id → { response, ts } in last-responses.json.
  * Keeps at most MAX_CACHED_SESSIONS entries (evicts oldest by ts).
  */
@@ -283,7 +281,7 @@ function cacheLastResponse(
     }
 
     writeFileSync(cachePath, JSON.stringify(cache), "utf-8");
-    logDebug("runStopHandlers", "Cached last response for RatingCapture");
+    logDebug("runStopHandlers", "Cached last response for the reaction labels");
   } catch (err) {
     logError("runStopHandlers:cacheLastResponse", err);
   }

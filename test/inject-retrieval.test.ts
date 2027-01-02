@@ -10,6 +10,7 @@ import {
   loadHandlers,
   setSettings,
 } from "./lib/inject-retrieval-fixture";
+import { makeReactionAuditDue } from "./lib/reaction-samples";
 import { earlierRule } from "./lib/rules";
 
 const TEST_HOME = injectRetrievalHome(import.meta.file);
@@ -81,9 +82,10 @@ describe("injectPromptContext handler", () => {
 
   test("a due reminder rides along once the user opts in", async () => {
     await setSettings({ dynamicContext: { ...everyPromptOff, dueReminders: true } });
+    makeReactionAuditDue();
     const { injectPromptContext } = await loadHandlers();
     const out = await captureStdout(() => injectPromptContext("anything goes here"));
-    expect(out).toContain("/pal-analyze");
+    expect(out).toContain("/reaction-audit");
   });
 
   test("a due scheduled prompt rides on a user prompt, not on a task notification", async () => {

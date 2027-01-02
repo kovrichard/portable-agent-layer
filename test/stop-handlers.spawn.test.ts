@@ -99,14 +99,13 @@ describe("runStopHandlers — the final reply", () => {
   test("a reply that passes on a due reminder clears it for the day", async () => {
     await runStopHandlers(transcriptOf("ask", "draft"), {
       sessionId: "s-nudge",
-      lastAssistantMessage:
-        "Done. Learning analysis is due too: want me to run /pal-analyze?",
+      lastAssistantMessage: "Done. The audit is due too: want me to run /reaction-audit?",
     });
 
     const shown = JSON.parse(
       readFileSync(resolve(HOME, "cache", "nudges-shown.json"), "utf-8")
     );
-    expect(Object.keys(shown)).toEqual(["analyze"]);
+    expect(Object.keys(shown)).toEqual(["reaction-audit"]);
   });
 
   test("a reply that names a waiting rule draft is an event, unless nobody reads it", async () => {

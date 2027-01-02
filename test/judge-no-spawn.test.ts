@@ -16,7 +16,7 @@ function sources(dir: string): string[] {
 
 test("hooks make judgments through the library, which exists", () => {
   expect(existsSync(resolve(INFERENCE, "judge.ts"))).toBe(true);
-  expect(readFileSync(resolve(HOOKS, "handlers/rating.ts"), "utf-8")).toContain(
+  expect(readFileSync(resolve(HOOKS, "handlers/reaction.ts"), "utf-8")).toContain(
     "inference/judge"
   );
 });
