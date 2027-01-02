@@ -129,15 +129,15 @@ async function loadTurnLibs() {
   const { captureSessionName } = await lib<
     typeof import("../../hooks/handlers/session-name")
   >("../handlers/session-name.ts");
-  const { captureRating } = await lib<typeof import("../../hooks/handlers/rating")>(
-    "../handlers/rating.ts"
+  const { captureReaction } = await lib<typeof import("../../hooks/handlers/reaction")>(
+    "../handlers/reaction.ts"
   );
   const { getPromptContext } = await lib<
     typeof import("../../hooks/handlers/inject-retrieval")
   >("../handlers/inject-retrieval.ts");
 
   return {
-    captureRating,
+    captureReaction,
     captureSessionName,
     getPromptContext,
     logOpencodeCompaction: opencodeEvents.logOpencodeCompaction,
@@ -356,7 +356,7 @@ async function onChatMessage(libs: PalLibs, ...args: ChatMessageArgs): Promise<v
   libs.logPromptSnapshot(text, injectedText || null);
 
   await Promise.allSettled([
-    libs.captureRating(text, input.sessionID, sentAt),
+    libs.captureReaction(text, input.sessionID, sentAt),
     libs.captureSessionName(text, input.sessionID),
   ]);
 

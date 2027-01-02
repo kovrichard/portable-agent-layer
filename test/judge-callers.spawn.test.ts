@@ -9,7 +9,7 @@ import { freshTestDir } from "./lib/test-home";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
-const RATING = resolve(import.meta.dir, "../src/hooks/handlers/rating.ts");
+const REACTION = resolve(import.meta.dir, "../src/hooks/handlers/reaction.ts");
 
 const ANSWER_BY_SYSTEM_PROMPT = `(() => {
   const args = Bun.argv;
@@ -34,7 +34,7 @@ function events(home: string, type: string): Record<string, unknown>[] {
     .filter((e) => e.type === type);
 }
 
-test("the rating handler judges all three questions through judge(), off by default, with the same stored kind", async () => {
+test("the reaction handler judges all three questions through judge(), off by default, with the same stored kind", async () => {
   const home = freshTestDir(import.meta.file);
   writeFakeBin(home, "claude", claudeReplying(ANSWER_BY_SYSTEM_PROMPT));
   const env: Record<string, string | undefined> = {
@@ -59,7 +59,7 @@ test("the rating handler judges all three questions through judge(), off by defa
   const child = Bun.spawn(
     [
       "bun",
-      RATING,
+      REACTION,
       "--sentiment",
       "s1",
       b64("ci is not green btw"),

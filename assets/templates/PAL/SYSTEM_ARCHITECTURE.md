@@ -58,7 +58,7 @@ PAL is built around a universal pattern for accomplishing any task: **Current St
 
 Everything feeds back into improving The Algorithm:
 - The **Memory System** captures signals from every interaction
-- The **Hook System** detects sentiment, ratings, and behavioral patterns
+- The **Hook System** labels how the user received each reply and measures their turns
 - The **Adaptation System** turns the user's corrections into rules and standing opinions
 
 ### 4. Scaffolding > Model
@@ -144,7 +144,7 @@ Skills are active orchestrators, not passive documentation:
 
 Every session, every insight, every decision — captured automatically:
 - Session summaries kept as project history
-- Ratings tracked (explicit and implicit)
+- Reactions to each reply labelled: corrected, praised, approved, …
 - Corrections counted, and a rule drafted for the user to approve when one kind keeps coming back
 
 ### 13. Permission to Fail
@@ -212,7 +212,7 @@ Brief description.
 │                     │    - Prompt context (one merged system-reminder):
 │                     │      contextual steering, skill trigger matches,
 │                     │      approved rules, entity cards
-│                     │    - Rating capture (explicit/implicit)
+│                     │    - Reaction label (detached)
 │                     │    - Session naming (first prompt)
 └─────────────────────┘
 
@@ -232,8 +232,7 @@ Brief description.
 │                     │    - Work session capture
 │                     │    - Project touch / history
 │                     │    - Persist last exchange (compaction recall)
-│                     │    - Cache last response (rating correlation)
-│                     │    - Synthesis pipeline
+│                     │    - Cache last response (for the next reaction label)
 │                     │    - Desktop notify
 │                     │    - Write context digests (semi-static sources)
 │                     │    - Auto-backup
@@ -296,7 +295,7 @@ The user's data sits in four folders under `~/.pal/`. Each holds one kind of dat
 | Folder | Holds | Export | Backup before a layout move |
 |---|---|---|---|
 | `memory/` | What PAL learned and recalls: knowledge, opinions, wisdom, adaptation rules, who the user is and their machines | yes | yes |
-| `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, ratings, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
+| `records/` | What happened, one folder per store: copied agent transcripts (`raw/claude/`), the bronze event log (`bronze/`), the ledger, claim checks, the sessions archive | yes, except `records/raw/` and the event text and tool output in `records/bronze/` | yes |
 | `work/` | The user's work, one folder per store: projects with their session history (`projects/`), history from unregistered folders (`unbound-history/`), the progress tree, task ISAs (`tasks/`), scheduled prompts (`schedules/`) | yes | yes |
 | `state/` | This machine's working state that is not cache: sessions and session names, the hooks' per-session files, collector cursors, the transcript-copy list, scheduled-prompt marks. An install keeps it in `memory/state/` until the owner runs the move. Never synced | no | yes |
 
@@ -313,10 +312,10 @@ memory/
 ├── relationship/
 │   └── opinions-context.md        # Approved opinions, rendered for native loading
 │
-└── learning/failures/             # Low-rating captures from older versions, no longer written
+└── learning/failures/             # Low-rating captures from older versions, no longer written or read
 
 records/                           # What happened, one folder per store
-├── ratings/ratings.jsonl          # Explicit + implicit ratings
+├── ratings/ratings.jsonl          # 1 to 10 ratings from older versions, no longer written or read
 └── ...                            # ledger, claim checks, labelled turns, rule events, reflections, ...
 
 work/                              # The user's work, one folder per store
@@ -330,13 +329,9 @@ work/                              # The user's work, one folder per store
 ```
 Session interaction
   │
-  ├─► [Prompt] Rating capture ──► records/ratings/ratings.jsonl
-  │
   ├─► [Stop] Session intelligence (Haiku) ──► projects/<slug>/ history, progress-tree stopped-at
   │
-  ├─► [Prompt] Correction labels ──► records/labelled-turns/, counted per kind of mistake
-  │
-  └─► [Stop] Synthesis ──► cache/synthesis.json (read by the control room)
+  └─► [Prompt] Reaction labels ──► records/labelled-turns/, corrections counted per kind of mistake
 ```
 
 ### Opinion Lifecycle
@@ -404,7 +399,7 @@ LoadContext.ts
       2. Opinions of this project only (every agent; see below for a compaction)
       3. loadAtStartup files (user-configured)
       4. Progress tree
-      5. Due nudges (learning analysis, a waiting rule draft; Cursor only)
+      5. Due nudges (a waiting rule draft; Cursor only)
       6. Opinions that apply everywhere (Codex only; other agents load them natively)
       7. Active projects
       8. Steering rules (Codex only)

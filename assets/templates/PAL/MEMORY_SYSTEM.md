@@ -6,7 +6,7 @@ PAL has its own memory system that persists across sessions AND across tools (Cl
 
 All memory lives under `~/.pal/memory/`. Every store PAL records to, with its group and folder, is listed in `src/bronze/bronze.ts` in the PAL package.
 
-This machine's working state is not memory and lives beside it in `~/.pal/state/` (an install that has not run the move keeps it in `memory/state/`). It is never exported or synced: sessions, session names, the hooks' per-session files, collector cursors and scheduled-prompt marks. What regenerates (agenda, goal links, counts, synthesis) lives in `~/.pal/cache/`.
+This machine's working state is not memory and lives beside it in `~/.pal/state/` (an install that has not run the move keeps it in `memory/state/`). It is never exported or synced: sessions, session names, the hooks' per-session files, collector cursors and scheduled-prompt marks. What regenerates (agenda, goal links, counts) lives in `~/.pal/cache/`.
 
 ```
 memory/
@@ -16,15 +16,15 @@ memory/
 │   ├── opinions.json
 │   └── opinions-context.md             # Approved opinions, rendered for native loading
 ├── learning/
-│   └── failures/YYYY-MM/*.md           # Low-rating captures from older versions, no longer written
+│   └── failures/YYYY-MM/*.md           # Low-rating captures from older versions, no longer written or read
 ├── wisdom/
 │   ├── frames/                         # Hand-kept notes
-│   └── state/                          # Graduation bookkeeping for pal-analyze
+│   └── state/                          # Recurring patterns older versions found, no longer written or read
 ├── actor.json, actors/, machines/      # Who the user is and which machines they use; travels on purpose
 └── commitments.json
 ```
 
-`~/.pal/records/` holds what happened, one folder per store: `ratings/`, `claim-checks/`, `ledger/`, `labelled-turns/`, `rule-events/`, `rule-candidates/` (kept from earlier versions, no longer written), `run-estimates/`, `reflections/`, `sessions-archive/`, `review-queue/`, `import-log/`, and `raw/claude/` for transcript copies. A home that has not run `pal cli migrate v14-records-stores` keeps these stores in their former folders under `memory/`, and PAL reads them there.
+`~/.pal/records/` holds what happened, one folder per store: `claim-checks/`, `ledger/`, `labelled-turns/`, `rule-events/`, `ratings/` and `rule-candidates/` (both kept from earlier versions, no longer written), `run-estimates/`, `reflections/`, `sessions-archive/`, `review-queue/`, `import-log/`, and `raw/claude/` for transcript copies. A home that has not run `pal cli migrate v14-records-stores` keeps these stores in their former folders under `memory/`, and PAL reads them there.
 
 `~/.pal/records/bronze/` holds the bronze event log: `events/YYYY-MM.jsonl`, the text events point to in `event-text/`, and the whole result of each tool call in `tool-output/`, keyed by its tool_call event id (withheld for a call on a sensitive path). Export leaves out `event-text/` and `tool-output/`. A home that has not run `pal cli migrate v16-bronze-to-records` keeps them in `memory/events/` and `memory/content/`.
 
@@ -45,7 +45,7 @@ Almost everything in `records/` and `state/`, and in `relationship/`, `learning/
 | A rule the user states should hold from now on | `pal cli rule add-opinion`, with `--project` when it is meant for one project | `records/rules/rules.jsonl` |
 | What a session did | Session-intelligence handler (automatic) | `work/projects/<slug>/history.jsonl` |
 | A mistake the user keeps correcting | Counted from the labelled turns (automatic); the draft waits for `pal cli rule approve` or `deny` | `rule_draft`, `rule_draft_shown` and `rule_decision` events in `records/bronze/events/`, the rule in `records/rules/rules.jsonl` |
-| A rating signal | UserPromptOrchestrator rating capture | `records/ratings/ratings.jsonl` |
+| How the user received a reply: corrected, praised, approved, … | Reaction labels (automatic) | `records/labelled-turns/` |
 | How a user turn went (pace, length, skimming, how it received the last reply) | Prompt-time interaction measurement (automatic, every agent; see the per-agent turn contract in SYSTEM_ARCHITECTURE.md); read it with `pal cli interaction report` | `turn` events in `records/bronze/events/` |
 | A rolling sample of labelled messages, for auditing the reaction rules; it holds message text, so sync leaves it on its machine | Prompt-time interaction measurement (automatic, `reactionSampling`) | `memory/adaptation/reaction-samples.json` |
 | Where a session's work stopped | `pal cli progress stopped`, or the session-intelligence handler at the end of a session | `work/progress-tree/events.jsonl` |

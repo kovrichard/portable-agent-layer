@@ -24,7 +24,7 @@ PAL is a persistent, cross-platform, cross-agent layer for portable AI workflows
     MODELS.md, NARRATIVES.md
   settings.json                    # The user's configuration
   memory/                          # What PAL learned and recalls (knowledge, relationship, rules)
-  records/                         # What happened, one folder per store (raw transcripts, ledger, ratings, history)
+  records/                         # What happened, one folder per store (raw transcripts, ledger, history)
   work/                            # The user's work (projects, progress tree, task ISAs, schedules)
   state/                           # This machine's working state, never exported
   cache/                           # Rebuilt on the next read; safe to delete
@@ -62,7 +62,7 @@ Bundled skills installed into the agent's skill directory. Each has a `SKILL.md`
 ### Hooks (`src/hooks/`)
 Event hooks across the session lifecycle:
 - **SessionStart** → `LoadContext.ts` — inject dynamic context, regenerate CLAUDE.md if stale
-- **UserPromptSubmit** → `UserPromptOrchestrator.ts` — rating capture, session naming
+- **UserPromptSubmit** → `UserPromptOrchestrator.ts` — reaction labels, session naming
 - **PreToolUse** → `SecurityValidator.ts` — block dangerous commands; `SkillGuard.ts` — block false-positive skill matches
 - **Stop** → `StopOrchestrator.ts` — work tracking, progress tree, project history, backups
 
@@ -73,7 +73,7 @@ Persistent storage across sessions:
 - **failures/** — Low-rating session context dumps from older versions
 
 ### Tools (`src/tools/`)
-CLI utilities: `pal cli rule` (review rules and opinions), `pal cli analyze` (learning analysis), `pal cli usage` (token usage tracking), `pal cli export` / `pal cli import` (state portability).
+CLI utilities: `pal cli rule` (review rules and opinions), `pal cli usage` (token usage tracking), `pal cli export` / `pal cli import` (state portability).
 
 ### TELOS (`telos/`)
 From Greek τέλος (télos) — end, purpose, goal. The persistent personal context that orients PAL around who the user is and what they're working toward: mission, goals, beliefs, challenges, strategies, ideas, learnings, mental models, narratives. Managed via the telos skill.
@@ -86,7 +86,7 @@ Hook-based security: validates Bash commands and file operations against dangero
 At session start, three things happen:
 1. **CLAUDE.md** loads natively (identity, modes, routing table)
 2. **`loadAtStartup` files** from `~/.pal/settings.json` are loaded by `LoadContext.ts`
-3. **Dynamic context** injected by `LoadContext.ts`: crystallized principles, tracked opinions (≥85%), recent interaction notes, learning digest, signal trends, failure patterns, active work summary — each toggleable in `~/.pal/settings.json → dynamicContext`
+3. **Dynamic context** injected by `LoadContext.ts`: the project's own opinions, the progress tree and active projects — each toggleable in `~/.pal/settings.json → dynamicContext`
 
 All other documentation loads on-demand via the routing table in CLAUDE.md.
 

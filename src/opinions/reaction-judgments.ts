@@ -1,5 +1,5 @@
 /**
- * The rating handler's three judgments as System One questions, copied from the evaluated eval/system-one/questions.js, with each one's current small-model request as its fallback.
+ * The reaction handler's three judgments as System One questions, copied from the evaluated eval/system-one/questions.js, with each one's current small-model request as its fallback.
  */
 
 import type {
@@ -21,7 +21,7 @@ import {
   parseReactionLabel,
   type ReactionLabel,
   reactionRequest,
-} from "./reaction-rating";
+} from "./reaction-label";
 
 const NOT_A_CORRECTION: string[] = [
   "news about something that failed after the reply, when the reply never claimed it would work, such as a failed CI run or pasted errors",

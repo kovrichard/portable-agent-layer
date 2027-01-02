@@ -8,14 +8,14 @@ import type { buildSystemReminder } from "../../context/context";
 import type { logDebug, logError, logPromptSnapshot } from "../../core/log";
 import type { isPalSpawnedInference } from "../../core/spawn-guard";
 import type { getPromptContext } from "../../hooks/handlers/inject-retrieval";
-import type { captureRating } from "../../hooks/handlers/rating";
+import type { captureReaction } from "../../hooks/handlers/reaction";
 import type { captureSessionName } from "../../hooks/handlers/session-name";
 import type { runStopHandlers as palStopHandlers } from "../../hooks/lib/stop";
 import type { logAttention } from "../../usage/attention-events";
 
 interface PalLibs {
   buildSystemReminder: typeof buildSystemReminder;
-  captureRating: typeof captureRating;
+  captureReaction: typeof captureReaction;
   captureSessionName: typeof captureSessionName;
   getPromptContext: typeof getPromptContext;
   isPalSpawnedInference: typeof isPalSpawnedInference;
@@ -200,7 +200,7 @@ async function onPrompt({ libs, promptContext }: V2State, event: V2SessionPrompt
   const injectedText = (await libs.getPromptContext(text, event.sessionID)) ?? "";
   libs.logPromptSnapshot(text, injectedText || null);
   await Promise.allSettled([
-    libs.captureRating(text, event.sessionID, sentAt),
+    libs.captureReaction(text, event.sessionID, sentAt),
     libs.captureSessionName(text, event.sessionID),
   ]);
 

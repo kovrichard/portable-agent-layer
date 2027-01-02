@@ -5,12 +5,10 @@ import {
   needsCorrectionCheck,
   parseCorrectionCheck,
   parseReactionLabel,
-  ratingContext,
-  ratingFromLabels,
   reactionRequest,
   settledLabel,
   turnFromLabels,
-} from "../src/opinions/reaction-rating";
+} from "../src/opinions/reaction-label";
 
 const corrected = {
   reaction: "corrected" as const,
@@ -61,34 +59,6 @@ describe("isCorrectionLabel", () => {
   });
 });
 
-describe("ratingFromLabels", () => {
-  test("a confirmed correction rates 3", () => {
-    expect(ratingFromLabels(corrected, corrected)).toBe(3);
-  });
-
-  test("a confirmed repeat rates 2", () => {
-    expect(ratingFromLabels(repeated, corrected)).toBe(2);
-  });
-
-  test("a correction the second label does not confirm carries no rating", () => {
-    expect(ratingFromLabels(corrected, followUp)).toBeNull();
-    expect(ratingFromLabels(corrected, null)).toBeNull();
-  });
-
-  test("praise rates 8 without a confirmation", () => {
-    expect(ratingFromLabels(praised, null)).toBe(8);
-  });
-
-  test("a go-ahead or a follow-up carries no rating", () => {
-    expect(ratingFromLabels(approved, null)).toBeNull();
-    expect(ratingFromLabels(followUp, null)).toBeNull();
-  });
-
-  test("no label carries no rating", () => {
-    expect(ratingFromLabels(null, null)).toBeNull();
-  });
-});
-
 describe("turnFromLabels", () => {
   const seen = { session: "s1", message: "no, wrong file", replyEnd: "Cleaned it up." };
 
@@ -118,30 +88,6 @@ describe("turnFromLabels", () => {
   });
 });
 
-describe("ratingContext", () => {
-  test("a correction leads with what the reply got wrong", () => {
-    expect(ratingContext(corrected, "I don't see the cleanup")).toBe(
-      "claimed the file was cleaned up: I don't see the cleanup"
-    );
-  });
-
-  test("praise says so", () => {
-    expect(ratingContext(praised, "well done")).toBe("Praised the reply: well done");
-  });
-
-  test("a correction without an issue falls back to its label", () => {
-    expect(ratingContext({ reaction: "corrected", issue: "" }, "no")).toBe(
-      "corrected: no"
-    );
-  });
-
-  test("the message is cut at 200 characters", () => {
-    expect(ratingContext(praised, "x".repeat(300))).toHaveLength(
-      "Praised the reply: ".length + 200
-    );
-  });
-});
-
 describe("correctionCheckRequest", () => {
   test("asks a question of its own about the same reply and message", () => {
     const request = correctionCheckRequest("Run acme sync.", "acme not found", "s1");
@@ -153,7 +99,7 @@ describe("correctionCheckRequest", () => {
       "not-corrected",
     ]);
     expect(request.sessionId).toBe("s1");
-    expect(request.caller).toBe("rating");
+    expect(request.caller).toBe("reaction");
   });
 
   test("asks for the answer after the message, where it was evaluated", () => {
@@ -217,9 +163,8 @@ describe("settledLabel", () => {
     expect(settledLabel(null, caught)).toBeNull();
   });
 
-  test("a follow-up caught by the check rates and logs as a confirmed correction", () => {
+  test("a follow-up caught by the check logs as a confirmed correction", () => {
     const label = settledLabel(followUp, caught);
-    expect(ratingFromLabels(label, caught)).toBe(3);
     expect(
       turnFromLabels({ session: "s", message: "m", replyEnd: "r" }, label, caught)
     ).toEqual({
@@ -239,7 +184,7 @@ describe("reactionRequest", () => {
     expect(request.user).toContain("<reply_end>\nRun acme sync.\n</reply_end>");
     expect(request.user).toContain("<message>\nacme not found\n</message>");
     expect(request.sessionId).toBe("s1");
-    expect(request.caller).toBe("rating");
+    expect(request.caller).toBe("reaction");
   });
 
   test("keeps the whole reply end, where the claims and questions are", () => {

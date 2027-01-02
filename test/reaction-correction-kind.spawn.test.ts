@@ -8,7 +8,7 @@ import { freshTestDir } from "./lib/test-home";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
-const RATING = resolve(import.meta.dir, "../src/hooks/handlers/rating.ts");
+const REACTION = resolve(import.meta.dir, "../src/hooks/handlers/reaction.ts");
 
 const ANSWER_BY_SYSTEM_PROMPT = `(() => {
   const args = Bun.argv;
@@ -59,7 +59,7 @@ test("a confirmed correction is stored with its kind and the kind-set version", 
   const child = Bun.spawn(
     [
       "bun",
-      RATING,
+      REACTION,
       "--sentiment",
       "s1",
       b64("ci is not green btw"),

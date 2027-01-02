@@ -1,9 +1,8 @@
 /**
- * Implicit rating from the user's reaction to the previous reply.
+ * The label of the user's reaction to the previous reply.
  *
- * A model labels the reaction from the end of the reply and the message. Only a
- * correction, confirmed by a second call, or plain praise becomes a rating; a
- * go-ahead, a question or news carries no rating at all.
+ * A model labels the reaction from the end of the reply and the message. A
+ * correction counts only when a second call confirms it.
  */
 
 import type { TurnInput } from "./adaptation-turns";
@@ -101,7 +100,7 @@ export function reactionRequest(replyEnd: string, message: string, sessionId?: s
     maxTokens: 200,
     timeout: 90_000,
     jsonSchema: REACTION_SCHEMA,
-    caller: "rating",
+    caller: "reaction",
     sessionId,
   };
 }
@@ -180,24 +179,6 @@ export function isCorrectionLabel(label: ReactionLabel | null): boolean {
   return label?.reaction === "corrected" || label?.reaction === "repeated";
 }
 
-const RATING_BY_REACTION: Partial<Record<ModelReaction, number>> = {
-  corrected: 3,
-  repeated: 2,
-  praised: 8,
-};
-
-/** A correction counts only when a second, independent label agrees. */
-export function ratingFromLabels(
-  first: ReactionLabel | null,
-  confirmation: ReactionLabel | null
-): number | null {
-  if (!first) return null;
-
-  if (isCorrectionLabel(first) && !isCorrectionLabel(confirmation)) return null;
-
-  return RATING_BY_REACTION[first.reaction] ?? null;
-}
-
 interface SeenTurn {
   session: string;
   message: string;
@@ -215,10 +196,4 @@ export function turnFromLabels(
   return isCorrectionLabel(first)
     ? { ...turn, confirmed: isCorrectionLabel(confirmation) }
     : turn;
-}
-
-export function ratingContext(label: ReactionLabel, message: string): string {
-  const what = label.reaction === "praised" ? "Praised the reply" : label.issue;
-
-  return `${what || label.reaction}: ${message.slice(0, 200)}`;
 }

@@ -24,7 +24,7 @@ import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 
 setDefaultTimeout(SPAWN_HEAVY_TEST_MS);
 
-const RATING = resolve(import.meta.dir, "../src/hooks/handlers/rating.ts");
+const REACTION = resolve(import.meta.dir, "../src/hooks/handlers/reaction.ts");
 const KIND = "unverified-claim";
 
 const answer = (over: Record<string, unknown> = {}) => ({
@@ -360,7 +360,7 @@ describe("the rules the call sees", () => {
   });
 });
 
-test("the rating child drafts once the correction it just labelled is the one that was missing", async () => {
+test("the reaction child drafts once the correction it just labelled is the one that was missing", async () => {
   const byPrompt = `(() => {
     const args = Bun.argv;
     const system = require("node:fs").readFileSync(args[args.indexOf("--system-prompt-file") + 1], "utf-8");
@@ -378,7 +378,7 @@ test("the rating child drafts once the correction it just labelled is the one th
     b64("CI is green."),
     new Date().toISOString(),
   ];
-  await Bun.spawn(["bun", RATING, ...args], { stdout: "ignore", stderr: "ignore" })
+  await Bun.spawn(["bun", REACTION, ...args], { stdout: "ignore", stderr: "ignore" })
     .exited;
 
   expect(waitingDrafts()).toHaveLength(1);
