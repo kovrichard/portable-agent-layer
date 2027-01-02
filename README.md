@@ -175,6 +175,7 @@ PAL ships with built-in skills that extend your agent's capabilities:
 | Skill | Description |
 |-------|-------------|
 | `analyze-youtube` | Analyze YouTube videos using Gemini |
+| `assemble` | Decide whether a task needs subagents, brief them, and have their work checked by one who did not do it |
 | `consulting-report` | Generate consulting-style reports as PDFs |
 | `create-pdf` | Render structured content into a PDF |
 | `create-skill` | Scaffold a new skill from a description |
