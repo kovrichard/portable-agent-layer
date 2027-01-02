@@ -241,7 +241,7 @@ test("the run's own text says until when it may go on, also after a compaction",
   const rule =
     "After the floor it goes on while a score is under its target, until 17:00 at the latest.";
   start();
-  expect(runModeRecall(CWD, PAST_FLOOR)).toContain(rule);
+  expect(runModeRecall(CWD, PAST_FLOOR)?.orders).toContain(rule);
   start({ latestEnd: undefined });
-  expect(runModeRecall(CWD, PAST_FLOOR)).not.toContain("After the floor");
+  expect(runModeRecall(CWD, PAST_FLOOR)?.orders).not.toContain("After the floor");
 });

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { scopeOf } from "../src/progress/progress-tree";
+import { newRun, writeRun } from "../src/safety/run-mode";
 import { SPAWN_HEAVY_TEST_MS } from "./lib/spawn-heavy";
 import { freshTestDir } from "./lib/test-home";
 
@@ -95,6 +97,34 @@ describe("what a compacted session gets back", () => {
     beforeCompaction("session-b");
 
     expect(afterCompaction("session-a")).toBe("");
+  });
+});
+
+const LONGEST_TEXT_CLAUDE_CODE_SHOWS = 10_000;
+
+describe("what a session gets back in the middle of a long run", () => {
+  test("the run's rules, its exchange and the newest log entries, under Claude Code's limit", () => {
+    process.env.PAL_HOME = resolve(sandbox, "home");
+    beforeCompaction("session-a");
+    const now = new Date();
+    const log = Array.from({ length: 90 }, (_, i) => ({
+      at: now.toISOString(),
+      entry: `step-${i} ${"x".repeat(150)}`,
+    }));
+    const until = new Date(now.getTime() + 3_600_000);
+    writeRun({
+      ...newRun({ kind: "unattended", scope: scopeOf(sandbox), until, now }),
+      rules: ["never ask"],
+      log,
+    });
+
+    const text = afterCompaction("session-a");
+
+    for (const part of ["never ask", "question of session-a", "step-89 "])
+      expect(text).toContain(part);
+    expect(text).not.toContain("step-0 ");
+    expect(text).toContain("`pal cli unattended status`");
+    expect(text.length).toBeLessThanOrEqual(LONGEST_TEXT_CLAUDE_CODE_SHOWS);
   });
 });
 

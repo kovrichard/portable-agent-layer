@@ -44,7 +44,7 @@ Work through a clear agenda with nobody present to answer, then hand back a repo
 6. Write the report to the agreed location as soon as the first task lands, with "(draft)" in its title. Update it after every task so a crash leaves a usable report behind.
 7. When the agreed tasks are finished, take the fallbacks in order, then do what the run's rules say about the time that is left. The Stop hook refuses to end the turn before `pal cli unattended done`, except while a subagent is running, so finishing early means moving on, not idling.
 8. Treat every refused tool call as a rule: questions to the user and workflow calls are refused during the run, subagent calls too unless `--subagents` allows them, and after the deadline every working tool is refused except `pal cli` and writes to the report path. The refusal depends on the agent's tool names being known to PAL, so never ask, and never delegate beyond what the run allows, even when no hook stops you. Never work around a refusal; log it and continue with the next permitted step.
-9. After a context compaction, run `pal cli unattended status` and resume from the last logged step. Agents with a compaction hook also get the run's rules, tasks and log re-injected; re-read them first.
+9. After a context compaction, run `pal cli unattended status` and resume from the last logged step. Agents with a compaction hook also get the run's rules, tasks and newest log entries re-injected; re-read them first.
 
 ## Phase C — Report (at the deadline)
 

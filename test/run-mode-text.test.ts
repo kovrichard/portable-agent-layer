@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { compactRecall } from "../src/context/compact-recall";
 import { UNASKED_HEADING } from "../src/core/unasked-section";
 import { scopeOf } from "../src/progress/progress-tree";
 import {
@@ -384,7 +385,7 @@ describe("prompt and recall text", () => {
 
   test("the recall wraps the whole run", () => {
     start("timebox");
-    expect(runModeRecall(CWD, BEFORE)).toBe(
+    expect(compactRecall(runModeRecall(CWD, BEFORE), null)).toBe(
       "<system-reminder>\n## Active run — re-read before doing anything else\nTime box until 16:30 (20 min left).\n</system-reminder>"
     );
   });

@@ -281,6 +281,17 @@ function claudeBlock(reason: string, hookEventName?: string): string {
   });
 }
 
+/**
+ * Over this many characters Claude Code saves a hook's text to a file and gives
+ * the model the first 2,000. Each hook is measured on its own, also when several
+ * answer one event: https://code.claude.com/docs/en/hooks#json-output
+ */
+const HOOK_TEXT_LIMITS: Partial<Record<AgentType, number>> = { claude: 10_000 };
+
+/** The longest text one hook may hand the running agent, or null when it documents no limit. */
+export const hookTextLimit = (): number | null =>
+  HOOK_TEXT_LIMITS[getActiveAgent()] ?? null;
+
 /** Cursor's beforeSubmitPrompt documents no context field. */
 export const hearsPromptContext = () => !isCursor();
 

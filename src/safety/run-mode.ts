@@ -341,7 +341,17 @@ function minimumLines(run: Run): string[] {
   return lines;
 }
 
-/** The whole run as text: what `status` prints and what compaction recovery injects. */
+/** What the run has logged so far, one line an entry, oldest first. */
+export function runHistory(run: Run): string[] {
+  return [...(run.rounds ?? []).map((r) => `  - ${roundLine(r)}`), ...logLines(run)];
+}
+
+/** The run without what it has logged: what it is for, its rules and its tasks. */
+export function describeOrders(run: Run, now: Date = new Date()): string {
+  return describeRun({ ...run, log: [], rounds: [] }, now);
+}
+
+/** The whole run as text: what `status` prints. */
 export function describeRun(run: Run, now: Date = new Date()): string {
   const lines = [timeLine(run, now), ...minimumLines(run)];
 
