@@ -42,10 +42,10 @@ interface OverLimit {
   elsewhere: boolean;
 }
 
-/** The rest of the reminder is taken to be as long as it was at the newest session start. */
+/** The rest of the reminder is taken to be as long as at the newest start; Codex's also carries what Claude Code loads as files. */
 function overHookLimit(project: ProjectNames): OverLimit | null {
   const rules = projectOpinionsContext(project).length;
-  const rest = newestStartBesidesRules(project);
+  const rest = newestStartBesidesRules(project, ({ runtime }) => runtime !== "codex");
   if (rules === 0 || rest === null) return null;
   const chars = rules + rest.reminder - HOOK_OUTPUT_LIMIT;
 

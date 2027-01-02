@@ -337,7 +337,12 @@ describe("the size of the rules", () => {
 
 describe("the reminder a project's rules travel in", () => {
   const LIMIT = 10_000;
-  const started = (day: number, besidesRules: number, project = "here") =>
+  const started = (
+    day: number,
+    besidesRules: number,
+    project = "here",
+    runtime: "claude" | "codex" = "claude"
+  ) =>
     appendEvent(
       "context_injected",
       {
@@ -347,9 +352,22 @@ describe("the reminder a project's rules travel in", () => {
         rulesChars: 900,
         reminderRulesChars: 700,
       },
-      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}`, project }
+      { ts: `2026-10-0${day}T10:00:00.000Z`, session: `s${day}`, project, runtime }
     );
   const listed = async () => (await rule("list")).log.slice(3);
+
+  test("never warns about Claude Code from the longer reminder Codex gets", async () => {
+    registerHere("here");
+    await add("Naming a file", "--project");
+    started(2, LIMIT, "here", "codex");
+    expect(await listed()).toEqual([]);
+    started(1, 0);
+    expect(await listed()).toEqual([]);
+    started(3, LIMIT);
+    started(4, 0, "here", "codex");
+
+    expect(await listed()).toEqual([expect.stringMatching(/^Warning: with its rules, /)]);
+  });
 
   test("warns once they push it over what Claude Code passes on, and by how much", async () => {
     registerHere("here");
