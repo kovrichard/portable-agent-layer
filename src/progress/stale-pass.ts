@@ -56,15 +56,16 @@ function projectsIn(events: WorkEvent[], today: string): ProjectLog[] {
   });
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}/;
+/** The day a due names; null for "next week" and for a day no calendar has. */
+function dayDue(due: string | undefined): string | null {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(due ?? "")?.[0];
+  const at = new Date(`${day}T00:00:00Z`);
 
-/** A due that is no date, "next week", is as good as none. */
+  return day && !Number.isNaN(at.getTime()) && dayOf(at) === day ? day : null;
+}
+
 function hasFollowUpAhead(node: WorkNode, today: string): boolean {
-  return node.followUps.some(({ due }) => {
-    const day = DATE.exec(due ?? "")?.[0];
-
-    return day !== undefined && day >= today;
-  });
+  return node.followUps.some(({ due }) => (dayDue(due) ?? "") >= today);
 }
 
 function itemsInUse(tree: ScopeTree, now: Date): Set<string> {

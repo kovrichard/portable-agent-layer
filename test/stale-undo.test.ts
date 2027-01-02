@@ -156,15 +156,55 @@ describe("pal cli progress stale --undo", () => {
     expect(await undo()).toContain("nothing to take back");
   });
 
-  test("leaves a pass it does not name as it is", () => {
-    leftAloneLongEnough();
-    closeOn(5);
-    record(on(5, 16), "", "stale-undone", {
-      pass: on(4, 14).toISOString(),
-      items: ["x"],
+  describe("when two machines closed the same item", () => {
+    const closedAt = (hour: number) =>
+      record(on(5, hour), "", "stale", {
+        after: 5,
+        items: ["x", "y"].map((node) => ({ node, touched: on(0).toISOString() })),
+      });
+    const undoneAt = (hour: number, pass: number) =>
+      record(on(5, hour), "", "stale-undone", {
+        pass: on(5, pass).toISOString(),
+        items: ["x"],
+      });
+
+    test.each([
+      ["the other pass is the earlier one", { other: 8, named: 8.1, undone: 9 }],
+      ["the other pass is the later one", { other: 8.1, named: 8, undone: 9 }],
+      ["the undo's clock is between them", { other: 8, named: 8.1, undone: 8.05 }],
+      ["the undo's clock is behind both", { other: 8, named: 8.1, undone: 7.8 }],
+      [
+        "the other pass's clock is ahead of the undo",
+        { other: 9.5, named: 8, undone: 9 },
+      ],
+      [
+        "the named pass's clock is ahead of the undo",
+        { other: 8, named: 9.5, undone: 9 },
+      ],
+    ])("holds when %s", (_, { other, named, undone }) => {
+      leftAloneLongEnough();
+      open(on(0), "y");
+      closedAt(other);
+      closedAt(named);
+      undoneAt(undone, named);
+
+      expect([statusOf("x"), statusOf("y")]).toEqual(["open", "stale"]);
+      expect(closeOn(5, 16).items).toBe(40);
     });
 
-    expect(statusOf("x")).toBe("stale");
+    test("holds when the other had later work on it, which the named pass had not seen", () => {
+      leftAloneLongEnough();
+      record(on(0, 12), "x", "stopped", { text: "on the other machine" });
+      closedAt(8);
+      record(on(5, 8.1), "", "stale", {
+        after: 5,
+        items: [{ node: "x", touched: on(0, 12).toISOString() }],
+      });
+      expect(statusOf("x")).toBe("stale");
+      undoneAt(9, 8);
+
+      expect(statusOf("x")).toBe("open");
+    });
   });
 
   test("holds against a closing by another machine that had not seen it", async () => {

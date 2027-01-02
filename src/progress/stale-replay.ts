@@ -1,5 +1,6 @@
-/** What a closing as stale does to the tree, unless it was taken back. A line another PAL wrote oddly is read past. */
+/** What a closing as stale, and taking one back, do to the tree. A line another PAL wrote oddly is read past. */
 
+import { bringBack } from "./progress-tree-touch";
 import type { ScopeTree, StaleItem, WorkEvent, WorkNode } from "./progress-tree-types";
 
 const CLOSABLE: ReadonlySet<WorkNode["status"]> = new Set(["active", "parked"]);
@@ -27,6 +28,22 @@ export function closingsTakenBack(events: WorkEvent[]): Set<string> {
   );
 }
 
+function keepOpen(tree: ScopeTree, node: WorkNode): void {
+  if (node.status === "stale") bringBack(tree, node);
+  node.keptOpen = true;
+}
+
+/** Another machine's pass may have closed the same item, so an undo also opens what is closed when it is replayed. */
+export function takeBackStale(
+  tree: ScopeTree,
+  event: Extract<WorkEvent, { type: "stale-undone" }>
+): void {
+  for (const id of listIn(event)) {
+    const node = tree.nodes.get(String(id));
+    if (node?.status === "stale") keepOpen(tree, node);
+  }
+}
+
 /** A session that held the item keeps holding it, so its next record brings the item back. */
 export function closeAsStale(
   tree: ScopeTree,
@@ -35,15 +52,14 @@ export function closeAsStale(
 ): void {
   for (const { node: id, touched } of listIn(event).filter(isStaleItem)) {
     const node = tree.nodes.get(id);
-    if (!node || node.keptOpen || !CLOSABLE.has(node.status)) continue;
-
-    if ((tree.touched.get(id) ?? "") > touched) continue;
+    if (!node || (tree.touched.get(id) ?? "") > touched) continue;
 
     if (takenBack.has(closingOf(event.ts, id))) {
-      node.keptOpen = true;
+      keepOpen(tree, node);
       continue;
     }
 
+    if (node.keptOpen || !CLOSABLE.has(node.status)) continue;
     node.status = "stale";
     node.closedAsStale = event.ts;
   }

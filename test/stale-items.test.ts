@@ -181,14 +181,42 @@ describe("an item that never closes", () => {
     expect(statusOf("x")).toBe("stale");
   });
 
-  test("is not one whose pull request names none, or whose follow-up is due on no date", () => {
+  test("is one with a list of pull requests until the last of them ended", () => {
+    leftAloneLongEnough();
+    record(on(0), "x", "attach", { kind: "pr", ref: "560 561" });
+    const settle = (ref: string) =>
+      record(on(0, 11), "x", "pr-settled", {
+        ref,
+        state: "merged",
+        at: on(0, 11).toISOString(),
+      });
+    settle("560");
+    closeOn(5);
+    expect(statusOf("x")).toBe("open");
+
+    settle("561");
+    closeOn(5);
+    expect(statusOf("x")).toBe("stale");
+  });
+
+  test("is not one whose pull request names none", () => {
     leftAloneLongEnough();
     record(on(0), "x", "attach", { kind: "pr", ref: "the one about evidence" });
-    record(on(0), "x", "follow-up", { text: "ask the vendor", due: "next week" });
     closeOn(5);
 
     expect(statusOf("x")).toBe("stale");
   });
+
+  test.each(["next week", "2027-99-99", "2027-02-30"])(
+    "is not one whose follow-up is due %s, which is no date",
+    (due) => {
+      leftAloneLongEnough();
+      record(on(0), "x", "follow-up", { text: "ask the vendor", due });
+      closeOn(5);
+
+      expect(statusOf("x")).toBe("stale");
+    }
+  );
 
   test("is not one a session's end left a note on, which is no work", () => {
     leftAloneLongEnough();

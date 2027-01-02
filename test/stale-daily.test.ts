@@ -183,6 +183,19 @@ describe("the daily pass", () => {
     expect(statusOf("late")).toBe("stale");
   });
 
+  test("runs once in the user's own day, over UTC's midnight", () => {
+    liveIn("America/Los_Angeles");
+    leftAloneLongEnough();
+    record(on(4), "", "stale", { after: 5, items: [] });
+    firstSessionOn(5, 15);
+    open(on(0), "late");
+    firstSessionOn(6, 2);
+    expect(statusOf("late")).toBe("open");
+
+    firstSessionOn(6, 15);
+    expect(statusOf("late")).toBe("stale");
+  });
+
   test("does nothing while the setting is off, and starts with the announcement once it is on", () => {
     turnClosing(false);
     leftAloneLongEnough();
